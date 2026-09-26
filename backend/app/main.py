@@ -9,8 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .geometry import create_point_buffer
+from .jev import JevUnavailable, api_key, choose_tool
 from .registry import get_tool, list_tools
-from .schemas import GeoToolSpec, RunRecord, RunRequest
+from .schemas import GeoToolSpec, RunRecord, RunRequest, ToolDecision, ToolRouteRequest
 
 app = FastAPI(title="Cross-platform GIS Agent", version="0.1.0")
 app.add_middleware(
@@ -34,6 +35,24 @@ def health() -> dict:
 @app.get("/v1/tools")
 def tools() -> dict[str, list[GeoToolSpec]]:
     return {"tools": list_tools()}
+
+
+@app.get("/v1/decisions/status")
+def decision_status() -> dict[str, bool]:
+    return {"configured": bool(api_key())}
+
+
+@app.post("/v1/decisions/tool", response_model=ToolDecision)
+def route_tool(request: ToolRouteRequest) -> ToolDecision:
+    candidates = [
+        {"id": tool.id, "description": tool.description}
+        for tool in list_tools()
+    ]
+    try:
+        decision = choose_tool(request.goal.strip(), candidates)
+    except JevUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return ToolDecision(**decision)
 
 
 @app.post("/v1/runs", response_model=RunRecord, status_code=201)

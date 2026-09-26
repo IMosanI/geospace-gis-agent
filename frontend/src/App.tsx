@@ -6,13 +6,14 @@ import type * as GeoJSON from "geojson";
 import {
   Activity, ArrowDownToLine, ChevronDown, CircleHelp, Compass, Database,
   Layers3, MapPin, Menu, MousePointer2, PanelLeftClose, PanelRightClose,
-  Play, RotateCcw, Search, Settings2, Sparkles, SquareStack, X
+  Play, RotateCcw, Search, Settings2, Sparkles, SquareStack, Moon, Sun, X
 } from "lucide-react";
 
 type Position = [number, number];
 type Feature = GeoJSON.Feature<GeoJSON.Polygon>;
 type Tool = { id: string; name: string; description?: string };
 type Run = { id: string; status: string; tool_id: string; artifact_id: string | null; error: string | null };
+type ToolDecision = { choice: string; confidence: number; probabilities: Record<string, number>; model: string; decision_scope: string };
 type Tab = "layers" | "data" | "results";
 const initialPoint: Position = [114.1694, 22.3193];
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
@@ -39,6 +40,7 @@ export default function App() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const taskRevision = useRef(0);
+  const decisionRevision = useRef(0);
   const mapDataRef = useRef<{ point: Position | null; artifact: Feature | null; showPoint: boolean; showBuffer: boolean }>({
     point: null, artifact: null, showPoint: true, showBuffer: true
   });
@@ -46,6 +48,10 @@ export default function App() {
   const [distance, setDistance] = useState("1");
   const [unit, setUnit] = useState<"km" | "m">("km");
   const [prompt, setPrompt] = useState("");
+  const [jevConfigured, setJevConfigured] = useState(false);
+  const [decision, setDecision] = useState<ToolDecision | null>(null);
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState("");
   const [tools, setTools] = useState<Tool[]>([]);
   const [service, setService] = useState<"checking" | "online" | "offline">("checking");
   const [run, setRun] = useState<Run | null>(null);
@@ -61,6 +67,8 @@ export default function App() {
   const [showBuffer, setShowBuffer] = useState(true);
   const [cursor, setCursor] = useState<Position | null>(null);
   const [zoom, setZoom] = useState(10.5);
+  const [theme, setTheme] = useState<"dark" | "light">(() => localStorage.getItem("geospace-theme") === "light" ? "light" : "dark");
+  useEffect(() => { localStorage.setItem("geospace-theme", theme); }, [theme]);
 
   const syncMap = useCallback((selected: Position | null, shape: Feature | null, pointVisible: boolean, bufferVisible: boolean) => {
     const map = mapRef.current;
@@ -127,13 +135,36 @@ export default function App() {
       await getJson<unknown>("/health");
       const result = await getJson<{ tools: Tool[] }>("/v1/tools");
       setTools(result.tools || []);
+      const modelStatus = await getJson<{ configured: boolean }>("/v1/decisions/status").catch(() => null);
+      setJevConfigured(modelStatus?.configured ?? false);
       setService("online");
     } catch {
       setService("offline");
       setTools([]);
+      setJevConfigured(false);
     }
   }, []);
   useEffect(() => { void refreshService(); }, [refreshService]);
+
+  const identifyTask = async () => {
+    if (!prompt.trim()) { setDecisionError("请先输入要识别的地理任务。"); return; }
+    setDecisionBusy(true);
+    const revision = ++decisionRevision.current;
+    setDecision(null);
+    setDecisionError("");
+    try {
+      const result = await getJson<ToolDecision>("/v1/decisions/tool", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: prompt.trim() })
+      });
+      if (decisionRevision.current === revision) setDecision(result);
+    } catch (cause) {
+      if (decisionRevision.current === revision) setDecisionError(cause instanceof Error ? cause.message : "Jev 暂不可用，请稍后重试。");
+    } finally {
+      setDecisionBusy(false);
+    }
+  };
 
   const clearPreviousResult = () => {
     taskRevision.current += 1;
@@ -218,13 +249,15 @@ export default function App() {
 
   const distanceMetres = artifact?.properties?.distance_m;
   return (
-    <div className="app-shell">
+    <div className={"app-shell theme-" + theme}>
       <header className="topbar">
         <button className="mobile-menu icon-button" aria-label="打开图层面板" onClick={() => setMobilePanel(mobilePanel === "layers" ? "none" : "layers")}><Menu size={20} /></button>
         <div className="brand"><span className="brand-symbol"><Compass size={19} strokeWidth={2.1} /></span><span>Geo<span className="brand-accent">Space</span></span><span className="brand-tag">GIS AGENT</span></div>
         <div className="header-divider" />
         <div className="workspace-name"><span className="workspace-dot" /> 空间分析工作台 <ChevronDown size={14} /></div>
+        <nav className="workbench-nav" aria-label="工作台导航"><button onClick={() => { setTab("data"); setLeftOpen(true); }}>数据</button><button onClick={() => { setTab("layers"); setLeftOpen(true); }}>图层</button><button onClick={() => setRightOpen(true)}>分析</button><button onClick={() => { setTab("results"); setLeftOpen(true); }}>成果</button></nav>
         <div className="topbar-actions">
+          <button className="icon-button theme-toggle" aria-label="切换明暗主题" title={theme === "dark" ? "切换浅色主题" : "切换深色主题"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
           <div className={"connection " + service}><span className="connection-light" />{service === "online" ? "服务已连接" : service === "checking" ? "正在连接" : "服务未连接"}</div>
           <button className="help-button icon-button" title="重新连接服务" onClick={() => void refreshService()}><RotateCcw size={17} /></button>
           <button className="mobile-task-button" onClick={() => setMobilePanel(mobilePanel === "task" ? "none" : "task")}><Sparkles size={16} /> 新建任务</button>
@@ -279,8 +312,12 @@ export default function App() {
             </div>
             <div className="form-section"><div className="form-section-head"><span className="step-number">02</span><h3>设置分析参数</h3></div>
               <label className="field-label" htmlFor="distance">缓冲距离</label><div className="distance-input"><input id="distance" type="number" min="0.001" step="any" value={distance} onChange={event => { setDistance(event.target.value); clearPreviousResult(); }} /><select aria-label="距离单位" value={unit} onChange={event => { setUnit(event.target.value as "km" | "m"); clearPreviousResult(); }}><option value="km">千米</option><option value="m">米</option></select></div>
-              <label className="field-label prompt-label" htmlFor="prompt">任务备注 <span>可选 · 暂不参与解析</span></label><textarea id="prompt" rows={3} placeholder="可记录本次分析的目的" value={prompt} onChange={event => setPrompt(event.target.value)} />
+              <label className="field-label prompt-label" htmlFor="prompt">任务描述 <span>Jev 识别工具；参数仍以表单为准</span></label><textarea id="prompt" rows={3} placeholder="例如：为当前选中位置建立 1 公里缓冲区" value={prompt} onChange={event => { setPrompt(event.target.value); decisionRevision.current += 1; setDecision(null); setDecisionError(""); }} />
+              <button className="jev-button" onClick={() => void identifyTask()} disabled={decisionBusy || !jevConfigured}>{decisionBusy ? "Jev 正在判断…" : jevConfigured ? "用 Jev 判断工具" : "Jev 尚未配置"}</button>
+              {decision && <div className="decision-card"><div className="decision-title"><Sparkles size={14} /> Jev 判断 <span>{decision.model}</span></div><strong>{decision.choice === "unsupported" ? "当前注册工具无法完成该描述" : decision.choice + " · 缓冲区分析"}</strong><small>选择明确度 {Math.round(decision.confidence * 100)}%；这是候选分布的集中程度，不代表任务成功率。</small></div>}
+              {decisionError && <div className="decision-error" role="alert">{decisionError}</div>}
               <div className="tool-hint"><Settings2 size={14} /><span>执行工具：{tools.some(tool => tool.id === "vector.buffer") ? "vector.buffer" : "等待服务提供工具"}</span></div>
+              <p className="jev-privacy-note">点击 Jev 判断后，任务文字与工具描述将发送至 TypeSafe；系统不会自动附带当前地图坐标或图层数据。</p>
             </div>
             {error && <div className="error-message" role="alert">{error}</div>}
             {run && <div className={"run-card " + run.status}><span className="run-indicator" /><div><strong>{run.status === "succeeded" ? "分析已完成" : run.status === "failed" ? "分析失败" : "正在执行分析"}</strong><small>任务 {run.id.slice(0, 12)} · {run.tool_id}</small></div></div>}

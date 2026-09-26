@@ -87,3 +87,22 @@ class RunRecord(StrictModel):
     prompt: str | None = None
     created_at: datetime
     context: GeoContext
+
+
+class ToolRouteRequest(StrictModel):
+    goal: str = Field(min_length=3, max_length=1000)
+
+    @model_validator(mode="after")
+    def nonblank_goal(self):
+        if not self.goal.strip():
+            raise ValueError("goal cannot be blank")
+        return self
+
+
+class ToolDecision(StrictModel):
+    choice: str
+    confidence: float = Field(ge=0, le=1)
+    probabilities: dict[str, float]
+    model: str
+    usage: dict[str, int]
+    decision_scope: Literal["registered_tool_selection"]

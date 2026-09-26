@@ -61,3 +61,15 @@ cross longitude 180 degrees or reach a pole return HTTP 422 with a clear
 validation error before calculation. The guard is intentionally conservative,
 so a very close but valid request may also be rejected. Splitting buffers at
 the antimeridian and polar-safe rendering belong to a later milestone.
+
+## Jev tool recognition (M2 feasibility)
+
+GET /v1/decisions/status reports whether a server-side TypeSafe credential is configured. It never returns the credential.
+
+POST /v1/decisions/tool accepts a JSON object containing a goal string of 3 to 1000 characters, for example:
+
+    {"goal": "请在这个点周围建立一公里缓冲区"}
+
+The server builds a Choice question from the current executable tool registry plus an unsupported option. A successful response includes choice, confidence, probabilities, the actual returned model, token usage, and decision_scope=registered_tool_selection. This endpoint does not execute a tool or infer numeric parameters. The existing explicit buffer form and GIS validation remain authoritative for execution.
+
+The current registry contains only vector.buffer. The tool route therefore distinguishes that ability from unsupported requests; it is not yet a multi-tool benchmark. On unavailable credentials, authentication errors, or invalid upstream responses, this endpoint returns a sanitized 503. The explicit buffer task remains usable.
