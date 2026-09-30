@@ -4,6 +4,8 @@
 范围：Web 空间数据导入、目录、摘要、属性/空间查询、Jev 多工具选择及持久化  
 实施与独立复查：GPT-6.1 Sol 子代理；主会话负责实际接口和 Web 浏览器验证
 
+实现提交：`5b596a6`。已上传私有 GitHub 仓库；[Project checks](https://github.com/IMosanI/geospace-gis-agent/actions/runs/36700453587) 的 backend / frontend 两项检查均成功。
+
 ## 完成的闭环
 
 WebGIS 可以导入小型 GeoJSON FeatureCollection，在目录中选择数据，查看地图与属性，运行 data.describe / vector.query / vector.buffer，并显示对应产物。Jev 根据任务文字和选定数据的简短元信息选择真实工具，界面采用建议后切换对应表单；运行仍须显式点击，参数由表单确定。
