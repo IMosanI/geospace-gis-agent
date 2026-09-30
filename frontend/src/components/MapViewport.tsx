@@ -1,0 +1,231 @@
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import * as maplibregl from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import type { BufferFeature, Position } from "../types";
+import { INITIAL_CENTER } from "../types";
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
+export type MapHandle = {
+  resetView: () => void;
+  fitResult: (feature: BufferFeature) => void;
+  focusPoint: (point: Position) => void;
+};
+type Props = {
+  point: Position | null;
+  artifact: BufferFeature | null;
+  showPoint: boolean;
+  showBuffer: boolean;
+  onSelect: (point: Position) => void;
+  onMetrics: (coordinate: Position | null, zoom: number) => void;
+  picking: boolean;
+};
+const empty = { type: "FeatureCollection" as const, features: [] };
+
+export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
+  { point, artifact, showPoint, showBuffer, onSelect, onMetrics, picking },
+  ref,
+) {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const mapReady = useRef(false);
+  const pendingFit = useRef<BufferFeature | null>(null);
+  const fitFrame = useRef<number | null>(null);
+  const callbacks = useRef({ onSelect, onMetrics });
+  const data = useRef({ point, artifact, showPoint, showBuffer });
+  callbacks.current = { onSelect, onMetrics };
+  data.current = { point, artifact, showPoint, showBuffer };
+  const sync = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    (
+      map.getSource("selected-point") as maplibregl.GeoJSONSource | undefined
+    )?.setData(
+      data.current.point && data.current.showPoint
+        ? {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: {},
+                geometry: { type: "Point", coordinates: data.current.point },
+              },
+            ],
+          }
+        : empty,
+    );
+    (
+      map.getSource("buffer-result") as maplibregl.GeoJSONSource | undefined
+    )?.setData(
+      data.current.artifact && data.current.showBuffer
+        ? data.current.artifact
+        : empty,
+    );
+  };
+  const cancelPendingFit = () => {
+    pendingFit.current = null;
+    if (fitFrame.current !== null) cancelAnimationFrame(fitFrame.current);
+    fitFrame.current = null;
+  };
+  const applyPendingFit = () => {
+    const map = mapRef.current;
+    const feature = pendingFit.current;
+    if (!map || !mapReady.current || !feature) return;
+
+    // Measure the committed dock layout before calculating camera bounds.
+    map.resize();
+    const bounds = new maplibregl.LngLatBounds();
+    for (const ring of feature.geometry.coordinates)
+      for (const coordinate of ring)
+        bounds.extend([coordinate[0], coordinate[1]]);
+    cancelPendingFit();
+    if (!bounds.isEmpty())
+      map.fitBounds(bounds, { padding: 64, maxZoom: 13, duration: 650 });
+  };
+  useLayoutEffect(() => {
+    applyPendingFit();
+  });
+  useImperativeHandle(
+    ref,
+    () => ({
+      resetView: () => {
+        cancelPendingFit();
+        mapRef.current?.flyTo({ center: INITIAL_CENTER, zoom: 10.5 });
+      },
+      focusPoint: (selected) => {
+        cancelPendingFit();
+        mapRef.current?.flyTo({
+          center: selected,
+          zoom: Math.max(mapRef.current.getZoom(), 12),
+        });
+      },
+      fitResult: (feature) => {
+        cancelPendingFit();
+        pendingFit.current = feature;
+        // Explicit locate actions may not cause a React commit or resize.
+        fitFrame.current = requestAnimationFrame(() => {
+          fitFrame.current = null;
+          applyPendingFit();
+        });
+      },
+    }),
+    [],
+  );
+  useEffect(() => {
+    if (!container.current) return;
+    const map = new maplibregl.Map({
+      container: container.current,
+      center: INITIAL_CENTER,
+      zoom: 10.5,
+      minZoom: 2,
+      attributionControl: false,
+      style: {
+        version: 8,
+        sources: {
+          osm: {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution: "© OpenStreetMap contributors",
+          },
+        },
+        layers: [
+          {
+            id: "osm-base",
+            type: "raster",
+            source: "osm",
+            paint: { "raster-saturation": -0.55 },
+          },
+        ],
+      },
+    });
+    mapRef.current = map;
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: true }),
+      "top-right",
+    );
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true }),
+      "bottom-right",
+    );
+    map.on("load", () => {
+      map.addSource("buffer-result", { type: "geojson", data: empty });
+      map.addLayer({
+        id: "buffer-fill",
+        type: "fill",
+        source: "buffer-result",
+        paint: { "fill-color": "#dfa953", "fill-opacity": 0.28 },
+      });
+      map.addLayer({
+        id: "buffer-outline",
+        type: "line",
+        source: "buffer-result",
+        paint: { "line-color": "#9c6017", "line-width": 3 },
+      });
+      map.addSource("selected-point", { type: "geojson", data: empty });
+      map.addLayer({
+        id: "point-halo",
+        type: "circle",
+        source: "selected-point",
+        paint: {
+          "circle-radius": 11,
+          "circle-color": "#252525",
+          "circle-opacity": 0.6,
+        },
+      });
+      map.addLayer({
+        id: "point-core",
+        type: "circle",
+        source: "selected-point",
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#fff",
+          "circle-stroke-color": "#a66c24",
+          "circle-stroke-width": 3,
+        },
+      });
+      mapReady.current = true;
+      sync();
+      applyPendingFit();
+    });
+    map.on("click", (event) =>
+      callbacks.current.onSelect([event.lngLat.lng, event.lngLat.lat]),
+    );
+    map.on("mousemove", (event) =>
+      callbacks.current.onMetrics(
+        [event.lngLat.lng, event.lngLat.lat],
+        map.getZoom(),
+      ),
+    );
+    map.on("mouseout", () => callbacks.current.onMetrics(null, map.getZoom()));
+    map.on("zoomend", () => callbacks.current.onMetrics(null, map.getZoom()));
+    const observer = new ResizeObserver(() => {
+      map.resize();
+      applyPendingFit();
+    });
+    observer.observe(container.current);
+    return () => {
+      observer.disconnect();
+      cancelPendingFit();
+      mapReady.current = false;
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+  useEffect(sync, [point, artifact, showPoint, showBuffer]);
+  return (
+    <div className={"map-viewport" + (picking ? " picking" : "")}>
+      <div
+        ref={container}
+        className="map-canvas"
+        role="application"
+        aria-label="交互地图，点击选择缓冲区中心点"
+      />
+    </div>
+  );
+});
