@@ -1,0 +1,118 @@
+{
+  "type": "FeatureCollection",
+  "name": "合成教学设施样例（非真实设施）",
+  "metadata": {
+    "synthetic": true,
+    "purpose": "Web integration fixture; not research evidence"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "demo-001",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.1694,
+          22.3193
+        ]
+      },
+      "properties": {
+        "name": "示例医院甲",
+        "category": "hospital",
+        "capacity": 160,
+        "is_public": true,
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo-002",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.181,
+          22.328
+        ]
+      },
+      "properties": {
+        "name": "示例医院乙",
+        "category": "hospital",
+        "capacity": 80,
+        "is_public": false,
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo-003",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.158,
+          22.335
+        ]
+      },
+      "properties": {
+        "name": "示例学校甲",
+        "category": "school",
+        "capacity": 500,
+        "is_public": true,
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo-004",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.19,
+          22.31
+        ]
+      },
+      "properties": {
+        "name": "示例学校乙",
+        "category": "school",
+        "capacity": 350,
+        "is_public": true,
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo-005",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.145,
+          22.32
+        ]
+      },
+      "properties": {
+        "name": "示例诊所",
+        "category": "clinic",
+        "capacity": 30,
+        "is_public": false,
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo-006",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.21,
+          22.34
+        ]
+      },
+      "properties": {
+        "name": "示例医院丙",
+        "category": "hospital",
+        "capacity": 120,
+        "is_public": true,
+        "synthetic": true
+      }
+    }
+  ]
+}

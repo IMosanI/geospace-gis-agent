@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useId } from "react";
 import {
   Download,
   LocateFixed,
@@ -7,82 +7,190 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import type { BufferFeature, Run, Tool } from "../types";
-import { coordinateText } from "../types";
+import type {
+  Artifact,
+  DatasetDescriptor,
+  FeatureCollection,
+  Run,
+} from "../types";
+import { coordinateText, mapArtifact } from "../types";
+import { decodeQueryField, encodeQueryField } from "../lib/workflow";
 import type { useGeoWorkspace } from "../hooks/useGeoWorkspace";
-
+export { HelpPanel } from "./HelpPanel";
 type Workspace = ReturnType<typeof useGeoWorkspace>;
+const text = (value: unknown) =>
+  typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+function DatasetSelect({ workspace }: { workspace: Workspace }) {
+  const selectId = useId();
+  return (
+    <>
+      <label className="field-label" htmlFor={selectId}>
+        当前数据
+      </label>
+      <select
+        id={selectId}
+        className="form-control"
+        value={workspace.datasetId}
+        onChange={(event) => void workspace.selectDataset(event.target.value)}
+      >
+        <option value="">未选择数据</option>
+        {workspace.datasets.map((dataset) => (
+          <option key={dataset.id} value={dataset.id}>
+            {dataset.name} · {dataset.feature_count} 条
+          </option>
+        ))}
+      </select>
+      {workspace.dataBusy && (
+        <p className="muted" role="status">
+          正在读取 / 导入数据…
+        </p>
+      )}
+      {workspace.dataError && (
+        <p className="message error" role="alert">
+          {workspace.dataError}
+        </p>
+      )}
+    </>
+  );
+}
+function Descriptor({ dataset }: { dataset: DatasetDescriptor }) {
+  return (
+    <table className="data-table">
+      <tbody>
+        {Object.entries({
+          名称: dataset.name,
+          ID: dataset.id,
+          版本: dataset.version,
+          要素数: dataset.feature_count,
+          几何: dataset.geometry_types.join(", ") || "—",
+          范围: dataset.bbox,
+          字节: dataset.byte_size,
+          创建时间: dataset.created_at,
+        }).map(([name, value]) => (
+          <tr key={name}>
+            <th>{name}</th>
+            <td>{text(value) || "—"}</td>
+          </tr>
+        ))}
+        <tr>
+          <th>字段 / 类型</th>
+          <td>
+            {dataset.fields.length
+              ? dataset.fields.map((field) => (
+                  <div key={field.name}>
+                    {field.name === "" ? "（空字符串字段名）" : field.name} /{" "}
+                    {field.type}
+                  </div>
+                ))
+              : "无属性字段"}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
 export function ResourcePanel({
   mode,
   workspace,
   showPoint,
   showBuffer,
+  showInput,
   setShowPoint,
   setShowBuffer,
+  setShowInput,
+  onImportFile,
   onSelectMode,
   onFocusPoint,
   onFocusResult,
+  onFocusInput,
   onOpenResults,
+  onOpenInput,
 }: {
   mode: "browser" | "layers" | "results";
   workspace: Workspace;
   showPoint: boolean;
   showBuffer: boolean;
+  showInput: boolean;
   setShowPoint: (value: boolean) => void;
   setShowBuffer: (value: boolean) => void;
+  setShowInput: (value: boolean) => void;
+  onImportFile: () => void;
   onSelectMode: () => void;
   onFocusPoint: () => void;
   onFocusResult: () => void;
+  onFocusInput: () => void;
   onOpenResults: () => void;
+  onOpenInput: () => void;
 }) {
   if (mode === "browser")
     return (
       <div className="panel-stack">
-        <div className="section-label">当前项目 / 工作区</div>
-        <div className="tree-row">
-          <span className="tree-mark">▾</span>
-          <strong>GeoSpace 原型</strong>
+        <div className="section-label">
+          数据目录 <span>{workspace.datasets.length}</span>
         </div>
-        <div className="tree-row nested">
-          <span className="tree-mark">▸</span>OpenStreetMap{" "}
-          <small>在线瓦片</small>
+        <div className="panel-actions">
+          <button onClick={onImportFile} disabled={workspace.dataBusy}>
+            导入 GeoJSON
+          </button>
+          <button
+            onClick={() => void workspace.loadSample()}
+            disabled={workspace.dataBusy}
+          >
+            加载合成样例
+          </button>
+          <button onClick={() => void workspace.refreshCatalog()}>
+            <RotateCcw size={14} />
+            刷新目录
+          </button>
+        </div>
+        <p className="muted">
+          WGS84 · 5 MiB / 10000
+          条以内。合成样例用于功能演示，非真实设施或研究证据。
+        </p>
+        <DatasetSelect workspace={workspace} />
+        {workspace.dataset && (
+          <>
+            <Descriptor dataset={workspace.dataset} />
+            <div className="panel-actions">
+              <button onClick={onOpenInput}>源数据属性</button>
+              <button onClick={onFocusInput}>定位数据</button>
+              <button onClick={workspace.downloadInput}>导出全部</button>
+            </div>
+          </>
+        )}
+        <div className="section-label spaced">底图</div>
+        <div className="tree-row">
+          OpenStreetMap <small>在线瓦片</small>
         </div>
         <div className="section-label spaced">
           注册工具 <span>{workspace.tools.length}</span>
         </div>
-        {workspace.tools.length ? (
-          workspace.tools.map((tool) => (
-            <div className="tool-row" key={tool.id}>
-              <code>{tool.id}</code>
-              <span>{tool.description || tool.name}</span>
-            </div>
-          ))
-        ) : (
+        {workspace.tools.map((tool) => (
+          <div className="tool-row" key={tool.id}>
+            <code>{tool.id}</code>
+            <span>{tool.description || tool.name}</span>
+          </div>
+        ))}
+        {!workspace.tools.length && (
           <p className="muted">
             {workspace.service === "offline"
-              ? "服务未连接，工具列表不可用。"
+              ? "服务未连接。"
               : "正在读取工具列表。"}
           </p>
         )}
         <div className="panel-actions">
           <button onClick={onSelectMode}>
-            <MousePointer2 size={14} /> 地图选点
+            <MousePointer2 size={14} />
+            地图选点
           </button>
-          <button onClick={() => void workspace.refreshService()}>
-            <RotateCcw size={14} /> 重连
-          </button>
+          <button onClick={() => void workspace.refreshService()}>重连</button>
         </div>
       </div>
     );
   if (mode === "layers")
     return (
       <div className="panel-stack">
-        <div className="section-label">
-          地图图层{" "}
-          <span>
-            {1 + Number(!!workspace.point) + Number(!!workspace.artifact)}
-          </span>
-        </div>
+        <div className="section-label">地图图层</div>
         <div className="layer-line">
           <span className="layer-swatch base" />
           <span>
@@ -90,6 +198,29 @@ export function ResourcePanel({
           </span>
           <span className="layer-tag">可见</span>
         </div>
+        {workspace.inputData && (
+          <div className="layer-line">
+            <input
+              aria-label="显示源数据"
+              type="checkbox"
+              checked={showInput}
+              onChange={(event) => setShowInput(event.target.checked)}
+            />
+            <span>
+              {workspace.dataset?.name}
+              <small>
+                源数据 · {workspace.inputData.features.length} 条 · 蓝色
+              </small>
+            </span>
+            <button
+              className="inline-icon"
+              aria-label="定位源数据"
+              onClick={onFocusInput}
+            >
+              <LocateFixed size={15} />
+            </button>
+          </div>
+        )}
         {workspace.point && (
           <div className="layer-line">
             <input
@@ -110,44 +241,48 @@ export function ResourcePanel({
             </button>
           </div>
         )}
-        {workspace.artifact && (
+        {mapArtifact(workspace.artifact) && (
           <div className="layer-line">
             <input
-              aria-label="显示缓冲区"
+              aria-label="显示分析成果"
               type="checkbox"
               checked={showBuffer}
               onChange={(event) => setShowBuffer(event.target.checked)}
             />
             <span>
-              缓冲结果<small>Polygon · GeoJSON</small>
+              分析成果
+              <small>
+                {workspace.artifact?.type === "FeatureCollection"
+                  ? "查询 · " + workspace.artifact.features.length + " 条"
+                  : "缓冲 Polygon"}{" "}
+                · 琥珀色
+              </small>
             </span>
             <button
               className="inline-icon"
-              aria-label="定位缓冲结果"
+              aria-label="定位分析成果"
               onClick={onFocusResult}
             >
               <LocateFixed size={15} />
             </button>
           </div>
         )}
-        {!workspace.point && (
+        {workspace.artifact?.type === "DatasetSummary" && (
           <p className="muted">
-            点击地图选择中心点，然后在右侧分析面板运行缓冲区。
+            DatasetSummary 是数据摘要，可在成果与属性区查看。
           </p>
         )}
         <div className="panel-actions">
-          <button onClick={onSelectMode}>
-            <MousePointer2 size={14} /> 地图选点
-          </button>
+          <button onClick={onImportFile}>导入 GeoJSON</button>
+          {workspace.inputData && (
+            <button onClick={onOpenInput}>源数据属性</button>
+          )}
         </div>
       </div>
     );
   return (
     <ResultsPanel
-      artifact={workspace.artifact}
-      run={workspace.run}
-      tools={workspace.tools}
-      download={workspace.download}
+      workspace={workspace}
       onFocus={onFocusResult}
       onOpenDetails={onOpenResults}
     />
@@ -162,68 +297,233 @@ export function AnalysisPanel({
   onRun: () => void;
   onSelectMode: () => void;
 }) {
-  const supported = workspace.tools.some((tool) => tool.id === "vector.buffer");
-  const matched = workspace.decision?.choice === "vector.buffer";
+  const isBuffer = workspace.toolId === "vector.buffer",
+    isQuery = workspace.toolId === "vector.query";
+  const fieldChange = (field: string | null) => {
+    const type = workspace.dataset?.fields.find(
+      (item) => item.name === field,
+    )?.type;
+    workspace.setQuery({
+      field,
+      value: "",
+      valueType:
+        type === "number" || type === "boolean" || type === "null"
+          ? type
+          : "string",
+    });
+  };
   return (
     <div className="analysis-layout">
       <div className="panel-stack analysis-panel">
-        <div className="section-label">01 / 空间上下文</div>
-        <div className="context-line">
-          <span>中心点</span>
-          <strong>{coordinateText(workspace.point)}</strong>
-        </div>
-        <div className="panel-actions">
-          <button onClick={onSelectMode}>
-            <MousePointer2 size={14} /> 在地图上选点
-          </button>
-          {workspace.point && (
-            <button onClick={() => workspace.selectPoint(null)}>
-              清除选择
-            </button>
-          )}
-        </div>
-        <div className="section-label spaced">02 / 缓冲参数</div>
-        <label className="field-label" htmlFor="distance">
-          距离
+        <div className="section-label">01 / 工具与数据</div>
+        <label className="field-label" htmlFor="active-tool">
+          分析工具
         </label>
-        <div className="distance-control">
-          <input
-            id="distance"
-            type="number"
-            min="0.001"
-            step="any"
-            value={workspace.distance}
-            onChange={(event) => workspace.setDistance(event.target.value)}
-          />
-          <select
-            aria-label="距离单位"
-            value={workspace.unit}
-            onChange={(event) =>
-              workspace.setUnit(event.target.value as "km" | "m")
-            }
-          >
-            <option value="km">千米</option>
-            <option value="m">米</option>
-          </select>
-        </div>
+        <select
+          className="form-control"
+          id="active-tool"
+          value={workspace.toolId}
+          onChange={(event) => workspace.setToolId(event.target.value)}
+        >
+          {!workspace.tools.some((tool) => tool.id === workspace.toolId) && (
+            <option value={workspace.toolId}>
+              {workspace.toolId}（未连接）
+            </option>
+          )}
+          {workspace.tools.map((tool) => (
+            <option key={tool.id} value={tool.id}>
+              {tool.name} / {tool.id}
+            </option>
+          ))}
+        </select>
+        <DatasetSelect workspace={workspace} />
+        {isBuffer ? (
+          <>
+            <div className="context-line">
+              <span>中心点</span>
+              <strong>{coordinateText(workspace.point)}</strong>
+            </div>
+            <div className="panel-actions">
+              <button onClick={onSelectMode}>
+                <MousePointer2 size={14} />
+                在地图上选点
+              </button>
+              {workspace.point && (
+                <button onClick={() => workspace.selectPoint(null)}>
+                  清除选择
+                </button>
+              )}
+            </div>
+            <div className="section-label spaced">02 / 缓冲参数</div>
+            <label className="field-label" htmlFor="distance">
+              距离
+            </label>
+            <div className="distance-control">
+              <input
+                id="distance"
+                type="number"
+                min="0.001"
+                step="any"
+                value={workspace.distance}
+                onChange={(event) => workspace.setDistance(event.target.value)}
+              />
+              <select
+                aria-label="距离单位"
+                value={workspace.unit}
+                onChange={(event) =>
+                  workspace.setUnit(event.target.value as "km" | "m")
+                }
+              >
+                <option value="km">千米</option>
+                <option value="m">米</option>
+              </select>
+            </div>
+          </>
+        ) : isQuery ? (
+          <>
+            <div className="section-label spaced">02 / 查询条件</div>
+            <label className="field-label" htmlFor="query-bbox">
+              bbox（西,南,东,北；正面积，可留空）
+            </label>
+            <input
+              className="form-control"
+              id="query-bbox"
+              placeholder="114.14,22.30,114.19,22.34"
+              value={workspace.query.bbox}
+              onChange={(event) =>
+                workspace.setQuery({ bbox: event.target.value })
+              }
+            />
+            <label className="field-label" htmlFor="query-field">
+              属性字段（可选择不筛选）
+            </label>
+            <select
+              className="form-control"
+              id="query-field"
+              value={encodeQueryField(workspace.query.field)}
+              onChange={(event) =>
+                fieldChange(decodeQueryField(event.target.value))
+              }
+            >
+              <option value="">不筛选属性</option>
+              {workspace.dataset?.fields.map((field) => (
+                <option key={field.name} value={encodeQueryField(field.name)}>
+                  {field.name === "" ? "（空字符串字段名）" : field.name} /{" "}
+                  {field.type}
+                </option>
+              ))}
+            </select>
+            {workspace.query.field !== null && (
+              <>
+                <label className="field-label" htmlFor="query-operator">
+                  运算符
+                </label>
+                <select
+                  className="form-control"
+                  id="query-operator"
+                  value={workspace.query.operator}
+                  onChange={(event) =>
+                    workspace.setQuery({
+                      operator: event.target
+                        .value as typeof workspace.query.operator,
+                    })
+                  }
+                >
+                  <option value="eq">eq / 类型一致的等于</option>
+                  <option value="contains">contains / 字符串包含</option>
+                  <option value="gte">gte / 大于等于</option>
+                  <option value="lte">lte / 小于等于</option>
+                </select>
+                <label className="field-label" htmlFor="query-value-type">
+                  比较值类型
+                </label>
+                <select
+                  className="form-control"
+                  id="query-value-type"
+                  value={workspace.query.valueType}
+                  onChange={(event) =>
+                    workspace.setQuery({
+                      valueType: event.target
+                        .value as typeof workspace.query.valueType,
+                      value: "",
+                    })
+                  }
+                >
+                  <option value="string">string / 字符串</option>
+                  <option value="number">number / 数值</option>
+                  <option value="boolean">boolean / 布尔</option>
+                  <option value="null">null / 空值</option>
+                </select>
+                <label className="field-label" htmlFor="query-value">
+                  比较值{workspace.query.valueType === "null" ? "（null）" : ""}
+                </label>
+                {workspace.query.valueType === "boolean" ? (
+                  <select
+                    className="form-control"
+                    id="query-value"
+                    value={workspace.query.value}
+                    onChange={(event) =>
+                      workspace.setQuery({ value: event.target.value })
+                    }
+                  >
+                    <option value="">选择布尔值</option>
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                  </select>
+                ) : (
+                  <input
+                    className="form-control"
+                    id="query-value"
+                    disabled={workspace.query.valueType === "null"}
+                    type={
+                      workspace.query.valueType === "number" ? "number" : "text"
+                    }
+                    step="any"
+                    value={workspace.query.value}
+                    onChange={(event) =>
+                      workspace.setQuery({ value: event.target.value })
+                    }
+                  />
+                )}
+              </>
+            )}
+            <p className="muted">
+              bbox
+              范围须满足西小于东、南小于北；使用真实几何相交，边界接触计入。条件可组合；全部留空返回全部要素。0
+              条命中是成功结果。
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="section-label spaced">02 / 数据摘要</div>
+            <p className="muted">
+              读取选定数据的要素数、几何、字段类型、范围与版本。产物是 JSON
+              摘要。
+            </p>
+          </>
+        )}
         <label className="field-label spaced" htmlFor="prompt">
           任务描述
         </label>
         <textarea
           id="prompt"
-          rows={4}
+          rows={3}
           value={workspace.prompt}
-          placeholder="例如：为选中位置建立 1 公里缓冲区"
+          placeholder="例如：查询医院设施；查看数据字段；生成缓冲区"
           onChange={(event) => workspace.setPrompt(event.target.value)}
         />
         <p className="muted">
-          点击 Jev 识别会把任务文字发送至
-          TypeSafe。执行时的距离与单位以表单为准。
+          Jev 会把任务文字与选定数据的简短元信息发送至
+          TypeSafe。用户输入的文字可能包含坐标。完整要素与属性不发送；建议会切换工具表单，参数仍由表单确定，运行需要显式点击。
         </p>
         <button
           className="wide-button secondary"
           onClick={() => void workspace.identify()}
-          disabled={!workspace.jevConfigured || workspace.decisionBusy}
+          disabled={
+            !workspace.jevConfigured ||
+            workspace.decisionBusy ||
+            workspace.dataBusy
+          }
         >
           {workspace.decisionBusy
             ? "Jev 识别中…"
@@ -232,10 +532,10 @@ export function AnalysisPanel({
               : "Jev 未配置"}
         </button>
         {workspace.decision && (
-          <div className={"decision-line" + (matched ? " success" : "")}>
+          <div className="decision-line">
             {workspace.decision.choice === "unsupported"
               ? "当前注册工具不支持该描述"
-              : "匹配：" + workspace.decision.choice}
+              : "匹配：" + workspace.decision.choice + " · 等待显式运行"}
             <details>
               <summary>识别详情</summary>
               <dl>
@@ -246,7 +546,7 @@ export function AnalysisPanel({
                 <dt>决策范围</dt>
                 <dd>{workspace.decision.decision_scope}</dd>
               </dl>
-              <p className="muted">该数值描述候选分布，不代表任务成功率。</p>
+              <p className="muted">置信度描述候选分布，不代表任务成功率。</p>
             </details>
           </div>
         )}
@@ -255,11 +555,6 @@ export function AnalysisPanel({
             {workspace.decisionError}
           </p>
         )}
-        <div className="section-label spaced">03 / 执行</div>
-        <div className="context-line">
-          <span>工具</span>
-          <code>{supported ? "vector.buffer" : "未注册"}</code>
-        </div>
       </div>
       <div className="analysis-footer">
         {(workspace.error || workspace.run) && (
@@ -279,70 +574,79 @@ export function AnalysisPanel({
         <button
           className="wide-button primary"
           onClick={onRun}
-          disabled={workspace.busy || workspace.service !== "online"}
+          disabled={
+            workspace.busy ||
+            workspace.dataBusy ||
+            workspace.service !== "online"
+          }
         >
-          <Play size={15} /> {workspace.busy ? "分析运行中…" : "运行点缓冲区"}
+          <Play size={15} />
+          {workspace.busy
+            ? "分析运行中…"
+            : isBuffer
+              ? "运行点缓冲区"
+              : isQuery
+                ? "执行数据查询"
+                : "生成数据摘要"}
         </button>
       </div>
     </div>
   );
 }
 export function ResultsPanel({
-  artifact,
-  run,
-  tools,
-  download,
+  workspace,
   onFocus,
   onOpenDetails,
 }: {
-  artifact: BufferFeature | null;
-  run: Run | null;
-  tools: Tool[];
-  download: () => void;
+  workspace: Workspace;
   onFocus: () => void;
   onOpenDetails: () => void;
 }) {
+  const { artifact, run } = workspace;
   if (!artifact || !run)
     return (
       <div className="panel-stack">
         <div className="section-label">本次成果</div>
-        <p className="muted">
-          暂无成果。选择中心点并执行缓冲分析后，成果会显示在这里。
-        </p>
+        <p className="muted">暂无成果。在分析面板选择工具与参数并显式运行。</p>
       </div>
     );
+  const geographic = mapArtifact(artifact);
   return (
     <div className="panel-stack">
       <div className="section-label">
-        本次成果 <span>1</span>
+        本次成果 <span>成功</span>
       </div>
       <div className="result-entry">
-        <strong>缓冲区 / {artifact.geometry.type}</strong>
+        <strong>
+          {artifact.type === "DatasetSummary"
+            ? "数据摘要 / JSON"
+            : artifact.type === "FeatureCollection"
+              ? "查询成果 / " + artifact.features.length + " 条"
+              : "缓冲区 / Polygon"}
+        </strong>
         <dl className="result-metadata">
           <dt>任务 ID</dt>
           <dd>{run.id}</dd>
           <dt>工具</dt>
-          <dd>
-            {tools.find((tool) => tool.id === run.tool_id)?.name || run.tool_id}
-          </dd>
-          <dt>距离</dt>
-          <dd>
-            {typeof artifact.properties?.distance_m === "number"
-              ? artifact.properties.distance_m.toLocaleString() + " m"
-              : "—"}
-          </dd>
+          <dd>{run.tool_id}</dd>
+          <dt>产物 ID</dt>
+          <dd>{run.artifact_id}</dd>
         </dl>
       </div>
       <div className="panel-actions">
-        <button onClick={onFocus}>
-          <LocateFixed size={14} /> 定位
-        </button>
-        <button onClick={download}>
-          <Download size={14} /> GeoJSON
+        {geographic && (
+          <button onClick={onFocus}>
+            <LocateFixed size={14} />
+            定位
+          </button>
+        )}
+        <button onClick={workspace.download}>
+          <Download size={14} />
+          {artifact.type === "DatasetSummary" ? "JSON" : "完整 GeoJSON"}
         </button>
       </div>
       <button className="wide-button secondary" onClick={onOpenDetails}>
-        查看属性与记录
+        查看成果属性与摘要
       </button>
     </div>
   );
@@ -351,41 +655,94 @@ export function InspectPanel({
   artifact,
   run,
 }: {
-  artifact: BufferFeature | null;
+  artifact: Artifact | null;
   run: Run | null;
 }) {
   return (
     <div className="panel-stack">
       <div className="section-label">成果检查</div>
       {artifact && run ? (
-        <table className="data-table">
-          <tbody>
-            <tr>
-              <th>任务 ID</th>
-              <td>{run.id}</td>
-            </tr>
-            <tr>
-              <th>工具</th>
-              <td>{run.tool_id}</td>
-            </tr>
-            <tr>
-              <th>几何</th>
-              <td>{artifact.geometry.type}</td>
-            </tr>
-            <tr>
-              <th>距离</th>
-              <td>
-                {typeof artifact.properties?.distance_m === "number"
-                  ? artifact.properties.distance_m + " m"
-                  : "—"}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <>
+          <div className="context-line">
+            <span>任务</span>
+            <code>{run.id}</code>
+          </div>
+          <div className="context-line">
+            <span>工具</span>
+            <code>{run.tool_id}</code>
+          </div>
+          {artifact.type === "DatasetSummary" ? (
+            <Descriptor dataset={artifact.dataset} />
+          ) : artifact.type === "FeatureCollection" ? (
+            <>
+              <p className="muted">
+                命中 {artifact.features.length} /{" "}
+                {artifact.metadata?.total_count ?? "—"} 条
+              </p>
+              <pre className="json-detail">
+                {JSON.stringify(artifact.metadata, null, 2)}
+              </pre>
+            </>
+          ) : (
+            <pre className="json-detail">
+              {JSON.stringify(artifact.properties, null, 2)}
+            </pre>
+          )}
+        </>
       ) : (
-        <p className="muted">运行缓冲分析后可检查成果属性。</p>
+        <p className="muted">暂无成果。</p>
       )}
     </div>
+  );
+}
+function AttributeTable({ data }: { data: FeatureCollection }) {
+  const fields = Array.from(
+    new Set(
+      data.features.flatMap((feature) => Object.keys(feature.properties || {})),
+    ),
+  );
+  return (
+    <>
+      <p className="muted">
+        总计 {data.features.length} 条 · 仅显示前{" "}
+        {Math.min(200, data.features.length)} 条（上限 200） · 导出包含完整数据
+      </p>
+      {!data.features.length ? (
+        <p className="message" role="status">
+          0 条要素。查询零命中仍为成功。
+        </p>
+      ) : (
+        <table className="data-table attribute-table">
+          <thead>
+            <tr>
+              <th>Feature ID</th>
+              <th>几何</th>
+              {fields.map((field) => (
+                <th key={field}>{field}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.features.slice(0, 200).map((feature, index) => (
+              <tr key={index}>
+                <td>{feature.id ?? "—"}</td>
+                <td>{feature.geometry?.type ?? "—"}</td>
+                {fields.map((field) => (
+                  <td key={field}>
+                    {Object.prototype.hasOwnProperty.call(
+                      feature.properties || {},
+                      field,
+                    )
+                      ? text(feature.properties?.[field])
+                      : "—"}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }
 export function BottomPanel({
@@ -394,14 +751,25 @@ export function BottomPanel({
   workspace,
   onClose,
   onFocus,
+  onFocusInput,
 }: {
   tab: "properties" | "logs";
   setTab: (tab: "properties" | "logs") => void;
   workspace: Workspace;
   onClose: () => void;
   onFocus: () => void;
+  onFocusInput: () => void;
 }) {
-  const feature = workspace.artifact;
+  const isInput = workspace.attributeView === "input",
+    artifact = workspace.artifact;
+  const activeData = isInput ? workspace.inputData : artifact;
+  const geographic = activeData && activeData.type !== "DatasetSummary";
+  const collection =
+    activeData?.type === "Feature"
+      ? { type: "FeatureCollection" as const, features: [activeData] }
+      : activeData?.type === "FeatureCollection"
+        ? activeData
+        : null;
   return (
     <section className="bottom-panel" aria-label="成果与记录">
       <div className="bottom-tabs">
@@ -418,15 +786,37 @@ export function BottomPanel({
           运行记录 <span>{workspace.logs.length}</span>
         </button>
         <div className="bottom-tab-actions">
-          {feature && (
-            <button onClick={onFocus}>
-              <LocateFixed size={14} /> 定位
-            </button>
-          )}
-          {feature && (
-            <button onClick={workspace.download}>
-              <Download size={14} /> GeoJSON
-            </button>
+          {tab === "properties" && (
+            <>
+              <select
+                aria-label="属性数据来源"
+                value={workspace.attributeView}
+                onChange={(event) =>
+                  workspace.setAttributeView(
+                    event.target.value as "input" | "result",
+                  )
+                }
+              >
+                <option value="input">源数据</option>
+                <option value="result">分析成果</option>
+              </select>
+              {geographic && (
+                <button onClick={isInput ? onFocusInput : onFocus}>
+                  <LocateFixed size={14} />
+                  定位
+                </button>
+              )}
+              {activeData && (
+                <button
+                  onClick={
+                    isInput ? workspace.downloadInput : workspace.download
+                  }
+                >
+                  <Download size={14} />
+                  {activeData.type === "DatasetSummary" ? "JSON" : "导出全部"}
+                </button>
+              )}
+            </>
           )}
           <button aria-label="关闭底部面板" onClick={onClose}>
             <X size={16} />
@@ -435,43 +825,24 @@ export function BottomPanel({
       </div>
       <div className="bottom-content">
         {tab === "properties" ? (
-          feature ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>属性</th>
-                  <th>值</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>任务 ID</td>
-                  <td>{workspace.run?.id}</td>
-                </tr>
-                <tr>
-                  <td>工具</td>
-                  <td>{workspace.run?.tool_id}</td>
-                </tr>
-                <tr>
-                  <td>几何类型</td>
-                  <td>{feature.geometry.type}</td>
-                </tr>
-                {Object.entries(feature.properties || {}).map(
-                  ([key, value]) => (
-                    <tr key={key}>
-                      <td>{key}</td>
-                      <td>
-                        {typeof value === "object"
-                          ? JSON.stringify(value)
-                          : String(value)}
-                      </td>
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
+          activeData ? (
+            <>
+              {activeData.type === "DatasetSummary" ? (
+                <Descriptor dataset={activeData.dataset} />
+              ) : (
+                collection && <AttributeTable data={collection} />
+              )}{" "}
+              {!isInput && artifact?.type === "FeatureCollection" && (
+                <p className="muted">
+                  查询元信息：{JSON.stringify(artifact.metadata)}
+                </p>
+              )}
+            </>
           ) : (
-            <p className="muted">暂无成果属性。</p>
+            <p className="muted">
+              暂无
+              {isInput ? "源数据，请从浏览器导入或选择数据。" : "分析成果。"}
+            </p>
           )
         ) : workspace.logs.length ? (
           <table className="data-table log-table">
@@ -495,91 +866,5 @@ export function BottomPanel({
         )}
       </div>
     </section>
-  );
-}
-export function HelpPanel({
-  section,
-  onClose,
-}: {
-  section: "project" | "usage" | "shortcuts" | "limits";
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLElement>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    returnFocus.current = document.activeElement as HTMLElement;
-    dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !dialog.current) return;
-      const focusable = Array.from(
-        dialog.current.querySelectorAll<HTMLElement>(
-          "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
-        ),
-      ).filter((element) => !element.hasAttribute("disabled"));
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      returnFocus.current?.focus();
-    };
-  }, []);
-  const content = {
-    project: [
-      "当前项目",
-      "GeoSpace 是点缓冲区分析工作台。当前地图使用 OpenStreetMap 在线瓦片，计算由服务端 vector.buffer 完成。",
-    ],
-    usage: [
-      "操作说明",
-      "点击地图选择中心点。打开右侧“分析”面板设置距离和单位，运行后可在成果面板下载 GeoJSON。Jev 可根据任务描述识别工具。",
-    ],
-    shortcuts: [
-      "快捷键",
-      "Esc 关闭菜单或说明；菜单内使用上下方向键选择项目，Enter 执行。左右侧标签栏可通过 Tab 聚焦和 Enter 操作。",
-    ],
-    limits: [
-      "当前能力边界",
-      "当前仅执行点缓冲区。Jev 只识别已注册工具，不自动推断表单参数。成果保留在当前会话内，修改输入会清除旧成果。",
-    ],
-  }[section];
-  return (
-    <div
-      className="help-backdrop"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        ref={dialog}
-        className="help-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={content[0]}
-      >
-        <div className="dock-heading">
-          <strong>{content[0]}</strong>
-          <button
-            className="icon-button"
-            aria-label="关闭说明"
-            onClick={onClose}
-          >
-            <X size={16} />
-          </button>
-        </div>
-        <p>{content[1]}</p>
-        <button className="wide-button secondary" onClick={onClose}>
-          关闭
-        </button>
-      </section>
-    </div>
   );
 }

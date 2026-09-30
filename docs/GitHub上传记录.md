@@ -1,0 +1,13 @@
+# GitHub 仓库建立与同步记录
+
+日期：2026-09-30
+
+已按用户要求通过 GitHub 工具创建私有仓库 [IMosanI/geospace-gis-agent](https://github.com/IMosanI/geospace-gis-agent)。本地 WSL 仓库仍位于 /home/mosan/geospace。
+
+首次上传保留已有完整提交历史，远端 main 与本地验收版本 78939f4 一致。上传前检查了当时的 8 个历史提交，未发现 API 密钥模式；.env、依赖和运行目录均未被跟踪。后续通过验证的里程碑提交持续推送，开发中改动在验收后再纳入提交。
+
+Git 配置新增 remote.origin.url / fetch 与 branch.main.remote / merge，用于 origin 和 main 追踪。修改前备份保存在 .git/config.before-github。推送使用已登录的 GitHub 凭据，不将令牌写入仓库 URL 或源码。
+
+本轮新增 .state/ 忽略项以保护本地数据目录、任务数据库和验收运行记录；修改前忽略配置备份保存在 .git/ignore-before-webdata。用户导入的数据不会随源码提交上传。
+
+GitHub Actions 检查配置将运行后端测试和前端工作流测试/构建，不调用真实 Jev，不需要 API 密钥。动作版本固定到核对过的提交 SHA。最终上传结果与自动检查状态记录在项目进度表及本轮验收记录中。

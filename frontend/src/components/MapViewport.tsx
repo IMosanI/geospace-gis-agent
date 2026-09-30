@@ -7,18 +7,21 @@ import {
 } from "react";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { BufferFeature, Position } from "../types";
+import type { FeatureCollection, MapData, Position } from "../types";
 import { INITIAL_CENTER } from "../types";
+import { dataBounds } from "../lib/workflow";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 export type MapHandle = {
   resetView: () => void;
-  fitResult: (feature: BufferFeature) => void;
+  fitResult: (feature: MapData) => void;
   focusPoint: (point: Position) => void;
 };
 type Props = {
   point: Position | null;
-  artifact: BufferFeature | null;
+  artifact: MapData | null;
+  inputData: FeatureCollection | null;
+  showInput: boolean;
   showPoint: boolean;
   showBuffer: boolean;
   onSelect: (point: Position) => void;
@@ -28,18 +31,42 @@ type Props = {
 const empty = { type: "FeatureCollection" as const, features: [] };
 
 export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
-  { point, artifact, showPoint, showBuffer, onSelect, onMetrics, picking },
+  {
+    point,
+    artifact,
+    inputData,
+    showInput,
+    showPoint,
+    showBuffer,
+    onSelect,
+    onMetrics,
+    picking,
+  },
   ref,
 ) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapReady = useRef(false);
-  const pendingFit = useRef<BufferFeature | null>(null);
+  const pendingFit = useRef<MapData | null>(null);
   const fitFrame = useRef<number | null>(null);
   const callbacks = useRef({ onSelect, onMetrics });
-  const data = useRef({ point, artifact, showPoint, showBuffer });
+  const data = useRef({
+    point,
+    artifact,
+    inputData,
+    showInput,
+    showPoint,
+    showBuffer,
+  });
   callbacks.current = { onSelect, onMetrics };
-  data.current = { point, artifact, showPoint, showBuffer };
+  data.current = {
+    point,
+    artifact,
+    inputData,
+    showInput,
+    showPoint,
+    showBuffer,
+  };
   const sync = () => {
     const map = mapRef.current;
     if (!map) return;
@@ -66,6 +93,13 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
         ? data.current.artifact
         : empty,
     );
+    (
+      map.getSource("input-data") as maplibregl.GeoJSONSource | undefined
+    )?.setData(
+      data.current.showInput && data.current.inputData
+        ? data.current.inputData
+        : empty,
+    );
   };
   const cancelPendingFit = () => {
     pendingFit.current = null;
@@ -79,13 +113,23 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
 
     // Measure the committed dock layout before calculating camera bounds.
     map.resize();
-    const bounds = new maplibregl.LngLatBounds();
-    for (const ring of feature.geometry.coordinates)
-      for (const coordinate of ring)
-        bounds.extend([coordinate[0], coordinate[1]]);
+    const extent = dataBounds(feature);
     cancelPendingFit();
-    if (!bounds.isEmpty())
-      map.fitBounds(bounds, { padding: 64, maxZoom: 13, duration: 650 });
+    if (extent) {
+      const bounds = new maplibregl.LngLatBounds(
+        [extent[0], extent[1]],
+        [extent[2], extent[3]],
+      );
+      map.fitBounds(bounds, {
+        padding: Math.min(
+          64,
+          map.getContainer().clientWidth / 5,
+          map.getContainer().clientHeight / 5,
+        ),
+        maxZoom: 13,
+        duration: 650,
+      });
+    }
   };
   useLayoutEffect(() => {
     applyPendingFit();
@@ -154,19 +198,42 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
       "bottom-right",
     );
     map.on("load", () => {
-      map.addSource("buffer-result", { type: "geojson", data: empty });
-      map.addLayer({
-        id: "buffer-fill",
-        type: "fill",
-        source: "buffer-result",
-        paint: { "fill-color": "#dfa953", "fill-opacity": 0.28 },
-      });
-      map.addLayer({
-        id: "buffer-outline",
-        type: "line",
-        source: "buffer-result",
-        paint: { "line-color": "#9c6017", "line-width": 3 },
-      });
+      for (const [source, color] of [
+        ["input-data", "#378bce"],
+        ["buffer-result", "#dfa953"],
+      ] as const) {
+        map.addSource(source, { type: "geojson", data: empty });
+        map.addLayer({
+          id: source + "-fill",
+          type: "fill",
+          source,
+          filter: ["==", ["geometry-type"], "Polygon"],
+          paint: { "fill-color": color, "fill-opacity": 0.25 },
+        });
+        map.addLayer({
+          id: source + "-line",
+          type: "line",
+          source,
+          filter: [
+            "in",
+            ["geometry-type"],
+            ["literal", ["Polygon", "LineString"]],
+          ],
+          paint: { "line-color": color, "line-width": 3 },
+        });
+        map.addLayer({
+          id: source + "-points",
+          type: "circle",
+          source,
+          filter: ["==", ["geometry-type"], "Point"],
+          paint: {
+            "circle-color": color,
+            "circle-radius": 6,
+            "circle-stroke-color": "#111",
+            "circle-stroke-width": 1.5,
+          },
+        });
+      }
       map.addSource("selected-point", { type: "geojson", data: empty });
       map.addLayer({
         id: "point-halo",
@@ -217,7 +284,14 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
       mapRef.current = null;
     };
   }, []);
-  useEffect(sync, [point, artifact, showPoint, showBuffer]);
+  useEffect(sync, [
+    point,
+    artifact,
+    inputData,
+    showInput,
+    showPoint,
+    showBuffer,
+  ]);
   return (
     <div className={"map-viewport" + (picking ? " picking" : "")}>
       <div

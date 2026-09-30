@@ -17,6 +17,7 @@ import {
 } from "./components/Panels";
 import { useGeoWorkspace } from "./hooks/useGeoWorkspace";
 import type { Position } from "./types";
+import { mapArtifact } from "./types";
 
 const leftItems = [
   { id: "browser", label: "浏览", icon: <Database size={16} /> },
@@ -30,6 +31,7 @@ const rightItems = [
 export default function App() {
   const workspace = useGeoWorkspace();
   const map = useRef<MapHandle>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const coordinate = useRef<HTMLSpanElement>(null);
   const zoom = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState(() => window.innerWidth);
@@ -47,6 +49,7 @@ export default function App() {
   );
   const [showPoint, setShowPoint] = useState(true);
   const [showBuffer, setShowBuffer] = useState(true);
+  const [showInput, setShowInput] = useState(true);
   const [picking, setPicking] = useState(false);
   const [help, setHelp] = useState<
     "project" | "usage" | "shortcuts" | "limits" | null
@@ -121,6 +124,23 @@ export default function App() {
       setRightOpen(false);
     }
   };
+  useEffect(() => {
+    if (!workspace.inputData) return;
+    setShowInput(true);
+    map.current?.fitResult(workspace.inputData);
+  }, [workspace.inputData]);
+  const focusResult = () => {
+    const data = mapArtifact(workspace.artifact);
+    if (data) map.current?.fitResult(data);
+  };
+  const focusInput = () => {
+    if (workspace.inputData) map.current?.fitResult(workspace.inputData);
+  };
+  const openInput = () => {
+    workspace.setAttributeView("input");
+    setBottomTab("properties");
+    setBottomOpen(true);
+  };
   const run = () =>
     void workspace.execute((feature) => {
       setShowBuffer(true);
@@ -128,7 +148,8 @@ export default function App() {
       setBottomOpen(true);
       setLeftOpen(false);
       setRightOpen(false);
-      map.current?.fitResult(feature);
+      const data = mapArtifact(feature);
+      if (data) map.current?.fitResult(data);
     });
   const reset = () => {
     workspace.reset();
@@ -138,6 +159,7 @@ export default function App() {
   };
   const showResult = () => {
     if (workspace.artifact) {
+      workspace.setAttributeView("result");
       setBottomTab("properties");
       setBottomOpen(true);
     }
@@ -149,6 +171,15 @@ export default function App() {
     {
       label: "项目",
       items: [
+        { label: "导入 GeoJSON", action: () => fileInput.current?.click() },
+        {
+          label: "加载合成样例",
+          action: () => {
+            ensureLeft("browser");
+            void workspace.loadSample();
+          },
+        },
+        { label: "数据目录", action: () => ensureLeft("browser") },
         { label: "重置当前分析（清除结果）", action: reset, danger: true },
         { label: "当前项目说明", action: () => setHelp("project") },
       ],
@@ -207,8 +238,31 @@ export default function App() {
       items: [
         {
           label: "点缓冲区",
-          action: () => ensureRight("analysis"),
+          action: () => {
+            workspace.setToolId("vector.buffer");
+            ensureRight("analysis");
+          },
           disabled: !toolsAvailable,
+          reason: "服务未注册",
+        },
+        {
+          label: "数据摘要",
+          action: () => {
+            workspace.setToolId("data.describe");
+            ensureRight("analysis");
+          },
+          disabled: !workspace.tools.some(
+            (tool) => tool.id === "data.describe",
+          ),
+          reason: "服务未注册",
+        },
+        {
+          label: "数据查询",
+          action: () => {
+            workspace.setToolId("vector.query");
+            ensureRight("analysis");
+          },
+          disabled: !workspace.tools.some((tool) => tool.id === "vector.query"),
           reason: "服务未注册",
         },
         {
@@ -224,10 +278,19 @@ export default function App() {
       label: "导出",
       items: [
         {
-          label: "当前成果 · GeoJSON",
+          label:
+            workspace.artifact?.type === "DatasetSummary"
+              ? "当前摘要 · JSON"
+              : "当前成果 · 完整 GeoJSON",
           action: workspace.download,
           disabled: !workspace.artifact,
           reason: "暂无成果",
+        },
+        {
+          label: "源数据 · 完整 GeoJSON",
+          action: workspace.downloadInput,
+          disabled: !workspace.inputData,
+          reason: "未加载数据",
         },
       ],
     },
@@ -242,6 +305,21 @@ export default function App() {
   ];
   return (
     <div className="app-shell">
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".geojson,.json,application/geo+json,application/json"
+        hidden
+        aria-label="导入 GeoJSON 文件"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) {
+            ensureLeft("browser");
+            void workspace.uploadFile(file);
+          }
+        }}
+      />
       <header className="topbar">
         <div className="brand">
           GEOSPACE<span className="brand-slash">/</span>
@@ -273,15 +351,18 @@ export default function App() {
               workspace={workspace}
               showPoint={showPoint}
               showBuffer={showBuffer}
+              showInput={showInput}
+              setShowInput={setShowInput}
+              onImportFile={() => fileInput.current?.click()}
+              onFocusInput={focusInput}
+              onOpenInput={openInput}
               setShowPoint={setShowPoint}
               setShowBuffer={setShowBuffer}
               onSelectMode={startPicking}
               onFocusPoint={() =>
                 workspace.point && map.current?.focusPoint(workspace.point)
               }
-              onFocusResult={() =>
-                workspace.artifact && map.current?.fitResult(workspace.artifact)
-              }
+              onFocusResult={focusResult}
               onOpenResults={showResult}
             />
           </DockPanel>
@@ -291,7 +372,9 @@ export default function App() {
             <MapViewport
               ref={map}
               point={workspace.point}
-              artifact={workspace.artifact}
+              artifact={mapArtifact(workspace.artifact)}
+              inputData={workspace.inputData}
+              showInput={showInput}
               showPoint={showPoint}
               showBuffer={showBuffer}
               onSelect={selectPoint}
@@ -301,9 +384,14 @@ export default function App() {
             <div className="map-hint">
               {picking
                 ? "选点模式 / 点击地图"
-                : workspace.point
-                  ? "中心点已选 / 点击地图重新选择"
-                  : "点击地图选择分析中心点"}
+                : workspace.dataset
+                  ? workspace.dataset.name +
+                    " / " +
+                    workspace.dataset.feature_count +
+                    " 条 · 蓝色源数据"
+                  : workspace.point
+                    ? "中心点已选 / 点击地图重新选择"
+                    : "导入 GeoJSON 或点击地图选择中心点"}
             </div>
           </main>
           {bottomOpen && (
@@ -312,9 +400,8 @@ export default function App() {
               setTab={setBottomTab}
               workspace={workspace}
               onClose={() => setBottomOpen(false)}
-              onFocus={() =>
-                workspace.artifact && map.current?.fitResult(workspace.artifact)
-              }
+              onFocus={focusResult}
+              onFocusInput={focusInput}
             />
           )}
         </div>
@@ -357,7 +444,13 @@ export default function App() {
       <StatusBar
         coordinateRef={coordinate}
         zoomRef={zoom}
-        selection={workspace.point ? "中心点" : "—"}
+        selection={
+          workspace.dataset
+            ? workspace.dataset.name
+            : workspace.point
+              ? "中心点"
+              : "—"
+        }
         service={workspace.service}
         onReconnect={() => void workspace.refreshService()}
       />

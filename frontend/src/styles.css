@@ -1033,3 +1033,54 @@ textarea::placeholder {
     min-height: 42px;
   }
 }
+.form-control {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 8px;
+  background: #090909;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}
+.form-control option {
+  background: #111;
+}
+.attribute-table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+}
+.attribute-table th,
+.attribute-table td {
+  min-width: 105px;
+  max-width: 300px;
+}
+.attribute-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  width: auto;
+}
+.json-detail {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.bottom-tab-actions select {
+  min-width: 78px;
+  max-width: 110px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+}
+@media (max-width: 800px) {
+  .form-control {
+    min-height: 40px;
+  }
+  .bottom-tab-actions select {
+    max-width: 80px;
+  }
+}

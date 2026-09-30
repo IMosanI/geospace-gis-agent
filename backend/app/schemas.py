@@ -2,9 +2,11 @@
 
 from datetime import datetime
 from math import cos, radians
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .json_values import finite_web_number, validate_web_json_numbers
 
 
 class StrictModel(BaseModel):
@@ -74,7 +76,7 @@ class GeoToolSpec(StrictModel):
 class RunRequest(StrictModel):
     tool_id: str = "vector.buffer"
     prompt: str | None = None
-    input: BufferInput
+    input: dict[str, Any]
     context: GeoContext = Field(default_factory=GeoContext)
 
 
@@ -87,10 +89,12 @@ class RunRecord(StrictModel):
     prompt: str | None = None
     created_at: datetime
     context: GeoContext
+    input: dict[str, Any] | None = None
 
 
 class ToolRouteRequest(StrictModel):
     goal: str = Field(min_length=3, max_length=1000)
+    dataset_id: str | None = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode="after")
     def nonblank_goal(self):
@@ -106,3 +110,80 @@ class ToolDecision(StrictModel):
     model: str
     usage: dict[str, int]
     decision_scope: Literal["registered_tool_selection"]
+
+
+class DatasetField(StrictModel):
+    name: str
+    type: Literal["string", "number", "boolean", "null", "mixed"]
+
+
+class DatasetDescriptor(StrictModel):
+    id: str
+    name: str
+    version: str
+    feature_count: int
+    geometry_types: list[str]
+    fields: list[DatasetField]
+    bbox: tuple[float, float, float, float] | None
+    byte_size: int
+    created_at: datetime
+
+
+class DatasetUpload(StrictModel):
+    name: str = Field(min_length=1, max_length=200)
+    geojson: dict[str, Any]
+
+    @model_validator(mode="after")
+    def nonblank_name(self):
+        if not self.name.strip():
+            raise ValueError("name cannot be blank")
+        return self
+
+
+class DescribeInput(StrictModel):
+    dataset_id: str = Field(min_length=1, max_length=128)
+
+
+class QueryInput(DescribeInput):
+    bbox: tuple[float, float, float, float] | None = None
+    field: str | None = None
+    operator: Literal["eq", "contains", "gte", "lte"] | None = None
+    value: Any = None
+
+    @field_validator("bbox", mode="before")
+    @classmethod
+    def numeric_bbox(cls, value):
+        if value is not None and (not isinstance(value, (list, tuple)) or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in value)):
+            raise ValueError("bbox coordinates must be numbers")
+        validate_web_json_numbers(value)
+        return value
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def safe_query_numbers(cls, value):
+        validate_web_json_numbers(value)
+        return value
+
+    @model_validator(mode="after")
+    def valid_filters(self):
+        if self.bbox is not None:
+            west, south, east, north = self.bbox
+            if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+                raise ValueError("bbox must be [west, south, east, north] in WGS84 with positive area")
+        supplied = self.model_fields_set
+        if self.field is not None:
+            if self.operator is None or "value" not in supplied:
+                raise ValueError("field, operator and value must be provided together")
+        elif "operator" in supplied or "value" in supplied:
+            raise ValueError("operator and value require a field")
+        if self.operator in ("gte", "lte"):
+            if not finite_web_number(self.value):
+                raise ValueError("numeric comparisons require a finite number value; boolean is not a number")
+        if self.operator == "contains" and not isinstance(self.value, str):
+            raise ValueError("contains requires a string value")
+        import json
+        try:
+            json.dumps(self.value, allow_nan=False)
+        except (ValueError, TypeError):
+            raise ValueError("value must be finite JSON")
+        return self

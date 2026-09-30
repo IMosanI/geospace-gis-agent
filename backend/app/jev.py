@@ -1,6 +1,6 @@
 """TypeSafe Jev adapter for bounded GIS tool selection.
 
-Only compact task text and registered tool descriptions leave the server.
+Only task text, tool descriptions and compact selected dataset metadata leave the server.
 Credentials remain server-side and are never included in responses.
 """
 
@@ -33,7 +33,7 @@ def api_key() -> str | None:
     return None
 
 
-def choose_tool(goal: str, tools: list[dict[str, str]], client: httpx.Client | None = None) -> dict[str, Any]:
+def choose_tool(goal: str, tools: list[dict[str, str]], client: httpx.Client | None = None, *, dataset: dict | None = None) -> dict[str, Any]:
     """Ask Jev to choose one registered logical tool or unsupported.
 
     This is semantic selection only: no GIS calculation or permission check is
@@ -57,6 +57,8 @@ def choose_tool(goal: str, tools: list[dict[str, str]], client: httpx.Client | N
             }
         },
     }
+    if dataset is not None:
+        payload["state"]["selected_dataset"] = dataset
     owns_client = client is None
     transport = client or httpx.Client(timeout=10)
     try:
