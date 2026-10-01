@@ -1,6 +1,6 @@
 import type * as GeoJSON from "geojson";
 export type Position = [number, number];
-export type BufferFeature = GeoJSON.Feature<GeoJSON.Polygon>;
+export type BufferFeature = GeoJSON.Feature;
 export type DatasetDescriptor = {
   id: string;
   name: string;
@@ -16,16 +16,53 @@ export type DatasetDescriptor = {
   created_at: string;
 };
 export type FeatureCollection = GeoJSON.FeatureCollection & {
-  metadata?: {
-    dataset_id: string;
-    total_count: number;
-    matched_count: number;
-    filters: Record<string, unknown>;
+  metadata?: Record<string, unknown> & {
+    dataset_id?: string;
+    total_count?: number;
+    matched_count?: number;
+    filters?: Record<string, unknown>;
   };
 };
 export type DatasetSummary = {
   type: "DatasetSummary";
-  dataset: DatasetDescriptor;
+  dataset?: DatasetDescriptor;
+  source?: DataRef;
+  summary?: Omit<DatasetDescriptor, "id" | "created_at">;
+};
+export type DataRef = { kind: "dataset" | "artifact"; id: string };
+export type NodeRef = { node_id: string };
+export type WorkflowNode = {
+  id: string;
+  tool_id: string;
+  input: Record<string, unknown>;
+  depends_on?: string[];
+};
+export type WorkflowRequest = {
+  schema_version: "1.0.0";
+  name: string;
+  nodes: WorkflowNode[];
+  context?: Record<string, unknown>;
+  output_node_id?: string;
+};
+export type WorkflowStep = {
+  id: string;
+  tool_id: string;
+  status: "pending" | "running" | "succeeded" | "failed" | "skipped";
+  run_id?: string | null;
+  artifact_id?: string | null;
+  error?: string | null;
+};
+export type WorkflowRecord = {
+  id: string;
+  name: string;
+  status: "running" | "succeeded" | "failed";
+  created_at: string;
+  context: Record<string, unknown>;
+  graph: WorkflowRequest;
+  nodes: WorkflowStep[];
+  execution_order: string[];
+  final_artifact_id: string | null;
+  error?: string | null;
 };
 export type Artifact = BufferFeature | FeatureCollection | DatasetSummary;
 export type MapData = BufferFeature | FeatureCollection;

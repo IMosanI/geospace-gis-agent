@@ -64,7 +64,10 @@ def test_real_catalog_summary_and_original_feature_ids():
     assert response.status_code == 201
     artifact = client.get("/v1/artifacts/" + response.json()["artifact_id"])
     assert artifact.headers["content-type"] == "application/json"
-    assert artifact.json() == {"type": "DatasetSummary", "dataset": descriptor}
+    body = artifact.json()
+    assert body["type"] == "DatasetSummary" and body["dataset"] == descriptor
+    assert body["metadata"]["tool_version"] == "2.0.0"
+    assert body["metadata"]["sources"] == [{"kind": "dataset", "id": descriptor["id"], "version": descriptor["version"]}]
 
 
 def test_filters_do_not_coerce_booleans_numbers_or_strings_and_empty_is_success():
@@ -86,7 +89,9 @@ def test_filters_do_not_coerce_booleans_numbers_or_strings_and_empty_is_success(
         run, artifact = query(descriptor["id"], **filters)
         assert run["status"] == "succeeded"
         assert [f["id"] for f in artifact["features"]] == ids
-        assert artifact["metadata"] == {"dataset_id": descriptor["id"], "total_count": 5, "matched_count": len(ids), "filters": filters}
+        assert {key: artifact["metadata"][key] for key in ("dataset_id", "total_count", "matched_count", "filters")} == {"dataset_id": descriptor["id"], "total_count": 5, "matched_count": len(ids), "filters": filters}
+        assert artifact["metadata"]["source"] == {"kind": "dataset", "id": descriptor["id"]}
+        assert artifact["metadata"]["tool_version"] == "2.0.0"
     assert len(query(descriptor["id"])[1]["features"]) == 5
 
 

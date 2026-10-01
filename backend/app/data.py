@@ -177,7 +177,7 @@ def query_collection(descriptor: DatasetDescriptor, collection: dict, query: Que
             if not matched:
                 continue
         matches.append(feature)
-    filters = query.model_dump(mode="json", exclude_none=True, exclude={"dataset_id", "value"})
+    filters = query.model_dump(mode="json", exclude_none=True, exclude={"dataset_id", "source", "value"})
     if query.field is not None:
         filters["value"] = query.value
     return {"type": "FeatureCollection", "features": matches, "metadata": {

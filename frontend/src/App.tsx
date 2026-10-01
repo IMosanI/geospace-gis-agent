@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Database, Layers3, Play, ScanSearch, SquareStack } from "lucide-react";
+import { Database, Layers3, Play, ScanSearch, SquareStack, GitBranch } from "lucide-react";
 import { MapViewport, type MapHandle } from "./components/MapViewport";
 import {
   MenuBar,
@@ -15,8 +15,9 @@ import {
   InspectPanel,
   ResourcePanel,
 } from "./components/Panels";
+import { WorkflowPanel } from "./components/WorkflowPanel";
 import { useGeoWorkspace } from "./hooks/useGeoWorkspace";
-import type { Position } from "./types";
+import type { Artifact, Position } from "./types";
 import { mapArtifact } from "./types";
 
 const leftItems = [
@@ -26,6 +27,7 @@ const leftItems = [
 ];
 const rightItems = [
   { id: "analysis", label: "分析", icon: <Play size={16} /> },
+  { id: "workflow", label: "流程", icon: <GitBranch size={16} /> },
   { id: "inspect", label: "检查", icon: <ScanSearch size={16} /> },
 ];
 export default function App() {
@@ -38,7 +40,7 @@ export default function App() {
   const [leftTab, setLeftTab] = useState<"browser" | "layers" | "results">(
     "browser",
   );
-  const [rightTab, setRightTab] = useState<"analysis" | "inspect">("analysis");
+  const [rightTab, setRightTab] = useState<"analysis" | "workflow" | "inspect">("analysis");
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 800);
   const [rightOpen, setRightOpen] = useState(false);
   const [leftWidth, setLeftWidth] = useState(264);
@@ -82,7 +84,7 @@ export default function App() {
     setLeftOpen(true);
     if (width <= 1100) setRightOpen(false);
   };
-  const openRight = (tab: "analysis" | "inspect") => {
+  const openRight = (tab: "analysis" | "workflow" | "inspect") => {
     if (rightOpen && rightTab === tab) {
       setRightOpen(false);
       return;
@@ -96,7 +98,7 @@ export default function App() {
     setLeftOpen(true);
     if (width <= 1100) setRightOpen(false);
   };
-  const ensureRight = (tab: "analysis" | "inspect") => {
+  const ensureRight = (tab: "analysis" | "workflow" | "inspect") => {
     setRightTab(tab);
     setRightOpen(true);
     if (width <= 1100) setLeftOpen(false);
@@ -151,6 +153,14 @@ export default function App() {
       const data = mapArtifact(feature);
       if (data) map.current?.fitResult(data);
     });
+  const openStepResult = (artifact: Artifact) => {
+    setShowBuffer(true);
+    setBottomTab("properties");
+    setBottomOpen(true);
+    const data = mapArtifact(artifact);
+    if (data) map.current?.fitResult(data);
+  };
+  const runWorkflow = () => void workspace.executeWorkflow(openStepResult);
   const reset = () => {
     workspace.reset();
     setBottomOpen(false);
@@ -214,6 +224,7 @@ export default function App() {
         { label: "浏览器面板", action: () => openLeft("browser") },
         { label: "图层面板", action: () => openLeft("layers") },
         { label: "分析面板", action: () => openRight("analysis") },
+        { label: "流程面板", action: () => openRight("workflow") },
         { label: "成果面板", action: () => openLeft("results") },
         {
           label: "底部记录",
@@ -265,6 +276,13 @@ export default function App() {
           disabled: !workspace.tools.some((tool) => tool.id === "vector.query"),
           reason: "服务未注册",
         },
+        {
+          label: "面掩膜叠加",
+          action: () => { workspace.setToolId("vector.intersection"); ensureRight("analysis"); },
+          disabled: !workspace.tools.some(tool => tool.id === "vector.intersection"),
+          reason: "服务未注册",
+        },
+        { label: "四步流程模板", action: () => ensureRight("workflow") },
         {
           label: "Jev 工具识别",
           action: () => ensureRight("analysis"),
@@ -384,7 +402,9 @@ export default function App() {
             <div className="map-hint">
               {picking
                 ? "选点模式 / 点击地图"
-                : workspace.dataset
+                : !workspace.dataset && mapArtifact(workspace.artifact)
+                  ? "当前成果 / " + (workspace.artifact?.type === "FeatureCollection" ? workspace.artifact.features.length : 1) + " 条 · 橙色分析结果"
+                  : workspace.dataset
                   ? workspace.dataset.name +
                     " / " +
                     workspace.dataset.feature_count +
@@ -408,7 +428,7 @@ export default function App() {
         {rightOpen && (
           <DockPanel
             side="right"
-            title={rightTab === "analysis" ? "分析" : "成果检查"}
+            title={{analysis: "分析", workflow: "流程", inspect: "成果检查"}[rightTab]}
             width={rightWidth}
             onResize={setRightWidth}
             onClose={() => setRightOpen(false)}
@@ -419,6 +439,8 @@ export default function App() {
                 onRun={run}
                 onSelectMode={startPicking}
               />
+            ) : rightTab === "workflow" ? (
+              <WorkflowPanel workspace={workspace} onRun={runWorkflow} onResult={openStepResult} />
             ) : (
               <InspectPanel artifact={workspace.artifact} run={workspace.run} />
             )}

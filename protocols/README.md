@@ -1,6 +1,6 @@
-# GIS Agent API contract: Web W1
+# GIS Agent API contract: Web W2 (W1 compatible IDs)
 
-All geographic coordinates are WGS84 longitude/latitude. The executable registry contains `vector.buffer`, `data.describe`, and `vector.query`. Server file paths, expressions, and code execution inputs are not accepted. Invalid input returns HTTP 422; unknown tool, dataset, run, or artifact IDs return HTTP 404.
+All geographic coordinates are WGS84 longitude/latitude. The executable registry contains `vector.buffer`, `data.describe`, `vector.query`, and `vector.intersection`. Server file paths, expressions, and code execution inputs are not accepted. Invalid input returns HTTP 422; unknown tool, dataset, run, or artifact IDs return HTTP 404.
 
 ## Dataset catalog
 
@@ -51,13 +51,13 @@ Without a CRS declaration the data follows RFC 7946. Legacy named WGS84 `EPSG:43
 }
 ```
 
-Each registered tool validates its own input and rejects unknown input fields. The response is HTTP 201 with `{id, status, tool_id, artifact_id, error, prompt, created_at, context, input}`. `input` preserves the executed request parameters for reproduction; execution still uses explicit parameters, not prompt parsing. `GET /v1/runs/{id}` returns the same record. `GET /v1/runs` returns `{runs: RunRecord[]}`, ordered newest first and capped at 50; older IDs remain available. `GET /v1/artifacts/{id}` returns the real tool output with its correct media type.
+Each registered tool validates its own input and rejects unknown input fields. The response is HTTP 201 with `{id, status, tool_id, artifact_id, error, prompt, created_at, context, input, tool_version, sources}`. `input` preserves the executed request parameters for reproduction; execution still uses explicit parameters, not prompt parsing. `GET /v1/runs/{id}` returns the same record. `GET /v1/runs` returns `{runs: RunRecord[]}`, ordered newest first and capped at 50; older IDs remain available. `GET /v1/artifacts/{id}` returns the real tool output with its correct media type.
 
 `vector.buffer` retains `geometry` or `coordinate: [longitude,latitude]` (exactly one), positive `distance`, and `unit: m|km`. Radius is at most 100 km. The calculation uses a local azimuthal equidistant metric projection. The artifact is the existing GeoJSON Feature with Polygon and provenance properties `tool_id`, `center`, `distance_m`, `source_crs`, `output_crs`, `calculation_crs`, and `area_m2`. Requests that may reach a pole or cross the antimeridian are conservatively rejected before calculation.
 
-`data.describe` input is `{dataset_id}`. Its artifact is exactly `{type:"DatasetSummary",dataset:DatasetDescriptor}`, with media type `application/json`; this is metadata, not map geometry.
+`data.describe` input is `{dataset_id}` or `{source:DataRef}` (exactly one). Dataset input returns `{type:"DatasetSummary",dataset:DatasetDescriptor,metadata}`, with media type `application/json`; this is metadata, not map geometry.
 
-`vector.query` input is `{dataset_id,bbox?,field?,operator?,value?}`. A bbox is `[west,south,east,north]`, within WGS84 bounds with positive width and height; coordinate strings/booleans are rejected. Geometry intersection uses Shapely `intersects`, including boundary contact and excluding mere envelope overlaps or a bbox inside a polygon hole. The bbox and attribute filter may be combined; omitting both returns all features.
+`vector.query` input is `{dataset_id,bbox?,field?,operator?,value?}` or uses `source:DataRef` instead of `dataset_id` (exactly one). A bbox is `[west,south,east,north]`, within WGS84 bounds with positive width and height; coordinate strings/booleans are rejected. Geometry intersection uses Shapely `intersects`, including boundary contact and excluding mere envelope overlaps or a bbox inside a polygon hole. The bbox and attribute filter may be combined; omitting both returns all features.
 
 All query values, including nested equality values and the original bbox numbers, use the same finite-number and safe-integer checks before conversion or comparison. Extremely large integers therefore return 422 rather than causing a float-conversion OverflowError. The attribute condition requires field, operator, and an explicitly supplied value together. Unknown fields and incompatible operators return clear 422 errors. Operators are:
 
@@ -88,10 +88,39 @@ Datasets, runs, and artifacts are stored in project-root `.state/geospace.sqlite
 
 ## Jev tool selection
 
-`GET /v1/decisions/status` reports whether a server-side TypeSafe credential is configured and never returns it. `POST /v1/decisions/tool` accepts `{goal,dataset_id?}` with a goal of 3-1000 characters. No selected dataset means the candidate list contains only `vector.buffer` plus `unsupported`. A valid selected dataset enables all three real tools. An unknown dataset ID is a 404.
+`GET /v1/decisions/status` reports whether a server-side TypeSafe credential is configured and never returns it. `POST /v1/decisions/tool` accepts `{goal,dataset_id?,secondary_dataset_id?}` with a goal of 3-1000 characters. No selected dataset means the candidate list contains only `vector.buffer` plus `unsupported`. A valid selected dataset enables buffer/describe/query. Intersection is eligible only with a valid primary dataset and a secondary dataset containing only Polygon/MultiPolygon geometry (or a legal empty set). An unknown dataset ID is a 404.
 
-The transmitted state contains the task text, registered tool descriptions, and optional derived dataset metadata (ID, name, version, feature count, geometry types, bbox, and field names/types). Field metadata is bounded to 100 fields and 120 characters per name; truncation is disclosed in the transmitted summary. Features, Feature IDs, and stored property values are never sent. Task text may contain coordinates or any other values the user types.
+The transmitted state contains the task text, registered tool descriptions, and optional derived primary and secondary dataset metadata (ID, name, version, feature count, geometry types, bbox, and field names/types). Field metadata is bounded to 100 fields and 120 characters per name; truncation is disclosed in the transmitted summary. Features, Feature IDs, and stored property values are never sent. Task text may contain coordinates or any other values the user types.
 
 The existing Choice response contains choice, confidence, probabilities, actual model, token usage, and decision_scope=registered_tool_selection. This endpoint does not execute GIS or infer form parameters. Explicit execution remains required. Unavailable credentials, authentication failures, or malformed upstream responses yield a sanitized 503; manual tool execution stays usable.
 
-`GET /v1/tools` returns `{tools: GeoToolSpec[]}` with id, name, description, input_schema, and output_media_type. `GET /health` returns `{status:"ok"}`.
+`GET /v1/tools` returns `{tools: GeoToolSpec[]}` with id, name, description, input_schema, output_media_type, version, and output_kind. `GET /health` returns `{status:"ok"}`.
+
+
+## Data references, regional buffers and polygon masks
+
+DataRef = {kind:"dataset"|"artifact",id:string}. Artifact references accept only valid Feature/FeatureCollection outputs, never DatasetSummary. Summaries of artifacts return {type:"DatasetSummary",source:DataRef,summary:{name,version,feature_count,geometry_types,fields,bbox,byte_size},metadata}; they do not invent a persistent dataset ID.
+
+All successful artifacts receive metadata with tool_id, tool_version and resolved sources including content versions. Query artifacts retain the W1 dataset_id for dataset inputs, and use an explicit source reference for artifact inputs. Successful and failed RunRecord objects retain actual input, version and resolved sources. Geometric and JSON summary outputs use the same finite/safe-number and final byte limit (default 5 MiB), checked before any artifact write. FeatureCollection outputs also use the 10000-feature/topology rules. All tool input models forbid extra fields; buffer numbers and dissolve reject string/boolean coercion.
+
+vector.buffer additionally accepts {source:DataRef,distance,unit?,dissolve?}. Exactly one of source, coordinate or geometry is required. dissolve defaults to true and is only accepted in data mode. Data mode outputs a FeatureCollection: transform sources to one regional UTM CRS with always_xy, buffer in metres, optionally union, then transform to EPSG:4326. The source must lie in one UTM zone and hemisphere, latitude [-80,84], extent spans at most 5 degrees per axis, at most 1000 source features; radius is positive and at most 100 km. Unsuitable geography is rejected. Empty data succeeds with an empty collection and calculation_crs=null. Metadata exposes input distance/unit, distance_m, calculation_crs, source_count and dissolve. Non-dissolved features preserve source properties/IDs; dissolved geometry records source indices. Point mode retains AEQD and Feature output; unrepresentable tiny buffers are rejected rather than persisted as invalid geometry.
+
+vector.intersection accepts {left:DataRef,right:DataRef}. The right input contains only Polygon/MultiPolygon masks; empty masks are valid. Masks are merged before clipping each left feature, avoiding duplicates caused by overlapping masks. Boundary contact counts. Results retain properties/IDs and provenance source_index/source_id/split_index/split_count. GeometryCollection results are expanded into supported components, including point and line contact; zero output is a succeeded empty collection. A non-polygon mask is rejected even with an empty left input.
+
+## Bounded TaskGraph 1.0.0
+
+POST /v1/workflows accepts schema_version="1.0.0", nonblank name (max200 chars), nodes (1–12), context?, output_node_id?. HTTP body limit: 128 KiB; oversize bodies return413. Context uses the existing strict GeoContext. Each node has a unique nonblank id (max64 chars), registered tool_id, input, and optional depends_on list. NodeRef={node_id:string} is accepted only in declared source/left/right reference slots. Query value objects remain literal JSON and are never evaluated or substituted.
+
+Compilation checks tools and strict input models, duplicate/missing IDs/dependencies, cycles, output_node_id, non-geometry output edges and polygon-mask compatibility before writes. Read-only query propagation validates known fields/types, actual filtered mask types and known buffer-source regional/resource limits. Dynamic geometry is revalidated at execution. The compiler conservatively treats intersection outputs as potentially mixed-dimensional; they cannot directly promise a subsequent polygon mask.
+
+Validated workflows execute synchronously and return201 WorkflowRecord:
+
+{ id, name, status:running|succeeded|failed, created_at, context, graph, nodes, execution_order, final_artifact_id, error }.
+
+The graph retains the original request (with normalized default fields). nodes contains StepRecords with id,tool_id,status:pending|running|succeeded|failed|skipped,run_id?,artifact_id?,error?. execution_order records attempted steps in stable topological order. output_node_id defaults to the last submitted node. Final output is set only if the whole workflow succeeds.
+
+The same versioned controlled dispatcher executes single runs and each graph step. NodeRefs are resolved to the real preceding artifact IDs, recorded in the executed Run input. Each successful run/artifact commits atomically. A tool error creates a failed run without an artifact, keeps earlier outputs, marks all later unexecuted steps skipped and returns a failed workflow; unexpected handler exceptions have sanitized messages. Schema/compile errors return422 without workflow or run writes. Disk/database failures remain infrastructure errors, not disguised geometry errors.
+
+GET /v1/workflows returns {workflows:WorkflowRecord[]} (newest20); GET /v1/workflows/{id} returns the same saved record or404. SQLite migration preserves W1 run/artifact IDs. On Store initialization, previously running workflows become failed with an interrupted message; finished steps remain visible and unexecuted steps become skipped. No automatic resume, cancellation, background queue or complete project restoration is claimed.
+
+Only developer application code can register a spec/input model/handler through register_tool. No HTTP request or model response can register code or run expressions. The test extension proves the same dispatcher works for a new registered summary handler; plugin manifests, loading/disable lifecycle and multiple execution engines remain later milestones.

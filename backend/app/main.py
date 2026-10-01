@@ -1,22 +1,20 @@
 """Runnable GIS tools, restricted GeoJSON ingestion and persistent local records."""
 
 import json
-from datetime import datetime, timezone
-from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from .data import MAX_DATASET_BYTES, describe_collection, query_collection
-from .geometry import create_point_buffer
+from .data import MAX_DATASET_BYTES, describe_collection
 from .jev import JevUnavailable, api_key, choose_tool
-from .registry import INPUT_MODELS, get_tool, list_tools
-from .schemas import DatasetDescriptor, DatasetUpload, GeoToolSpec, RunRecord, RunRequest, ToolDecision, ToolRouteRequest
+from .registry import ToolError, dispatch, list_tools
+from .schemas import DatasetDescriptor, DatasetUpload, GeoToolSpec, RunRecord, RunRequest, ToolDecision, ToolRouteRequest, WorkflowRecord, WorkflowRequest
 from .store import Store, get_store
+from .workflows import MAX_WORKFLOW_BYTES, compile_workflow, execute_workflow
 
-app = FastAPI(title="Cross-platform GIS Agent", version="0.2.0")
+app = FastAPI(title="Cross-platform GIS Agent", version="0.3.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -90,19 +88,28 @@ def decision_status() -> dict[str, bool]:
 @app.post("/v1/decisions/tool", response_model=ToolDecision)
 def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> ToolDecision:
     descriptor = required_dataset(store, request.dataset_id)[0] if request.dataset_id else None
+    secondary = required_dataset(store, request.secondary_dataset_id)[0] if request.secondary_dataset_id else None
+    mask_eligible = descriptor is not None and secondary is not None and set(secondary.geometry_types) <= {"Polygon", "MultiPolygon"}
     candidates = [{"id": tool.id, "description": tool.description} for tool in list_tools()
-                  if descriptor is not None or tool.id == "vector.buffer"]
+                  if (descriptor is not None or tool.id == "vector.buffer")
+                  and (tool.id != "vector.intersection" or mask_eligible)]
     try:
         if descriptor is None:
             decision = choose_tool(request.goal.strip(), candidates)
         else:
             # Only compact derived metadata is sent: no features/property values.
-            summary = descriptor.model_dump(mode="json", exclude={"created_at", "byte_size"})
-            all_fields = summary["fields"]
-            summary["fields"] = [{"name": field["name"][:120], "type": field["type"]} for field in all_fields[:100]]
-            summary["fields_omitted"] = max(0, len(all_fields) - 100)
-            summary["field_names_truncated"] = any(len(field["name"]) > 120 for field in all_fields[:100])
-            decision = choose_tool(request.goal.strip(), candidates, dataset=summary)
+            def compact(value):
+                summary = value.model_dump(mode="json", exclude={"created_at", "byte_size"})
+                summary["name"] = summary["name"][:200]
+                all_fields = summary["fields"]
+                summary["fields"] = [{"name": field["name"][:120], "type": field["type"]} for field in all_fields[:100]]
+                summary["fields_omitted"] = max(0, len(all_fields) - 100)
+                summary["field_names_truncated"] = any(len(field["name"]) > 120 for field in all_fields[:100])
+                return summary
+            metadata = {"dataset": compact(descriptor)}
+            if secondary is not None:
+                metadata["secondary_dataset"] = compact(secondary)
+            decision = choose_tool(request.goal.strip(), candidates, **metadata)
     except JevUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     if decision["choice"] not in {item["id"] for item in candidates} | {"unsupported"}:
@@ -112,32 +119,12 @@ def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> 
 
 @app.post("/v1/runs", response_model=RunRecord, status_code=201)
 def create_run(request: RunRequest, store: Store = Depends(get_store)) -> RunRecord:
-    tool = get_tool(request.tool_id)
-    if tool is None:
-        raise HTTPException(status_code=404, detail="unknown tool_id")
     try:
-        data = INPUT_MODELS[request.tool_id].model_validate(request.input)
+        return dispatch(request.tool_id, request.input, store, request.context, request.prompt)
     except ValidationError as error:
         raise invalid_input(error) from error
-    if request.tool_id == "vector.buffer":
-        artifact = create_point_buffer(data)
-    else:
-        descriptor, collection = required_dataset(store, data.dataset_id)
-        if request.tool_id == "data.describe":
-            artifact = {"type": "DatasetSummary", "dataset": descriptor.model_dump(mode="json")}
-        else:
-            try:
-                artifact = query_collection(descriptor, collection, data)
-            except ValueError as error:
-                raise HTTPException(status_code=422, detail=str(error)) from error
-    record = RunRecord(
-        id=str(uuid4()), status="succeeded", tool_id=request.tool_id, prompt=request.prompt,
-        artifact_id=str(uuid4()), created_at=datetime.now(timezone.utc), context=request.context, input=request.input,
-    )
-    if request.tool_id == "vector.buffer":
-        artifact["id"] = record.artifact_id
-    store.save_run(record, artifact, tool.output_media_type)
-    return record
+    except ToolError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
 
 
 @app.get("/v1/runs")
@@ -159,3 +146,36 @@ def get_artifact(artifact_id: str, store: Store = Depends(get_store)) -> JSONRes
     if artifact is None:
         raise HTTPException(status_code=404, detail="artifact not found")
     return JSONResponse(content=artifact[0], media_type=artifact[1])
+
+
+@app.post("/v1/workflows", response_model=WorkflowRecord, status_code=201)
+async def create_workflow(request: Request, store: Store = Depends(get_store)):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_WORKFLOW_BYTES:
+            raise HTTPException(status_code=413, detail="workflow exceeds the 128 KiB byte limit")
+        body.extend(chunk)
+    try:
+        graph = WorkflowRequest.model_validate(json.loads(body))
+        compiled = compile_workflow(graph, store)
+    except ValidationError as error:
+        raise invalid_input(error) from error
+    except (ValueError, UnicodeDecodeError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    # Compilation makes no writes. The synchronous GIS execution runs in a
+    # worker thread, keeping health/history requests responsive while it works.
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(execute_workflow, graph, store, compiled)
+
+
+@app.get("/v1/workflows")
+def workflows(store: Store = Depends(get_store)):
+    return {"workflows": store.list_workflows()}
+
+
+@app.get("/v1/workflows/{workflow_id}", response_model=WorkflowRecord)
+def get_workflow(workflow_id: str, store: Store = Depends(get_store)):
+    record = store.get_workflow(workflow_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="workflow not found")
+    return record

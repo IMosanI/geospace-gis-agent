@@ -17,6 +17,13 @@ class GeoPoint(StrictModel):
     type: Literal["Point"]
     coordinates: tuple[float, float]
 
+    @field_validator("coordinates", mode="before")
+    @classmethod
+    def strict_position(cls, value):
+        if not isinstance(value, (list, tuple)) or any(not finite_web_number(x) for x in value):
+            raise ValueError("coordinates must be finite numbers; boolean/string coercion is not allowed")
+        return value
+
 
 class GeoContext(StrictModel):
     """Client map state. Coordinates and extent are always WGS84 longitude/latitude."""
@@ -35,22 +42,59 @@ class GeoContext(StrictModel):
         return self
 
 
+class DataRef(StrictModel):
+    kind: Literal["dataset", "artifact"]
+    id: str = Field(min_length=1, max_length=128)
+
+
+class NodeRef(StrictModel):
+    node_id: str = Field(min_length=1, max_length=64)
+
+
 class BufferInput(StrictModel):
     geometry: GeoPoint | None = None
     coordinate: tuple[float, float] | None = None
+    source: DataRef | None = None
+    dissolve: bool = True
     distance: float = Field(gt=0, description="Buffer distance in the specified unit")
     unit: Literal["m", "km"] = "m"
 
+    @field_validator("distance", mode="before")
+    @classmethod
+    def strict_distance(cls, value):
+        if not finite_web_number(value):
+            raise ValueError("distance must be a finite number; boolean/string coercion is not allowed")
+        return value
+
+    @field_validator("coordinate", mode="before")
+    @classmethod
+    def strict_coordinate(cls, value):
+        if value is not None:
+            return GeoPoint.strict_position(value)
+        return value
+
+    @field_validator("dissolve", mode="before")
+    @classmethod
+    def strict_dissolve(cls, value):
+        if not isinstance(value, bool):
+            raise ValueError("dissolve must be boolean")
+        return value
+
     @model_validator(mode="after")
     def valid_point(self):
-        if (self.geometry is None) == (self.coordinate is None):
-            raise ValueError("provide exactly one of geometry or coordinate")
-        lon, lat = self.geometry.coordinates if self.geometry else self.coordinate
-        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
-            raise ValueError("point must be [longitude, latitude] in EPSG:4326")
+        if sum(value is not None for value in (self.geometry, self.coordinate, self.source)) != 1:
+            raise ValueError("provide exactly one of geometry, coordinate or source")
+        if self.source is None and "dissolve" in self.model_fields_set:
+            raise ValueError("dissolve is only supported with source data")
         distance_m = self.distance * (1000 if self.unit == "km" else 1)
         if distance_m > 100_000:
             raise ValueError("buffer distance must be at most 100 km")
+
+        if self.source is not None:
+            return self
+        lon, lat = self.geometry.coordinates if self.geometry else self.coordinate
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("point must be [longitude, latitude] in EPSG:4326")
 
         # This endpoint emits one ordinary GeoJSON Polygon. Crossing the
         # antimeridian or enclosing a pole would need split/wrapped geometry.
@@ -71,6 +115,8 @@ class GeoToolSpec(StrictModel):
     description: str
     input_schema: dict
     output_media_type: str = "application/geo+json"
+    version: str
+    output_kind: str
 
 
 class RunRequest(StrictModel):
@@ -90,11 +136,14 @@ class RunRecord(StrictModel):
     created_at: datetime
     context: GeoContext
     input: dict[str, Any] | None = None
+    tool_version: str | None = None
+    sources: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ToolRouteRequest(StrictModel):
     goal: str = Field(min_length=3, max_length=1000)
     dataset_id: str | None = Field(default=None, min_length=1, max_length=128)
+    secondary_dataset_id: str | None = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode="after")
     def nonblank_goal(self):
@@ -141,7 +190,19 @@ class DatasetUpload(StrictModel):
 
 
 class DescribeInput(StrictModel):
-    dataset_id: str = Field(min_length=1, max_length=128)
+    dataset_id: str | None = Field(default=None, min_length=1, max_length=128)
+    source: DataRef | None = None
+
+    @model_validator(mode="after")
+    def single_source(self):
+        if (self.dataset_id is None) == (self.source is None):
+            raise ValueError("provide exactly one of dataset_id or source")
+        return self
+
+
+class IntersectionInput(StrictModel):
+    left: DataRef
+    right: DataRef
 
 
 class QueryInput(DescribeInput):
@@ -187,3 +248,54 @@ class QueryInput(DescribeInput):
         except (ValueError, TypeError):
             raise ValueError("value must be finite JSON")
         return self
+
+
+class WorkflowNode(StrictModel):
+    id: str = Field(min_length=1, max_length=64)
+    tool_id: str = Field(min_length=1, max_length=128)
+    input: dict[str, Any]
+    depends_on: list[str] = Field(default_factory=list, max_length=12)
+
+    @field_validator("id")
+    @classmethod
+    def nonblank_id(cls, value):
+        if not value.strip():
+            raise ValueError("node id cannot be blank")
+        return value
+
+
+class WorkflowRequest(StrictModel):
+    schema_version: Literal["1.0.0"]
+    name: str = Field(min_length=1, max_length=200)
+    nodes: list[WorkflowNode] = Field(min_length=1, max_length=12)
+    context: GeoContext = Field(default_factory=GeoContext)
+    output_node_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("name")
+    @classmethod
+    def nonblank_name(cls, value):
+        if not value.strip():
+            raise ValueError("workflow name cannot be blank")
+        return value
+
+
+class StepRecord(StrictModel):
+    id: str
+    tool_id: str
+    status: Literal["pending", "running", "succeeded", "failed", "skipped"] = "pending"
+    run_id: str | None = None
+    artifact_id: str | None = None
+    error: str | None = None
+
+
+class WorkflowRecord(StrictModel):
+    id: str
+    name: str
+    status: Literal["running", "succeeded", "failed"]
+    created_at: datetime
+    context: GeoContext
+    graph: dict[str, Any]
+    nodes: list[StepRecord]
+    execution_order: list[str] = Field(default_factory=list)
+    final_artifact_id: str | None = None
+    error: str | None = None

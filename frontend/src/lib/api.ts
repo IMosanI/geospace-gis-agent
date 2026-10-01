@@ -5,6 +5,8 @@ import type {
   Run,
   Tool,
   ToolDecision,
+  WorkflowRecord,
+  WorkflowRequest,
 } from "../types";
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -31,12 +33,15 @@ const post = <T>(path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 export const api = {
+  workflows: () => getJson<{ workflows: WorkflowRecord[] }>("/v1/workflows"),
+  workflow: (id: string) => getJson<WorkflowRecord>("/v1/workflows/" + encodeURIComponent(id)),
+  createWorkflow: (graph: WorkflowRequest) => post<WorkflowRecord>("/v1/workflows", graph),
   health: () => getJson<unknown>("/health"),
   tools: () => getJson<{ tools: Tool[] }>("/v1/tools"),
   decisionStatus: () =>
     getJson<{ configured: boolean }>("/v1/decisions/status"),
-  decide: (goal: string, dataset_id?: string) =>
-    post<ToolDecision>("/v1/decisions/tool", { goal, dataset_id }),
+  decide: (goal: string, dataset_id?: string, secondary_dataset_id?: string) =>
+    post<ToolDecision>("/v1/decisions/tool", { goal, dataset_id, secondary_dataset_id }),
   datasets: () => getJson<{ datasets: DatasetDescriptor[] }>("/v1/datasets"),
   dataset: (id: string) =>
     getJson<DatasetDescriptor>("/v1/datasets/" + encodeURIComponent(id)),

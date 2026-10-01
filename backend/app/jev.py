@@ -33,7 +33,7 @@ def api_key() -> str | None:
     return None
 
 
-def choose_tool(goal: str, tools: list[dict[str, str]], client: httpx.Client | None = None, *, dataset: dict | None = None) -> dict[str, Any]:
+def choose_tool(goal: str, tools: list[dict[str, str]], client: httpx.Client | None = None, *, dataset: dict | None = None, secondary_dataset: dict | None = None) -> dict[str, Any]:
     """Ask Jev to choose one registered logical tool or unsupported.
 
     This is semantic selection only: no GIS calculation or permission check is
@@ -59,6 +59,8 @@ def choose_tool(goal: str, tools: list[dict[str, str]], client: httpx.Client | N
     }
     if dataset is not None:
         payload["state"]["selected_dataset"] = dataset
+    if secondary_dataset is not None:
+        payload["state"]["secondary_dataset"] = secondary_dataset
     owns_client = client is None
     transport = client or httpx.Client(timeout=10)
     try:

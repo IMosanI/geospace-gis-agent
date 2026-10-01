@@ -147,3 +147,45 @@ def test_source_metadata_is_bounded_even_with_many_long_field_names(monkeypatch)
 
     monkeypatch.setattr(main, "choose_tool", choose)
     assert client.post("/v1/decisions/tool", json={"goal": "Describe this", "dataset_id": descriptor["id"]}).status_code == 200
+
+
+@pytest.mark.parametrize('mask_kind,primary', [('polygon',True), ('empty',True), ('point',True), ('polygon',False)])
+def test_secondary_mask_gates_intersection_and_sends_only_metadata(monkeypatch,mask_kind,primary):
+    client=TestClient(main.app)
+    point={'type':'Feature','id':'private-source-id','properties':{'private':'secret-value'},'geometry':{'type':'Point','coordinates':[114,22]}}
+    def upload(features):
+        return client.post('/v1/datasets',json={'name':'Synthetic gate fixture','geojson':{'type':'FeatureCollection','features':features}}).json()['id']
+    source_id=upload([point])
+    polygon={**point,'geometry':{'type':'Polygon','coordinates':[[[113,21],[115,21],[115,23],[113,23],[113,21]]]}}
+    mask_id=upload([] if mask_kind=='empty' else [polygon if mask_kind=='polygon' else point])
+    captured={}
+    def choose(goal,candidates,**metadata):
+        captured.update(candidates=candidates,**metadata)
+        ids=[item['id'] for item in candidates]+['unsupported']
+        return {'choice':'unsupported','confidence':1,'probabilities':{id: int(id=='unsupported') for id in ids},'model':'jev-test','usage':{},'decision_scope':'registered_tool_selection'}
+    monkeypatch.setattr(main,'choose_tool',choose)
+    request={'goal':'Clip source by right mask','secondary_dataset_id':mask_id}
+    if primary: request['dataset_id']=source_id
+    response=client.post('/v1/decisions/tool',json=request)
+    assert response.status_code == 200
+    assert ('vector.intersection' in {item['id'] for item in captured['candidates']}) == (primary and mask_kind in ('polygon','empty'))
+    if primary:
+        assert captured['secondary_dataset']['id'] == mask_id
+        assert captured['dataset']['id'] == source_id
+    text=json.dumps(captured)
+    assert 'secret-value' not in text and 'private-source-id' not in text
+    assert client.get('/v1/runs').json()['runs'] == []
+
+
+def test_unknown_secondary_is_404():
+    assert TestClient(main.app).post('/v1/decisions/tool',json={'goal':'Clip source','secondary_dataset_id':'missing'}).status_code == 404
+
+
+def test_secondary_summary_adapter_uses_metadata_state(monkeypatch):
+    monkeypatch.setattr(jev,'api_key',lambda:'test-key')
+    def respond(request):
+        payload=json.loads(request.content)
+        assert payload['state']['secondary_dataset'] == {'geometry_types':['Polygon'],'feature_count':1}
+        return httpx.Response(200,json={'model':'jev-test','answers':{'tool':{'type':'choice','choice':'vector.intersection','confidence':1,'probabilities':{'vector.intersection':1,'unsupported':0}}}})
+    result=jev.choose_tool('Clip source',[{'id':'vector.intersection','description':'Polygon mask clip'}],httpx.Client(transport=httpx.MockTransport(respond)),dataset={'feature_count':2},secondary_dataset={'geometry_types':['Polygon'],'feature_count':1})
+    assert result['choice']=='vector.intersection'

@@ -356,7 +356,8 @@ svg {
 .tool-row,
 .layer-line,
 .context-line,
-.result-entry {
+.result-entry,
+.workflow-step {
   border-bottom: 1px solid var(--line);
   padding: 8px 3px;
   min-width: 0;
@@ -474,6 +475,30 @@ svg {
 }
 .inline-icon:hover {
   color: var(--accent);
+}
+.workflow-draft > summary {
+  cursor: pointer;
+  min-height: 24px;
+}
+.workflow-draft-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+}
+.workflow-step {
+  margin: 8px 0;
+  padding: 10px 3px;
+}
+.workflow-step.active {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+}
+.workflow-step > code {
+  display: block;
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .context-line {
   display: flex;

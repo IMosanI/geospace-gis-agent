@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from .schemas import DatasetDescriptor, RunRecord
+from .schemas import DatasetDescriptor, RunRecord, WorkflowRecord
 
 
 class Store:
@@ -25,10 +25,43 @@ class Store:
                 );
                 CREATE TABLE IF NOT EXISTS runs (
                     id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL,
-                    artifact_id TEXT NOT NULL REFERENCES artifacts(id)
+                    artifact_id TEXT REFERENCES artifacts(id)
                 );
                 CREATE INDEX IF NOT EXISTS runs_created_at ON runs(created_at DESC);
+                CREATE TABLE IF NOT EXISTS workflows (
+                    id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS workflows_created_at ON workflows(created_at DESC);
             """)
+
+            # Upgrade W1 stores without changing old IDs or records. Failed runs
+            # have no artifact; a nullable FK preserves the atomic success path.
+            columns = connection.execute("PRAGMA table_info(runs)").fetchall()
+            if any(column[1] == "artifact_id" and column[3] for column in columns):
+                connection.executescript("""
+                    CREATE TABLE runs_nullable (
+                        id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL,
+                        artifact_id TEXT REFERENCES artifacts(id)
+                    );
+                    INSERT INTO runs_nullable SELECT * FROM runs;
+                    DROP TABLE runs;
+                    ALTER TABLE runs_nullable RENAME TO runs;
+                    CREATE INDEX runs_created_at ON runs(created_at DESC);
+                """)
+            rows = connection.execute("SELECT record FROM workflows").fetchall()
+            for row in rows:
+                record = WorkflowRecord.model_validate_json(row[0])
+                if record.status != "running":
+                    continue
+                record.status = "failed"
+                record.error = "workflow interrupted by server restart; automatic resume is not supported"
+                record.final_artifact_id = None
+                for step in record.nodes:
+                    if step.status in ("running", "pending"):
+                        step.status = "failed" if step.status == "running" else "skipped"
+                        step.error = record.error
+                connection.execute("UPDATE workflows SET record = ? WHERE id = ?",
+                                   (record.model_dump_json(), record.id))
 
     @contextmanager
     def _connect(self):
@@ -58,11 +91,12 @@ class Store:
             row = connection.execute("SELECT descriptor, geojson FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
         return (DatasetDescriptor.model_validate_json(row[0]), json.loads(row[1])) if row else None
 
-    def save_run(self, record: RunRecord, artifact: dict, media_type: str):
+    def save_run(self, record: RunRecord, artifact: dict | None, media_type: str):
         # Both records become visible together, including after a process restart.
         with self._connect() as connection:
-            connection.execute("INSERT INTO artifacts VALUES (?, ?, ?)",
-                               (record.artifact_id, json.dumps(artifact, ensure_ascii=False, allow_nan=False), media_type))
+            if artifact is not None:
+                connection.execute("INSERT INTO artifacts VALUES (?, ?, ?)",
+                                   (record.artifact_id, json.dumps(artifact, ensure_ascii=False, allow_nan=False), media_type))
             connection.execute("INSERT INTO runs VALUES (?, ?, ?, ?)",
                                (record.id, record.model_dump_json(), record.created_at.isoformat(), record.artifact_id))
 
@@ -80,6 +114,21 @@ class Store:
         with self._connect() as connection:
             row = connection.execute("SELECT body, media_type FROM artifacts WHERE id = ?", (artifact_id,)).fetchone()
         return (json.loads(row[0]), row[1]) if row else None
+
+    def save_workflow(self, record: WorkflowRecord):
+        with self._connect() as connection:
+            connection.execute("INSERT INTO workflows VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",
+                               (record.id, record.model_dump_json(), record.created_at.isoformat()))
+
+    def get_workflow(self, workflow_id: str) -> WorkflowRecord | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT record FROM workflows WHERE id = ?", (workflow_id,)).fetchone()
+        return WorkflowRecord.model_validate_json(row[0]) if row else None
+
+    def list_workflows(self) -> list[WorkflowRecord]:
+        with self._connect() as connection:
+            rows = connection.execute("SELECT record FROM workflows ORDER BY created_at DESC, id LIMIT 20").fetchall()
+        return [WorkflowRecord.model_validate_json(row[0]) for row in rows]
 
 
 @lru_cache(maxsize=1)

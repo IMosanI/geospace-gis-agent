@@ -14,7 +14,7 @@ import type {
   Run,
 } from "../types";
 import { coordinateText, mapArtifact } from "../types";
-import { decodeQueryField, encodeQueryField } from "../lib/workflow";
+import { decodeQueryField, encodeQueryField, polygonMask, type QueryForm } from "../lib/workflow";
 import type { useGeoWorkspace } from "../hooks/useGeoWorkspace";
 export { HelpPanel } from "./HelpPanel";
 type Workspace = ReturnType<typeof useGeoWorkspace>;
@@ -53,7 +53,7 @@ function DatasetSelect({ workspace }: { workspace: Workspace }) {
     </>
   );
 }
-function Descriptor({ dataset }: { dataset: DatasetDescriptor }) {
+function Descriptor({ dataset }: { dataset: Omit<DatasetDescriptor, "id" | "created_at"> & Partial<Pick<DatasetDescriptor, "id" | "created_at">> }) {
   return (
     <table className="data-table">
       <tbody>
@@ -253,8 +253,8 @@ export function ResourcePanel({
               分析成果
               <small>
                 {workspace.artifact?.type === "FeatureCollection"
-                  ? "查询 · " + workspace.artifact.features.length + " 条"
-                  : "缓冲 Polygon"}{" "}
+                  ? "几何成果 · " + workspace.artifact.features.length + " 条"
+                  : workspace.artifact?.type === "Feature" ? workspace.artifact.geometry?.type : "—"}{" "}
                 · 琥珀色
               </small>
             </span>
@@ -288,6 +288,52 @@ export function ResourcePanel({
     />
   );
 }
+export function QueryFields({ form, dataset, onChange }: {
+  form: QueryForm;
+  dataset: DatasetDescriptor | null | undefined;
+  onChange: (patch: Partial<QueryForm>) => void;
+}) {
+  const prefix = useId();
+  const fieldChange = (field: string | null) => {
+    const type = dataset?.fields.find(item => item.name === field)?.type;
+    onChange({ field, value: "", valueType: type === "number" || type === "boolean" || type === "null" ? type : "string" });
+  };
+  return <>
+    <label className="field-label" htmlFor={prefix + "-bbox"}>bbox（西,南,东,北；可留空）</label>
+    <input id={prefix + "-bbox"} className="form-control" placeholder="114.14,22.30,114.19,22.34" value={form.bbox} onChange={event => onChange({bbox: event.target.value})} />
+    <label className="field-label" htmlFor={prefix + "-field"}>属性字段</label>
+    <select id={prefix + "-field"} className="form-control" value={encodeQueryField(form.field)} onChange={event => fieldChange(decodeQueryField(event.target.value))}>
+      <option value="">不筛选属性</option>
+      {form.field !== null && !dataset?.fields.some(field => field.name === form.field) &&
+        <option value={encodeQueryField(form.field)}>{form.field || "（空字符串字段名）"}（数据未含此字段）</option>}
+      {dataset?.fields.map(field => <option key={field.name} value={encodeQueryField(field.name)}>{field.name === "" ? "（空字符串字段名）" : field.name} / {field.type}</option>)}
+    </select>
+    {form.field !== null && <>
+      <label className="field-label" htmlFor={prefix + "-operator"}>运算符</label>
+      <select id={prefix + "-operator"} className="form-control" value={form.operator} onChange={event => onChange({operator: event.target.value as QueryForm["operator"]})}>
+        <option value="eq">eq / 类型一致的等于</option><option value="contains">contains / 字符串包含</option><option value="gte">gte / 大于等于</option><option value="lte">lte / 小于等于</option>
+      </select>
+      <label className="field-label" htmlFor={prefix + "-type"}>比较值类型</label>
+      <select id={prefix + "-type"} className="form-control" value={form.valueType} onChange={event => onChange({valueType: event.target.value as QueryForm["valueType"], value: ""})}>
+        <option value="string">string / 字符串</option><option value="number">number / 数值</option><option value="boolean">boolean / 布尔</option><option value="null">null / 空值</option>
+      </select>
+      <label className="field-label" htmlFor={prefix + "-value"}>比较值{form.valueType === "null" ? "（null）" : ""}</label>
+      {form.valueType === "boolean" ?
+        <select id={prefix + "-value"} className="form-control" value={form.value} onChange={event => onChange({value: event.target.value})}><option value="">选择布尔值</option><option value="true">true</option><option value="false">false</option></select> :
+        <input id={prefix + "-value"} className="form-control" disabled={form.valueType === "null"} type={form.valueType === "number" ? "number" : "text"} step="any" value={form.value} onChange={event => onChange({value: event.target.value})} />}
+    </>}
+  </>;
+}
+function MaskSelect({ workspace }: {workspace: Workspace}) {
+  const id = useId();
+  return <>
+    <label className="field-label" htmlFor={id}>右侧面掩膜 / Jev 第二输入（可选）</label>
+    <select id={id} className="form-control" value={workspace.maskId} onChange={event => workspace.setMaskId(event.target.value)}>
+      <option value="">未配置面掩膜</option>
+      {workspace.datasets.map(dataset => <option key={dataset.id} value={dataset.id} disabled={!polygonMask(dataset)}>{dataset.name} · {dataset.feature_count} 条{polygonMask(dataset) ? "" : "（须为面）"}</option>)}
+    </select>
+  </>;
+}
 export function AnalysisPanel({
   workspace,
   onRun,
@@ -299,19 +345,6 @@ export function AnalysisPanel({
 }) {
   const isBuffer = workspace.toolId === "vector.buffer",
     isQuery = workspace.toolId === "vector.query";
-  const fieldChange = (field: string | null) => {
-    const type = workspace.dataset?.fields.find(
-      (item) => item.name === field,
-    )?.type;
-    workspace.setQuery({
-      field,
-      value: "",
-      valueType:
-        type === "number" || type === "boolean" || type === "null"
-          ? type
-          : "string",
-    });
-  };
   return (
     <div className="analysis-layout">
       <div className="panel-stack analysis-panel">
@@ -337,8 +370,14 @@ export function AnalysisPanel({
           ))}
         </select>
         <DatasetSelect workspace={workspace} />
+        <MaskSelect workspace={workspace} />
         {isBuffer ? (
           <>
+            <label className="field-label" htmlFor="buffer-mode">缓冲来源</label>
+            <select id="buffer-mode" className="form-control" value={workspace.bufferMode} onChange={event => workspace.setBufferMode(event.target.value as "point" | "dataset")}>
+              <option value="point">地图中心点</option><option value="dataset">当前数据 / DataRef</option>
+            </select>
+            {workspace.bufferMode === "point" ? <>
             <div className="context-line">
               <span>中心点</span>
               <strong>{coordinateText(workspace.point)}</strong>
@@ -354,6 +393,7 @@ export function AnalysisPanel({
                 </button>
               )}
             </div>
+            </> : <label className="layer-line"><input type="checkbox" checked={workspace.dissolve} onChange={event => workspace.setDissolve(event.target.checked)} /><span>融合缓冲面 / dissolve</span></label>}
             <div className="section-label spaced">02 / 缓冲参数</div>
             <label className="field-label" htmlFor="distance">
               距离
@@ -378,120 +418,22 @@ export function AnalysisPanel({
                 <option value="m">米</option>
               </select>
             </div>
+            <p className="muted">距离最多 100 km；数据模式最多 1000 条来源。米制投影、来源和融合方式见成果元信息；跨 UTM 分带、半球或过大范围会明确拒绝。</p>
           </>
         ) : isQuery ? (
           <>
             <div className="section-label spaced">02 / 查询条件</div>
-            <label className="field-label" htmlFor="query-bbox">
-              bbox（西,南,东,北；正面积，可留空）
-            </label>
-            <input
-              className="form-control"
-              id="query-bbox"
-              placeholder="114.14,22.30,114.19,22.34"
-              value={workspace.query.bbox}
-              onChange={(event) =>
-                workspace.setQuery({ bbox: event.target.value })
-              }
-            />
-            <label className="field-label" htmlFor="query-field">
-              属性字段（可选择不筛选）
-            </label>
-            <select
-              className="form-control"
-              id="query-field"
-              value={encodeQueryField(workspace.query.field)}
-              onChange={(event) =>
-                fieldChange(decodeQueryField(event.target.value))
-              }
-            >
-              <option value="">不筛选属性</option>
-              {workspace.dataset?.fields.map((field) => (
-                <option key={field.name} value={encodeQueryField(field.name)}>
-                  {field.name === "" ? "（空字符串字段名）" : field.name} /{" "}
-                  {field.type}
-                </option>
-              ))}
-            </select>
-            {workspace.query.field !== null && (
-              <>
-                <label className="field-label" htmlFor="query-operator">
-                  运算符
-                </label>
-                <select
-                  className="form-control"
-                  id="query-operator"
-                  value={workspace.query.operator}
-                  onChange={(event) =>
-                    workspace.setQuery({
-                      operator: event.target
-                        .value as typeof workspace.query.operator,
-                    })
-                  }
-                >
-                  <option value="eq">eq / 类型一致的等于</option>
-                  <option value="contains">contains / 字符串包含</option>
-                  <option value="gte">gte / 大于等于</option>
-                  <option value="lte">lte / 小于等于</option>
-                </select>
-                <label className="field-label" htmlFor="query-value-type">
-                  比较值类型
-                </label>
-                <select
-                  className="form-control"
-                  id="query-value-type"
-                  value={workspace.query.valueType}
-                  onChange={(event) =>
-                    workspace.setQuery({
-                      valueType: event.target
-                        .value as typeof workspace.query.valueType,
-                      value: "",
-                    })
-                  }
-                >
-                  <option value="string">string / 字符串</option>
-                  <option value="number">number / 数值</option>
-                  <option value="boolean">boolean / 布尔</option>
-                  <option value="null">null / 空值</option>
-                </select>
-                <label className="field-label" htmlFor="query-value">
-                  比较值{workspace.query.valueType === "null" ? "（null）" : ""}
-                </label>
-                {workspace.query.valueType === "boolean" ? (
-                  <select
-                    className="form-control"
-                    id="query-value"
-                    value={workspace.query.value}
-                    onChange={(event) =>
-                      workspace.setQuery({ value: event.target.value })
-                    }
-                  >
-                    <option value="">选择布尔值</option>
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
-                ) : (
-                  <input
-                    className="form-control"
-                    id="query-value"
-                    disabled={workspace.query.valueType === "null"}
-                    type={
-                      workspace.query.valueType === "number" ? "number" : "text"
-                    }
-                    step="any"
-                    value={workspace.query.value}
-                    onChange={(event) =>
-                      workspace.setQuery({ value: event.target.value })
-                    }
-                  />
-                )}
-              </>
-            )}
+            <QueryFields form={workspace.query} dataset={workspace.dataset} onChange={workspace.setQuery} />
             <p className="muted">
               bbox
               范围须满足西小于东、南小于北；使用真实几何相交，边界接触计入。条件可组合；全部留空返回全部要素。0
               条命中是成功结果。
             </p>
+          </>
+        ) : workspace.toolId === "vector.intersection" ? (
+          <>
+            <div className="section-label spaced">02 / 面掩膜叠加</div>
+            <p className="muted">当前数据作为 left，右侧面掩膜作为 right。保留实际裁剪后的点、线、面与源属性；边界接触计入，空输入可成功返回 0 条。</p>
           </>
         ) : (
           <>
@@ -584,8 +526,8 @@ export function AnalysisPanel({
           {workspace.busy
             ? "分析运行中…"
             : isBuffer
-              ? "运行点缓冲区"
-              : isQuery
+              ? (workspace.bufferMode === "point" ? "运行点缓冲区" : "运行数据缓冲区")
+              : workspace.toolId === "vector.intersection" ? "执行面掩膜叠加" : isQuery
                 ? "执行数据查询"
                 : "生成数据摘要"}
         </button>
@@ -621,8 +563,8 @@ export function ResultsPanel({
           {artifact.type === "DatasetSummary"
             ? "数据摘要 / JSON"
             : artifact.type === "FeatureCollection"
-              ? "查询成果 / " + artifact.features.length + " 条"
-              : "缓冲区 / Polygon"}
+              ? "几何成果 / " + artifact.features.length + " 条"
+              : "几何成果 / " + artifact.geometry?.type}
         </strong>
         <dl className="result-metadata">
           <dt>任务 ID</dt>
@@ -672,7 +614,7 @@ export function InspectPanel({
             <code>{run.tool_id}</code>
           </div>
           {artifact.type === "DatasetSummary" ? (
-            <Descriptor dataset={artifact.dataset} />
+            <SummaryDetails artifact={artifact} />
           ) : artifact.type === "FeatureCollection" ? (
             <>
               <p className="muted">
@@ -695,6 +637,10 @@ export function InspectPanel({
     </div>
   );
 }
+function SummaryDetails({artifact}: {artifact: Extract<Artifact, {type: "DatasetSummary"}>}) {
+  return <>{artifact.dataset ? <Descriptor dataset={artifact.dataset} /> : artifact.summary ? <Descriptor dataset={artifact.summary} /> : <p className="muted">摘要缺少描述信息。</p>}
+    {artifact.source && <p className="muted">来源：{JSON.stringify(artifact.source)}</p>}</>;
+}
 function AttributeTable({ data }: { data: FeatureCollection }) {
   const fields = Array.from(
     new Set(
@@ -709,7 +655,7 @@ function AttributeTable({ data }: { data: FeatureCollection }) {
       </p>
       {!data.features.length ? (
         <p className="message" role="status">
-          0 条要素。查询零命中仍为成功。
+          0 条要素。空成果仍为成功；地图不定位虚构范围。
         </p>
       ) : (
         <table className="data-table attribute-table">
@@ -828,13 +774,13 @@ export function BottomPanel({
           activeData ? (
             <>
               {activeData.type === "DatasetSummary" ? (
-                <Descriptor dataset={activeData.dataset} />
+                <SummaryDetails artifact={activeData} />
               ) : (
                 collection && <AttributeTable data={collection} />
               )}{" "}
               {!isInput && artifact?.type === "FeatureCollection" && (
                 <p className="muted">
-                  查询元信息：{JSON.stringify(artifact.metadata)}
+                  成果元信息：{JSON.stringify(artifact.metadata)}
                 </p>
               )}
             </>
