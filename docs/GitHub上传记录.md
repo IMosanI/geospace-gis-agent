@@ -13,3 +13,5 @@ Git 配置新增 remote.origin.url / fetch 与 branch.main.remote / merge，用�
 GitHub Actions 检查配置将运行后端测试和前端工作流测试/构建，不调用真实 Jev，不需要 API 密钥。动作版本固定到核对过的提交 SHA。最终上传结果与自动检查状态记录在项目进度表及本轮验收记录中。
 
 Web-W1 实现提交 5b596a6 已推送至 main。[Project checks / 36700453587](https://github.com/IMosanI/geospace-gis-agent/actions/runs/36700453587) 的后端与前端作业均成功。纯文档后续提交由 paths-ignore 排除重复检查，代码变化仍自动检查。
+
+2026-10-01 Web-W2 实现提交 a1c0bb9 已推送。[Project checks / 36877146322](https://github.com/IMosanI/geospace-gis-agent/actions/runs/36877146322) 后端与前端均成功；199 后端测试、19 前端检查和构建通过，Web 及重启取回证据见 Web阶段W2验收记录.md。项目进度表已更新为 P1.6。
