@@ -27,6 +27,7 @@ type Props = {
   onSelect: (point: Position) => void;
   onMetrics: (coordinate: Position | null, zoom: number) => void;
   picking: boolean;
+  onUserNavigate: () => void;
 };
 const empty = { type: "FeatureCollection" as const, features: [] };
 
@@ -41,6 +42,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
     onSelect,
     onMetrics,
     picking,
+    onUserNavigate,
   },
   ref,
 ) {
@@ -49,7 +51,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
   const mapReady = useRef(false);
   const pendingFit = useRef<MapData | null>(null);
   const fitFrame = useRef<number | null>(null);
-  const callbacks = useRef({ onSelect, onMetrics });
+  const callbacks = useRef({ onSelect, onMetrics, picking, onUserNavigate });
   const data = useRef({
     point,
     artifact,
@@ -58,7 +60,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
     showPoint,
     showBuffer,
   });
-  callbacks.current = { onSelect, onMetrics };
+  callbacks.current = { onSelect, onMetrics, picking, onUserNavigate };
   data.current = {
     point,
     artifact,
@@ -260,8 +262,13 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
       sync();
       applyPendingFit();
     });
+    const userNavigation = (event: maplibregl.MapMovementEvent) => {
+      if (event.originalEvent) {cancelPendingFit(); callbacks.current.onUserNavigate();}
+    };
+    map.on("movestart", userNavigation);
+    map.on("zoomstart", userNavigation);
     map.on("click", (event) =>
-      callbacks.current.onSelect([event.lngLat.lng, event.lngLat.lat]),
+      callbacks.current.picking && callbacks.current.onSelect([event.lngLat.lng, event.lngLat.lat]),
     );
     map.on("mousemove", (event) =>
       callbacks.current.onMetrics(
@@ -298,7 +305,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
         ref={container}
         className="map-canvas"
         role="application"
-        aria-label="交互地图，点击选择缓冲区中心点"
+        aria-label="交互地图，选点模式下点击选择缓冲区中心点"
       />
     </div>
   );

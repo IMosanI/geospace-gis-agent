@@ -27,15 +27,16 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && open !== null) {
         event.preventDefault();
+        event.stopPropagation();
         setOpen(null);
         buttons.current[open]?.focus();
       }
     };
     document.addEventListener("pointerdown", onOutside);
-    document.addEventListener("keydown", onEscape);
+    document.addEventListener("keydown", onEscape, true);
     return () => {
       document.removeEventListener("pointerdown", onOutside);
-      document.removeEventListener("keydown", onEscape);
+      document.removeEventListener("keydown", onEscape, true);
     };
   }, [open]);
 

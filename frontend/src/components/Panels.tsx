@@ -3,7 +3,6 @@ import {
   Download,
   LocateFixed,
   MousePointer2,
-  Play,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -14,7 +13,7 @@ import type {
   Run,
 } from "../types";
 import { coordinateText, mapArtifact } from "../types";
-import { decodeQueryField, encodeQueryField, polygonMask, type QueryForm } from "../lib/workflow";
+import { decodeQueryField, encodeQueryField, type QueryForm } from "../lib/workflow";
 import type { useGeoWorkspace } from "../hooks/useGeoWorkspace";
 export { HelpPanel } from "./HelpPanel";
 type Workspace = ReturnType<typeof useGeoWorkspace>;
@@ -324,217 +323,6 @@ export function QueryFields({ form, dataset, onChange }: {
     </>}
   </>;
 }
-function MaskSelect({ workspace }: {workspace: Workspace}) {
-  const id = useId();
-  return <>
-    <label className="field-label" htmlFor={id}>右侧面掩膜 / Jev 第二输入（可选）</label>
-    <select id={id} className="form-control" value={workspace.maskId} onChange={event => workspace.setMaskId(event.target.value)}>
-      <option value="">未配置面掩膜</option>
-      {workspace.datasets.map(dataset => <option key={dataset.id} value={dataset.id} disabled={!polygonMask(dataset)}>{dataset.name} · {dataset.feature_count} 条{polygonMask(dataset) ? "" : "（须为面）"}</option>)}
-    </select>
-  </>;
-}
-export function AnalysisPanel({
-  workspace,
-  onRun,
-  onSelectMode,
-}: {
-  workspace: Workspace;
-  onRun: () => void;
-  onSelectMode: () => void;
-}) {
-  const isBuffer = workspace.toolId === "vector.buffer",
-    isQuery = workspace.toolId === "vector.query";
-  return (
-    <div className="analysis-layout">
-      <div className="panel-stack analysis-panel">
-        <div className="section-label">01 / 工具与数据</div>
-        <label className="field-label" htmlFor="active-tool">
-          分析工具
-        </label>
-        <select
-          className="form-control"
-          id="active-tool"
-          value={workspace.toolId}
-          onChange={(event) => workspace.setToolId(event.target.value)}
-        >
-          {!workspace.tools.some((tool) => tool.id === workspace.toolId) && (
-            <option value={workspace.toolId}>
-              {workspace.toolId}（未连接）
-            </option>
-          )}
-          {workspace.tools.map((tool) => (
-            <option key={tool.id} value={tool.id}>
-              {tool.name} / {tool.id}
-            </option>
-          ))}
-        </select>
-        <DatasetSelect workspace={workspace} />
-        <MaskSelect workspace={workspace} />
-        {isBuffer ? (
-          <>
-            <label className="field-label" htmlFor="buffer-mode">缓冲来源</label>
-            <select id="buffer-mode" className="form-control" value={workspace.bufferMode} onChange={event => workspace.setBufferMode(event.target.value as "point" | "dataset")}>
-              <option value="point">地图中心点</option><option value="dataset">当前数据 / DataRef</option>
-            </select>
-            {workspace.bufferMode === "point" ? <>
-            <div className="context-line">
-              <span>中心点</span>
-              <strong>{coordinateText(workspace.point)}</strong>
-            </div>
-            <div className="panel-actions">
-              <button onClick={onSelectMode}>
-                <MousePointer2 size={14} />
-                在地图上选点
-              </button>
-              {workspace.point && (
-                <button onClick={() => workspace.selectPoint(null)}>
-                  清除选择
-                </button>
-              )}
-            </div>
-            </> : <label className="layer-line"><input type="checkbox" checked={workspace.dissolve} onChange={event => workspace.setDissolve(event.target.checked)} /><span>融合缓冲面 / dissolve</span></label>}
-            <div className="section-label spaced">02 / 缓冲参数</div>
-            <label className="field-label" htmlFor="distance">
-              距离
-            </label>
-            <div className="distance-control">
-              <input
-                id="distance"
-                type="number"
-                min="0.001"
-                step="any"
-                value={workspace.distance}
-                onChange={(event) => workspace.setDistance(event.target.value)}
-              />
-              <select
-                aria-label="距离单位"
-                value={workspace.unit}
-                onChange={(event) =>
-                  workspace.setUnit(event.target.value as "km" | "m")
-                }
-              >
-                <option value="km">千米</option>
-                <option value="m">米</option>
-              </select>
-            </div>
-            <p className="muted">距离最多 100 km；数据模式最多 1000 条来源。米制投影、来源和融合方式见成果元信息；跨 UTM 分带、半球或过大范围会明确拒绝。</p>
-          </>
-        ) : isQuery ? (
-          <>
-            <div className="section-label spaced">02 / 查询条件</div>
-            <QueryFields form={workspace.query} dataset={workspace.dataset} onChange={workspace.setQuery} />
-            <p className="muted">
-              bbox
-              范围须满足西小于东、南小于北；使用真实几何相交，边界接触计入。条件可组合；全部留空返回全部要素。0
-              条命中是成功结果。
-            </p>
-          </>
-        ) : workspace.toolId === "vector.intersection" ? (
-          <>
-            <div className="section-label spaced">02 / 面掩膜叠加</div>
-            <p className="muted">当前数据作为 left，右侧面掩膜作为 right。保留实际裁剪后的点、线、面与源属性；边界接触计入，空输入可成功返回 0 条。</p>
-          </>
-        ) : (
-          <>
-            <div className="section-label spaced">02 / 数据摘要</div>
-            <p className="muted">
-              读取选定数据的要素数、几何、字段类型、范围与版本。产物是 JSON
-              摘要。
-            </p>
-          </>
-        )}
-        <label className="field-label spaced" htmlFor="prompt">
-          任务描述
-        </label>
-        <textarea
-          id="prompt"
-          rows={3}
-          value={workspace.prompt}
-          placeholder="例如：查询医院设施；查看数据字段；生成缓冲区"
-          onChange={(event) => workspace.setPrompt(event.target.value)}
-        />
-        <p className="muted">
-          Jev 会把任务文字与选定数据的简短元信息发送至
-          TypeSafe。用户输入的文字可能包含坐标。完整要素与属性不发送；建议会切换工具表单，参数仍由表单确定，运行需要显式点击。
-        </p>
-        <button
-          className="wide-button secondary"
-          onClick={() => void workspace.identify()}
-          disabled={
-            !workspace.jevConfigured ||
-            workspace.decisionBusy ||
-            workspace.dataBusy
-          }
-        >
-          {workspace.decisionBusy
-            ? "Jev 识别中…"
-            : workspace.jevConfigured
-              ? "Jev 识别工具"
-              : "Jev 未配置"}
-        </button>
-        {workspace.decision && (
-          <div className="decision-line">
-            {workspace.decision.choice === "unsupported"
-              ? "当前注册工具不支持该描述"
-              : "匹配：" + workspace.decision.choice + " · 等待显式运行"}
-            <details>
-              <summary>识别详情</summary>
-              <dl>
-                <dt>模型</dt>
-                <dd>{workspace.decision.model}</dd>
-                <dt>置信度</dt>
-                <dd>{Math.round(workspace.decision.confidence * 100)}%</dd>
-                <dt>决策范围</dt>
-                <dd>{workspace.decision.decision_scope}</dd>
-              </dl>
-              <p className="muted">置信度描述候选分布，不代表任务成功率。</p>
-            </details>
-          </div>
-        )}
-        {workspace.decisionError && (
-          <p className="message error" role="alert">
-            {workspace.decisionError}
-          </p>
-        )}
-      </div>
-      <div className="analysis-footer">
-        {(workspace.error || workspace.run) && (
-          <div className="analysis-feedback">
-            {workspace.error && (
-              <p className="message error" role="alert">
-                {workspace.error}
-              </p>
-            )}
-            {workspace.run && (
-              <p className="message" role="status">
-                任务 {workspace.run.id} · {workspace.run.status}
-              </p>
-            )}
-          </div>
-        )}
-        <button
-          className="wide-button primary"
-          onClick={onRun}
-          disabled={
-            workspace.busy ||
-            workspace.dataBusy ||
-            workspace.service !== "online"
-          }
-        >
-          <Play size={15} />
-          {workspace.busy
-            ? "分析运行中…"
-            : isBuffer
-              ? (workspace.bufferMode === "point" ? "运行点缓冲区" : "运行数据缓冲区")
-              : workspace.toolId === "vector.intersection" ? "执行面掩膜叠加" : isQuery
-                ? "执行数据查询"
-                : "生成数据摘要"}
-        </button>
-      </div>
-    </div>
-  );
-}
 export function ResultsPanel({
   workspace,
   onFocus,
@@ -548,15 +336,15 @@ export function ResultsPanel({
   if (!artifact || !run)
     return (
       <div className="panel-stack">
-        <div className="section-label">本次成果</div>
-        <p className="muted">暂无成果。在分析面板选择工具与参数并显式运行。</p>
+        <div className="section-label">当前查看成果</div>
+        <p className="muted">暂无选定成果。从处理菜单打开工具、显式运行后查看成果。</p>
       </div>
     );
   const geographic = mapArtifact(artifact);
   return (
     <div className="panel-stack">
       <div className="section-label">
-        本次成果 <span>成功</span>
+        当前查看成果 <span>成功</span>
       </div>
       <div className="result-entry">
         <strong>

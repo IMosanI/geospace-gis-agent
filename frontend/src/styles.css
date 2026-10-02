@@ -1109,3 +1109,18 @@ textarea::placeholder {
     max-width: 80px;
   }
 }
+
+/* Independent tool inputs and shared artifact browsing. */
+.tool-source { min-width: 0; }
+.source-metadata { color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; padding: 7px 9px; border-left: 2px solid var(--line-strong); }
+.last-run-block { border-top: 1px solid var(--line-strong); padding-top: 14px; margin-top: 15px; }
+.toolbox-entry, .history-entry { border: 1px solid var(--line-strong); padding: 12px; margin-top: 10px; }
+.history-entry strong, .history-entry code, .history-entry small { display: block; overflow-wrap: anywhere; margin-bottom: 7px; }
+.history-entry small { color: var(--muted); }
+.picking-banner { position: absolute; left: 14px; top: 12px; display: flex; align-items: center; gap: 14px; z-index: 4; background: #101010; padding: 10px 12px; border: 1px solid var(--accent); }
+.picking-banner button { background: #242424; border: 1px solid var(--line-strong); padding: 6px 9px; }
+.execution-history { border-top: 1px solid var(--line-strong); }
+.tool-form-layout .analysis-footer { flex: none; }
+
+.window-tray { position: absolute; left: 46px; right: 46px; bottom: 8px; z-index: 36; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.window-tray button { pointer-events: auto; border: 1px solid #515151; background: #151515; padding: 8px 12px; border-bottom: 2px solid var(--accent); }

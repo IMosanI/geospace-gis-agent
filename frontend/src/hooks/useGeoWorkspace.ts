@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import {
-  DEFAULT_QUERY,
   DEFAULT_WORKFLOW,
   buildWorkflow,
-  bufferDistance,
   expectedArtifact,
   polygonMask,
   resultGate,
   type WorkflowForm,
-  exportPayload,
-  queryInput,
-  validateUpload,
   type QueryForm,
+  exportPayload,
+  validateUpload,
 } from "../lib/workflow";
 import type {
   Artifact,
@@ -36,14 +33,10 @@ export function useGeoWorkspace() {
     serviceRevision = useRef(0),
     logId = useRef(0);
   const [point, setPoint] = useState<Position | null>(null);
-  const [distance, setDistanceState] = useState("1");
-  const [unit, setUnitState] = useState<"km" | "m">("km");
   const [prompt, setPromptState] = useState("");
-  const [toolId, setToolIdState] = useState("vector.buffer");
-  const [query, setQueryState] = useState<QueryForm>(DEFAULT_QUERY);
-  const [bufferMode, setBufferModeState] = useState<"point" | "dataset">("point");
-  const [dissolve, setDissolveState] = useState(true);
   const [maskId, setMaskIdState] = useState("");
+  const [decisionSourceId, setDecisionSourceState] = useState("");
+  const workflowRevision = useRef(0);
   const [workflowForm, setWorkflowFormState] = useState<WorkflowForm>(DEFAULT_WORKFLOW);
   const [workflow, setWorkflow] = useState<WorkflowRecord | null>(null);
   const [workflowBusy, setWorkflowBusy] = useState(false);
@@ -90,11 +83,6 @@ export function useGeoWorkspace() {
     setArtifact(null);
     setError("");
     setBusy(false);
-    setWorkflow(null);
-    setWorkflowBusy(false);
-    setWorkflowError("");
-    setSelectedStep("");
-    setStepBusy(false);
   }, []);
   const clearDecision = useCallback(() => {
     decisionRevision.current++;
@@ -105,76 +93,44 @@ export function useGeoWorkspace() {
   const selectPoint = useCallback(
     (next: Position | null) => {
       setPoint(next);
-      clearResult();
+      clearDecision();
       addLog(
         next
           ? "已选择中心点 " + next[1].toFixed(5) + ", " + next[0].toFixed(5)
           : "已清除中心点",
       );
     },
-    [clearResult, addLog],
+    [clearDecision, addLog],
   );
-  const setDistance = useCallback(
-    (next: string) => {
-      setDistanceState(next);
-      clearResult();
-    },
-    [clearResult],
-  );
-  const setUnit = useCallback(
-    (next: "km" | "m") => {
-      setUnitState(next);
-      clearResult();
-    },
-    [clearResult],
-  );
-  const setPrompt = useCallback(
-    (next: string) => {
-      setPromptState(next);
-      clearDecision();
-      clearResult();
-    },
-    [clearDecision, clearResult],
-  );
-  const setToolId = useCallback(
-    (next: string) => {
-      setToolIdState(next);
-      clearDecision();
-      clearResult();
-    },
-    [clearDecision, clearResult],
-  );
-  const setQuery = useCallback(
-    (patch: Partial<QueryForm>) => {
-      setQueryState((previous) => ({ ...previous, ...patch }));
-      clearResult();
-    },
-    [clearResult],
-  );
-  const setBufferMode = useCallback((mode: "point" | "dataset") => {
-    setBufferModeState(mode); clearResult();
-  }, [clearResult]);
-  const setDissolve = useCallback((value: boolean) => {
-    setDissolveState(value); clearResult();
-  }, [clearResult]);
+  const setPrompt = useCallback((next: string) => {
+    setPromptState(next); clearDecision();
+  }, [clearDecision]);
   const setMaskId = useCallback((id: string) => {
-    setMaskIdState(id); clearResult(); clearDecision();
-  }, [clearResult, clearDecision]);
+    setMaskIdState(id); clearDecision();
+  }, [clearDecision]);
+  const setDecisionSourceId = useCallback((id: string) => {
+    setDecisionSourceState(id); clearDecision();
+  }, [clearDecision]);
+  const markViewChange = useCallback(() => { resultRevision.current.next(); setStepBusy(false); }, []);
+  const publishResult = useCallback((nextRun: Run, nextArtifact: Artifact) => {
+    resultRevision.current.next();
+    setRun(nextRun); setArtifact(nextArtifact); setAttributeView("result");
+  }, []);
   const setWorkflowForm = useCallback((patch: Partial<WorkflowForm>) => {
     setWorkflowFormState(previous => ({ ...previous, ...patch }));
-    clearResult(); clearDecision();
-  }, [clearResult, clearDecision]);
+    markViewChange(); clearDecision();
+  }, [markViewChange, clearDecision]);
   const setWorkflowQuery = useCallback((side: "source" | "target", patch: Partial<QueryForm>) => {
     setWorkflowFormState(previous => {
       const key = side === "source" ? "sourceQuery" : "targetQuery";
       return { ...previous, [key]: { ...previous[key], ...patch } };
     });
-    clearResult(); clearDecision();
-  }, [clearResult, clearDecision]);
+    markViewChange(); clearDecision();
+  }, [markViewChange, clearDecision]);
   const useWorkflowSample = useCallback(() => {
     setWorkflowFormState({ ...DEFAULT_WORKFLOW, sourceId: datasetId, targetId: datasetId });
-    clearResult(); clearDecision();
-  }, [datasetId, clearResult, clearDecision]);
+    markViewChange(); clearDecision();
+  }, [datasetId, markViewChange, clearDecision]);
   const refreshWorkflows = useCallback(async () => {
     const revision = ++historyRevision.current;
     setHistoryBusy(true); setHistoryError("");
@@ -207,12 +163,11 @@ export function useGeoWorkspace() {
   const selectDataset = useCallback(
     async (id: string) => {
       const revision = ++dataRevision.current;
-      clearResult();
+      resultRevision.current.next();
       clearDecision();
       setDatasetId(id);
       setDataset(null);
       setInputData(null);
-      setQueryState(DEFAULT_QUERY);
       setDataError("");
       setDataBusy(!!id);
       setAttributeView("input");
@@ -257,7 +212,6 @@ export function useGeoWorkspace() {
       setDatasetId(description.id);
       setDataset(description);
       setInputData(features);
-      setQueryState(DEFAULT_QUERY);
       setAttributeView("input");
       addLog(
         "导入成功：" +
@@ -272,7 +226,7 @@ export function useGeoWorkspace() {
   );
   const startImport = useCallback(() => {
     const revision = ++dataRevision.current;
-    clearResult();
+    resultRevision.current.next();
     clearDecision();
     setDataBusy(true);
     setDataError("");
@@ -322,14 +276,8 @@ export function useGeoWorkspace() {
     dataRevision.current++;
     setDataBusy(false);
     setPoint(null);
-    setDistanceState("1");
-    setUnitState("km");
-    setPromptState("");
-    setToolIdState("vector.buffer");
-    setQueryState(DEFAULT_QUERY);
-    setBufferModeState("point");
-    setDissolveState(true);
-    setMaskIdState("");
+    setPromptState(""); setMaskIdState(""); setDecisionSourceState("");
+    workflowRevision.current++; setWorkflow(null); setWorkflowBusy(false); setWorkflowError(""); setSelectedStep(""); setStepBusy(false);
     setWorkflowFormState(DEFAULT_WORKFLOW);
     setDatasetId("");
     setDataset(null);
@@ -366,9 +314,10 @@ export function useGeoWorkspace() {
       dataRevision.current++;
       catalogRevision.current++;
       historyRevision.current++;
+      workflowRevision.current++;
     };
   }, [refreshService]);
-  const identify = useCallback(async () => {
+  const identify = useCallback(async (onChosen?: (id: string) => void) => {
     const goal = prompt.trim();
     if (!goal) {
       setDecisionError("请先输入任务描述。");
@@ -378,15 +327,15 @@ export function useGeoWorkspace() {
     setDecision(null);
     setDecisionError("");
     setDecisionBusy(true);
-    addLog("已提交 Jev 工具识别" + (dataset ? "（含选定数据元信息）" : ""));
+    const source = datasets.find(item => item.id === decisionSourceId);
+    addLog("已提交 Jev 工具识别" + (source ? "（含选定数据元信息）" : ""));
     try {
       const mask = datasets.find(item => item.id === maskId);
-      const result = await api.decide(goal, dataset?.id, polygonMask(mask) && dataset ? maskId : undefined);
+      const result = await api.decide(goal, source?.id, polygonMask(mask) && source ? maskId : undefined);
       if (revision !== decisionRevision.current) return;
       setDecision(result);
       if (tools.some((tool) => tool.id === result.choice)) {
-        setToolIdState(result.choice);
-        clearResult();
+        onChosen?.(result.choice);
       }
       addLog(
         "Jev 返回：" + result.choice,
@@ -400,110 +349,14 @@ export function useGeoWorkspace() {
     } finally {
       if (revision === decisionRevision.current) setDecisionBusy(false);
     }
-  }, [prompt, dataset, datasets, maskId, tools, clearResult, addLog]);
-  const execute = useCallback(
-    async (onSuccess: (result: Artifact) => void) => {
-      let input: Record<string, unknown>;
-      try {
-        if (service !== "online") throw new Error("服务未连接，请重试连接。");
-        if (!tools.some((tool) => tool.id === toolId))
-          throw new Error("服务未注册当前工具。");
-        if (toolId === "vector.buffer") {
-          const numeric = bufferDistance(distance, unit);
-          if (bufferMode === "point") {
-            if (!point) throw new Error("请先在地图上选择中心点。");
-            input = { geometry: { type: "Point", coordinates: point }, distance: numeric, unit };
-          } else {
-            if (!dataset || dataBusy) throw new Error("请先选择并加载数据。");
-            input = { source: { kind: "dataset", id: dataset.id }, distance: numeric, unit, dissolve };
-          }
-        } else {
-          if (!dataset || dataBusy) throw new Error("请先选择并加载数据。");
-          if (toolId === "vector.intersection") {
-            const mask = datasets.find(item => item.id === maskId);
-            if (!polygonMask(mask)) throw new Error("请选择 Polygon / MultiPolygon 面掩膜（可为空集）。");
-            input = { left: { kind: "dataset", id: dataset.id }, right: { kind: "dataset", id: maskId } };
-          } else input = toolId === "data.describe" ? { dataset_id: dataset.id } : queryInput(dataset.id, query);
-        }
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "参数错误");
-        return;
-      }
-      clearResult(); clearDecision();
-      const revision = resultRevision.current.next();
-      setBusy(true);
-      setError("");
-      setArtifact(null);
-      setRun(null);
-      addLog("已提交任务：" + toolId);
-      try {
-        const created = await api.createRun(toolId, input, prompt);
-        if (!resultRevision.current.current(revision)) return;
-        setRun(created);
-        let completed = created;
-        for (
-          let attempt = 0;
-          !["succeeded", "failed"].includes(completed.status) && attempt < 30;
-          attempt++
-        ) {
-          await new Promise((resolve) => window.setTimeout(resolve, 800));
-          if (!resultRevision.current.current(revision)) return;
-          completed = await api.run(created.id);
-          if (!resultRevision.current.current(revision)) return;
-          setRun(completed);
-        }
-        if (completed.status !== "succeeded" || !completed.artifact_id)
-          throw new Error(completed.error || "任务尚未完成。");
-        const result = await api.artifact(completed.artifact_id);
-        if (!resultRevision.current.current(revision)) return;
-        if (!expectedArtifact(toolId, result, bufferMode))
-          throw new Error("服务返回的成果类型与工具不一致。");
-        setArtifact(result);
-        setAttributeView("result");
-        addLog(
-          "分析成功 · " +
-            completed.id +
-            (result.type === "FeatureCollection"
-              ? " · 命中 " + result.features.length + " 条"
-              : ""),
-          "success",
-        );
-        onSuccess(result);
-      } catch (cause) {
-        if (!resultRevision.current.current(revision)) return;
-        const message = cause instanceof Error ? cause.message : "分析失败";
-        setError(message);
-        addLog("分析失败：" + message, "error");
-      } finally {
-        if (resultRevision.current.current(revision)) setBusy(false);
-      }
-    },
-    [
-      point,
-      bufferMode,
-      dissolve,
-      maskId,
-      datasets,
-      distance,
-      unit,
-      prompt,
-      service,
-      tools,
-      toolId,
-      dataset,
-      dataBusy,
-      query,
-      clearResult,
-      clearDecision,
-      addLog,
-    ],
-  );
-  const loadWorkflowStep = useCallback(async (record: WorkflowRecord, step: WorkflowStep, onSuccess: (result: Artifact) => void) => {
+  }, [prompt, decisionSourceId, datasets, maskId, tools, addLog]);
+  const loadWorkflowStep = useCallback(async (record: WorkflowRecord, step: WorkflowStep, onSuccess: (result: Artifact) => void, preserveRequest = false) => {
+    if (!preserveRequest) {workflowRevision.current++; setWorkflowBusy(false);}
     clearDecision();
     const revision = resultRevision.current.next();
-    setWorkflowBusy(false); setBusy(false); setStepBusy(true);
+    setStepBusy(true);
     setWorkflow(record); setSelectedStep(step.id);
-    setRun(null); setArtifact(null); setError(""); setWorkflowError("");
+    setWorkflowError("");
     if (!step.artifact_id || !step.run_id || step.status !== "succeeded") {
       setStepBusy(false); return;
     }
@@ -534,42 +387,44 @@ export function useGeoWorkspace() {
       setWorkflowError(cause instanceof Error ? cause.message : "流程参数错误"); return;
     }
     clearResult(); clearDecision();
-    const revision = resultRevision.current.next();
-    setWorkflowBusy(true);
+    const viewRevision = resultRevision.current.next();
+    const revision = ++workflowRevision.current;
+    setWorkflowBusy(true); setWorkflowError(""); setSelectedStep("");
     addLog("已提交四步流程（同步请求）");
     try {
       const record = await api.createWorkflow(graph);
       // Saving history is independent of which form or result is currently selected.
+      if (revision !== workflowRevision.current) return;
       void refreshWorkflows();
-      if (!resultRevision.current.current(revision)) return;
       setWorkflow(record);
       addLog("流程 " + record.id + " · " + record.status, record.status === "succeeded" ? "success" : "error");
       if (record.status === "failed") { setWorkflowError(record.error || "流程失败；请检查各步状态。"); return; }
       const final = record.nodes.find(step => !!step.artifact_id && step.artifact_id === record.final_artifact_id);
-      if (final) await loadWorkflowStep(record, final, onSuccess);
+      if (final && resultRevision.current.current(viewRevision)) await loadWorkflowStep(record, final, onSuccess, true);
     } catch (cause) {
-      if (resultRevision.current.current(revision)) setWorkflowError(cause instanceof Error ? cause.message : "流程请求失败");
+      if (revision === workflowRevision.current) setWorkflowError(cause instanceof Error ? cause.message : "流程请求失败");
     } finally {
-      if (resultRevision.current.current(revision)) setWorkflowBusy(false);
+      if (revision === workflowRevision.current) setWorkflowBusy(false);
     }
   }, [workflowForm, service, tools, datasets, clearResult, clearDecision, addLog, refreshWorkflows, loadWorkflowStep]);
   const selectWorkflow = useCallback(async (id: string, onSuccess: (result: Artifact) => void) => {
-    clearResult(); clearDecision();
-    if (!id) return;
-    const revision = resultRevision.current.next();
-    setWorkflowBusy(true);
+    markViewChange(); clearDecision();
+    const revision = ++workflowRevision.current;
+    if (!id) {setWorkflowBusy(false); setWorkflow(null); setSelectedStep(""); return;}
+    const view = resultRevision.current.next();
+    setWorkflowBusy(true); setWorkflowError(""); setSelectedStep("");
     try {
       const record = await api.workflow(id);
-      if (!resultRevision.current.current(revision)) return;
+      if (revision !== workflowRevision.current) return;
       setWorkflow(record);
       const final = record.nodes.find(step => step.artifact_id === record.final_artifact_id && step.artifact_id);
-      if (final) await loadWorkflowStep(record, final, onSuccess);
+      if (final && resultRevision.current.current(view)) await loadWorkflowStep(record, final, onSuccess, true);
     } catch (cause) {
-      if (resultRevision.current.current(revision)) setWorkflowError(cause instanceof Error ? cause.message : "保存流程读取失败");
+      if (revision === workflowRevision.current) setWorkflowError(cause instanceof Error ? cause.message : "保存流程读取失败");
     } finally {
-      if (resultRevision.current.current(revision)) setWorkflowBusy(false);
+      if (revision === workflowRevision.current) setWorkflowBusy(false);
     }
-  }, [clearResult, clearDecision, loadWorkflowStep]);
+  }, [markViewChange, clearDecision, loadWorkflowStep]);
   const download = useCallback(() => {
     if (!artifact) return;
     const json = artifact.type === "DatasetSummary";
@@ -587,16 +442,12 @@ export function useGeoWorkspace() {
     }
   }, [inputData, datasetId, addLog]);
   return {
-    bufferMode, setBufferMode, dissolve, setDissolve, maskId, setMaskId,
+    maskId, setMaskId, decisionSourceId, setDecisionSourceId, clearDecision, markViewChange, publishResult,
     workflowForm, setWorkflowForm, setWorkflowQuery, useWorkflowSample,
     workflow, workflowBusy, workflowError, workflows, historyBusy, historyError,
     selectedStep, stepBusy, refreshWorkflows, executeWorkflow, selectWorkflow, loadWorkflowStep,
     point,
-    distance,
-    unit,
     prompt,
-    toolId,
-    query,
     tools,
     service,
     jevConfigured,
@@ -617,11 +468,7 @@ export function useGeoWorkspace() {
     attributeView,
     setAttributeView,
     selectPoint,
-    setDistance,
-    setUnit,
     setPrompt,
-    setToolId,
-    setQuery,
     selectDataset,
     uploadFile,
     loadSample,
@@ -630,7 +477,6 @@ export function useGeoWorkspace() {
     reset,
     refreshService,
     identify,
-    execute,
     download,
     downloadInput,
     addLog,

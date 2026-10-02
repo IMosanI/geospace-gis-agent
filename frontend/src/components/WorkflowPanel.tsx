@@ -53,7 +53,7 @@ export function WorkflowPanel({workspace, onRun, onResult}: {
       <details className="workflow-draft" open={draftOpen} onToggle={event => setDraftOpen(event.currentTarget.open)}>
       <summary className="section-label">01 / 待执行模板<span>{draftOpen ? "− 收起" : "+ 展开"}</span></summary>
       <div className="workflow-draft-fields">
-      <p className="muted">显式表单构建受约束任务图。修改任一输入即清除旧执行结果；每次运行生成服务端保存记录。</p>
+      <p className="muted">显式表单构建受约束任务图。待执行草稿与已保存记录独立；每次运行生成服务端保存记录。</p>
       <label className="field-label" htmlFor={id + "-name"}>流程名称</label>
       <input id={id + "-name"} className="form-control" value={form.name} onChange={event => workspace.setWorkflowForm({name: event.target.value})} />
       <div className="panel-actions">
