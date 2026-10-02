@@ -15,3 +15,5 @@ GitHub Actions 检查配置将运行后端测试和前端工作流测试/构建�
 Web-W1 实现提交 5b596a6 已推送至 main。[Project checks / 36700453587](https://github.com/IMosanI/geospace-gis-agent/actions/runs/36700453587) 的后端与前端作业均成功。纯文档后续提交由 paths-ignore 排除重复检查，代码变化仍自动检查。
 
 2026-10-01 Web-W2 实现提交 a1c0bb9 已推送。[Project checks / 36877146322](https://github.com/IMosanI/geospace-gis-agent/actions/runs/36877146322) 后端与前端均成功；199 后端测试、19 前端检查和构建通过，Web 及重启取回证据见 Web阶段W2验收记录.md。项目进度表已更新为 P1.6。
+
+2026-10-02 GeoLibre 实操记录与独立分析工具窗口方案已提交并上传，实现文档提交 `f692f1e`。含相交参数、模型节点连接、双浮动窗三张实操截图；进度表 P1.7 明确标记代码待实施。本次为文档和截图变更，业务代码保持 Web-W2 已验证基线，未重复运行代码测试。
