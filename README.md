@@ -24,6 +24,7 @@ Git 仓库位于 WSL Ubuntu：`/home/mosan/geospace`。Windows 文件管理器�
 - [Web-W2 实施契约](docs/Web阶段W2实施契约.md)
 - [Web-W2 验收记录](docs/Web阶段W2验收记录.md)
 - [GitHub 上传记录](docs/GitHub上传记录.md)
+- [GeoLibre 实操观察与工具窗口方案](docs/GeoLibre实操观察与工具窗口实施方案.md)
 
 ## 启动与验证
 
