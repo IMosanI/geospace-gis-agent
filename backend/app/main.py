@@ -213,6 +213,11 @@ async def source_body(request, model):
         raise HTTPException(status_code=422, detail="request must contain valid JSON") from None
 
 
+@app.get("/v1/source-adapters")
+def list_source_adapters(connector: OnlineSources = Depends(get_online_sources)):
+    return {"adapters": connector.registry.descriptors()}
+
+
 @app.post("/v1/sources", response_model=SourceRecord, status_code=201)
 async def create_source(request: Request, store: Store = Depends(get_store),
                         connector: OnlineSources = Depends(get_online_sources)):

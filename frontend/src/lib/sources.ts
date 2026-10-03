@@ -1,3 +1,4 @@
+import { SOURCE_PRESETS, getSourceAdapter, unsupportedSourceKind } from "./sourceAdapters.ts";
 import type { DatasetDescriptor, SourceCreate, SourceImport, SourceKind, SourceRecord } from "../types.ts";
 
 export type SourceDraft = {
@@ -18,23 +19,12 @@ export type SourcesOptions = {
   captureView: () => () => boolean;
   onSnapshot: (dataset: DatasetDescriptor, isCurrent: () => boolean) => Promise<boolean>;
 };
-export const SOURCE_PRESETS = {
-  ogc_features: {
-    kind: "ogc_features", name: "公开观察点 / pygeoapi",
-    endpoint: "https://demo.pygeoapi.io/stable", collectionId: "obs",
-    snapshotName: "公开观察点快照（示例）", bbox: "", maxFeatures: "1000",
-  },
-  arcgis_features: {
-    kind: "arcgis_features", name: "公开地震 / ArcGIS",
-    endpoint: "https://sampleserver6.arcgisonline.com/arcgis/rest/services/Earthquakes_Since1970/FeatureServer",
-    collectionId: "0", snapshotName: "加州地震快照（示例）",
-    bbox: "-125,32,-114,42", maxFeatures: "1000",
-  },
-} satisfies Record<SourceKind, SourceDraft>;
+export { SOURCE_PRESETS } from "./sourceAdapters.ts";
 const initialDraft = (): SourceDraft => ({ kind: "ogc_features", name: "", endpoint: "", collectionId: "", snapshotName: "", bbox: "", maxFeatures: "1000" });
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "在线服务请求失败，请重试。";
 
 export function sourceCreate(draft: SourceDraft): SourceCreate {
+  if (!getSourceAdapter(draft.kind)) throw new Error(unsupportedSourceKind(draft.kind));
   const name = draft.name.trim(), endpoint = draft.endpoint.trim();
   if (!name || name.length > 200) throw new Error("连接名须为 1–200 字符。");
   if (!endpoint || endpoint.length > 2048) throw new Error("请填写服务根 URL（最多 2048 字符）。");
@@ -46,6 +36,7 @@ export function sourceCreate(draft: SourceDraft): SourceCreate {
 }
 
 export function sourceImport(draft: SourceDraft, source: SourceRecord | undefined): SourceImport {
+  if (source && !getSourceAdapter(source.kind)) throw new Error(unsupportedSourceKind(source.kind));
   if (!source || source.kind !== draft.kind || source.endpoint !== draft.endpoint)
     throw new Error("请先发现并选择与当前服务一致的保存连接。");
   if (!source.collections.some(item => item.id === draft.collectionId))
@@ -99,12 +90,14 @@ export function createSourcesController(initialOptions: SourcesOptions, api: Sou
     invalidate();
     const source = state.sources.find(item => item.id === id);
     if (!source) { set({ selectedId: "", draft: { ...state.draft, collectionId: "" } }); return; }
-    const sample = SOURCE_PRESETS[source.kind];
+    const adapter = getSourceAdapter(source.kind);
+    if (!adapter) { set({ selectedId: "", error: unsupportedSourceKind(source.kind) }); return; }
+    const sample = adapter.preset;
     const isSample = source.endpoint.replace(/\/$/, "") === sample.endpoint;
     const collectionId = source.collections.some(item => item.id === (isSample ? sample.collectionId : state.draft.collectionId))
       ? (isSample ? sample.collectionId : state.draft.collectionId) : source.collections[0]?.id || "";
     set({ selectedId: id, draft: {
-      ...state.draft, kind: source.kind, name: source.name, endpoint: source.endpoint, collectionId,
+      ...state.draft, kind: adapter.kind, name: source.name, endpoint: source.endpoint, collectionId,
       snapshotName: isSample ? sample.snapshotName : source.name + " / 快照",
       bbox: isSample ? sample.bbox : "",
     } });

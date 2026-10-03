@@ -146,3 +146,12 @@ GET /v1/modules returns {modules:[{id,name,version,description,dependencies,enab
 ModuleManager stages manifests and validates strict input schemas, DataRef slots, unique ownership and dependencies before catalog changes. Developer-owned preflight and eligibility callbacks serve workflows and Jev without built-in ID branches. SourceState.fields_known distinguishes unknown from known-empty fields; undeclared extension details remain conservative. No eligible candidates returns controlled 503 without a model request.
 
 GEOSPACE_DISABLED_MODULES is a startup-only comma-separated selection of exact known module IDs. Unknown modules, cycles or enabled dependencies on disabled modules fail startup. No HTTP lifecycle mutation or remote code loading is exposed. Disabled tools return run 404 / workflow preflight 422; saved runs, datasets and artifacts remain readable.
+
+
+## Web W5: controlled source adapters and static GeoJSON
+
+GET /v1/source-adapters returns {adapters:[{kind,name,description,version}]}. Built-ins are ogc_features, arcgis_features and geojson, version1.0.0. SourceKind is a bounded lowercase identifier; registry lookup rejects unknown kinds with422 before network access. HTTP cannot install adapters.
+
+GeoJSON endpoint is an anonymous HTTPS FeatureCollection document with collection_id=data. Discovery reads at most1MiB; import validates the complete document (5MiB/10000 absolute features), then applies exact WGS84 bbox intersection locally. max_features caps the full matched result; failures leave no partial dataset. IDs/properties survive. CRS, duplicates, finite/safe numbers, topology and partial-response markers are checked before filtering. text/plain is opt-in only for GeoJSON.
+
+SourceRecord and SourceProvenance add optional adapter_version; legacy values defaultnull. All adapters retain common URL/DNS/TLS/deadline policy, final absolute5MiB/10000-feature guards, bounded page_count and central discovery truncation flags. Existing run/graph endpoints remain compatible.

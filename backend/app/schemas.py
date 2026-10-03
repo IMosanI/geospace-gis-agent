@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from math import cos, radians
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -313,7 +313,8 @@ class WorkflowRecord(StrictModel):
     error: str | None = None
 
 
-SourceKind = Literal["ogc_features", "arcgis_features"]
+# The server-owned registry authorizes kinds; bounded identifiers allow injected adapters.
+SourceKind = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]*$")]
 
 
 class SourceCreate(StrictModel):
@@ -341,6 +342,7 @@ class SourceRecord(StrictModel):
     id: str
     name: str
     kind: SourceKind
+    adapter_version: str | None = Field(default=None, min_length=1, max_length=2000)
     endpoint: str
     created_at: datetime
     collections: list[SourceCollection]
@@ -377,6 +379,7 @@ class SourceImport(StrictModel):
 class SourceProvenance(StrictModel):
     source_id: str
     kind: SourceKind
+    adapter_version: str | None = Field(default=None, min_length=1, max_length=2000)
     endpoint: str
     collection_id: str
     query_bbox: tuple[float, float, float, float] | None = None

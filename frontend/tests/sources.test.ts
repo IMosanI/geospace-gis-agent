@@ -1,15 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSourcesController, sourceCreate, sourceImport, SOURCE_PRESETS, type SourcesApi, type SourceDraft } from "../src/lib/sources.ts";
-import type { DatasetDescriptor, SourceRecord } from "../src/types.ts";
+import { SOURCE_ADAPTERS, defineSourceAdapters, sourceKindName } from "../src/lib/sourceAdapters.ts";
+import type { DatasetDescriptor, SourceRecord, SourceKind } from "../src/types.ts";
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (cause: unknown) => void;
   const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
   return { promise, resolve, reject };
 }
-const record = (id: string, kind: "ogc_features" | "arcgis_features" = "ogc_features"): SourceRecord => ({
+const record = (id: string, kind: SourceKind = "ogc_features"): SourceRecord => ({
   id, name: id, kind, endpoint: SOURCE_PRESETS[kind].endpoint, created_at: "now",
-  collections: [{ id: kind === "ogc_features" ? "obs" : "0", title: "Collection" }], collections_truncated: false,
+  collections: [{ id: SOURCE_PRESETS[kind].collectionId, title: "Collection" }], collections_truncated: false,
 });
 const dataset: DatasetDescriptor = {
   id: "snapshot", name: "snapshot", version: 1, feature_count: 0, geometry_types: [],
@@ -180,4 +181,46 @@ test("saved snapshot and failed feature-view load have distinct feedback", async
   assert.match(f.store.getSnapshot().error, /快照已保存到目录，但视图加载失败/);
   assert.equal(f.store.getSnapshot().message, "");
   assert.equal(f.store.getSnapshot().busy, null);
+});
+
+test("GeoJSON preset fills only parameters and saved sources bind data by ID", async () => {
+  let discoveries = 0;
+  const f = fixture({ createSource: async () => { discoveries++; return record("cities", "geojson"); } });
+  f.store.preset("geojson");
+  assert.equal(discoveries, 0);
+  assert.equal(f.store.getSnapshot().draft.collectionId, "");
+  assert.equal(f.store.getSnapshot().draft.bbox, "");
+  assert.match(f.store.getSnapshot().draft.endpoint, /8629c620/);
+  await f.store.discover();
+  assert.equal(f.store.getSnapshot().draft.collectionId, "data");
+  await f.store.importSnapshot();
+  assert.deepEqual(f.imports[0], { id: "cities", body: { collection_id: "data", name: SOURCE_PRESETS.geojson.snapshotName, max_features: 1000 } });
+});
+
+test("late GeoJSON import after selecting another saved source cannot adopt the view", async () => {
+  const pending = deferred<DatasetDescriptor>();
+  const f = fixture({ sources: async () => ({ sources: [record("cities", "geojson"), record("A")] }), importSource: async () => pending.promise });
+  await f.store.refresh(); f.store.select("cities");
+  const operation = f.store.importSnapshot();
+  f.store.select("A"); pending.resolve(dataset); await operation;
+  assert.deepEqual(f.accepted, [false]);
+  assert.equal(f.store.getSnapshot().selectedId, "A");
+});
+
+test("unknown backend kinds show their actual kind and cannot be used by the Web editor", async () => {
+  const unknown = { ...record("future"), kind: "future_source" };
+  const f = fixture({ sources: async () => ({ sources: [unknown] }) });
+  await f.store.refresh(); f.store.select("future");
+  assert.match(f.store.getSnapshot().error, /Web.*future_source/);
+  assert.equal(f.store.getSnapshot().selectedId, "");
+  await f.store.importSnapshot(); assert.equal(f.imports.length, 0);
+  assert.equal(sourceKindName("geojson"), "GeoJSON FeatureCollection");
+  assert.equal(sourceKindName("future_source"), "未知来源类型（future_source）");
+  assert.throws(() => sourceImport(SOURCE_PRESETS.ogc_features, unknown), /future_source/);
+});
+
+test("source registry rejects duplicate IDs and inconsistent preset kinds", () => {
+  const descriptor = SOURCE_ADAPTERS.get("geojson")!;
+  assert.throws(() => defineSourceAdapters([descriptor, descriptor]), /重复.*geojson/);
+  assert.throws(() => defineSourceAdapters([{ ...descriptor, preset: SOURCE_PRESETS.ogc_features }]), /不一致/);
 });

@@ -1,7 +1,7 @@
 import type * as GeoJSON from "geojson";
 export type Position = [number, number];
 export type BufferFeature = GeoJSON.Feature;
-export type SourceKind = "ogc_features" | "arcgis_features";
+export type SourceKind = "ogc_features" | "arcgis_features" | "geojson";
 export type SourceCollection = {
   id: string;
   title: string;
@@ -10,11 +10,13 @@ export type SourceCollection = {
   geometry_type?: string;
 };
 export type SourceCreate = { name: string; kind: SourceKind; endpoint: string };
-export type SourceRecord = SourceCreate & {
+export type SourceRecord = Omit<SourceCreate, "kind"> & {
+  kind: string;
   id: string;
   created_at: string;
   collections: SourceCollection[];
   collections_truncated: boolean;
+  adapter_version?: string | null;
 };
 export type SourceImport = {
   collection_id: string;
@@ -24,7 +26,7 @@ export type SourceImport = {
 };
 export type SourceProvenance = {
   source_id: string;
-  kind: SourceKind;
+  kind: string;
   endpoint: string;
   collection_id: string;
   query_bbox?: [number, number, number, number] | null;
@@ -32,6 +34,7 @@ export type SourceProvenance = {
   feature_count: number;
   page_count: number;
   complete: true;
+  adapter_version?: string | null;
 };
 export type DatasetDescriptor = {
   id: string;

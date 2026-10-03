@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { SOURCE_ADAPTERS, getSourceAdapter, sourceKindName } from "../lib/sourceAdapters";
 import type { SourceKind } from "../types";
 import type { useSources } from "../hooks/useSources";
 
@@ -8,25 +9,24 @@ export function SourcesPanel({ controller, service }: {
   const id = useId(), { state, patch } = controller, { draft } = state;
   const source = state.sources.find(item => item.id === state.selectedId);
   const collection = source?.collections.find(item => item.id === draft.collectionId);
+  const adapter = getSourceAdapter(draft.kind);
   const unavailable = service !== "online";
   return <div className="sources-layout">
     <div className="sources-columns">
       <section className="panel-stack sources-connection">
         <div className="section-label">01 / 发现与保存连接</div>
-        <p className="muted">匿名只读 HTTPS 服务；填写服务根 URL。示例按钮只填入参数，点击发现才访问远端。</p>
+        <p className="muted">{adapter?.discoveryInstructions}</p>
         <div className="panel-actions">
-          <button onClick={() => controller.preset("ogc_features")}>填入 OGC 示例</button>
-          <button onClick={() => controller.preset("arcgis_features")}>填入 ArcGIS 示例</button>
+          {[...SOURCE_ADAPTERS.values()].map(item => <button key={item.kind} onClick={() => controller.preset(item.kind)}>{item.presetLabel}</button>)}
         </div>
         <label className="field-label" htmlFor={id + "-kind"}>连接类型</label>
         <select id={id + "-kind"} className="form-control" value={draft.kind} onChange={event => patch({ kind: event.target.value as SourceKind })}>
-          <option value="ogc_features">OGC API Features</option>
-          <option value="arcgis_features">ArcGIS FeatureServer</option>
+          {[...SOURCE_ADAPTERS.values()].map(item => <option key={item.kind} value={item.kind}>{item.name}</option>)}
         </select>
         <label className="field-label" htmlFor={id + "-name"}>连接名</label>
         <input id={id + "-name"} className="form-control" maxLength={200} value={draft.name} onChange={event => patch({ name: event.target.value })} placeholder="为连接命名" />
         <label className="field-label" htmlFor={id + "-endpoint"}>服务根 URL</label>
-        <input id={id + "-endpoint"} className="form-control" type="url" maxLength={2048} value={draft.endpoint} onChange={event => patch({ endpoint: event.target.value })} placeholder={draft.kind === "ogc_features" ? "https://… / API 根" : "https://… / FeatureServer"} />
+        <input id={id + "-endpoint"} className="form-control" type="url" maxLength={2048} value={draft.endpoint} onChange={event => patch({ endpoint: event.target.value })} placeholder={adapter?.endpointPlaceholder} />
         <button className="wide-button secondary" onClick={() => void controller.discover()} disabled={!!state.busy || unavailable}>
           {state.busy === "discover" ? "正在发现…" : "发现集合 / 保存连接"}
         </button>
@@ -34,7 +34,7 @@ export function SourcesPanel({ controller, service }: {
         <label className="field-label" htmlFor={id + "-saved"}>选择保存连接</label>
         <select id={id + "-saved"} className="form-control" value={state.selectedId} onChange={event => controller.select(event.target.value)}>
           <option value="">请选择 / 先发现连接</option>
-          {state.sources.map(item => <option key={item.id} value={item.id}>{item.name} · {item.kind === "ogc_features" ? "OGC" : "ArcGIS"}</option>)}
+          {state.sources.map(item => <option key={item.id} value={item.id}>{item.name} · {sourceKindName(item.kind, true)}</option>)}
         </select>
         <button className="wide-button secondary" onClick={() => void controller.refresh()} disabled={state.catalogBusy || unavailable}>{state.catalogBusy ? "读取连接中…" : "刷新已保存连接"}</button>
         {state.catalogError && <p className="message error" role="alert">连接列表：{state.catalogError}</p>}
@@ -56,8 +56,8 @@ export function SourcesPanel({ controller, service }: {
         <input id={id + "-bbox"} className="form-control" value={draft.bbox} onChange={event => patch({ bbox: event.target.value })} placeholder="留空使用整个集合；WGS84 经纬度" />
         <label className="field-label" htmlFor={id + "-max"}>完整查询的资源上限 / 要素数</label>
         <input id={id + "-max"} className="form-control" type="number" min={1} max={10000} step={1} value={draft.maxFeatures} onChange={event => patch({ maxFeatures: event.target.value })} />
-        <p className="muted">默认 1000，最多 10000 条 / 5 MiB / 10 页。超限时请求失败，不保存部分数据。可缩小 bbox 后重试。仅支持默认 WGS84；本轮不提供 SQL / CQL、认证或实时远程图层。</p>
-        <p className="muted">公开示例：OGC obs 为 5 个观察点；ArcGIS layer 0 预填加州 bbox。它们用于连接器验证，非正式研究数据。</p>
+        <p className="muted">{adapter?.importInstructions}</p>
+        <p className="muted">{adapter?.exampleInstructions}</p>
       </section>
     </div>
     <div className="analysis-footer">
