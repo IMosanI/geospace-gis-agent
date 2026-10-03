@@ -109,6 +109,16 @@ class BufferInput(StrictModel):
         return self
 
 
+class GeoModuleSpec(StrictModel):
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=200)
+    version: str = Field(min_length=1, max_length=64)
+    description: str
+    dependencies: list[str] = Field(default_factory=list)
+    enabled: bool = False
+    tool_ids: list[str]
+
+
 class GeoToolSpec(StrictModel):
     id: str
     name: str
@@ -117,6 +127,7 @@ class GeoToolSpec(StrictModel):
     output_media_type: str = "application/geo+json"
     version: str
     output_kind: str
+    module_id: str | None = None
 
 
 class RunRequest(StrictModel):

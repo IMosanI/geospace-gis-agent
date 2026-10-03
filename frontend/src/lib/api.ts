@@ -35,7 +35,9 @@ const post = <T>(path: string, body: unknown) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+export type ModuleStatus = {id: string; name: string; version: string; description?: string; dependencies: string[]; enabled: boolean; tool_ids: string[]};
 export const api = {
+  modules: () => getJson<{modules: ModuleStatus[]}>("/v1/modules"),
   sources: () => getJson<{ sources: SourceRecord[] }>("/v1/sources"),
   createSource: (source: SourceCreate) => post<SourceRecord>("/v1/sources", source),
   importSource: (id: string, request: SourceImport) =>

@@ -3,13 +3,14 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from .data import describe_collection, query_collection
-from .geometry import polygon_mask, regional_crs
-from .registry import ToolError, dispatch, get_registration, resolve_source
-from .schemas import DataRef, DatasetField, NodeRef, StepRecord, WorkflowRecord, WorkflowRequest
+from .data import describe_collection
+from .registry import ToolError, dispatch, get_registration, resolve_source, SourceState
+from .schemas import DataRef, NodeRef, StepRecord, WorkflowRecord, WorkflowRequest
 
 MAX_WORKFLOW_BYTES = 128 * 1024
-GEOMETRY_OUTPUTS = {"Feature", "FeatureCollection", "Feature|FeatureCollection"}
+def geometry_output(output_kind):
+    return bool(output_kind) and set(output_kind.split("|")) <= {"Feature", "FeatureCollection"}
+
 
 
 def compile_workflow(graph: WorkflowRequest, store):
@@ -46,9 +47,7 @@ def compile_workflow(graph: WorkflowRequest, store):
         for slot in registration.reference_slots:
             if slot not in refs and getattr(data, slot, None) is not None:
                 reference = getattr(data, slot)
-                _, collection, _ = resolve_source(store, reference)
-                if slot == "right":
-                    polygon_mask(collection)
+                resolve_source(store, reference)
         if getattr(data, "dataset_id", None) is not None:
             resolve_source(store, DataRef(kind="dataset", id=data.dataset_id))
         dependencies[node.id], references[node.id] = deps, refs
@@ -73,58 +72,24 @@ def compile_workflow(graph: WorkflowRequest, store):
         for slot in registration.reference_slots:
             if slot in references[node_id]:
                 upstream = references[node_id][slot]
-                if registrations[upstream].spec.output_kind not in GEOMETRY_OUTPUTS:
+                if not geometry_output(registrations[upstream].spec.output_kind):
                     raise ValueError("non-geometry output cannot feed " + node_id + "." + slot)
                 sources[slot] = states[upstream]
                 raw[slot] = {"kind": "artifact", "id": "compile-placeholder"}
             elif raw.get(slot) is not None:
                 descriptor, collection, _ = resolve_source(store, DataRef.model_validate(raw[slot]))
-                sources[slot] = (descriptor, collection)
+                sources[slot] = SourceState(descriptor, collection)
         if node.input.get("dataset_id") is not None:
             descriptor, collection, _ = resolve_source(store, DataRef(kind="dataset", id=node.input["dataset_id"]))
-            sources["source"] = (descriptor, collection)
+            sources["source"] = SourceState(descriptor, collection)
         data = registration.model.model_validate(raw)
-        if node.tool_id == "vector.buffer":
-            if "source" not in sources:
-                # A single-point buffer always produces one polygon with the
-                # documented metric properties, inferred without calculating.
-                fields = [DatasetField(name=name, type=kind) for name, kind in [("tool_id", "string"), ("center", "mixed"), ("distance_m", "number"), ("source_crs", "string"), ("output_crs", "string"), ("calculation_crs", "string"), ("area_m2", "number")]]
-                states[node_id] = (describe_collection("Point buffer contract", {"type": "FeatureCollection", "features": []}).model_copy(update={"feature_count": 1, "geometry_types": ["Polygon"], "fields": fields}), None)
-            else:
-                descriptor, collection = sources["source"]
-                if collection is not None:
-                    regional_crs(collection, data.distance * (1000 if data.unit == "km" else 1))
-                states[node_id] = (descriptor.model_copy(update={"geometry_types": ["Polygon", "MultiPolygon"] if descriptor.feature_count else [], "fields": [] if data.dissolve else descriptor.fields}), None)
-        elif node.tool_id == "data.describe":
-            states[node_id] = sources["source"]
-        elif node.tool_id == "vector.intersection":
-            mask_descriptor, mask = sources["right"]
-            if set(mask_descriptor.geometry_types) - {"Polygon", "MultiPolygon"}:
-                raise ValueError("right reference must produce Polygon/MultiPolygon masks")
-            if mask is not None:
-                polygon_mask(mask)
-            descriptor, _ = sources["left"]
-            states[node_id] = (descriptor.model_copy(update={"geometry_types": ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"]}), None)
-        elif node.tool_id == "vector.query":
-            descriptor, collection = sources["source"]
-            if collection is not None:
-                result = query_collection(descriptor, collection, data)
-                states[node_id] = (describe_collection("Query preflight", result), result)
-            else:
-                fields = {field.name: field.type for field in descriptor.fields}
-                if data.field is not None:
-                    if data.field not in fields:
-                        raise ValueError("unknown field: " + data.field)
-                    required = "number" if data.operator in ("gte", "lte") else "string" if data.operator == "contains" else None
-                    if required and fields[data.field] not in (required, "mixed"):
-                        raise ValueError(data.operator + " requires a field containing " + required + " values")
-                states[node_id] = (descriptor, None)
+        if registration.preflight is not None:
+            state = registration.preflight(data, sources)
+            states[node_id] = state if isinstance(state, SourceState) else SourceState(*state)
         else:
-            # Developer-registered extensions still compile through their own
-            # strict input model. Unknown geometric details stay conservative;
-            # a custom output cannot promise a polygon mask without a contract.
-            kinds = ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"] if registration.spec.output_kind in GEOMETRY_OUTPUTS else []
-            states[node_id] = (describe_collection("Extension output contract", {"type": "FeatureCollection", "features": []}).model_copy(update={"geometry_types": kinds}), None)
+            # Unknown geometry details are conservative; no mask/field promises.
+            kinds = ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"] if geometry_output(registration.spec.output_kind) else []
+            states[node_id] = SourceState(describe_collection("Extension output contract", {"type": "FeatureCollection", "features": []}).model_copy(update={"geometry_types": kinds}), fields_known=False)
     return order, references, output_id
 
 

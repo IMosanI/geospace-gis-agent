@@ -137,3 +137,12 @@ DatasetDescriptor.source is optional for compatibility. Remote provenance contai
 The gateway enforces HTTPS/443, exact host allowlists, public DNS addresses, pinned IP connections, original SNI with certificate validation, and no redirects. It checks paging query/origin/path, response CRS, 16 KiB input, 1 MiB discovery, 5 MiB aggregate data, 10 pages, a 60-second fetch deadline and a 10-second HTTP bound. HTTP 404 indicates an unknown source; 422 invalid parameters; 502 upstream/data failures; 413 resource ceilings.
 
 GEOSPACE_SOURCE_DNS=system (default) or google_doh is explicit. The optional Google JSON resolver has a fixed bounded endpoint; every A/AAAA result must be public. GEOSPACE_SOURCE_HOSTS overrides the exact deployment host list. This changes neither the OS DNS settings nor user credential files. No HTTP allowlist changes, live-layer updates or standard-certification claim are provided.
+
+
+## Web W4: controlled module contributions
+
+GET /v1/modules returns {modules:[{id,name,version,description,dependencies,enabled,tool_ids}]}. GET /v1/tools contains enabled registrations only, with additive module_id ownership. Existing four tool IDs, version 2.0.0, input shapes and graph schema 1.0.0 remain unchanged.
+
+ModuleManager stages manifests and validates strict input schemas, DataRef slots, unique ownership and dependencies before catalog changes. Developer-owned preflight and eligibility callbacks serve workflows and Jev without built-in ID branches. SourceState.fields_known distinguishes unknown from known-empty fields; undeclared extension details remain conservative. No eligible candidates returns controlled 503 without a model request.
+
+GEOSPACE_DISABLED_MODULES is a startup-only comma-separated selection of exact known module IDs. Unknown modules, cycles or enabled dependencies on disabled modules fail startup. No HTTP lifecycle mutation or remote code loading is exposed. Disabled tools return run 404 / workflow preflight 422; saved runs, datasets and artifacts remain readable.

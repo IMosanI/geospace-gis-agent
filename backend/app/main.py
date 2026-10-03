@@ -9,12 +9,15 @@ from pydantic import ValidationError
 
 from .data import MAX_DATASET_BYTES, describe_collection
 from .jev import JevUnavailable, api_key, choose_tool
-from .registry import ToolError, dispatch, list_tools
+from .registry import ToolError, dispatch, list_tools, get_registration
+from .modules import bootstrap, list_modules
 from .schemas import DatasetDescriptor, DatasetUpload, GeoToolSpec, RunRecord, RunRequest, ToolDecision, ToolRouteRequest, WorkflowRecord, WorkflowRequest
 from .store import Store, get_store
 from .schemas import SourceCreate, SourceImport, SourceRecord
 from .sources import OnlineSources, SourceError, get_online_sources
 from .workflows import MAX_WORKFLOW_BYTES, compile_workflow, execute_workflow
+
+bootstrap()
 
 app = FastAPI(title="Cross-platform GIS Agent", version="0.3.0")
 app.add_middleware(
@@ -43,6 +46,11 @@ def health() -> dict:
 @app.get("/v1/tools")
 def tools() -> dict[str, list[GeoToolSpec]]:
     return {"tools": list_tools()}
+
+
+@app.get("/v1/modules")
+def modules():
+    return {"modules": list_modules()}
 
 
 @app.post("/v1/datasets", response_model=DatasetDescriptor, status_code=201)
@@ -91,10 +99,15 @@ def decision_status() -> dict[str, bool]:
 def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> ToolDecision:
     descriptor = required_dataset(store, request.dataset_id)[0] if request.dataset_id else None
     secondary = required_dataset(store, request.secondary_dataset_id)[0] if request.secondary_dataset_id else None
-    mask_eligible = descriptor is not None and secondary is not None and set(secondary.geometry_types) <= {"Polygon", "MultiPolygon"}
-    candidates = [{"id": tool.id, "description": tool.description} for tool in list_tools()
-                  if (descriptor is not None or tool.id == "vector.buffer")
-                  and (tool.id != "vector.intersection" or mask_eligible)]
+    candidates = []
+    for tool in list_tools():
+        registration = get_registration(tool.id)
+        # Extensions must explicitly opt into model selection. Their execution
+        # and workflow availability remain independent of semantic routing.
+        if registration.eligibility is not None and registration.eligibility(descriptor, secondary):
+            candidates.append({"id": tool.id, "description": tool.description})
+    if not candidates:
+        raise HTTPException(status_code=503, detail="no eligible registered tools")
     try:
         if descriptor is None:
             decision = choose_tool(request.goal.strip(), candidates)

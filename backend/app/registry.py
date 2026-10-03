@@ -4,7 +4,8 @@ Only application code can register handlers. No HTTP or model input can register
 Python, scripts or expression evaluators. Both API entry points use dispatch().
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 from datetime import datetime, timezone
 from typing import Callable
 from uuid import uuid4
@@ -12,8 +13,8 @@ from uuid import uuid4
 from pydantic import BaseModel
 
 from .data import describe_collection, query_collection
-from .geometry import checked_collection, create_data_buffer, create_point_buffer, intersect_collections
-from .schemas import BufferInput, DataRef, DescribeInput, GeoToolSpec, IntersectionInput, QueryInput, RunRecord
+from .geometry import checked_collection
+from .schemas import DataRef, GeoToolSpec, RunRecord
 
 
 class ToolError(ValueError):
@@ -23,27 +24,47 @@ class ToolError(ValueError):
 
 
 @dataclass(frozen=True)
+class SourceState:
+    """Compile-only metadata; collection is present only for cheap exact results."""
+    descriptor: Any
+    collection: dict | None = None
+    fields_known: bool = True
+
+    def __iter__(self):
+        return iter((self.descriptor, self.collection))
+
+
+@dataclass(frozen=True)
 class Registration:
     spec: GeoToolSpec
     model: type[BaseModel]
     handler: Callable
     reference_slots: tuple[str, ...]
+    preflight: Callable | None = None
+    eligibility: Callable | None = None
+    feature_id: bool = False
 
 
 _REGISTRY: dict[str, Registration] = {}
+INPUT_MODELS: dict[str, type[BaseModel]] = {}
 
 
-def register_tool(spec, model, handler, reference_slots=()):
+def register_tool(spec, model, handler, reference_slots=(), *, preflight=None, eligibility=None, feature_id=False):
     if spec.id in _REGISTRY:
         raise ValueError("tool is already registered")
-    _REGISTRY[spec.id] = Registration(spec, model, handler, reference_slots)
+    _REGISTRY[spec.id] = Registration(spec, model, handler, reference_slots, preflight, eligibility, feature_id)
+    INPUT_MODELS[spec.id] = model
 
 
 def get_registration(tool_id: str):
+    from .modules import bootstrap
+    bootstrap()
     return _REGISTRY.get(tool_id)
 
 
 def list_tools() -> list[GeoToolSpec]:
+    from .modules import bootstrap
+    bootstrap()
     return [registration.spec for registration in _REGISTRY.values()]
 
 
@@ -77,44 +98,6 @@ def resolve_source(store, reference: DataRef):
     return descriptor, collection, {**reference.model_dump(), "version": descriptor.version}
 
 
-def source_ref(data):
-    return data.source or DataRef(kind="dataset", id=data.dataset_id)
-
-
-def _buffer(data, store):
-    if data.source is None:
-        return create_point_buffer(data), []
-    _, collection, provenance = resolve_source(store, data.source)
-    return create_data_buffer(data, collection), [provenance]
-
-
-def _query(data, store):
-    reference = source_ref(data)
-    descriptor, collection, provenance = resolve_source(store, reference)
-    result = query_collection(descriptor, collection, data)
-    if reference.kind == "artifact":
-        result["metadata"].pop("dataset_id", None)
-    result["metadata"]["source"] = reference.model_dump()
-    return checked_collection(result), [provenance]
-
-
-def _describe(data, store):
-    reference = source_ref(data)
-    descriptor, _, provenance = resolve_source(store, reference)
-    if reference.kind == "dataset":
-        result = {"type": "DatasetSummary", "dataset": descriptor.model_dump(mode="json")}
-    else:
-        result = {"type": "DatasetSummary", "source": reference.model_dump(),
-                  "summary": descriptor.model_dump(mode="json", exclude={"id", "created_at"})}
-    return result, [provenance]
-
-
-def _intersection(data, store):
-    _, left, left_provenance = resolve_source(store, data.left)
-    _, right, right_provenance = resolve_source(store, data.right)
-    return intersect_collections(left, right), [left_provenance, right_provenance]
-
-
 def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure=False):
     """One validated handler path shared by runs and workflows."""
     from shapely.errors import GEOSException
@@ -140,7 +123,7 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
             raise ValueError("handler output type does not match the registered contract")
         artifact_id = str(uuid4())
         record.artifact_id = artifact_id
-        if tool_id == "vector.buffer" and artifact["type"] == "Feature":
+        if registration.feature_id and artifact["type"] == "Feature":
             artifact["id"] = artifact_id
         metadata = artifact.setdefault("metadata", {})
         metadata.update(tool_id=tool_id, tool_version=registration.spec.version, sources=sources)
@@ -168,19 +151,3 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
     # a second write. A run and its artifact commit in one transaction.
     store.save_run(record, artifact, registration.spec.output_media_type)
     return record
-
-
-for tool_id, name, description, model, output, handler, slots in [
-    ("vector.buffer", "Metric buffer", "Create a metric buffer around a WGS84 point or regional source vector data; m or km, maximum 100 km.", BufferInput, "Feature|FeatureCollection", _buffer, ("source",)),
-    ("data.describe", "Source summary", "Describe selected dataset or geometry artifact fields, counts, WGS84 extent and version.", DescribeInput, "DatasetSummary", _describe, ("source",)),
-    ("vector.query", "Vector query", "Filter a selected dataset or geometry artifact by attributes and/or WGS84 bbox intersection.", QueryInput, "FeatureCollection", _query, ("source",)),
-    ("vector.intersection", "Polygon mask intersection", "Clip left vector data against a selected right Polygon/MultiPolygon mask, merging overlapping masks before clipping. Requires both input datasets and an eligible polygon mask.", IntersectionInput, "FeatureCollection", _intersection, ("left", "right")),
-]:
-    register_tool(GeoToolSpec(id=tool_id, name=name, description=description,
-                             input_schema=model.model_json_schema(), version="2.0.0",
-                             output_kind=output,
-                             output_media_type="application/json" if output == "DatasetSummary" else "application/geo+json"),
-                  model, handler, slots)
-
-# Compatibility for callers that inspect the input contract by ID.
-INPUT_MODELS = {key: registration.model for key, registration in _REGISTRY.items()}

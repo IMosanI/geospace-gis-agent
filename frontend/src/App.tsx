@@ -3,17 +3,16 @@ import { Database, Layers3, ScanSearch, SquareStack, Bot, GitBranch } from "luci
 import { MapViewport, type MapHandle } from "./components/MapViewport";
 import { MenuBar, PanelRail, DockPanel, StatusBar, type Menu } from "./components/WorkbenchShell";
 import { BottomPanel, HelpPanel, InspectPanel, ResourcePanel } from "./components/Panels";
-import { SourcesPanel } from "./components/SourcesPanel";
+import { ContributedWindow, utilityContributions } from "./modules/windows";
+import { webTools, webTool } from "./modules/webTools";
 import { useSources } from "./hooks/useSources";
-import { WorkflowPanel } from "./components/WorkflowPanel";
 import { ToolWindow } from "./components/ToolWindow";
 import { ToolForm, TOOL_TITLES } from "./components/ToolForms";
-import { ToolboxPanel } from "./components/ToolboxPanel";
 import { AssistantPanel } from "./components/AssistantPanel";
 import { useGeoWorkspace } from "./hooks/useGeoWorkspace";
 import { useToolWindows } from "./hooks/useToolWindows";
 import { useToolSessions } from "./hooks/useToolSessions";
-import { TOOL_IDS, type ToolId, type SessionResult } from "./lib/toolSessions";
+import { type ToolId, type SessionResult } from "./lib/toolSessions";
 import type { Artifact, Position } from "./types";
 import { mapArtifact } from "./types";
 import "./tool-windows.css";
@@ -94,7 +93,8 @@ export default function App() {
   };
   const openUtility = (id: "workflow" | "toolbox" | "sources") => {
     viewChange(); workspace.clearDecision();
-    windows.open(id, id === "workflow" ? "四步流程 / 模板与历史" : id === "sources" ? "在线数据源" : "注册工具箱", id === "workflow" ? {width: 980, height: 700} : id === "sources" ? {width: 820, height: 620} : {width: 520, height: 560}); focusWindow(id);
+    const contribution = utilityContributions[id];
+    windows.open(id, contribution.title, contribution.size); focusWindow(id);
   };
   const restoreWindow = (id: string) => { if (pickingRef.current === id) {setPickingOwner(null); pickingRef.current = null;} viewChange(); workspace.clearDecision(); windows.restore(id); focusWindow(id); };
   const closeWindow = (id: string) => { if (id === "sources") sources.invalidate(); viewChange(); workspace.clearDecision(); if (pickingRef.current === id) {setPickingOwner(null); pickingRef.current = null;} windows.close(id); };
@@ -167,7 +167,7 @@ export default function App() {
       {label: "展开地图", action: () => {setLeftOpen(false); setRightOpen(false); setBottomOpen(false);}},
     ]},
     {label: "处理", items: [
-      ...TOOL_IDS.map(id => ({label: TOOL_TITLES[id], action: () => openTool(id), disabled: !workspace.tools.some(tool => tool.id === id), reason: "服务未注册"})),
+      ...webTools.map(tool => ({label: tool.title, action: () => openTool(tool.id), disabled: !workspace.tools.some(registered => registered.id === tool.id), reason: "服务未注册"})),
       {label: "注册工具箱 / 搜索", action: () => openUtility("toolbox")},
       {label: "四步流程模板与历史", action: () => openUtility("workflow")},
       {label: "Jev 工具识别", action: () => {setRightTab("assistant"); setRightOpen(true);}},
@@ -195,14 +195,14 @@ export default function App() {
         <div className="map-hint">{pickingOwner ? "缓冲区选点 / 点击地图 · Esc 取消" : workspace.artifact ? "当前查看：" + workspace.run?.tool_id + (draftChanged ? " / 上次运行成果 · 输入已修改" : " / 已保存成果") : workspace.dataset ? workspace.dataset.name + " / " + workspace.dataset.feature_count + " 条 · 蓝色源数据" : "从项目菜单导入数据，或打开缓冲区后选点"}</div>
         {pickingOwner && <div className="picking-banner" role="status"><span>为缓冲区选择中心点</span><button onClick={cancelPicking}>取消 / 恢复窗口</button></div>}
       </main>{bottomOpen && <BottomPanel tab={bottomTab} setTab={setBottomTab} workspace={shownWorkspace} onClose={() => setBottomOpen(false)} onFocus={focusResult} onFocusInput={focusInput} />}</div>
-      {rightOpen && <DockPanel side="right" title={rightTab === "assistant" ? "Jev 助手" : "成果检查"} width={rightWidth} onResize={setRightWidth} onClose={() => setRightOpen(false)}>{rightTab === "assistant" ? <AssistantPanel workspace={workspace} onChosen={id => TOOL_IDS.includes(id as ToolId) && openTool(id as ToolId, true)} /> : <InspectPanel artifact={workspace.artifact} run={workspace.run} />}</DockPanel>}
+      {rightOpen && <DockPanel side="right" title={rightTab === "assistant" ? "Jev 助手" : "成果检查"} width={rightWidth} onResize={setRightWidth} onClose={() => setRightOpen(false)}>{rightTab === "assistant" ? <AssistantPanel workspace={workspace} onChosen={id => webTool(id) && openTool(id, true)} /> : <InspectPanel artifact={workspace.artifact} run={workspace.run} />}</DockPanel>}
       <PanelRail side="right" items={rightItems} active={rightOpen ? rightTab : null} onSelect={id => id === "workflow" ? openUtility("workflow") : openRight(id as typeof rightTab)} />
       <div className="tool-window-layer" style={{bottom: 44}}>
         {windows.windows.filter(state => state.open && !state.minimized).map(state => <ToolWindow key={state.id} state={state} onActivate={() => {if (windows.activeId !== state.id) {viewChange(); workspace.clearDecision();} windows.activate(state.id);}} onClose={() => closeWindow(state.id)} onMinimize={() => {if (state.id === "sources") sources.invalidate(); viewChange(); workspace.clearDecision(); windows.minimize(state.id);}} onMaximize={() => {viewChange(); workspace.clearDecision(); windows.toggleMaximize(state.id);}} onMove={(x, y) => windows.move(state.id, x, y)} onResize={(width, height) => windows.resize(state.id, width, height)}>
-          {state.id === "sources" ? <SourcesPanel controller={sources} service={workspace.service} /> : state.id === "workflow" ? <WorkflowPanel workspace={workspace} onRun={() => {viewChange(); setSelectedOrigin(null); void workspace.executeWorkflow(workflowResult);}} onResult={workflowResult} /> : state.id === "toolbox" ? <ToolboxPanel tools={workspace.tools} onOpen={openTool} /> : <ToolForm toolId={state.id as ToolId} session={sessions.sessions[state.id as ToolId]} datasets={workspace.datasets} service={workspace.service} registered={workspace.tools.some(tool => tool.id === state.id)} onPatch={patch => {viewChange(); workspace.clearDecision(); sessions.patch(state.id as ToolId, patch);}} onPick={startPicking} onRun={() => runTool(state.id as ToolId)} onView={() => {const session = sessions.sessions[state.id as ToolId]; if (session.run && session.artifact) viewSessionResult({toolId: state.id as ToolId, run: session.run, artifact: session.artifact, revision: session.resultRevision!});}} />}
+          <ContributedWindow id={state.id} sources={{controller: sources, service: workspace.service}} workflow={{workspace, onRun: () => {viewChange(); setSelectedOrigin(null); void workspace.executeWorkflow(workflowResult);}, onResult: workflowResult}} toolbox={{tools: workspace.tools, onOpen: openTool}} renderTool={() => <ToolForm toolId={state.id as ToolId} session={sessions.sessions[state.id as ToolId]} datasets={workspace.datasets} service={workspace.service} registered={workspace.tools.some(tool => tool.id === state.id)} onPatch={patch => {viewChange(); workspace.clearDecision(); sessions.patch(state.id as ToolId, patch);}} onPick={startPicking} onRun={() => runTool(state.id as ToolId)} onView={() => {const session = sessions.sessions[state.id as ToolId]; if (session.run && session.artifact) viewSessionResult({toolId: state.id as ToolId, run: session.run, artifact: session.artifact, revision: session.resultRevision!});}} />} />
         </ToolWindow>)}
       </div>
-      {!!windows.windows.filter(state => state.open && state.minimized).length && <nav className="window-tray" aria-label="已最小化工具窗口">{windows.windows.filter(state => state.open && state.minimized).map(state => <button key={state.id} onClick={() => restoreWindow(state.id)}>{state.title} ↑{TOOL_IDS.includes(state.id as ToolId) && sessions.sessions[state.id as ToolId].busy ? " / 运行中" : ""}</button>)}</nav>}
+      {!!windows.windows.filter(state => state.open && state.minimized).length && <nav className="window-tray" aria-label="已最小化工具窗口">{windows.windows.filter(state => state.open && state.minimized).map(state => <button key={state.id} onClick={() => restoreWindow(state.id)}>{state.title} ↑{!!webTool(state.id) && sessions.sessions[state.id as ToolId].busy ? " / 运行中" : ""}</button>)}</nav>}
     </div>
     <StatusBar coordinateRef={coordinate} zoomRef={zoom} selection={workspace.dataset?.name || (point ? "缓冲中心点" : "—")} service={workspace.service} onReconnect={() => void workspace.refreshService()} />
     {help && <HelpPanel section={help} onClose={() => setHelp(null)} />}

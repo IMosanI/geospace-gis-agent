@@ -137,3 +137,9 @@
   .sources-columns { grid-template-columns: minmax(0, 1fr); }
   .sources-connection { border-right: 0; border-bottom: 1px solid #393939; }
 }
+
+.toolbox-modules { border-block: 1px solid var(--line-strong); padding: 10px 0; }
+.toolbox-modules > summary { cursor: pointer; color: var(--text); }
+.module-row { padding-top: 10px; border-top: 1px solid var(--line); }
+.module-row:first-of-type { border-top: 0; }
+.module-row .muted { margin-block: 6px; }
