@@ -176,6 +176,7 @@ class DatasetDescriptor(StrictModel):
     bbox: tuple[float, float, float, float] | None
     byte_size: int
     created_at: datetime
+    source: "SourceProvenance | None" = None
 
 
 class DatasetUpload(StrictModel):
@@ -299,3 +300,79 @@ class WorkflowRecord(StrictModel):
     execution_order: list[str] = Field(default_factory=list)
     final_artifact_id: str | None = None
     error: str | None = None
+
+
+SourceKind = Literal["ogc_features", "arcgis_features"]
+
+
+class SourceCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=200)
+    kind: SourceKind
+    endpoint: str = Field(min_length=1, max_length=2048)
+
+    @field_validator("name")
+    @classmethod
+    def nonblank_name(cls, value):
+        if not value.strip():
+            raise ValueError("name cannot be blank")
+        return value.strip()
+
+
+class SourceCollection(StrictModel):
+    id: str = Field(min_length=1, max_length=128)
+    title: str = Field(max_length=500)
+    description: str | None = Field(default=None, max_length=2000)
+    bbox: tuple[float, float, float, float] | None = None
+    geometry_type: str | None = Field(default=None, max_length=100)
+
+
+class SourceRecord(StrictModel):
+    id: str
+    name: str
+    kind: SourceKind
+    endpoint: str
+    created_at: datetime
+    collections: list[SourceCollection]
+    collections_truncated: bool
+
+
+class SourceImport(StrictModel):
+    collection_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=200)
+    bbox: tuple[float, float, float, float] | None = None
+    max_features: int = Field(default=1000, ge=1, le=10000, strict=True)
+
+    @field_validator("name", "collection_id")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("value cannot be blank")
+        return value.strip()
+
+    @field_validator("bbox", mode="before")
+    @classmethod
+    def numeric_bbox(cls, value):
+        return QueryInput.numeric_bbox(value)
+
+    @model_validator(mode="after")
+    def valid_bbox(self):
+        if self.bbox is not None:
+            w, s, e, n = self.bbox
+            if not (-180 <= w < e <= 180 and -90 <= s < n <= 90):
+                raise ValueError("bbox must be WGS84 longitude/latitude with positive area")
+        return self
+
+
+class SourceProvenance(StrictModel):
+    source_id: str
+    kind: SourceKind
+    endpoint: str
+    collection_id: str
+    query_bbox: tuple[float, float, float, float] | None = None
+    fetched_at: datetime
+    feature_count: int = Field(ge=0, strict=True)
+    page_count: int = Field(ge=0, strict=True)
+    complete: Literal[True]
+
+
+DatasetDescriptor.model_rebuild()

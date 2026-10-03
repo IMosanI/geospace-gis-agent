@@ -1,3 +1,4 @@
+import { SourceMetadata } from "./SourceMetadata";
 import { useId } from "react";
 import {
   Download,
@@ -54,6 +55,8 @@ function DatasetSelect({ workspace }: { workspace: Workspace }) {
 }
 function Descriptor({ dataset }: { dataset: Omit<DatasetDescriptor, "id" | "created_at"> & Partial<Pick<DatasetDescriptor, "id" | "created_at">> }) {
   return (
+    <>
+    <SourceMetadata source={dataset.source} />
     <table className="data-table">
       <tbody>
         {Object.entries({
@@ -86,6 +89,7 @@ function Descriptor({ dataset }: { dataset: Omit<DatasetDescriptor, "id" | "crea
         </tr>
       </tbody>
     </table>
+    </>
   );
 }
 export function ResourcePanel({
@@ -98,6 +102,7 @@ export function ResourcePanel({
   setShowBuffer,
   setShowInput,
   onImportFile,
+  onOnlineSources,
   onSelectMode,
   onFocusPoint,
   onFocusResult,
@@ -114,6 +119,7 @@ export function ResourcePanel({
   setShowBuffer: (value: boolean) => void;
   setShowInput: (value: boolean) => void;
   onImportFile: () => void;
+  onOnlineSources: () => void;
   onSelectMode: () => void;
   onFocusPoint: () => void;
   onFocusResult: () => void;
@@ -128,6 +134,7 @@ export function ResourcePanel({
           数据目录 <span>{workspace.datasets.length}</span>
         </div>
         <div className="panel-actions">
+          <button onClick={onOnlineSources}>在线数据源</button>
           <button onClick={onImportFile} disabled={workspace.dataBusy}>
             导入 GeoJSON
           </button>

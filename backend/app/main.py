@@ -12,6 +12,8 @@ from .jev import JevUnavailable, api_key, choose_tool
 from .registry import ToolError, dispatch, list_tools
 from .schemas import DatasetDescriptor, DatasetUpload, GeoToolSpec, RunRecord, RunRequest, ToolDecision, ToolRouteRequest, WorkflowRecord, WorkflowRequest
 from .store import Store, get_store
+from .schemas import SourceCreate, SourceImport, SourceRecord
+from .sources import OnlineSources, SourceError, get_online_sources
 from .workflows import MAX_WORKFLOW_BYTES, compile_workflow, execute_workflow
 
 app = FastAPI(title="Cross-platform GIS Agent", version="0.3.0")
@@ -99,7 +101,7 @@ def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> 
         else:
             # Only compact derived metadata is sent: no features/property values.
             def compact(value):
-                summary = value.model_dump(mode="json", exclude={"created_at", "byte_size"})
+                summary = value.model_dump(mode="json", exclude={"created_at", "byte_size", "source"})
                 summary["name"] = summary["name"][:200]
                 all_fields = summary["fields"]
                 summary["fields"] = [{"name": field["name"][:120], "type": field["type"]} for field in all_fields[:100]]
@@ -179,3 +181,62 @@ def get_workflow(workflow_id: str, store: Store = Depends(get_store)):
     if record is None:
         raise HTTPException(status_code=404, detail="workflow not found")
     return record
+
+
+MAX_SOURCE_REQUEST_BYTES = 16 * 1024
+
+
+async def source_body(request, model):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_SOURCE_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail="source request exceeds the 16 KiB limit")
+        body.extend(chunk)
+    try:
+        return model.model_validate(json.loads(body))
+    except ValidationError as error:
+        raise invalid_input(error) from error
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=422, detail="request must contain valid JSON") from None
+
+
+@app.post("/v1/sources", response_model=SourceRecord, status_code=201)
+async def create_source(request: Request, store: Store = Depends(get_store),
+                        connector: OnlineSources = Depends(get_online_sources)):
+    from starlette.concurrency import run_in_threadpool
+    data = await source_body(request, SourceCreate)
+    try:
+        record = await run_in_threadpool(connector.discover, data)
+    except SourceError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+    store.save_source(record)
+    return record
+
+
+@app.get("/v1/sources")
+def list_sources(store: Store = Depends(get_store)):
+    return {"sources": store.list_sources()}
+
+
+@app.get("/v1/sources/{source_id}", response_model=SourceRecord)
+def get_source(source_id: str, store: Store = Depends(get_store)):
+    record = store.get_source(source_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="source not found")
+    return record
+
+
+@app.post("/v1/sources/{source_id}/import", response_model=DatasetDescriptor, status_code=201)
+async def import_source(source_id: str, request: Request, store: Store = Depends(get_store),
+                        connector: OnlineSources = Depends(get_online_sources)):
+    from starlette.concurrency import run_in_threadpool
+    source = get_source(source_id, store)
+    data = await source_body(request, SourceImport)
+    try:
+        descriptor, collection = await run_in_threadpool(connector.fetch, source, data)
+    except SourceError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+    # Entire response and final geometry validation have succeeded before this
+    # single SQLite transaction. Failed fetches never leave a dataset snapshot.
+    store.save_dataset(descriptor, collection)
+    return descriptor

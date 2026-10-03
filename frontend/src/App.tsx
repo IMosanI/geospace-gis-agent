@@ -3,6 +3,8 @@ import { Database, Layers3, ScanSearch, SquareStack, Bot, GitBranch } from "luci
 import { MapViewport, type MapHandle } from "./components/MapViewport";
 import { MenuBar, PanelRail, DockPanel, StatusBar, type Menu } from "./components/WorkbenchShell";
 import { BottomPanel, HelpPanel, InspectPanel, ResourcePanel } from "./components/Panels";
+import { SourcesPanel } from "./components/SourcesPanel";
+import { useSources } from "./hooks/useSources";
 import { WorkflowPanel } from "./components/WorkflowPanel";
 import { ToolWindow } from "./components/ToolWindow";
 import { ToolForm, TOOL_TITLES } from "./components/ToolForms";
@@ -52,6 +54,20 @@ export default function App() {
     setShowBuffer(true); setBottomTab("properties"); setBottomOpen(true);
     const data = mapArtifact(artifact); if (data) map.current?.fitResult(data);
   }, []);
+  const sources = useSources({
+    captureView: () => {
+      const ticket = workspace.captureSnapshotView();
+      return () => {
+        const state = windowsRef.current.windows.find(item => item.id === "sources");
+        return !!state?.open && !state.minimized && windowsRef.current.activeId === "sources" && ticket();
+      };
+    },
+    onSnapshot: async (description, current) => {
+      const shown = await workspace.acceptSnapshot(description, current);
+      if (shown) { setSelectedOrigin(null); setShowInput(true); setBottomTab("properties"); setBottomOpen(true); }
+      return shown;
+    },
+  });
   const sessions = useToolSessions({datasets: workspace.datasets, service: workspace.service, tools: workspace.tools, onLog: workspace.addLog,
     onComplete: (result, current) => {
       setHistory(previous => [result, ...previous.filter(item => item.run.id !== result.run.id)].slice(0, 40));
@@ -76,12 +92,12 @@ export default function App() {
     sessions.ensure(id, workspace.datasetId);
     windows.open(id, TOOL_TITLES[id], {width: 700, height: 550}); focusWindow(id);
   };
-  const openUtility = (id: "workflow" | "toolbox") => {
+  const openUtility = (id: "workflow" | "toolbox" | "sources") => {
     viewChange(); workspace.clearDecision();
-    windows.open(id, id === "workflow" ? "四步流程 / 模板与历史" : "注册工具箱", id === "workflow" ? {width: 980, height: 700} : {width: 520, height: 560}); focusWindow(id);
+    windows.open(id, id === "workflow" ? "四步流程 / 模板与历史" : id === "sources" ? "在线数据源" : "注册工具箱", id === "workflow" ? {width: 980, height: 700} : id === "sources" ? {width: 820, height: 620} : {width: 520, height: 560}); focusWindow(id);
   };
   const restoreWindow = (id: string) => { if (pickingRef.current === id) {setPickingOwner(null); pickingRef.current = null;} viewChange(); workspace.clearDecision(); windows.restore(id); focusWindow(id); };
-  const closeWindow = (id: string) => { viewChange(); workspace.clearDecision(); if (pickingRef.current === id) {setPickingOwner(null); pickingRef.current = null;} windows.close(id); };
+  const closeWindow = (id: string) => { if (id === "sources") sources.invalidate(); viewChange(); workspace.clearDecision(); if (pickingRef.current === id) {setPickingOwner(null); pickingRef.current = null;} windows.close(id); };
   const cancelPicking = () => {
     const owner = pickingRef.current; if (!owner) return;
     viewChange(); workspace.clearDecision(); setPickingOwner(null); pickingRef.current = null; windows.restore(owner); focusWindow(owner);
@@ -125,10 +141,11 @@ export default function App() {
   const viewSessionResult = (result: SessionResult) => {viewChange(); workspace.clearDecision(); workspace.publishResult(result.run, result.artifact); setSelectedOrigin({toolId: result.toolId, revision: result.revision, runId: result.run.id}); displayArtifact(result.artifact);};
   const runTool = (id: ToolId) => {viewChange(); workspace.clearDecision(); runViews.current[id] = {view: viewRevision.current, revision: sessions.sessions[id].revision}; void sessions.execute(id);};
   const workflowResult = (artifact: Artifact) => {setSelectedOrigin(null); displayArtifact(artifact);};
-  const reset = () => {viewChange(); workspace.reset(); sessions.reset(); windows.reset(); setHistory([]); setSelectedOrigin(null); setPickingOwner(null); pickingRef.current = null; setBottomOpen(false); map.current?.resetView();};
+  const reset = () => {viewChange(); workspace.reset(); sources.reset(); sessions.reset(); windows.reset(); setHistory([]); setSelectedOrigin(null); setPickingOwner(null); pickingRef.current = null; setBottomOpen(false); map.current?.resetView();};
   const draftChanged = selectedOrigin && workspace.run?.id === selectedOrigin.runId && sessions.sessions[selectedOrigin.toolId].revision !== selectedOrigin.revision;
   const menus: Menu[] = [
     {label: "项目", items: [
+      {label: "在线数据源", action: () => openUtility("sources")},
       {label: "导入 GeoJSON", action: () => fileInput.current?.click()},
       {label: "加载合成样例", action: () => {ensureLeft("browser"); void workspace.loadSample();}},
       {label: "数据目录", action: () => ensureLeft("browser")},
@@ -170,7 +187,7 @@ export default function App() {
     <div ref={area} className="workspace">
       <PanelRail side="left" items={leftItems} active={leftOpen ? leftTab : null} onSelect={id => openLeft(id as typeof leftTab)} />
       {leftOpen && <DockPanel side="left" title={{browser: "浏览器", layers: "图层", results: "成果与历史"}[leftTab]} width={leftWidth} onResize={setLeftWidth} onClose={() => setLeftOpen(false)}>
-        <ResourcePanel mode={leftTab} workspace={shownWorkspace} showPoint={showPoint} showBuffer={showBuffer} showInput={showInput} setShowInput={setShowInput} onImportFile={() => fileInput.current?.click()} onFocusInput={focusInput} onOpenInput={openInput} setShowPoint={setShowPoint} setShowBuffer={setShowBuffer} onSelectMode={startPicking} onFocusPoint={() => point && map.current?.focusPoint(point)} onFocusResult={focusResult} onOpenResults={showResult} />
+        <ResourcePanel mode={leftTab} workspace={shownWorkspace} showPoint={showPoint} showBuffer={showBuffer} showInput={showInput} setShowInput={setShowInput} onImportFile={() => fileInput.current?.click()} onOnlineSources={() => openUtility("sources")} onFocusInput={focusInput} onOpenInput={openInput} setShowPoint={setShowPoint} setShowBuffer={setShowBuffer} onSelectMode={startPicking} onFocusPoint={() => point && map.current?.focusPoint(point)} onFocusResult={focusResult} onOpenResults={showResult} />
         {leftTab === "results" && <div className="panel-stack execution-history"><div className="section-label">本页运行历史 <span>{history.length}</span></div><p className="muted">后台、已关闭窗口和旧草稿完成的成果均保留。查看成果显式切换地图与属性。</p>{history.map(result => <div className="history-entry" key={result.run.id}><strong>{TOOL_TITLES[result.toolId]} · {result.artifact.type === "FeatureCollection" ? result.artifact.features.length + " 条" : result.artifact.type}</strong><code>{result.run.id}</code><small>提交草稿 #{result.revision} / {sessions.sessions[result.toolId].revision === result.revision ? "当前输入" : "旧输入"}</small><button className="wide-button secondary" onClick={() => viewSessionResult(result)}>查看成果</button></div>)}</div>}
       </DockPanel>}
       <div className="center-column"><main className="map-region">
@@ -181,8 +198,8 @@ export default function App() {
       {rightOpen && <DockPanel side="right" title={rightTab === "assistant" ? "Jev 助手" : "成果检查"} width={rightWidth} onResize={setRightWidth} onClose={() => setRightOpen(false)}>{rightTab === "assistant" ? <AssistantPanel workspace={workspace} onChosen={id => TOOL_IDS.includes(id as ToolId) && openTool(id as ToolId, true)} /> : <InspectPanel artifact={workspace.artifact} run={workspace.run} />}</DockPanel>}
       <PanelRail side="right" items={rightItems} active={rightOpen ? rightTab : null} onSelect={id => id === "workflow" ? openUtility("workflow") : openRight(id as typeof rightTab)} />
       <div className="tool-window-layer" style={{bottom: 44}}>
-        {windows.windows.filter(state => state.open && !state.minimized).map(state => <ToolWindow key={state.id} state={state} onActivate={() => {if (windows.activeId !== state.id) {viewChange(); workspace.clearDecision();} windows.activate(state.id);}} onClose={() => closeWindow(state.id)} onMinimize={() => {viewChange(); workspace.clearDecision(); windows.minimize(state.id);}} onMaximize={() => {viewChange(); workspace.clearDecision(); windows.toggleMaximize(state.id);}} onMove={(x, y) => windows.move(state.id, x, y)} onResize={(width, height) => windows.resize(state.id, width, height)}>
-          {state.id === "workflow" ? <WorkflowPanel workspace={workspace} onRun={() => {viewChange(); setSelectedOrigin(null); void workspace.executeWorkflow(workflowResult);}} onResult={workflowResult} /> : state.id === "toolbox" ? <ToolboxPanel tools={workspace.tools} onOpen={openTool} /> : <ToolForm toolId={state.id as ToolId} session={sessions.sessions[state.id as ToolId]} datasets={workspace.datasets} service={workspace.service} registered={workspace.tools.some(tool => tool.id === state.id)} onPatch={patch => {viewChange(); workspace.clearDecision(); sessions.patch(state.id as ToolId, patch);}} onPick={startPicking} onRun={() => runTool(state.id as ToolId)} onView={() => {const session = sessions.sessions[state.id as ToolId]; if (session.run && session.artifact) viewSessionResult({toolId: state.id as ToolId, run: session.run, artifact: session.artifact, revision: session.resultRevision!});}} />}
+        {windows.windows.filter(state => state.open && !state.minimized).map(state => <ToolWindow key={state.id} state={state} onActivate={() => {if (windows.activeId !== state.id) {viewChange(); workspace.clearDecision();} windows.activate(state.id);}} onClose={() => closeWindow(state.id)} onMinimize={() => {if (state.id === "sources") sources.invalidate(); viewChange(); workspace.clearDecision(); windows.minimize(state.id);}} onMaximize={() => {viewChange(); workspace.clearDecision(); windows.toggleMaximize(state.id);}} onMove={(x, y) => windows.move(state.id, x, y)} onResize={(width, height) => windows.resize(state.id, width, height)}>
+          {state.id === "sources" ? <SourcesPanel controller={sources} service={workspace.service} /> : state.id === "workflow" ? <WorkflowPanel workspace={workspace} onRun={() => {viewChange(); setSelectedOrigin(null); void workspace.executeWorkflow(workflowResult);}} onResult={workflowResult} /> : state.id === "toolbox" ? <ToolboxPanel tools={workspace.tools} onOpen={openTool} /> : <ToolForm toolId={state.id as ToolId} session={sessions.sessions[state.id as ToolId]} datasets={workspace.datasets} service={workspace.service} registered={workspace.tools.some(tool => tool.id === state.id)} onPatch={patch => {viewChange(); workspace.clearDecision(); sessions.patch(state.id as ToolId, patch);}} onPick={startPicking} onRun={() => runTool(state.id as ToolId)} onView={() => {const session = sessions.sessions[state.id as ToolId]; if (session.run && session.artifact) viewSessionResult({toolId: state.id as ToolId, run: session.run, artifact: session.artifact, revision: session.resultRevision!});}} />}
         </ToolWindow>)}
       </div>
       {!!windows.windows.filter(state => state.open && state.minimized).length && <nav className="window-tray" aria-label="已最小化工具窗口">{windows.windows.filter(state => state.open && state.minimized).map(state => <button key={state.id} onClick={() => restoreWindow(state.id)}>{state.title} ↑{TOOL_IDS.includes(state.id as ToolId) && sessions.sessions[state.id as ToolId].busy ? " / 运行中" : ""}</button>)}</nav>}

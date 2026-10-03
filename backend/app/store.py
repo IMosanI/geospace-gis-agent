@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from .schemas import DatasetDescriptor, RunRecord, WorkflowRecord
+from .schemas import DatasetDescriptor, RunRecord, WorkflowRecord, SourceRecord
 
 
 class Store:
@@ -19,6 +19,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS datasets (
                     id TEXT PRIMARY KEY, descriptor TEXT NOT NULL,
                     geojson TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sources (
+                    id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS artifacts (
                     id TEXT PRIMARY KEY, body TEXT NOT NULL, media_type TEXT NOT NULL
@@ -72,6 +75,21 @@ class Store:
                 yield connection
         finally:
             connection.close()
+
+    def save_source(self, record: SourceRecord):
+        with self._connect() as connection:
+            connection.execute("INSERT INTO sources VALUES (?, ?, ?)",
+                               (record.id, record.model_dump_json(), record.created_at.isoformat()))
+
+    def list_sources(self) -> list[SourceRecord]:
+        with self._connect() as connection:
+            rows = connection.execute("SELECT record FROM sources ORDER BY created_at DESC, id").fetchall()
+        return [SourceRecord.model_validate_json(row[0]) for row in rows]
+
+    def get_source(self, source_id: str) -> SourceRecord | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT record FROM sources WHERE id = ?", (source_id,)).fetchone()
+        return SourceRecord.model_validate_json(row[0]) if row else None
 
     def save_dataset(self, descriptor: DatasetDescriptor, geojson: dict):
         with self._connect() as connection:

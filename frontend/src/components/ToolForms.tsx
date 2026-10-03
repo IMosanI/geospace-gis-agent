@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Play, MousePointer2, Download } from "lucide-react";
+import { SourceMetadata } from "./SourceMetadata";
 import { QueryFields } from "./Panels";
 import { coordinateText } from "../types";
 import type { DatasetDescriptor } from "../types";
@@ -22,6 +23,7 @@ export function DataSourceField({ label, value, datasets, onChange, mask = false
       {value && !selected && <option value={value}>已不在目录中 / {value}</option>}
       {datasets.map(item => <option key={item.id} value={item.id} disabled={mask && !polygonMask(item)}>{item.name} · {item.feature_count} 条{mask && !polygonMask(item) ? "（须为面）" : ""}</option>)}
     </select>
+    <SourceMetadata source={selected?.source} />
     {selected && <p className="source-metadata">{selected.geometry_types.join(" / ") || "空集"} · {selected.feature_count} 条 · 内容版本 {selected.version}<br /><code>{selected.id}</code> · WGS84</p>}
   </div>;
 }

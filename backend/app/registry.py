@@ -58,7 +58,10 @@ def resolve_source(store, reference: DataRef):
         if dataset is None:
             raise ToolError("dataset not found", 404)
         descriptor, collection = dataset
-        return descriptor, collection, {**reference.model_dump(), "version": descriptor.version}
+        provenance = {**reference.model_dump(), "version": descriptor.version}
+        if descriptor.source is not None:
+            provenance["origin"] = descriptor.source.model_dump(mode="json")
+        return descriptor, collection, provenance
     artifact = store.get_artifact(reference.id)
     if artifact is None:
         raise ToolError("artifact not found", 404)

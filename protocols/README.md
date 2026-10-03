@@ -124,3 +124,16 @@ The same versioned controlled dispatcher executes single runs and each graph ste
 GET /v1/workflows returns {workflows:WorkflowRecord[]} (newest20); GET /v1/workflows/{id} returns the same saved record or404. SQLite migration preserves W1 run/artifact IDs. On Store initialization, previously running workflows become failed with an interrupted message; finished steps remain visible and unexecuted steps become skipped. No automatic resume, cancellation, background queue or complete project restoration is claimed.
 
 Only developer application code can register a spec/input model/handler through register_tool. No HTTP request or model response can register code or run expressions. The test extension proves the same dispatcher works for a new registered summary handler; plugin manifests, loading/disable lifecycle and multiple execution engines remain later milestones.
+
+
+## Web-W3 anonymous online snapshots
+
+POST /v1/sources accepts {name, kind: ogc_features|arcgis_features, endpoint}; discovery succeeds before SourceRecord is saved. GET /v1/sources returns {sources: []}; GET /v1/sources/{id} returns the saved catalog. SourceRecord contains id, name, kind, endpoint, created_at, collections and collections_truncated. Collection metadata is bounded; imports must actually return supported GeoJSON features.
+
+POST /v1/sources/{id}/import accepts {collection_id, name, bbox?, max_features?} and returns HTTP 201 DatasetDescriptor with source provenance. max_features (default 1000, range 1–10000) is the ceiling for a complete query. bbox uses positive-area WGS84 west, south, east, north. OGC follows constrained next pages and checks declared counts. ArcGIS reads layer Query/GeoJSON/pagination/OID metadata, obtains a fixed where=1=1 + bbox count, then fetches ordered pages, checking unique IDs/OIDs and final count. No arbitrary SQL/CQL/auth/source-path inputs. Empty queries succeed.
+
+DatasetDescriptor.source is optional for compatibility. Remote provenance contains source_id, kind, endpoint, collection_id, query_bbox, fetched_at, feature_count, page_count and complete=true. Snapshot GeoJSON retains original features/IDs/properties and its canonical content SHA. Failed, oversized, incomplete or invalid queries leave no partial dataset. Registered runs add origin only for remote datasets; Jev compact excludes source.
+
+The gateway enforces HTTPS/443, exact host allowlists, public DNS addresses, pinned IP connections, original SNI with certificate validation, and no redirects. It checks paging query/origin/path, response CRS, 16 KiB input, 1 MiB discovery, 5 MiB aggregate data, 10 pages, a 60-second fetch deadline and a 10-second HTTP bound. HTTP 404 indicates an unknown source; 422 invalid parameters; 502 upstream/data failures; 413 resource ceilings.
+
+GEOSPACE_SOURCE_DNS=system (default) or google_doh is explicit. The optional Google JSON resolver has a fixed bounded endpoint; every A/AAAA result must be public. GEOSPACE_SOURCE_HOSTS overrides the exact deployment host list. This changes neither the OS DNS settings nor user credential files. No HTTP allowlist changes, live-layer updates or standard-certification claim are provided.

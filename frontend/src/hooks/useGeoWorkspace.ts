@@ -224,6 +224,25 @@ export function useGeoWorkspace() {
     },
     [refreshCatalog, addLog],
   );
+  // Share the existing view gate with online imports; dataset selection also owns its revision.
+  const captureSnapshotView = useCallback(() => {
+    const view = resultRevision.current.next(), data = dataRevision.current;
+    return () => resultRevision.current.current(view) && data === dataRevision.current;
+  }, []);
+  const acceptSnapshot = useCallback(async (description: DatasetDescriptor, current: () => boolean) => {
+    setDatasets(previous => [description, ...previous.filter(item => item.id !== description.id)]);
+    void refreshCatalog();
+    addLog("在线快照已保存：" + description.name + " · " + description.feature_count + " 条", "success");
+    if (!current()) return false;
+    // Load everything before adopting the view, so a navigation during features fetch is respected.
+    const features = await api.features(description.id);
+    if (!current()) return false;
+    dataRevision.current++;
+    clearResult(); clearDecision();
+    setDatasetId(description.id); setDataset(description); setInputData(features);
+    setDataBusy(false); setDataError(""); setAttributeView("input");
+    return true;
+  }, [refreshCatalog, addLog, clearResult, clearDecision]);
   const startImport = useCallback(() => {
     const revision = ++dataRevision.current;
     resultRevision.current.next();
@@ -442,6 +461,7 @@ export function useGeoWorkspace() {
     }
   }, [inputData, datasetId, addLog]);
   return {
+    captureSnapshotView, acceptSnapshot,
     maskId, setMaskId, decisionSourceId, setDecisionSourceId, clearDecision, markViewChange, publishResult,
     workflowForm, setWorkflowForm, setWorkflowQuery, useWorkflowSample,
     workflow, workflowBusy, workflowError, workflows, historyBusy, historyError,

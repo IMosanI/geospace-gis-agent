@@ -3,6 +3,9 @@ import type {
   DatasetDescriptor,
   FeatureCollection,
   Run,
+  SourceCreate,
+  SourceImport,
+  SourceRecord,
   Tool,
   ToolDecision,
   WorkflowRecord,
@@ -33,6 +36,10 @@ const post = <T>(path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 export const api = {
+  sources: () => getJson<{ sources: SourceRecord[] }>("/v1/sources"),
+  createSource: (source: SourceCreate) => post<SourceRecord>("/v1/sources", source),
+  importSource: (id: string, request: SourceImport) =>
+    post<DatasetDescriptor>("/v1/sources/" + encodeURIComponent(id) + "/import", request),
   workflows: () => getJson<{ workflows: WorkflowRecord[] }>("/v1/workflows"),
   workflow: (id: string) => getJson<WorkflowRecord>("/v1/workflows/" + encodeURIComponent(id)),
   createWorkflow: (graph: WorkflowRequest) => post<WorkflowRecord>("/v1/workflows", graph),
