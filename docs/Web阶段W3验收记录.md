@@ -1,6 +1,6 @@
 # Web-W3 在线矢量数据接入验收记录
 
-日期：2026-10-03；基线c2cdeb2。两连接器、本地快照及Web联通已通过本地验收，实现提交与CI同步后在文末登记。
+日期：2026-10-03；基线c2cdeb2。两连接器、本地快照及Web联通已通过验收并上传，实现提交`d9ce113`及GitHub自动检查均通过。
 
 ## 已交付
 
@@ -54,4 +54,4 @@ API新增POST/GET /v1/sources、GET /v1/sources/{id}和POST /v1/sources/{id}/imp
 
 ## 提交与同步
 
-本地验收通过，提交和GitHub自动检查待本轮同步后补记。
+实现提交`d9ce113`已推送到私有仓库main；[Project checks / 37104380169](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37104380169) 的backend/frontend均成功。文档补记同步同一main；数据快照、运行证据和凭据保持Git忽略。
