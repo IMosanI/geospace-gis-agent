@@ -49,4 +49,4 @@
 
 ## 提交与远端核验
 
-实现提交和 GitHub 自动检查结果在上传后补记。保留私有仓库，不提交本地密钥、数据库或临时验证记录。
+实现提交 `f574db6` 已上传。GitHub [Project checks / 37115846782](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37115846782) 的 backend 与 frontend 两项均成功，核验对应实现提交。后续仅补充验收与提交记录。仓库保持私有，本地密钥、数据库和临时验证记录没有纳入提交。
