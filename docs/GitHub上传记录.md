@@ -23,3 +23,5 @@ Web-W1 实现提交 5b596a6 已推送至 main。[Project checks / 36700453587](h
 2026-10-03 Web-W3在线数据快照实现提交`d9ce113`已推送；[Project checks / 37104380169](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37104380169) backend/frontend均成功。312后端、56前端、构建、独立复查与实际服务/Web验收通过；进度更新P1.9。
 
 2026-10-03 Web-W4模块化实现提交`f574db6`已推送；[Project checks / 37115846782](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37115846782) backend/frontend均成功。344后端、61前端、构建、独立复查与实际Web/停用服务验证通过；进度更新P1.10，新增模块开发指南。
+
+2026-10-03 Web-W5数据源适配与GeoJSON实现提交`6fe15bc`已推送；[Project checks / 37119479536](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37119479536) backend/frontend均成功。385后端、65前端、构建、独立复查与实际API/Web/重启通过，进度P1.11。私有仓库、本地密钥与运行数据保持原策略。
