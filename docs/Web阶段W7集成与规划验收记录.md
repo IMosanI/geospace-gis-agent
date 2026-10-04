@@ -50,4 +50,4 @@
 5. 规划为Jev有界模板选择；更大模型的开放任务拆解、多轮指代与结果解释继续按本科研究范围评估。正式对照、消融与模型质量实验未完成。
 6. 本地构建保留MapLibre大bundle提示和TestClient依赖弃用提示，未导致检查失败；代码分块与体验细节可在整体验收后打磨。
 
-本阶段实现提交与GitHub CI结果在项目进度表补记；用户可按《整体验收清单-Web原型》逐项试用。
+本阶段实现提交`bc4e489`已上传至main；[Project checks / 37183546081](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37183546081) backend/frontend均成功（远端Python3.12与Node24）。用户可按《整体验收清单-Web原型》逐项试用。

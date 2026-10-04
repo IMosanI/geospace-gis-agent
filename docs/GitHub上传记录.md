@@ -25,3 +25,13 @@ Web-W1 实现提交 5b596a6 已推送至 main。[Project checks / 36700453587](h
 2026-10-03 Web-W4模块化实现提交`f574db6`已推送；[Project checks / 37115846782](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37115846782) backend/frontend均成功。344后端、61前端、构建、独立复查与实际Web/停用服务验证通过；进度更新P1.10，新增模块开发指南。
 
 2026-10-03 Web-W5数据源适配与GeoJSON实现提交`6fe15bc`已推送；[Project checks / 37119479536](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37119479536) backend/frontend均成功。385后端、65前端、构建、独立复查与实际API/Web/重启通过，进度P1.11。私有仓库、本地密钥与运行数据保持原策略。
+
+
+## 2026-10-04 W6/W7更新
+
+主代理实施，GPT-6.1 Sol子代理核对边界和补测试。已上传两项实现：
+
+- `c2c0a59`：类型化栅格/STAC资源、15真实GIS工具及原子资产；[CI 37175208444](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37175208444) backend/frontend成功。
+- `bc4e489`：Web栅格/InSAR/SVG集成、Jev有界自然语言计划与显式执行、PWA入口、验收清单；[CI 37183546081](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37183546081) backend/frontend成功。最终本地511后端/73前端/构建通过。
+
+文档收尾提交补记上述远端真实结果和P1.12进度。运行数据/原始证据/.env/依赖仍被Git忽略；DsDemo保留隔离，未上传该目录。研究样本与跨端最终验收未提前完成。
