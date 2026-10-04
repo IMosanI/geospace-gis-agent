@@ -152,6 +152,7 @@ class RunRecord(StrictModel):
 
 
 class ToolRouteRequest(StrictModel):
+    raster_id: str | None = Field(default=None,min_length=1,max_length=128)
     goal: str = Field(min_length=3, max_length=1000)
     dataset_id: str | None = Field(default=None, min_length=1, max_length=128)
     secondary_dataset_id: str | None = Field(default=None, min_length=1, max_length=128)

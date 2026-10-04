@@ -69,7 +69,7 @@ def graph(nodes):
 
 def test_builtin_module_catalog_and_no_http_lifecycle_mutation():
     modules = client.get("/v1/modules").json()["modules"]
-    assert {item["id"] for item in modules} == {"vector.analysis", "data.catalog"}
+    assert {item["id"] for item in modules} == {"vector.analysis", "data.catalog", "raster.analysis", "insar.analysis", "map.cartography"}
     assert all(item["enabled"] for item in modules)
     assert {tool for item in modules for tool in item["tool_ids"]} == {tool["id"] for tool in client.get("/v1/tools").json()["tools"]}
     assert client.post("/v1/modules", json={"id":"data.catalog","enabled":False}).status_code == 405
@@ -260,7 +260,7 @@ def test_no_eligible_tools_is_controlled_503_without_model_call(monkeypatch):
     assert response.status_code == 503 and response.json()["detail"] == "no eligible registered tools"
 
 
-@pytest.mark.parametrize("disabled,expected", [("data.catalog",3),("vector.analysis",1),("vector.analysis,data.catalog",0),("test.unknown",None)])
+@pytest.mark.parametrize("disabled,expected", [("data.catalog",14),("vector.analysis",12),("vector.analysis,data.catalog",11),("vector.analysis,data.catalog,raster.analysis,insar.analysis,map.cartography",0),("test.unknown",None)])
 def test_startup_disabled_configuration_in_fresh_process(disabled, expected):
     code = "import json; from app.main import tools,modules; print(json.dumps({'count':len(tools()['tools']),'modules':[m.model_dump() for m in modules()['modules']]}))"
     result = subprocess.run([sys.executable,"-c",code], env={**os.environ,"GEOSPACE_DISABLED_MODULES":disabled}, capture_output=True, text=True, timeout=10)
@@ -294,5 +294,5 @@ print(json.dumps({"tools":[tool.id for tool in registry.list_tools()], "modules"
     body = json.loads(result.stdout)
     assert body["tools"][:4] == ["vector.buffer","data.describe","vector.query","vector.intersection"]
     assert body["registered"] == (not disabled)
-    assert len(body["tools"]) == (4 if disabled else 5)
+    assert len(body["tools"]) == (15 if disabled else 16)
     assert next(m for m in body["modules"] if m["id"]=="test.extension")["enabled"] == (not disabled)

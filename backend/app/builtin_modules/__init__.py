@@ -11,4 +11,6 @@ def definitions():
 
 def module_definitions():
     """The composition entry point for developer-approved modules."""
-    return [vector_module(), catalog_module()]
+    from ..raster_tools import module_definitions as raster_modules
+    from ..cartography import module_definition as map_module
+    return [vector_module(), catalog_module(), *raster_modules(), map_module()]

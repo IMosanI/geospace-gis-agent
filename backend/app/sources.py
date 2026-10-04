@@ -22,7 +22,7 @@ from .data import MAX_DATASET_BYTES, WGS84_NAMES, check_crs, describe_collection
 from .json_values import finite_web_number
 from .schemas import SourceCreate, SourceImport, SourceProvenance, SourceRecord
 
-DEFAULT_HOSTS = {"demo.pygeoapi.io", "sampleserver6.arcgisonline.com", "raw.githubusercontent.com"}
+DEFAULT_HOSTS = {"demo.pygeoapi.io", "sampleserver6.arcgisonline.com", "raw.githubusercontent.com", "earth-search.aws.element84.com"}
 MAX_PAGES = 10
 DISCOVERY_BYTES = 1024 * 1024
 DEADLINE_SECONDS = 60

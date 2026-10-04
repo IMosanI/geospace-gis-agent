@@ -16,6 +16,9 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript("""
+                CREATE TABLE IF NOT EXISTS raster_datasets (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, blob BLOB NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS artifact_assets (artifact_id TEXT NOT NULL REFERENCES artifacts(id), name TEXT NOT NULL, blob BLOB NOT NULL, media_type TEXT NOT NULL, PRIMARY KEY(artifact_id,name));
                 CREATE TABLE IF NOT EXISTS datasets (
                     id TEXT PRIMARY KEY, descriptor TEXT NOT NULL,
                     geojson TEXT NOT NULL, created_at TEXT NOT NULL
@@ -76,6 +79,37 @@ class Store:
         finally:
             connection.close()
 
+    def save_raster(self, descriptor, blob):
+        with self._connect() as connection:
+            connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
+
+    def get_raster(self, id):
+        from .resource_models import RasterDescriptor
+        with self._connect() as connection:
+            row=connection.execute("SELECT descriptor,blob FROM raster_datasets WHERE id=?",(id,)).fetchone()
+        return (RasterDescriptor.model_validate_json(row[0]),row[1]) if row else None
+
+    def list_rasters(self):
+        from .resource_models import RasterDescriptor
+        with self._connect() as connection:
+            rows=connection.execute("SELECT descriptor FROM raster_datasets ORDER BY created_at DESC,id LIMIT 100").fetchall()
+        return [RasterDescriptor.model_validate_json(row[0]) for row in rows]
+
+    def save_resources(self, records):
+        with self._connect() as connection:
+            for record in records:
+                connection.execute("INSERT INTO resources VALUES (?,?,?)",(record['id'],json.dumps(record,ensure_ascii=False,allow_nan=False),record['created_at']))
+
+    def list_resources(self):
+        with self._connect() as connection:
+            rows=connection.execute("SELECT record FROM resources ORDER BY created_at DESC,id LIMIT 100").fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def get_asset(self, artifact_id, name):
+        with self._connect() as connection:
+            row=connection.execute("SELECT blob,media_type FROM artifact_assets WHERE artifact_id=? AND name=?",(artifact_id,name)).fetchone()
+        return row if row else None
+
     def save_source(self, record: SourceRecord):
         with self._connect() as connection:
             connection.execute("INSERT INTO sources VALUES (?, ?, ?)",
@@ -109,12 +143,17 @@ class Store:
             row = connection.execute("SELECT descriptor, geojson FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
         return (DatasetDescriptor.model_validate_json(row[0]), json.loads(row[1])) if row else None
 
-    def save_run(self, record: RunRecord, artifact: dict | None, media_type: str):
+    def save_run(self, record: RunRecord, artifact: dict | None, media_type: str, *, raster=None, assets=None):
         # Both records become visible together, including after a process restart.
         with self._connect() as connection:
+            if raster is not None:
+                descriptor, blob = raster
+                connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
             if artifact is not None:
                 connection.execute("INSERT INTO artifacts VALUES (?, ?, ?)",
                                    (record.artifact_id, json.dumps(artifact, ensure_ascii=False, allow_nan=False), media_type))
+            for name,(blob,asset_media) in (assets or {}).items():
+                connection.execute("INSERT INTO artifact_assets VALUES (?,?,?,?)",(record.artifact_id,name,blob,asset_media))
             connection.execute("INSERT INTO runs VALUES (?, ?, ?, ?)",
                                (record.id, record.model_dump_json(), record.created_at.isoformat(), record.artifact_id))
 

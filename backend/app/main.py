@@ -99,18 +99,28 @@ def decision_status() -> dict[str, bool]:
 def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> ToolDecision:
     descriptor = required_dataset(store, request.dataset_id)[0] if request.dataset_id else None
     secondary = required_dataset(store, request.secondary_dataset_id)[0] if request.secondary_dataset_id else None
+    raster = None
+    if request.raster_id is not None:
+        saved=store.get_raster(request.raster_id)
+        if saved is None:raise HTTPException(404,'raster not found')
+        raster=saved[0]
+    context={'dataset':descriptor,'secondary_dataset':secondary,'raster':raster}
     candidates = []
     for tool in list_tools():
         registration = get_registration(tool.id)
         # Extensions must explicitly opt into model selection. Their execution
         # and workflow availability remain independent of semantic routing.
-        if registration.eligibility is not None and registration.eligibility(descriptor, secondary):
+        if (registration.eligibility is not None and registration.eligibility(descriptor, secondary)) or (registration.eligibility_context is not None and registration.eligibility_context(context)):
             candidates.append({"id": tool.id, "description": tool.description})
     if not candidates:
         raise HTTPException(status_code=503, detail="no eligible registered tools")
     try:
+        raster_metadata = None if raster is None else {'id':raster.id,'name':raster.name[:200],'version':raster.version,'width':raster.width,'height':raster.height,
+            'count':raster.count,'crs':raster.crs,'bounds':raster.bounds,'role':raster.role,
+            'bands':[{'index':band.index,'name':band.name[:128],'dtype':band.dtype,'scale':band.scale,'offset':band.offset,'unit':band.unit} for band in raster.bands]}
+        extra = {'raster':raster_metadata} if raster_metadata is not None else {}
         if descriptor is None:
-            decision = choose_tool(request.goal.strip(), candidates)
+            decision = choose_tool(request.goal.strip(), candidates,**extra)
         else:
             # Only compact derived metadata is sent: no features/property values.
             def compact(value):
@@ -124,7 +134,7 @@ def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> 
             metadata = {"dataset": compact(descriptor)}
             if secondary is not None:
                 metadata["secondary_dataset"] = compact(secondary)
-            decision = choose_tool(request.goal.strip(), candidates, **metadata)
+            decision = choose_tool(request.goal.strip(), candidates, **metadata, **extra)
     except JevUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     if decision["choice"] not in {item["id"] for item in candidates} | {"unsupported"}:
@@ -258,3 +268,76 @@ async def import_source(source_id: str, request: Request, store: Store = Depends
     # single SQLite transaction. Failed fetches never leave a dataset snapshot.
     store.save_dataset(descriptor, collection)
     return descriptor
+
+# Raster resources and STAC metadata are independent of vector datasets.
+from fastapi import Query
+from fastapi.responses import Response
+from .resource_models import StacSearch
+from .raster_core import describe as describe_raster, preview as raster_preview, MAX_RASTER_BYTES
+from .resource_demo import demo_rasters
+from .stac_resources import StacResources
+
+@app.get('/v1/rasters')
+def rasters(store: Store = Depends(get_store)):
+    return {'rasters':store.list_rasters()}
+
+@app.post('/v1/rasters',status_code=201)
+async def upload_raster(request: Request,name: str = Query(default='Uploaded raster',min_length=1,max_length=200),store: Store = Depends(get_store)):
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>MAX_RASTER_BYTES:raise HTTPException(413,'GeoTIFF exceeds 32 MiB upload limit')
+        body.extend(chunk)
+    def save():
+        descriptor=describe_raster(bytes(body),name,provenance={'kind':'uploaded_geotiff'})
+        store.save_raster(descriptor,bytes(body));return descriptor
+    try:
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(save)
+    except ValueError as error:raise HTTPException(422,str(error)) from error
+    except Exception as error:
+        import rasterio
+        if isinstance(error,rasterio.errors.RasterioError):raise HTTPException(422,'GeoTIFF could not be decoded') from None
+        raise
+
+@app.post('/v1/rasters/demo',status_code=201)
+def create_raster_demo(store: Store = Depends(get_store)):
+    result=[]
+    for descriptor,blob in demo_rasters():
+        store.save_raster(descriptor,blob);result.append(descriptor)
+    return {'rasters':result}
+
+def required_raster(store,id):
+    raster=store.get_raster(id)
+    if raster is None:raise HTTPException(404,'raster not found')
+    return raster
+
+@app.get('/v1/rasters/{id}')
+def raster_info(id:str,store:Store=Depends(get_store)):
+    return required_raster(store,id)[0]
+
+@app.get('/v1/rasters/{id}/download.tif')
+def raster_download(id:str,store:Store=Depends(get_store)):
+    return Response(required_raster(store,id)[1],media_type='image/tiff',headers={'Content-Disposition':'attachment; filename="geospace-raster.tif"'})
+
+@app.get('/v1/rasters/{id}/preview.png')
+def preview_raster(id:str,band:int=Query(default=1,ge=1,le=16),store:Store=Depends(get_store)):
+    descriptor,blob=required_raster(store,id)
+    try:return Response(raster_preview(blob,descriptor,band),media_type='image/png')
+    except ValueError as error:raise HTTPException(422,str(error)) from error
+
+@app.get('/v1/resources')
+def resources(store:Store=Depends(get_store)):
+    return {'resources':store.list_resources()}
+
+@app.post('/v1/resources/stac/search',status_code=201)
+def search_stac(request:StacSearch,store:Store=Depends(get_store)):
+    try:
+        result=StacResources().search(request);store.save_resources(result['items']);return result
+    except SourceError as error:raise HTTPException(error.status_code,str(error)) from error
+    except ValueError:raise HTTPException(502,'STAC metadata is invalid') from None
+
+@app.get('/v1/artifacts/{id}/assets/{name}')
+def artifact_asset(id:str,name:str,store:Store=Depends(get_store)):
+    asset=store.get_asset(id,name)
+    if asset is None:raise HTTPException(404,'artifact asset not found')
+    return Response(asset[0],media_type=asset[1],headers={'Content-Disposition':'inline; filename="geospace-map.svg"'})

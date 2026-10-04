@@ -4,7 +4,7 @@ Only application code can register handlers. No HTTP or model input can register
 Python, scripts or expression evaluators. Both API entry points use dispatch().
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, field
 from typing import Any
 from datetime import datetime, timezone
 from typing import Callable
@@ -43,6 +43,34 @@ class Registration:
     preflight: Callable | None = None
     eligibility: Callable | None = None
     feature_id: bool = False
+    reference_types: dict[str,str] = field(default_factory=dict)
+    eligibility_context: Callable | None = None
+
+
+@dataclass
+class StagedResult:
+    artifact: dict
+    sources: list
+    raster: tuple | None = None
+    assets: dict = field(default_factory=dict)
+
+
+def resolve_raster(store,reference):
+    if reference.kind=='artifact':
+        stored=store.get_artifact(reference.id)
+        if stored is None: raise ToolError('artifact not found',404)
+        if stored[0].get('type')!='RasterResult': raise ToolError('reference must be a RasterResult')
+        id=stored[0]['raster']['id']
+    elif reference.kind=='raster': id=reference.id
+    else: raise ToolError('reference must be a raster or raster artifact')
+    saved=store.get_raster(id)
+    if saved is None: raise ToolError('raster not found',404)
+    descriptor,blob=saved
+    return descriptor,blob,{**reference.model_dump(),'version':descriptor.version,'raster_id':id}
+
+
+def resolve_reference(store,reference,kind='geometry'):
+    return resolve_raster(store,reference) if kind=='raster' else resolve_source(store,reference)
 
 
 _REGISTRY: dict[str, Registration] = {}
@@ -109,15 +137,18 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
     record = RunRecord(id=str(uuid4()), status="succeeded", tool_id=tool_id,
                        tool_version=registration.spec.version, prompt=prompt,
                        created_at=datetime.now(timezone.utc), context=context, input=raw_input)
+    staged = None
     try:
         # Capture resolved sources even if a later calculation fails.
-        refs = [getattr(data, slot, None) for slot in registration.reference_slots]
-        if getattr(data, "dataset_id", None) is not None:
-            refs.append(DataRef(kind="dataset", id=data.dataset_id))
-        for reference in refs:
+        for slot in registration.reference_slots:
+            reference=getattr(data,slot,None)
             if reference is not None:
-                record.sources.append(resolve_source(store, reference)[2])
-        artifact, sources = registration.handler(data, store)
+                record.sources.append(resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))[2])
+        if getattr(data,'dataset_id',None) is not None:
+            record.sources.append(resolve_source(store,DataRef(kind='dataset',id=data.dataset_id))[2])
+        result = registration.handler(data, store)
+        staged = result if isinstance(result,StagedResult) else StagedResult(*result)
+        artifact, sources = staged.artifact, staged.sources
         record.sources = sources
         if not isinstance(artifact, dict) or artifact.get("type") not in registration.spec.output_kind.split("|"):
             raise ValueError("handler output type does not match the registered contract")
@@ -125,6 +156,24 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
         record.artifact_id = artifact_id
         if registration.feature_id and artifact["type"] == "Feature":
             artifact["id"] = artifact_id
+        if artifact['type']=='RasterResult':
+            raster_id=artifact.get('raster',{}).get('id')
+            saved=staged.raster if staged.raster is not None else store.get_raster(raster_id)
+            if staged.raster is not None:
+                from .raster_core import describe as describe_raster
+                verified=describe_raster(saved[1],saved[0].name,saved[0].role,saved[0].provenance)
+                if verified.model_dump(exclude={'id','created_at'})!=saved[0].model_dump(exclude={'id','created_at'}):
+                    raise ValueError('staged raster descriptor does not match its bytes')
+            if saved is None or saved[0].id!=raster_id or saved[0].version!=artifact['raster'].get('version'):
+                raise ValueError('RasterResult must reference an atomically saved raster')
+            artifact['raster']=saved[0].model_dump(mode='json')
+            artifact['preview']={'url':'/v1/rasters/'+raster_id+'/preview.png','bounds':list(saved[0].bounds)}
+            artifact['download_url']='/v1/rasters/'+raster_id+'/download.tif'
+        for name,(blob,media) in staged.assets.items():
+            if name not in ('map.svg',) or len(blob)>5*1024*1024: raise ValueError('invalid or oversized artifact asset')
+        if artifact['type']=='MapLayout':
+            if 'map.svg' not in staged.assets: raise ValueError('map layout requires a generated SVG')
+            artifact['download_url']='/v1/artifacts/'+artifact_id+'/assets/map.svg'
         metadata = artifact.setdefault("metadata", {})
         metadata.update(tool_id=tool_id, tool_version=registration.spec.version, sources=sources)
         import json
@@ -149,5 +198,8 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
         artifact = None
     # Storage failures are not disguised as geometry failures or retried with
     # a second write. A run and its artifact commit in one transaction.
-    store.save_run(record, artifact, registration.spec.output_media_type)
+    if record.status=='succeeded' and staged is not None and (staged.raster is not None or staged.assets):
+        store.save_run(record, artifact, registration.spec.output_media_type,raster=staged.raster,assets=staged.assets)
+    else:
+        store.save_run(record, artifact, registration.spec.output_media_type)
     return record

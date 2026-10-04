@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .data import describe_collection
-from .registry import ToolError, dispatch, get_registration, resolve_source, SourceState
+from .registry import ToolError, dispatch, get_registration, resolve_source, SourceState, resolve_reference
+from .resource_models import RasterRef
 from .schemas import DataRef, NodeRef, StepRecord, WorkflowRecord, WorkflowRequest
 
 MAX_WORKFLOW_BYTES = 128 * 1024
@@ -47,7 +48,7 @@ def compile_workflow(graph: WorkflowRequest, store):
         for slot in registration.reference_slots:
             if slot not in refs and getattr(data, slot, None) is not None:
                 reference = getattr(data, slot)
-                resolve_source(store, reference)
+                resolve_reference(store, reference, registration.reference_types.get(slot,"geometry"))
         if getattr(data, "dataset_id", None) is not None:
             resolve_source(store, DataRef(kind="dataset", id=data.dataset_id))
         dependencies[node.id], references[node.id] = deps, refs
@@ -72,13 +73,15 @@ def compile_workflow(graph: WorkflowRequest, store):
         for slot in registration.reference_slots:
             if slot in references[node_id]:
                 upstream = references[node_id][slot]
-                if not geometry_output(registrations[upstream].spec.output_kind):
-                    raise ValueError("non-geometry output cannot feed " + node_id + "." + slot)
+                expected=registration.reference_types.get(slot,'geometry')
+                kind=registrations[upstream].spec.output_kind
+                if not (kind=='RasterResult' if expected=='raster' else geometry_output(kind)):
+                    raise ValueError('incompatible output type cannot feed '+node_id+'.'+slot)
                 sources[slot] = states[upstream]
                 raw[slot] = {"kind": "artifact", "id": "compile-placeholder"}
             elif raw.get(slot) is not None:
-                descriptor, collection, _ = resolve_source(store, DataRef.model_validate(raw[slot]))
-                sources[slot] = SourceState(descriptor, collection)
+                descriptor, collection, _ = resolve_reference(store, RasterRef.model_validate(raw[slot]) if registration.reference_types.get(slot)=="raster" else DataRef.model_validate(raw[slot]), registration.reference_types.get(slot,"geometry"))
+                sources[slot] = SourceState(descriptor, None if registration.reference_types.get(slot)=="raster" else collection)
         if node.input.get("dataset_id") is not None:
             descriptor, collection, _ = resolve_source(store, DataRef(kind="dataset", id=node.input["dataset_id"]))
             sources["source"] = SourceState(descriptor, collection)
