@@ -63,6 +63,9 @@ export function exportPayload(
   name: string,
   json = false,
 ): void {
+  if (payload && typeof payload==='object' && 'type' in payload && (payload.type==='RasterResult'||payload.type==='MapLayout') && 'download_url' in payload) {
+    const anchor=document.createElement('a');anchor.href=String(payload.download_url);anchor.download=payload.type==='RasterResult'?'geospace-result.tif':'geospace-map.svg';anchor.click();return;
+  }
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(payload, null, 2)], {
       type: json ? "application/json" : "application/geo+json",

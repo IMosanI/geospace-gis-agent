@@ -112,7 +112,11 @@ def test_svg_escape_and_point_geometry():
     ns = {"s": "http://www.w3.org/2000/svg"}
     assert root.find("s:text", ns).text == "<script>& title"
     assert root.findall(".//s:script", ns) == []
-    assert len(root.findall("s:circle", ns)) == 2
+    assert len(root.findall("s:circle", ns)) == 1  # legend remains outside the clipped map frame
+    map_group = root.find("s:g[@clip-path]", ns)
+    assert map_group is not None and map_group.attrib["clip-path"] == "url(#map-frame)"
+    assert len(map_group.findall("s:circle", ns)) == 1
+    assert root.find("s:defs/s:clipPath/s:rect", ns).attrib["width"] == "960"
     assert b"center-latitude" not in response.content
 
 def test_save_run_failure_rolls_back_staged_raster(sources, isolated_store, monkeypatch):
@@ -168,3 +172,16 @@ def test_map_rejects_invalid_xml_text_without_run_or_asset(field, text, isolated
     assert isolated_store.list_runs() == []
     with sqlite3.connect(isolated_store.path) as connection:
         assert connection.execute("SELECT count(*) FROM artifact_assets").fetchone()[0] == 0
+
+
+def test_nonempty_map_fits_real_features_outside_declared_empty_fallback():
+    uploaded = client.post("/v1/datasets", json={"name": "outside source raster", "geojson": {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.7, 22.33]}, "properties": {}}]}}).json()
+    _, artifact = run("map.compose", {"source": {"kind": "dataset", "id": uploaded["id"]}, "extent": [114.16, 22.324, 114.176, 22.34]})
+    assert artifact["bbox"][0] < 114.7 < artifact["bbox"][2]
+    svg = ET.fromstring(client.get(artifact["download_url"]).content)
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    mark = svg.find("s:g/s:circle", ns)
+    assert mark is not None
+    assert 64 <= float(mark.attrib["cx"]) <= 1024
+    assert 100 <= float(mark.attrib["cy"]) <= 740

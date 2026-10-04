@@ -7,8 +7,9 @@ import {
 } from "react";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { FeatureCollection, MapData, Position } from "../types";
+import type { FeatureCollection, MapData, Position, RasterResult } from "../types";
 import { INITIAL_CENTER } from "../types";
+import { assetUrl } from "../lib/api";
 import { dataBounds } from "../lib/workflow";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -20,6 +21,7 @@ export type MapHandle = {
 type Props = {
   point: Position | null;
   artifact: MapData | null;
+  raster: RasterResult | null;
   inputData: FeatureCollection | null;
   showInput: boolean;
   showPoint: boolean;
@@ -35,6 +37,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
   {
     point,
     artifact,
+    raster,
     inputData,
     showInput,
     showPoint,
@@ -49,12 +52,14 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapReady = useRef(false);
+  const rasterIdentity = useRef("");
   const pendingFit = useRef<MapData | null>(null);
   const fitFrame = useRef<number | null>(null);
   const callbacks = useRef({ onSelect, onMetrics, picking, onUserNavigate });
   const data = useRef({
     point,
     artifact,
+    raster,
     inputData,
     showInput,
     showPoint,
@@ -64,6 +69,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
   data.current = {
     point,
     artifact,
+    raster,
     inputData,
     showInput,
     showPoint,
@@ -71,7 +77,18 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
   };
   const sync = () => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !mapReady.current) return;
+    const shown=data.current.showBuffer ? data.current.raster : null;
+    const identity=shown?JSON.stringify([shown.raster.id,shown.preview.url,shown.preview.bounds,shown.raster.version]):'';
+    if (rasterIdentity.current!==identity) {
+      if(map.getLayer('raster-result'))map.removeLayer('raster-result');
+      if(map.getSource('raster-result'))map.removeSource('raster-result');
+      rasterIdentity.current=identity;
+      if(shown){const [w,s,e,n]=shown.preview.bounds;
+        map.addSource('raster-result',{type:'image',url:assetUrl(shown.preview.url),coordinates:[[w,n],[e,n],[e,s],[w,s]]});
+        map.addLayer({id:'raster-result',type:'raster',source:'raster-result',paint:{'raster-opacity':0.85,'raster-fade-duration':0}},'input-data-fill');
+      }
+    }
     (
       map.getSource("selected-point") as maplibregl.GeoJSONSource | undefined
     )?.setData(
@@ -287,6 +304,7 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
       observer.disconnect();
       cancelPendingFit();
       mapReady.current = false;
+      rasterIdentity.current="";
       map.remove();
       mapRef.current = null;
     };
@@ -294,10 +312,12 @@ export const MapViewport = forwardRef<MapHandle, Props>(function MapViewport(
   useEffect(sync, [
     point,
     artifact,
+    raster,
     inputData,
     showInput,
     showPoint,
     showBuffer,
+    raster,
   ]);
   return (
     <div className={"map-viewport" + (picking ? " picking" : "")}>

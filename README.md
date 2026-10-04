@@ -2,8 +2,9 @@
 
 本仓库研究并实现分层解耦的跨平台 GIS Agent 服务架构：大模型规划地理任务，Jev 在合法候选中选择工具、数据和执行环境，GIS 引擎执行分析，地理校验器检查结果。最终目标是支持 WebGIS、QGIS 桌面端和移动 PWA，并完成遥感解析、空间查询、缓冲区、InSAR 成果解析与地图制图。
 
-当前完成 **Web-W2 工具组合与可验证任务图、UI-W 独立工具窗口、Web-W3 在线矢量快照、Web-W4 模块化接入、Web-W5 来源适配与GeoJSON快照**：导入 GeoJSON，执行属性/空间查询、点或区域数据米制缓冲、面掩膜相交和摘要；用四步模板组合分析并查看各步真实产物。四项分析工具使用独立非模态TUI浮窗，参数、请求与最近成果各自保存；窗口关闭/最小化后可恢复，后台完成不会抢走当前成果。所有步骤由统一工具注册/执行入口处理，SQLite 保存实际输入、工具版本、来源、状态与产物。Jev 继续从具备输入条件的注册工具中选择。本期流程由显式表单构建，生成式大模型规划尚未接入。先完善 Web，再延伸 QGIS 与移动端。
+当前完成 **Web-W1—W7主要原型构建**：15项可执行GIS工具、独立非模态TUI工具窗、三种在线矢量协议、GeoTIFF栅格资源、STAC元信息、NDVI/质量掩膜、LOS成果分析与SVG制图。自然语言窗口用Jev在满足输入条件的三条模板中选择，代码绑定可审核的任务图；明确执行后产生真实GIS结果。统一工具入口和SQLite保存输入、版本、来源、逐步运行与二进制产物，网页刷新/服务重启可取回。已进入用户Web整体验收，先完善Web，再延伸QGIS与手机实机。
 
+当前规划为**有界模板选择**，开放生成式任务拆解未接入；合成数据用于公式与流程验算，正式研究样本与模型对照实验尚待补齐。
 在线接入支持OGC API Features、ArcGIS FeatureServer和HTTPS GeoJSON文档的匿名WGS84快照：发现集合/图层，按bbox和资源上限完整取数，校验后登记；来源、查询条件、获取时间与内容版本可追溯。导入后复用原分析工具，无需更换接口。
 
 模块化接入已实现：后端工具模块拥有处理器、工作流预检与 Jev 候选资格；前端工具提供独立契约和参数组件，由宿主生成菜单与工具窗口。工具箱可展开查看只读模块清单。新增受控工具经组合入口接入，执行校验与会话控制器无需新增工具 ID 分支。
@@ -37,6 +38,9 @@ Git 仓库位于 WSL Ubuntu：`/home/mosan/geospace`。Windows 文件管理器�
 - [模块扩展开发指南](docs/模块扩展开发指南.md)
 - [Web-W5 数据源适配实施契约](docs/Web阶段W5数据源适配实施契约.md)
 - [Web-W5 数据源适配验收记录](docs/Web阶段W5数据源适配验收记录.md)
+- [Web-W6 栅格核心验收记录](docs/Web阶段W6栅格核心验收记录.md)
+- [Web-W7 集成与规划验收记录](docs/Web阶段W7集成与规划验收记录.md)
+- [整体验收清单](docs/整体验收清单-Web原型.md)
 
 ## 启动与验证
 
@@ -48,7 +52,7 @@ python3 -m pip install --target .deps -r backend/requirements-dev.txt
 GEOSPACE_SOURCE_DNS=google_doh PYTHONPATH=.deps:backend python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-本机DNS提供代理合成地址，在线服务使用显式google_doh解析模式，保留公网IP校验和原主机TLS证书验证；该进程配置不修改系统DNS。普通公网DNS环境可省略GEOSPACE_SOURCE_DNS（默认system）。默认在线主机为demo.pygeoapi.io、sampleserver6.arcgisonline.com、raw.githubusercontent.com；GEOSPACE_SOURCE_HOSTS可设置逗号分隔的精确公开主机名，HTTP入口不能修改。
+本机DNS提供代理合成地址，在线服务使用显式google_doh解析模式，保留公网IP校验和原主机TLS证书验证；该进程配置不修改系统DNS。普通公网DNS环境可省略GEOSPACE_SOURCE_DNS（默认system）。默认在线主机为demo.pygeoapi.io、sampleserver6.arcgisonline.com、raw.githubusercontent.com、earth-search.aws.element84.com；GEOSPACE_SOURCE_HOSTS可设置逗号分隔的精确公开主机名，HTTP入口不能修改。
 
 另开一个终端启动前端：
 
@@ -78,7 +82,7 @@ npm test
 npm run build
 ```
 
-当前已验证：后端385项、前端65项检查及构建通过，独立复查Go。模块启动接入、原子配置、停用与历史兼容、扩展字段/掩膜预检、前端第五描述注入已覆盖。真实Web窗口操作、草稿隔离、点位归属、1280/1440视口及3条5秒HTTP延迟场景通过。实际 Web 四步流程取得 2→3→1→2 条中间/最终结果；查看步骤、地图/属性、页面刷新和服务重启取回通过。Jev双输入门控与适配器通过隔离测试；2026-10-01真实扩展调用曾返回503，2026-10-02—03的真实工具选择烟测恢复HTTP200（jev-1.13.0）；本轮浏览器建议已进入对应工具窗。完整请求与响应见[接口协议说明](protocols/README.md)。
+当前已验证：后端511项、前端73项检查及构建通过，独立复查Go。模块启动接入、原子配置、停用与历史兼容、扩展字段/掩膜预检、前端第五描述注入已覆盖。真实Web窗口操作、草稿隔离、点位归属、1280/1440视口及3条5秒HTTP延迟场景通过。实际 Web 四步流程取得 2→3→1→2 条中间/最终结果；查看步骤、地图/属性、页面刷新和服务重启取回通过。Jev双输入门控与适配器通过隔离测试；2026-10-01真实扩展调用曾返回503，2026-10-02—03的真实工具选择烟测恢复HTTP200（jev-1.13.0）；本轮浏览器建议已进入对应工具窗。完整请求与响应见[接口协议说明](protocols/README.md)。
 
 2026-09-30 完成 TUI 工作台重构，桌面 1440 px 与手机 390 px 视口已检查。100 km 任务在侧栏关闭、底部成果展开后完整定位；手机执行区保持可见。导出操作已触发，但内置浏览器未返回下载落盘路径，详见验收记录。
 
@@ -86,14 +90,33 @@ npm run build
 
 | 模块 | 已实现 |
 |---|---|
-| 后端 | GeoJSON 导入/目录/摘要、参数与地理校验、OGC/ArcGIS在线快照与来源登记、四工具统一执行、区域数据缓冲/面掩膜裁剪、有类型引用与任务图预检、SQLite 逐步保存与中断标记、按输入条件过滤的 Jev 候选 |
+| 后端 | GeoJSON 导入/目录/摘要、参数与地理校验、OGC/ArcGIS在线快照与来源登记、15工具统一执行、区域数据缓冲/面掩膜裁剪、有类型引用与任务图预检、SQLite 逐步保存与中断标记、按输入条件过滤的 Jev 候选 |
 | WebGIS | TUI 工作台、导入和目录、点线面源图层、属性表、独立工具窗/草稿与运行隔离、窗口与工具箱菜单、流程浮窗/保存记录/步骤产物、JSON/GeoJSON导出、Jev助手建议打开工具窗 |
-| 协议 | 统一任务外壳、数据描述、DataRef/NodeRef、TaskGraph 1.0.0、工具版本/输入 Schema 与三类产物 |
+| 协议 | 统一任务外壳、数据描述、DataRef/NodeRef、TaskGraph 1.0.0、工具版本/输入 Schema 与五类产物 |
 
-模块状态由GET /v1/modules读取；默认启用vector.analysis/data.catalog。启动进程可通过GEOSPACE_DISABLED_MODULES=data.catalog停用摘要，多个模块用逗号分隔。配置失败阻止启动，停用不删除历史成果。仅有受控源码模块，无Web启停或远程脚本加载，详见模块扩展开发指南。
+模块状态由GET /v1/modules读取；默认启用vector.analysis/data.catalog/raster.analysis/insar.analysis/map.cartography。启动进程可通过GEOSPACE_DISABLED_MODULES=data.catalog停用摘要，多个模块用逗号分隔。配置失败阻止启动，停用不删除历史成果。仅有受控源码模块，无Web启停或远程脚本加载，详见模块扩展开发指南。
 
 本地目录、任务和产物存于 Git 忽略的 `.state/geospace.sqlite3`，可用 `GEOSPACE_STATE_DIR` 改变目录。页面刷新后可重新选择数据，或在流程面板取回保存记录及产物；完整工程自动恢复、任务自动续跑尚未实现。
 
 GeoJSON 当前限 5 MiB / 10000 要素，支持 WGS84 的六类非空点线面，其他 CRS/GeometryCollection/非法拓扑需先转换或修复。数值须有限，具有整数值的数字在 ±9007199254740991 内；更大 ID 或精确数值使用字符串，系统明确拒绝超界而不静默舍入。属性表仅显示前 200 行并标明总数，完整导出不截断。
 
-三种在线矢量协议已适配并复用共享快照入口；完整自然语言规划、Jev跨执行环境路由、STAC/PostGIS等连接器、遥感/InSAR与地图制图继续实施。QGIS 与实际手机验证在 Web 功能稳定后开展。当前 Jev 负责工具选择，开放参数仍由用户填写。
+STAC元信息、GeoTIFF、遥感/InSAR与SVG制图已接通；开放自然语言规划、Jev跨执行环境/数据路由、PostGIS、自动STAC像元资产调度、WMS和正式研究样本继续实施。QGIS与实际手机验证在Web整体验收后开展。服务为单机研究原型，尚无部署级用户认证、分布式队列或完整工程恢复。
+
+
+## 遥感、InSAR与自然语言流程试用
+
+项目→遥感与栅格资源可上传带CRS的GeoTIFF，或加载两份明确标注合成的栅格和4条邻近设施。处理菜单各工具打开独立窗口，栅格结果有真实透明PNG预览、全分辨率统计和TIFF下载。NDVI对raw×scale+offset校准一次，独立质量/NoData掩膜相交；InSAR须声明数量、单位、方向与参考，统一为正值toward、mm或mm/year，不自动判断垂直沉降。
+
+处理→自然语言流程规划，先选资源、输入目标，再生成计划草稿并核对所有步骤。支持三个模板：NDVI筛选/统计/制图、LOS异常缓冲/邻近设施/制图、学校缓冲医院/制图。生成草稿不执行GIS，点击“执行已检查的任务图”后才计算；修改输入会禁用旧图。计划与工作流历史独立保存。专题图为自包含SVG，含网格、图例、北箭头、来源与近似比例尺，普通浏览器可独立打开或打印。
+
+GeoTIFF上限32MiB/1048576像元/4194304波段单元/16波段，GTiff全部目录与解码块预检；像元点输出完整上限2000。STAC在Earth Search检索最多20条/1MiB元信息；资产 URI与校准值只作元信息，未自动下载像元。详细核对步骤和预期4000/1968/2要素结果见整体验收清单。
+
+生产入口验证命令：
+
+```bash
+cd /home/mosan/geospace/frontend
+npm run build
+npm run preview -- --host 127.0.0.1 --port 5174
+```
+
+打开 http://localhost:5174/ 。生产构建注册应用外壳service worker，只缓存应用资源，不缓存/v1、用户数据或像元。PWA的manifest与图标已提供，实际安装、离线启动、升级和手机实机尚未验证。

@@ -120,3 +120,47 @@ def test_stac_rejects_naive_or_reversed_provider_time_without_writes(monkeypatch
     response = client.post("/v1/resources/stac/search", json={"bbox": [114, 22, 115, 23]})
     assert response.status_code >= 400, response.text
     assert isolated_store.list_resources() == []
+
+
+@pytest.mark.parametrize("tool", ["raster.describe", "raster.stats"])
+def test_selected_band_preview_matches_requested_band(tool, isolated_store):
+    from app.raster_core import encode
+    from rasterio.transform import from_origin
+    blob = encode([[[0, 1], [2, 3]], [[3, 2], [1, 0]]],
+                  [[True, True], [True, True]], from_origin(110, 25, .01, .01), "EPSG:4326")
+    upload = client.post("/v1/rasters", content=blob)
+    assert upload.status_code == 201, upload.text
+    raster_id = upload.json()["id"]
+    response = client.post("/v1/runs", json={"tool_id": tool, "input": {
+        "source": {"kind": "raster", "id": raster_id}, "band": 2}})
+    assert response.status_code == 201, response.text
+    record = response.json()
+    assert record["status"] == "succeeded", record
+    artifact = client.get("/v1/artifacts/"+record["artifact_id"]).json()
+    assert artifact["metadata"]["selected_band"] == 2
+    selected = client.get(artifact["preview"]["url"])
+    band2 = client.get("/v1/rasters/"+raster_id+"/preview.png?band=2")
+    band1 = client.get("/v1/rasters/"+raster_id+"/preview.png?band=1")
+    assert selected.content == band2.content
+    assert selected.content != band1.content
+
+
+@pytest.mark.parametrize("malformed", ["zero-length", "duplicate"])
+def test_malformed_tiff_scalar_tags_rejected_before_native_decode(monkeypatch, isolated_store, malformed):
+    import struct
+    entries = [(256, 4, 1, 1), (257, 4, 1, 1), (258, 4, 1, 8)]
+    if malformed == "zero-length":
+        entries[0] = (256, 4, 0, 1)
+    else:
+        entries.append((256, 4, 1, 1))
+    blob = b"II*\x00"+struct.pack("<I", 8)+struct.pack("<H", len(entries))
+    blob += b"".join(struct.pack("<HHII", *entry) for entry in entries)+struct.pack("<I", 0)
+    calls = []
+    def no_native_decode(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError("native decoder was reached")
+    monkeypatch.setattr(raster_core, "MemoryFile", no_native_decode)
+    response = client.post("/v1/rasters", content=blob)
+    assert response.status_code == 422, response.text
+    assert calls == []
+    assert isolated_store.list_rasters() == []

@@ -304,7 +304,11 @@ def create_raster_demo(store: Store = Depends(get_store)):
     result=[]
     for descriptor,blob in demo_rasters():
         store.save_raster(descriptor,blob);result.append(descriptor)
-    return {'rasters':result}
+    from pathlib import Path
+    collection=json.loads((Path(__file__).resolve().parents[2]/'examples/demo-insar-facilities.geojson').read_text())
+    facilities=describe_collection('合成InSAR邻近设施 / 非真实研究数据',collection)
+    store.save_dataset(facilities,collection)
+    return {'rasters':result,'datasets':[facilities]}
 
 def required_raster(store,id):
     raster=store.get_raster(id)
@@ -341,3 +345,16 @@ def artifact_asset(id:str,name:str,store:Store=Depends(get_store)):
     asset=store.get_asset(id,name)
     if asset is None:raise HTTPException(404,'artifact asset not found')
     return Response(asset[0],media_type=asset[1],headers={'Content-Disposition':'inline; filename="geospace-map.svg"'})
+
+
+from .planning import PlanRequest,make_plan
+@app.post('/v1/plans',status_code=201)
+def create_plan(request:PlanRequest,store:Store=Depends(get_store)):
+    try:
+        plan=make_plan(request,store);store.save_plan(plan);return plan
+    except JevUnavailable as error:raise HTTPException(503,str(error)) from error
+    except ValueError as error:raise HTTPException(422,str(error)) from error
+
+@app.get('/v1/plans')
+def plans(store:Store=Depends(get_store)):
+    return {'plans':store.list_plans()}

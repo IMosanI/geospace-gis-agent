@@ -17,6 +17,7 @@ class Store:
         with self._connect() as connection:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS raster_datasets (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, blob BLOB NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS artifact_assets (artifact_id TEXT NOT NULL REFERENCES artifacts(id), name TEXT NOT NULL, blob BLOB NOT NULL, media_type TEXT NOT NULL, PRIMARY KEY(artifact_id,name));
                 CREATE TABLE IF NOT EXISTS datasets (
@@ -94,6 +95,15 @@ class Store:
         with self._connect() as connection:
             rows=connection.execute("SELECT descriptor FROM raster_datasets ORDER BY created_at DESC,id LIMIT 100").fetchall()
         return [RasterDescriptor.model_validate_json(row[0]) for row in rows]
+
+    def save_plan(self,record):
+        with self._connect() as connection:
+            connection.execute("INSERT INTO plans VALUES (?,?,?)",(record['id'],json.dumps(record,ensure_ascii=False,allow_nan=False),record['created_at']))
+
+    def list_plans(self):
+        with self._connect() as connection:
+            rows=connection.execute("SELECT record FROM plans ORDER BY created_at DESC,id LIMIT 20").fetchall()
+        return [json.loads(row[0]) for row in rows]
 
     def save_resources(self, records):
         with self._connect() as connection:

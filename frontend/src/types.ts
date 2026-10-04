@@ -100,10 +100,13 @@ export type WorkflowRecord = {
   final_artifact_id: string | null;
   error?: string | null;
 };
-export type Artifact = BufferFeature | FeatureCollection | DatasetSummary;
+export type RasterDescriptor = {id:string;name:string;version:string;created_at:string;width:number;height:number;count:number;crs:string;transform:number[];bounds:[number,number,number,number];byte_size:number;role:string;provenance:Record<string,any>;bands:{index:number;name:string;dtype:string;nodata:number|null;nodata_is_nan:boolean;scale:number;offset:number;unit:string|null;valid_count:number;minimum:number|null;maximum:number|null;mean:number|null}[]};
+export type RasterResult = {type:'RasterResult';raster:RasterDescriptor;preview:{url:string;bounds:[number,number,number,number]};download_url:string;metadata:Record<string,unknown>};
+export type MapLayout = {type:'MapLayout';title:string;legend:string;bbox:number[];feature_count:number;projection:string;download_url:string;metadata:Record<string,unknown>};
+export type Artifact = BufferFeature | FeatureCollection | DatasetSummary | RasterResult | MapLayout;
 export type MapData = BufferFeature | FeatureCollection;
 export function mapArtifact(artifact: Artifact | null): MapData | null {
-  return artifact && artifact.type !== "DatasetSummary" ? artifact : null;
+  return artifact && (artifact.type === "Feature" || artifact.type === "FeatureCollection") ? artifact : null;
 }
 export type Tool = { id: string; name: string; description?: string };
 export type Run = {

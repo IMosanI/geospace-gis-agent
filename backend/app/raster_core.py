@@ -108,7 +108,7 @@ def describe(blob,name,role='generic',provenance=None):
         validate_web_json_numbers(descriptor.model_dump(mode='json'))
         return descriptor
 
-def encode(values,valid,transform,crs,names=None):
+def encode(values,valid,transform,crs,names=None,unit=None):
     array=np.asarray(values)
     if array.ndim==2: array=array[np.newaxis,:,:]
     if array.shape[1]*array.shape[2]>MAX_PIXELS or array.size>MAX_CELLS: raise ValueError('output raster exceeds pixel limits')
@@ -119,6 +119,7 @@ def encode(values,valid,transform,crs,names=None):
         with mem.open(driver='GTiff',height=array.shape[1],width=array.shape[2],count=array.shape[0],dtype='float32',
                       crs=crs,transform=transform,nodata=NODATA,compress='deflate') as ds:
             ds.write(cast)
+            if unit is not None:ds.units=tuple(unit for _ in range(array.shape[0]))
             if names:
                 for i,name in enumerate(names,1): ds.set_band_description(i,name)
         blob=mem.read()

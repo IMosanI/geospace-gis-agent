@@ -1,7 +1,8 @@
+import { rasterDefinitions,mapDefinition } from "./rasterDefinitions.ts";
 import { bufferTool, queryTool, intersectionTool, describeTool } from "./toolDefinitions.ts";
 import type { ToolDefinition } from "./types.ts";
 
-export const UTILITY_WINDOW_IDS = ["sources", "workflow", "toolbox"] as const;
+export const UTILITY_WINDOW_IDS = ["sources", "workflow", "toolbox", "resources", "planner"] as const;
 const reserved = new Set<string>([...UTILITY_WINDOW_IDS, "unsupported", "__proto__", "constructor", "prototype"]);
 export function createToolRegistry(definitions: readonly ToolDefinition[]) {
   const entries = new Map<string, Readonly<ToolDefinition>>();
@@ -43,6 +44,6 @@ export function bindToolForms<T>(registry: ToolRegistry, contributions: readonly
     return {...definition, Parameters};
   });
 }
-export const toolRegistry = createToolRegistry([bufferTool, queryTool, intersectionTool, describeTool]);
+export const toolRegistry = createToolRegistry([bufferTool, queryTool, intersectionTool, describeTool,...rasterDefinitions,mapDefinition]);
 export const TOOL_IDS = toolRegistry.definitions.map(tool => tool.id);
 export const TOOL_TITLES = Object.fromEntries(toolRegistry.definitions.map(tool => [tool.id, tool.title]));

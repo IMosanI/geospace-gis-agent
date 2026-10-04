@@ -30,4 +30,4 @@ STAC查询当前保存Earth Search影像元信息与资产标识/校准值，最
 - [Earth Search radiometric calibration](https://github.com/Element84/earth-search#gainoffset-in-items-after-jan-25-2022)
 - [ASF InSAR product interpretation](https://hyp3-docs.asf.alaska.edu/guides/insar_product_guide/)
 
-依赖锁定rasterio1.5.2、numpy2.5.3，普通CPython3.14 WSL实际读写通过；源码/依赖保持ext4。实现提交和CI稍后补记。
+依赖锁定rasterio1.5.2、numpy2.5.3，普通CPython3.14 WSL实际读写通过；源码/依赖保持ext4。实现提交`c2c0a59`已上传；[Project checks / 37175208444](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37175208444) backend/frontend成功。实际Web与自然语言集成见W7验收记录。

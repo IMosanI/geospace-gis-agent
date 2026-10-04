@@ -20,7 +20,7 @@ def result(descriptor,provenance,metadata=None):
     return {'type':'RasterResult','raster':descriptor.model_dump(mode='json'),'metadata':metadata or {}},[provenance]
 
 def generated(values,valid,ds,source,provenance,name,role,metadata,transform=None,crs=None):
-    blob=encode(values,valid,transform or ds.transform,crs or ds.crs,[name] if np.ndim(values)==2 else None)
+    blob=encode(values,valid,transform or ds.transform,crs or ds.crs,[name] if np.ndim(values)==2 else None,unit=metadata.get("output_unit"))
     descriptor=describe(blob,name,role,{'parents':[provenance],'operation':metadata})
     artifact,sources=result(descriptor,provenance,metadata)
     return StagedResult(artifact,sources,(descriptor,blob))
@@ -37,8 +37,13 @@ def stats_handler(data,store):
     with opened(blob) as ds:
         values,valid=band_values(ds,data.band);details=stats(values,valid)
         area_value,method=area(valid,ds.transform,ds.crs)
+        if descriptor.role=='mask':
+            selected_mask=valid&(values!=0)
+            selected_area,selected_method=area(selected_mask,ds.transform,ds.crs)
+            details.update(selected_count=int(selected_mask.sum()),valid_area_m2=area_value,area_basis='nonzero mask pixels')
+            area_value,method=selected_area,selected_method
         selected=values[valid]
-        details.update(invalid_count=int(valid.size-valid.sum()),area_m2=area_value,area_method=method,
+        details.update(selected_band=data.band,invalid_count=int(valid.size-valid.sum()),area_m2=area_value,area_method=method,
                        standard_deviation=float(selected.std()) if selected.size else None,statistics='full resolution, calibrated values')
         return result(descriptor,source,details)
 
@@ -132,7 +137,7 @@ def insar_describe(data,store):
     descriptor,blob,source=get(data,store)
     with opened(blob) as ds:
         values,valid=insar_values(data,ds)
-        return result(descriptor,source,{**insar_details(data),**stats(values,valid),'statistics_unit':'canonical output unit; source raster unchanged'})
+        return result(descriptor,source,{'selected_band':data.band,**insar_details(data),**stats(values,valid),'statistics_unit':'canonical output unit; source raster unchanged'})
 
 def insar_normalize(data,store):
     descriptor,blob,source=get(data,store)

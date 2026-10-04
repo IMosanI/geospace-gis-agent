@@ -1,5 +1,6 @@
 import type {
   Artifact,
+  RasterDescriptor,
   DatasetDescriptor,
   FeatureCollection,
   Run,
@@ -12,6 +13,7 @@ import type {
   WorkflowRequest,
 } from "../types";
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+export const assetUrl=(path:string)=>baseUrl+path;
 export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(baseUrl + path, init);
   if (!response.ok) {
@@ -37,6 +39,14 @@ const post = <T>(path: string, body: unknown) =>
   });
 export type ModuleStatus = {id: string; name: string; version: string; description?: string; dependencies: string[]; enabled: boolean; tool_ids: string[]};
 export const api = {
+  plans:()=>getJson<{plans:any[]}>("/v1/plans"),
+  createPlan:(request:unknown)=>post<any>("/v1/plans",request),
+  rasters:()=>getJson<{rasters:RasterDescriptor[]}>('/v1/rasters'),
+  raster:(id:string)=>getJson<RasterDescriptor>('/v1/rasters/'+encodeURIComponent(id)),
+  demoRasters:()=>post<{rasters:RasterDescriptor[]}>('/v1/rasters/demo',{}),
+  uploadRaster:(name:string,blob:Blob)=>getJson<RasterDescriptor>('/v1/rasters?name='+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':'image/tiff'},body:blob}),
+  resources:()=>getJson<{resources:any[]}>('/v1/resources'),
+  searchStac:(request:unknown)=>post<{items:any[];truncated:boolean}>('/v1/resources/stac/search',request),
   modules: () => getJson<{modules: ModuleStatus[]}>("/v1/modules"),
   sources: () => getJson<{ sources: SourceRecord[] }>("/v1/sources"),
   createSource: (source: SourceCreate) => post<SourceRecord>("/v1/sources", source),
@@ -49,8 +59,8 @@ export const api = {
   tools: () => getJson<{ tools: Tool[] }>("/v1/tools"),
   decisionStatus: () =>
     getJson<{ configured: boolean }>("/v1/decisions/status"),
-  decide: (goal: string, dataset_id?: string, secondary_dataset_id?: string) =>
-    post<ToolDecision>("/v1/decisions/tool", { goal, dataset_id, secondary_dataset_id }),
+  decide: (goal: string, dataset_id?: string, secondary_dataset_id?: string,raster_id?:string) =>
+    post<ToolDecision>("/v1/decisions/tool", { goal, dataset_id, secondary_dataset_id,raster_id }),
   datasets: () => getJson<{ datasets: DatasetDescriptor[] }>("/v1/datasets"),
   dataset: (id: string) =>
     getJson<DatasetDescriptor>("/v1/datasets/" + encodeURIComponent(id)),

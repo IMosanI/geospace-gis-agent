@@ -1,3 +1,4 @@
+import { scientificSourcePatch } from "./modules/rasterDefinitions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Database, Layers3, ScanSearch, SquareStack, Bot, GitBranch } from "lucide-react";
 import { MapViewport, type MapHandle } from "./components/MapViewport";
@@ -52,6 +53,7 @@ export default function App() {
   const displayArtifact = useCallback((artifact: Artifact) => {
     setShowBuffer(true); setBottomTab("properties"); setBottomOpen(true);
     const data = mapArtifact(artifact); if (data) map.current?.fitResult(data);
+    if(artifact.type==='RasterResult'){const [w,s,e,n]=artifact.raster.bounds;map.current?.fitResult({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[[w,s],[e,s],[e,n],[w,n],[w,s]]]}});}
   }, []);
   const sources = useSources({
     captureView: () => {
@@ -89,9 +91,15 @@ export default function App() {
     if (pickingRef.current === id) {setPickingOwner(null); pickingRef.current = null;}
     viewChange(); if (!preserveDecision) workspace.clearDecision();
     sessions.ensure(id, workspace.datasetId);
+    if (id.startsWith("raster.") || id.startsWith("insar.")) {
+      if (!sessions.sessions[id].draft.rasterId && workspace.decisionRasterId) {
+        // Context only carries an ID. Require explicit scientific declarations until the source is selected in its form.
+        sessions.patch(id, id.startsWith("insar.") ? scientificSourcePatch(workspace.decisionRasterId, undefined) : {rasterId: workspace.decisionRasterId});
+      }
+    }
     windows.open(id, TOOL_TITLES[id], {width: 700, height: 550}); focusWindow(id);
   };
-  const openUtility = (id: "workflow" | "toolbox" | "sources") => {
+  const openUtility = (id: "workflow" | "toolbox" | "sources" | "resources" | "planner") => {
     viewChange(); workspace.clearDecision();
     const contribution = utilityContributions[id];
     windows.open(id, contribution.title, contribution.size); focusWindow(id);
@@ -134,7 +142,7 @@ export default function App() {
   const ensureLeft = (tab: typeof leftTab) => {setLeftTab(tab); setLeftOpen(true); if (width <= 1100) setRightOpen(false);};
   const openLeft = (tab: typeof leftTab) => {viewChange(); if (leftOpen && leftTab === tab) setLeftOpen(false); else ensureLeft(tab);};
   const openRight = (tab: typeof rightTab) => {viewChange(); if (rightOpen && rightTab === tab) setRightOpen(false); else {setRightTab(tab); setRightOpen(true); if (width <= 1100) setLeftOpen(false);}};
-  const focusResult = () => {viewChange(); const data = mapArtifact(workspace.artifact); if (data) map.current?.fitResult(data);};
+  const focusResult = () => {viewChange(); if(workspace.artifact)displayArtifact(workspace.artifact);};
   const focusInput = () => {viewChange(); if (workspace.inputData) map.current?.fitResult(workspace.inputData);};
   const openInput = () => {viewChange(); workspace.setAttributeView("input"); setBottomTab("properties"); setBottomOpen(true);};
   const showResult = () => {viewChange(); if (workspace.artifact) {workspace.setAttributeView("result"); setBottomTab("properties"); setBottomOpen(true);}};
@@ -146,6 +154,7 @@ export default function App() {
   const menus: Menu[] = [
     {label: "项目", items: [
       {label: "在线数据源", action: () => openUtility("sources")},
+      {label:"遥感与栅格资源",action:()=>openUtility("resources")},
       {label: "导入 GeoJSON", action: () => fileInput.current?.click()},
       {label: "加载合成样例", action: () => {ensureLeft("browser"); void workspace.loadSample();}},
       {label: "数据目录", action: () => ensureLeft("browser")},
@@ -169,12 +178,13 @@ export default function App() {
     {label: "处理", items: [
       ...webTools.map(tool => ({label: tool.title, action: () => openTool(tool.id), disabled: !workspace.tools.some(registered => registered.id === tool.id), reason: "服务未注册"})),
       {label: "注册工具箱 / 搜索", action: () => openUtility("toolbox")},
+      {label:"自然语言流程规划",action:()=>openUtility("planner")},
       {label: "四步流程模板与历史", action: () => openUtility("workflow")},
       {label: "Jev 工具识别", action: () => {setRightTab("assistant"); setRightOpen(true);}},
     ]},
     {label: "窗口", items: windows.windows.length ? windows.windows.map(state => ({label: state.title + (state.minimized ? " / 已最小化" : !state.open ? " / 已关闭" : " / 已打开"), action: () => restoreWindow(state.id)})) : [{label: "打开注册工具箱", action: () => openUtility("toolbox")}]},
     {label: "导出", items: [
-      {label: workspace.artifact?.type === "DatasetSummary" ? "当前摘要 / JSON" : "当前成果 / 完整 GeoJSON", action: workspace.download, disabled: !workspace.artifact, reason: "暂无成果"},
+      {label: workspace.artifact?.type === 'RasterResult' ? '当前栅格 / GeoTIFF' : workspace.artifact?.type === 'MapLayout' ? '当前专题图 / SVG' : workspace.artifact?.type === 'DatasetSummary' ? '当前摘要 / JSON' : '当前成果 / 完整 GeoJSON', action: workspace.download, disabled: !workspace.artifact, reason: "暂无成果"},
       {label: "源数据 / 完整 GeoJSON", action: workspace.downloadInput, disabled: !workspace.inputData, reason: "未加载数据"},
     ]},
     {label: "帮助", items: [
@@ -191,7 +201,7 @@ export default function App() {
         {leftTab === "results" && <div className="panel-stack execution-history"><div className="section-label">本页运行历史 <span>{history.length}</span></div><p className="muted">后台、已关闭窗口和旧草稿完成的成果均保留。查看成果显式切换地图与属性。</p>{history.map(result => <div className="history-entry" key={result.run.id}><strong>{TOOL_TITLES[result.toolId]} · {result.artifact.type === "FeatureCollection" ? result.artifact.features.length + " 条" : result.artifact.type}</strong><code>{result.run.id}</code><small>提交草稿 #{result.revision} / {sessions.sessions[result.toolId].revision === result.revision ? "当前输入" : "旧输入"}</small><button className="wide-button secondary" onClick={() => viewSessionResult(result)}>查看成果</button></div>)}</div>}
       </DockPanel>}
       <div className="center-column"><main className="map-region">
-        <MapViewport ref={map} point={point} artifact={mapArtifact(workspace.artifact)} inputData={workspace.inputData} showInput={showInput} showPoint={showPoint} showBuffer={showBuffer} onSelect={selectPoint} onMetrics={metrics} onUserNavigate={() => {viewChange(); workspace.clearDecision();}} picking={!!pickingOwner} />
+        <MapViewport ref={map} point={point} raster={workspace.artifact?.type==='RasterResult'?workspace.artifact:null} artifact={mapArtifact(workspace.artifact)} inputData={workspace.inputData} showInput={showInput} showPoint={showPoint} showBuffer={showBuffer} onSelect={selectPoint} onMetrics={metrics} onUserNavigate={() => {viewChange(); workspace.clearDecision();}} picking={!!pickingOwner} />
         <div className="map-hint">{pickingOwner ? "缓冲区选点 / 点击地图 · Esc 取消" : workspace.artifact ? "当前查看：" + workspace.run?.tool_id + (draftChanged ? " / 上次运行成果 · 输入已修改" : " / 已保存成果") : workspace.dataset ? workspace.dataset.name + " / " + workspace.dataset.feature_count + " 条 · 蓝色源数据" : "从项目菜单导入数据，或打开缓冲区后选点"}</div>
         {pickingOwner && <div className="picking-banner" role="status"><span>为缓冲区选择中心点</span><button onClick={cancelPicking}>取消 / 恢复窗口</button></div>}
       </main>{bottomOpen && <BottomPanel tab={bottomTab} setTab={setBottomTab} workspace={shownWorkspace} onClose={() => setBottomOpen(false)} onFocus={focusResult} onFocusInput={focusInput} />}</div>
@@ -199,7 +209,7 @@ export default function App() {
       <PanelRail side="right" items={rightItems} active={rightOpen ? rightTab : null} onSelect={id => id === "workflow" ? openUtility("workflow") : openRight(id as typeof rightTab)} />
       <div className="tool-window-layer" style={{bottom: 44}}>
         {windows.windows.filter(state => state.open && !state.minimized).map(state => <ToolWindow key={state.id} state={state} onActivate={() => {if (windows.activeId !== state.id) {viewChange(); workspace.clearDecision();} windows.activate(state.id);}} onClose={() => closeWindow(state.id)} onMinimize={() => {if (state.id === "sources") sources.invalidate(); viewChange(); workspace.clearDecision(); windows.minimize(state.id);}} onMaximize={() => {viewChange(); workspace.clearDecision(); windows.toggleMaximize(state.id);}} onMove={(x, y) => windows.move(state.id, x, y)} onResize={(width, height) => windows.resize(state.id, width, height)}>
-          <ContributedWindow id={state.id} sources={{controller: sources, service: workspace.service}} workflow={{workspace, onRun: () => {viewChange(); setSelectedOrigin(null); void workspace.executeWorkflow(workflowResult);}, onResult: workflowResult}} toolbox={{tools: workspace.tools, onOpen: openTool}} renderTool={() => <ToolForm toolId={state.id as ToolId} session={sessions.sessions[state.id as ToolId]} datasets={workspace.datasets} service={workspace.service} registered={workspace.tools.some(tool => tool.id === state.id)} onPatch={patch => {viewChange(); workspace.clearDecision(); sessions.patch(state.id as ToolId, patch);}} onPick={startPicking} onRun={() => runTool(state.id as ToolId)} onView={() => {const session = sessions.sessions[state.id as ToolId]; if (session.run && session.artifact) viewSessionResult({toolId: state.id as ToolId, run: session.run, artifact: session.artifact, revision: session.resultRevision!});}} />} />
+          <ContributedWindow id={state.id} planner={{service:workspace.service,datasets:workspace.datasets,captureView:()=>{const ticket=workspace.captureSnapshotView();return()=>{const state=windowsRef.current.windows.find(item=>item.id==='planner');return !!state?.open&&!state.minimized&&windowsRef.current.activeId==='planner'&&ticket()}},onResult:(run,artifact)=>{viewChange();workspace.publishResult(run,artifact);setSelectedOrigin(null);displayArtifact(artifact)},onSaved:()=>void workspace.refreshWorkflows()}} resources={{onCatalog:()=>void workspace.refreshCatalog(),service:workspace.service,captureView:()=>{const ticket=workspace.captureSnapshotView();return()=>{const state=windowsRef.current.windows.find(item=>item.id==='resources');return !!state?.open&&!state.minimized&&windowsRef.current.activeId==='resources'&&ticket()}},onResult:(run,artifact)=>{viewChange();workspace.publishResult(run,artifact);setSelectedOrigin(null);displayArtifact(artifact)},onContext:workspace.setDecisionRasterId}} sources={{controller: sources, service: workspace.service}} workflow={{workspace, onRun: () => {viewChange(); setSelectedOrigin(null); void workspace.executeWorkflow(workflowResult);}, onResult: workflowResult}} toolbox={{tools: workspace.tools, onOpen: openTool}} renderTool={() => <ToolForm toolId={state.id as ToolId} session={sessions.sessions[state.id as ToolId]} datasets={workspace.datasets} service={workspace.service} registered={workspace.tools.some(tool => tool.id === state.id)} onPatch={patch => {viewChange(); workspace.clearDecision(); sessions.patch(state.id as ToolId, patch);}} onPick={startPicking} onRun={() => runTool(state.id as ToolId)} onView={() => {const session = sessions.sessions[state.id as ToolId]; if (session.run && session.artifact) viewSessionResult({toolId: state.id as ToolId, run: session.run, artifact: session.artifact, revision: session.resultRevision!});}} />} />
         </ToolWindow>)}
       </div>
       {!!windows.windows.filter(state => state.open && state.minimized).length && <nav className="window-tray" aria-label="已最小化工具窗口">{windows.windows.filter(state => state.open && state.minimized).map(state => <button key={state.id} onClick={() => restoreWindow(state.id)}>{state.title} ↑{!!webTool(state.id) && sessions.sessions[state.id as ToolId].busy ? " / 运行中" : ""}</button>)}</nav>}

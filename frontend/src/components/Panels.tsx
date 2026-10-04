@@ -1,3 +1,4 @@
+import { RasterDetails,MapDetails } from "./RasterDetails";
 import { SourceMetadata } from "./SourceMetadata";
 import { useId } from "react";
 import {
@@ -355,7 +356,7 @@ export function ResultsPanel({
       </div>
       <div className="result-entry">
         <strong>
-          {artifact.type === "DatasetSummary"
+          {artifact.type === 'RasterResult' ? '栅格成果 / '+artifact.raster.name : artifact.type === 'MapLayout' ? '专题图 / SVG' : artifact.type === "DatasetSummary"
             ? "数据摘要 / JSON"
             : artifact.type === "FeatureCollection"
               ? "几何成果 / " + artifact.features.length + " 条"
@@ -379,7 +380,7 @@ export function ResultsPanel({
         )}
         <button onClick={workspace.download}>
           <Download size={14} />
-          {artifact.type === "DatasetSummary" ? "JSON" : "完整 GeoJSON"}
+          {artifact.type === 'RasterResult' ? 'GeoTIFF' : artifact.type === 'MapLayout' ? 'SVG' : artifact.type === 'DatasetSummary' ? 'JSON' : '完整 GeoJSON'}
         </button>
       </div>
       <button className="wide-button secondary" onClick={onOpenDetails}>
@@ -408,7 +409,7 @@ export function InspectPanel({
             <span>工具</span>
             <code>{run.tool_id}</code>
           </div>
-          {artifact.type === "DatasetSummary" ? (
+          {artifact.type === 'RasterResult' ? <RasterDetails artifact={artifact}/> : artifact.type === 'MapLayout' ? <MapDetails artifact={artifact}/> : artifact.type === "DatasetSummary" ? (
             <SummaryDetails artifact={artifact} />
           ) : artifact.type === "FeatureCollection" ? (
             <>
@@ -504,7 +505,7 @@ export function BottomPanel({
   const isInput = workspace.attributeView === "input",
     artifact = workspace.artifact;
   const activeData = isInput ? workspace.inputData : artifact;
-  const geographic = activeData && activeData.type !== "DatasetSummary";
+  const geographic = activeData && (activeData.type === 'Feature' || activeData.type === 'FeatureCollection' || activeData.type === 'RasterResult');
   const collection =
     activeData?.type === "Feature"
       ? { type: "FeatureCollection" as const, features: [activeData] }
@@ -568,7 +569,7 @@ export function BottomPanel({
         {tab === "properties" ? (
           activeData ? (
             <>
-              {activeData.type === "DatasetSummary" ? (
+              {activeData.type === 'RasterResult' ? <RasterDetails artifact={activeData}/> : activeData.type === 'MapLayout' ? <MapDetails artifact={activeData}/> : activeData.type === "DatasetSummary" ? (
                 <SummaryDetails artifact={activeData} />
               ) : (
                 collection && <AttributeTable data={collection} />

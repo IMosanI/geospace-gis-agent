@@ -1,3 +1,5 @@
+import { rasterDefinitions,mapDefinition } from "./rasterDefinitions";
+import { rasterParameters,MapParameters } from "./RasterParameters";
 import { bufferTool, queryTool, intersectionTool, describeTool } from "./toolDefinitions";
 import { BufferParameters } from "./tools/BufferParameters";
 import { QueryParameters } from "./tools/QueryParameters";
@@ -9,4 +11,6 @@ export const parameterContributions = [
   {id: queryTool.id, Parameters: QueryParameters},
   {id: intersectionTool.id, Parameters: IntersectionParameters},
   {id: describeTool.id, Parameters: DescribeParameters},
+  ...rasterDefinitions.map(definition=>({id:definition.id,Parameters:rasterParameters(definition)})),
+  {id:mapDefinition.id,Parameters:MapParameters},
 ];

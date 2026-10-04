@@ -167,7 +167,9 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
             if saved is None or saved[0].id!=raster_id or saved[0].version!=artifact['raster'].get('version'):
                 raise ValueError('RasterResult must reference an atomically saved raster')
             artifact['raster']=saved[0].model_dump(mode='json')
-            artifact['preview']={'url':'/v1/rasters/'+raster_id+'/preview.png','bounds':list(saved[0].bounds)}
+            selected_band=artifact.get('metadata',{}).get('selected_band',1)
+            if type(selected_band) is not int or not 1<=selected_band<=saved[0].count:raise ValueError('invalid selected preview band')
+            artifact['preview']={'url':'/v1/rasters/'+raster_id+'/preview.png?band='+str(selected_band),'bounds':list(saved[0].bounds)}
             artifact['download_url']='/v1/rasters/'+raster_id+'/download.tif'
         for name,(blob,media) in staged.assets.items():
             if name not in ('map.svg',) or len(blob)>5*1024*1024: raise ValueError('invalid or oversized artifact asset')

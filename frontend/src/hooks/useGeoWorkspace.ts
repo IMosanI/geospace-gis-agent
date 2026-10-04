@@ -1,3 +1,4 @@
+import { exportArtifact } from "../lib/exportArtifact";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import {
@@ -35,6 +36,8 @@ export function useGeoWorkspace() {
   const [point, setPoint] = useState<Position | null>(null);
   const [prompt, setPromptState] = useState("");
   const [maskId, setMaskIdState] = useState("");
+  const [decisionRasterId,setDecisionRasterState]=useState("");
+  const setDecisionRasterId=(id:string)=>{setDecisionRasterState(id);clearDecision()};
   const [decisionSourceId, setDecisionSourceState] = useState("");
   const workflowRevision = useRef(0);
   const [workflowForm, setWorkflowFormState] = useState<WorkflowForm>(DEFAULT_WORKFLOW);
@@ -295,7 +298,7 @@ export function useGeoWorkspace() {
     dataRevision.current++;
     setDataBusy(false);
     setPoint(null);
-    setPromptState(""); setMaskIdState(""); setDecisionSourceState("");
+    setPromptState(""); setMaskIdState(""); setDecisionSourceState(""); setDecisionRasterState("");
     workflowRevision.current++; setWorkflow(null); setWorkflowBusy(false); setWorkflowError(""); setSelectedStep(""); setStepBusy(false);
     setWorkflowFormState(DEFAULT_WORKFLOW);
     setDatasetId("");
@@ -350,7 +353,7 @@ export function useGeoWorkspace() {
     addLog("已提交 Jev 工具识别" + (source ? "（含选定数据元信息）" : ""));
     try {
       const mask = datasets.find(item => item.id === maskId);
-      const result = await api.decide(goal, source?.id, polygonMask(mask) && source ? maskId : undefined);
+      const result = await api.decide(goal, source?.id, polygonMask(mask) && source ? maskId : undefined,decisionRasterId||undefined);
       if (revision !== decisionRevision.current) return;
       setDecision(result);
       if (tools.some((tool) => tool.id === result.choice)) {
@@ -368,7 +371,7 @@ export function useGeoWorkspace() {
     } finally {
       if (revision === decisionRevision.current) setDecisionBusy(false);
     }
-  }, [prompt, decisionSourceId, datasets, maskId, tools, addLog]);
+  }, [prompt, decisionSourceId, decisionRasterId, datasets, maskId, tools, addLog]);
   const loadWorkflowStep = useCallback(async (record: WorkflowRecord, step: WorkflowStep, onSuccess: (result: Artifact) => void, preserveRequest = false) => {
     if (!preserveRequest) {workflowRevision.current++; setWorkflowBusy(false);}
     clearDecision();
@@ -447,11 +450,7 @@ export function useGeoWorkspace() {
   const download = useCallback(() => {
     if (!artifact) return;
     const json = artifact.type === "DatasetSummary";
-    exportPayload(
-      artifact,
-      (json ? "summary-" : "result-") + (run?.id || "result"),
-      json,
-    );
+    exportArtifact(artifact, (json ? 'summary-' : 'result-')+(run?.id||'result'));
     addLog("已导出完整成果 · " + (run?.id || "result"), "success");
   }, [artifact, run, addLog]);
   const downloadInput = useCallback(() => {
@@ -461,6 +460,7 @@ export function useGeoWorkspace() {
     }
   }, [inputData, datasetId, addLog]);
   return {
+    decisionRasterId,setDecisionRasterId,
     captureSnapshotView, acceptSnapshot,
     maskId, setMaskId, decisionSourceId, setDecisionSourceId, clearDecision, markViewChange, publishResult,
     workflowForm, setWorkflowForm, setWorkflowQuery, useWorkflowSample,

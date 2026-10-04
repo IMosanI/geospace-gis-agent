@@ -10,7 +10,13 @@ class MapInput(StrictModel):
     source: DataRef
     title: str = Field(default='空间分析专题图',min_length=1,max_length=120)
     legend: str = Field(default='分析要素',min_length=1,max_length=80)
+    extent: tuple[float,float,float,float] | None = Field(default=None, description="Fallback WGS84 map extent for empty results; nonempty results use their actual bounds.")
     color: str = '#d58b37'
+    @field_validator('extent')
+    @classmethod
+    def valid_extent(cls,v):
+        if v is not None and (not all(math.isfinite(x) for x in v) or not -180<=v[0]<v[2]<=180 or not -85<=v[1]<v[3]<=85):raise ValueError('invalid map extent')
+        return v
     @field_validator('title','legend')
     @classmethod
     def xml_text(cls,v):
@@ -28,7 +34,7 @@ class MapInput(StrictModel):
 def compose(data,store):
     descriptor,collection,source=resolve_source(store,data.source)
     if descriptor.feature_count>2000:raise ValueError('map export supports at most 2000 features')
-    bounds=descriptor.bbox or (-1,-1,1,1)
+    bounds=descriptor.bbox or data.extent or (-1,-1,1,1)
     w,s,e,n=bounds
     if s<-85 or n>85 or e-w>180:raise ValueError('map export requires a non-crossing Mercator extent within 85 degrees')
     px=max((e-w)*.08,.005);py=max((n-s)*.08,.005)
@@ -75,7 +81,8 @@ def compose(data,store):
     info=html.escape(source['kind']+' / '+source['id']+' / '+source['version'])
     svg='<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="900" viewBox="0 0 1088 900"><rect width="1088" height="900" fill="#f7f6f0"/><style>text{font-family:Arial,"Microsoft YaHei",sans-serif;fill:#242c2d}</style>'
     svg+='<text x="64" y="56" font-size="28">'+title+'</text><text x="64" y="82" font-size="12">EPSG:3857 · 原始坐标 WGS84 · '+str(descriptor.feature_count)+' 要素</text>'
-    svg+='<rect x="64" y="100" width="960" height="640" fill="#eef1eb" stroke="#667474"/>'+''.join(grid)+''.join(drawings)
+    svg+='<defs><clipPath id="map-frame"><rect x="64" y="100" width="960" height="640"/></clipPath></defs>'
+    svg+='<rect x="64" y="100" width="960" height="640" fill="#eef1eb" stroke="#667474"/>'+''.join(grid)+'<g clip-path="url(#map-frame)">'+''.join(drawings)+'</g>'
     svg+='<path d="M 986 128 L 975 155 L 986 147 L 997 155 Z" fill="#242c2d"/><text x="981" y="120" font-size="16">N</text>'
     svg+='<rect x="64" y="768" width="'+format(scale_width,'.2f')+'" height="7" fill="#242c2d"/><text x="64" y="797" font-size="12">'+label+'（中心纬度近似比例尺）</text>'
     svg+='<circle cx="560" cy="773" r="5" fill="'+data.color+'"/><text x="576" y="779" font-size="14">'+legend+'</text>'

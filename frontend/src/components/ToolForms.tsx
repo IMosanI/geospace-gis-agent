@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Play, Download } from "lucide-react";
 import type { DatasetDescriptor } from "../types";
 import type { ToolDraft, ToolId, ToolSession } from "../lib/toolSessions";
-import { exportPayload } from "../lib/workflow";
+import { exportArtifact } from "../lib/exportArtifact";
 
 export { TOOL_TITLES } from "../modules/registry";
 import { TOOL_TITLES } from "../modules/registry";
@@ -27,7 +27,7 @@ export function ToolForm({ toolId, session, datasets, service, registered, onPat
         <div className="section-label">最近成功成果 <span>{changed ? "输入已修改" : "与当前输入一致"}</span></div>
         <p className="muted">{session.run?.id} · {session.artifact.type === "FeatureCollection" ? session.artifact.features.length + " 条" : session.artifact.type} · 运行草稿 #{session.resultRevision}</p>
         {changed && <p className="message">下方成果来自上次运行，当前草稿尚未生成新成果。</p>}
-        <div className="panel-actions"><button onClick={onView}>查看成果 / 地图与属性</button><button onClick={() => session.artifact && exportPayload(session.artifact, "result-" + session.run?.id, session.artifact.type === "DatasetSummary")}><Download size={14} />导出上次成果</button></div>
+        <div className="panel-actions"><button onClick={onView}>查看成果 / 地图与属性</button><button onClick={() => session.artifact && exportArtifact(session.artifact, "result-" + session.run?.id)}><Download size={14} />导出上次成果</button></div>
       </div>}
     </div>
     <div className="analysis-footer">
