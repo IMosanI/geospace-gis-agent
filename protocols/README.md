@@ -1,6 +1,8 @@
-# GIS Agent API contract: Web W2 (W1 compatible IDs)
+# GIS Agent implemented API contract: Web W7 (W1/W2 compatible IDs)
 
-All geographic coordinates are WGS84 longitude/latitude. The executable registry contains `vector.buffer`, `data.describe`, `vector.query`, and `vector.intersection`. Server file paths, expressions, and code execution inputs are not accepted. Invalid input returns HTTP 422; unknown tool, dataset, run, or artifact IDs return HTTP 404.
+This document describes implemented W1–W7 APIs, not the proposed V2 architecture. On 2026-10-05 the user rejected the project direction and usability; provider implementations, unified resources, primary LLM and asynchronous task/event interfaces are planned in the V2 implementation document and are not yet implemented.
+
+All vector geographic coordinates are WGS84 longitude/latitude. The executable registry currently has 15 tools; `GET /v1/tools` is authoritative. The original `vector.buffer`, `data.describe`, `vector.query`, and `vector.intersection` remain compatible. Server file paths, expressions, and code execution inputs are not accepted. Invalid input returns HTTP 422; unknown tool, dataset, run, or artifact IDs return HTTP 404.
 
 ## Dataset catalog
 
