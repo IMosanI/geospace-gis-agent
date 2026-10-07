@@ -1,8 +1,10 @@
-# CCB OpenCode版功能基线与迁移验收清单
+# CCB GIS核心功能基线与迁移验收清单
 
-日期：2026-10-07；源码审查与QGIS目录验证完成于2026-10-06。按用户要求，`pi-geoagent`是废案，完全排除。基线是`E:/.Down/ccb/opencode`、`geoagent-tools`及根启动/环境功能。
+版本V2.2，2026-10-07。用户最新澄清：只要求CCB的GIS核心能力，不要求OpenCode的分享、会话分叉、文件回滚、评论/review、终端、工作树或其他通用编程工作区逐项兼容。pi-geoagent继续排除。
 
-本清单保留活跃版本全部能力，功能可用性以源码调用链与后续运行验收分别记录。旧代码未修改；没有读取模型密钥、auth、实际聊天库或连接配置。审查参考根提交e8f38aa、OpenCode提交2128a74及当时工作目录文件；每项源码SHA保存在[机器清单](requirements/ccb-functional-baseline.json)。未用Pi能力填补OpenCode缺项。
+必验旧功能现在为15个GIS界面功能组＋32个MCP工具接口，共47项；GIS环境支持保留，旧26个通用Agent/设置功能组退出迁移门禁。主模型GIS对话、必要配置、澄清及任务控制属于选题支撑能力，按项目自己的需求验收，不按OpenCode界面与行为复刻。原73项审查记录保存在history，机器清单保留排除项及原因。
+
+源码审查与QGIS元信息验证完成于2026-10-06；来源为旧CCB活跃GIS代码和geoagent-tools。本次只修订范围，没有迁移实现或新增运行证据。详见[机器清单](requirements/ccb-functional-baseline.json)及[DSH插件路线](DSH插件路线与GIS核心范围.md)。
 
 ## 统计与环境
 
@@ -12,7 +14,7 @@
 
 ## 已有功能的迁移基线
 
-下列编号是功能组/工具验收项，不是宣传性算法数量。全部状态为“源码已核对、迁移待验证”；已有GeoSpace基础能力仍需按旧版对应行为核对。
+下列47个编号是GIS功能组/工具验收项，不是宣传性算法数量。全部状态为“源码已核对、迁移待验证”；已有GeoSpace基础能力仍需按旧版对应行为核对。
 
 | 编号 | 必须保留的功能组 | 子功能与参数 | 源码证据 | 新项目归属 |
 |---|---|---|---|---|
@@ -31,32 +33,6 @@
 | CCB-GIS-013 | PostGIS图形入口 | 连接/断开；当前连接；刷新；空间表搜索；schema/几何/SRID；导出GeoJSON并入图 | opencode/packages/app/src/pages/session/geo-preview.tsx | Project/Layer/Map/Workspace UI |
 | CCB-GIS-014 | GeoServer图形入口 | 连接；图层列表；搜索；workspace:layer解析；加载WMS；界面断开 | opencode/packages/app/src/pages/session/geo-preview.tsx | Project/Layer/Map/Workspace UI |
 | CCB-GIS-015 | 工作台操作 | 图层/样式/编辑/数据库/GeoServer面板；紧凑抽屉；横向工具栏；状态/加载/错误提示 | opencode/packages/app/src/pages/session/geo-preview.tsx | Project/Layer/Map/Workspace UI |
-| CCB-AGENT-001 | 项目与工作目录 | 选择目录；项目切换和命名；工作区/工作树选择；创建worktree；最近项目 | opencode/packages/app/src/pages/layout.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-002 | 会话管理 | 新建；历史列表；父子导航；未读导航；重命名；归档；确认后删除 | opencode/packages/app/src/pages/session/use-session-commands.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-003 | 会话分享 | 配置允许时分享；复制和查看链接；取消分享 | opencode/packages/app/src/pages/session/timeline/message-timeline.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-004 | 会话分叉与回滚 | 按消息Fork；新会话导航；revert/undo；unrevert/redo；恢复编辑草稿 | opencode/packages/app/src/pages/session/use-session-commands.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-005 | 多轮流式对话 | 真实主模型；用户/助手消息；工具卡；推理显示；上下文量与拆分 | opencode/packages/app/src/pages/session.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-006 | 输入与附件 | 图片粘贴/拖拽；移除附件；文件/目录/行上下文；@Agent；slash命令/MCP/skill；输入历史 | opencode/packages/app/src/components/prompt-input.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-007 | 模型与Agent选择 | Agent；provider/model；variant；运行时切换 | opencode/packages/app/src/components/prompt-input.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-008 | 运行控制 | 停止/abort；运行中追加提示；手动compact；模型重试状态 | opencode/packages/app/src/pages/session/use-session-commands.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-009 | 后续消息队列 | 客户端持久队列；编辑；手动发送；暂停/恢复；空闲发送；失败保留 | opencode/packages/app/src/pages/session.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-010 | 权限与澄清 | 权限请求；一次/总是/拒绝；autoaccept；问题阻塞与回答；build/plan Agent | opencode/packages/opencode/src/permission/index.ts | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-011 | Shell输入 | shell模式；专门历史；真实session.shell执行 | opencode/packages/app/src/components/prompt-input/submit.ts | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-012 | 文件工作区 | 文件树；文件/目录搜索；标签开关；代码展示；文本搜索；行选择；滚动恢复 | opencode/packages/app/src/pages/session/file-tabs.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-013 | 文件评论与review | 行级评论增删改；上下文注入；文件diff；review开关 | opencode/packages/app/src/pages/session/review-tab.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-014 | 媒体与GIS文件预览 | 图片/audio/SVG；GIS文件进入GeoPreview；制图MCP输出自动打开 | opencode/packages/app/src/pages/session/file-tabs.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-015 | 终端 | 真PTY/WebSocket；多终端tab；排序/关闭；可调高度；重连和buffer恢复 | opencode/packages/app/src/components/terminal.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-AGENT-016 | 外部应用联动 | 复制工作目录；可用外部应用打开目录 | opencode/packages/app/src/components/session/session-header.tsx | ModelRuntimeAdapter/Session/Workspace UI |
-| CCB-CONFIG-001 | 提供者认证 | API key；OAuth；连接和断开；认证状态 | opencode/packages/app/src/components/dialog-connect-provider.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-002 | 自定义提供者 | ID/显示名/Base URL；模型ID/名称增删；额外HTTP headers；表单校验与保存 | opencode/packages/app/src/components/dialog-custom-provider.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-003 | 模型管理 | 搜索；显示/隐藏；模型选择；模型信息 | opencode/packages/app/src/components/settings-models.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-004 | 服务端选择 | 本地/远程服务器；添加/切换/移除；健康状态 | opencode/packages/app/src/components/settings-servers.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-005 | MCP管理实绩 | 已配置服务器搜索；连接/错误/禁用/认证状态；启停与认证 | opencode/packages/app/src/components/dialog-select-mcp.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-006 | Skill与Plugin实绩 | SKILL.md发现；slash技能调用；权限；自定义tool/plugin hooks；插件列表和诊断 | opencode/packages/opencode/src/tool/registry.ts | Settings/Extension/Platform adapters |
-| CCB-CONFIG-007 | 外观与布局 | 旧/新布局能力并集；主题/颜色模式；UI/代码/终端字体；面板开关 | opencode/packages/app/src/components/settings-general.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-008 | 操作设置 | 语言；默认shell；推理摘要；工具内容展开；通知/提示音；快捷键搜索修改reset | opencode/packages/app/src/components/settings-general.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-009 | 桌面辅助 | 标题栏会话tab；导航；窗口菜单；版本/更新/发布说明；平台设置 | opencode/packages/app/src/components/titlebar.tsx | Settings/Extension/Platform adapters |
-| CCB-CONFIG-010 | 环境与打包 | 独立应用身份/XDG配置；Python/QGIS环境检测与向导；开发/验收启动；封装与许可 | geoagent-tools/setup_wizard.py | Settings/Extension/Platform adapters |
 | CCB-TOOL-001 | db_connect | host；dbname；user；password；port | geoagent-tools/db_mcp/server.py:80 | ToolProvider/MCP adapter |
 | CCB-TOOL-002 | db_status |  | geoagent-tools/db_mcp/server.py:127 | ToolProvider/MCP adapter |
 | CCB-TOOL-003 | db_list_tables |  | geoagent-tools/db_mcp/server.py:138 | ToolProvider/MCP adapter |
@@ -101,14 +77,29 @@
 - 工作台分析菜单缓冲/裁剪/相交/联合/坡度/坡向仅提示“通过AI对话”，没有直接执行链：登记为应补实的分析入口，不计旧GUI已运行。
 - GeoServer旧GUI是连接/浏览/加载WMS；发布PostGIS/shapefile、创建workspace、删除是MCP后端能力。迁移同时保留这两类入口，再建设清楚的发布表单。
 - 旧工程保存不含basemap和drawnFeatures；绘制要单独存GeoJSON。新工程增加完整资源/底图/绘制恢复，并保留旧工程导入。
-- 属性表只取首要素字段、没有行选中地图联动；新表采用字段并集并补联动。旧文本FileTab是源码查看/评论，不能记作手动编辑器；无证据的PDF/视频专门预览不列为旧实绩。
-- 原MCP已有配置可启停/认证；未见新增/编辑/删除专门GUI、在线Skill商店或Plugin安装GUI。原向导遗漏preview服务，需要修复；新项目可增加统一扩展管理，但不伪称旧版全部已有。
-- OpenCode有流式/取消/模型重试、会话存储与客户端followup队列；无独立持久GIS作业队列/执行恢复/可靠SSE补播。不能将SDK状态与GIS任务恢复混为一谈。
-- Plan/build与permission rules是活跃版本概念；不引入废案的模式、长期记忆、UI或SDK。
+- 属性表只取首要素字段、没有行选中地图联动；新表采用字段并集并补联动。GIS矢量/栅格预览保留，通用源码、媒体查看或评论不属迁移门禁。
+- 原环境向导遗漏preview服务；新项目须有GIS环境/连接诊断与配置，不要求复刻旧向导或自建Skill/Plugin商店。
+- 宿主会话与GIS任务分开：流式聊天或后台任务目录不能替代持久GIS作业、产物和重连恢复。旧客户端followup队列不作兼容要求。
+- 只保留GIS执行所需的澄清、权限和连接配置；不要求旧Agent模式与规则逐项一致，不引入废案SDK。
 - Python有独立进程/超时但没有强OS沙箱；DEM使用np.gradient，不冒充与GDAL Horn完全等价。保留功能并改正这些边界，不复制已知缺陷。
 
 ## 迁移验收规则
 
 每条记录维护实现commit、接口/界面路径、输入与产物、运行证据及失败项。注册工具不能用空实现、只显示目录或模拟回复通过验收。QGIS通用目录用真实list/help/run验证代表算法及参数类型；制图按全参数组与输出文件验证；GUI按实际按钮→服务→产物链验证。
 
-先保留能力，再用GeoLibre式图层工作台、分类工具箱和通用参数窗口重组交互；不能因为功能不适合默认GIS界面就删除会话/文件/review/终端，放入可达的高级工作区。后续阶段先后不改变必须覆盖范围。
+全部GIS能力用GeoLibre式图层工作台、分类工具箱和通用参数窗口重组；默认面向地图与地理任务。DSH自身通用功能可直接使用，缺少与GIS无关的OpenCode能力不阻塞项目验收。后续阶段先后不改变47项GIS迁移范围。
+
+## 项目新增核心验收
+
+以下来自选题与GIS产品要求，不计入旧CCB工具数量；当前均待实施。
+
+| 编号 | 能力 | 验收要求 |
+|---|---|---|
+| GS-CORE-001 | 主模型GIS自然语言闭环 | 多轮工程上下文、缺项澄清、真实工具调用与结果解释；不限3模板；Jev关闭后可工作 |
+| GS-CORE-002 | 统一工程与空间资源 | Project/Layer/ResourceRef/ArtifactRef；资源版本、位置、来源与血缘；工程保存恢复 |
+| GS-CORE-003 | 地理语义契约 | 几何、CRS、坐标顺序、距离单位、波段、网格、NoData、LOS单位/方向/参考校验 |
+| GS-CORE-004 | GIS持久任务服务 | 真实状态/进度、查询/取消、重复提交、重连和服务重启恢复；区分UI关闭与计算取消 |
+| GS-CORE-005 | 五类任务覆盖 | 自然语言遥感解析、空间查询、缓冲区分析、InSAR成果解析、地图制图及组合 |
+| GS-CORE-006 | 跨端接入与执行位置 | Web/桌面/移动共享协议；本地和服务器工作器；Web优先、手机实机后验 |
+| GS-CORE-007 | 可扩展工具与参数窗口 | 真实目录、参数说明/验证、注册与停用；Schema生成表单；手动与Agent同网关 |
+| GS-CORE-008 | GIS配置与可用性诊断 | 模型连接使用宿主能力；GIS连接/执行环境配置、凭据隔离、不可用原因和产物导出 |

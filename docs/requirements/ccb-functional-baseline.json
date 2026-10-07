@@ -1,18 +1,23 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "recorded_at": "2026-10-07",
   "inspected_at": "2026-10-06",
   "scope": {
     "root": "E:/.Down/ccb",
     "included": [
-      "opencode",
-      "geoagent-tools",
-      "root startup/environment/docs"
+      "active OpenCode GIS preview and desktop GIS bridges",
+      "geoagent-tools seven MCP services",
+      "GIS environment and connectivity support"
     ],
     "excluded": [
-      "pi-geoagent"
+      "pi-geoagent",
+      "OpenCode general coding-workspace feature parity"
     ],
-    "runtime_data_migration": "plan separately; never copy credentials into source"
+    "revision": "2026-10-07: user limits migration acceptance to GIS core",
+    "runtime_data_migration": "plan separately; never copy credentials into source",
+    "preferred_host": "DSH plugin bundle; runtime proof gate pending",
+    "legacy_required_count": 47,
+    "legacy_excluded_group_count": 26
   },
   "mcp_tools": [
     {
@@ -1431,7 +1436,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-002",
@@ -1447,7 +1453,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-003",
@@ -1465,7 +1472,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-004",
@@ -1481,7 +1489,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-005",
@@ -1496,7 +1505,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-006",
@@ -1512,7 +1522,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-007",
@@ -1530,7 +1541,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-008",
@@ -1546,7 +1558,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-009",
@@ -1564,7 +1577,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-010",
@@ -1581,7 +1595,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-011",
@@ -1597,7 +1612,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-012",
@@ -1612,7 +1628,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-013",
@@ -1630,7 +1647,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-014",
@@ -1648,7 +1666,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-GIS-015",
@@ -1664,435 +1683,8 @@
       "target_module": "Project/Layer/Map/Workspace UI",
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
-      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
-    },
-    {
-      "id": "CCB-AGENT-001",
-      "group": "AGENT",
-      "title": "项目与工作目录",
-      "features": [
-        "选择目录",
-        "项目切换和命名",
-        "工作区/工作树选择",
-        "创建worktree",
-        "最近项目"
-      ],
-      "evidence": "opencode/packages/app/src/pages/layout.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "0269329b216c7087b0363794eceb4b686c82b6184b64496d89068016a7ad2967"
-    },
-    {
-      "id": "CCB-AGENT-002",
-      "group": "AGENT",
-      "title": "会话管理",
-      "features": [
-        "新建",
-        "历史列表",
-        "父子导航",
-        "未读导航",
-        "重命名",
-        "归档",
-        "确认后删除"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/use-session-commands.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "b1e9470b971e98b8788f9cb882fde5d7df31e82d60fdbf43d401e2852d95503a"
-    },
-    {
-      "id": "CCB-AGENT-003",
-      "group": "AGENT",
-      "title": "会话分享",
-      "features": [
-        "配置允许时分享",
-        "复制和查看链接",
-        "取消分享"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/timeline/message-timeline.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "9d0ab7cd3d1796ad17aaac2e93fe719ed331da3658ca32d09b7c7612811bbbf1"
-    },
-    {
-      "id": "CCB-AGENT-004",
-      "group": "AGENT",
-      "title": "会话分叉与回滚",
-      "features": [
-        "按消息Fork",
-        "新会话导航",
-        "revert/undo",
-        "unrevert/redo",
-        "恢复编辑草稿"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/use-session-commands.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "b1e9470b971e98b8788f9cb882fde5d7df31e82d60fdbf43d401e2852d95503a"
-    },
-    {
-      "id": "CCB-AGENT-005",
-      "group": "AGENT",
-      "title": "多轮流式对话",
-      "features": [
-        "真实主模型",
-        "用户/助手消息",
-        "工具卡",
-        "推理显示",
-        "上下文量与拆分"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "365d45e925a7a0d0924e890cc34967fac1480f58f4044bc5211ce60090e6aadb"
-    },
-    {
-      "id": "CCB-AGENT-006",
-      "group": "AGENT",
-      "title": "输入与附件",
-      "features": [
-        "图片粘贴/拖拽",
-        "移除附件",
-        "文件/目录/行上下文",
-        "@Agent",
-        "slash命令/MCP/skill",
-        "输入历史"
-      ],
-      "evidence": "opencode/packages/app/src/components/prompt-input.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "c3f0992daf4b92d97e523222437e94cb82c6ecd825f1c8517ba32fea9a6901c3"
-    },
-    {
-      "id": "CCB-AGENT-007",
-      "group": "AGENT",
-      "title": "模型与Agent选择",
-      "features": [
-        "Agent",
-        "provider/model",
-        "variant",
-        "运行时切换"
-      ],
-      "evidence": "opencode/packages/app/src/components/prompt-input.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "c3f0992daf4b92d97e523222437e94cb82c6ecd825f1c8517ba32fea9a6901c3"
-    },
-    {
-      "id": "CCB-AGENT-008",
-      "group": "AGENT",
-      "title": "运行控制",
-      "features": [
-        "停止/abort",
-        "运行中追加提示",
-        "手动compact",
-        "模型重试状态"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/use-session-commands.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "b1e9470b971e98b8788f9cb882fde5d7df31e82d60fdbf43d401e2852d95503a"
-    },
-    {
-      "id": "CCB-AGENT-009",
-      "group": "AGENT",
-      "title": "后续消息队列",
-      "features": [
-        "客户端持久队列",
-        "编辑",
-        "手动发送",
-        "暂停/恢复",
-        "空闲发送",
-        "失败保留"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "365d45e925a7a0d0924e890cc34967fac1480f58f4044bc5211ce60090e6aadb"
-    },
-    {
-      "id": "CCB-AGENT-010",
-      "group": "AGENT",
-      "title": "权限与澄清",
-      "features": [
-        "权限请求",
-        "一次/总是/拒绝",
-        "autoaccept",
-        "问题阻塞与回答",
-        "build/plan Agent"
-      ],
-      "evidence": "opencode/packages/opencode/src/permission/index.ts",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "6da1851434b9d200a62d6d3e5ac22f920da4f2b1d77e0ef8bb1dead7c434feef"
-    },
-    {
-      "id": "CCB-AGENT-011",
-      "group": "AGENT",
-      "title": "Shell输入",
-      "features": [
-        "shell模式",
-        "专门历史",
-        "真实session.shell执行"
-      ],
-      "evidence": "opencode/packages/app/src/components/prompt-input/submit.ts",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "08f805349e338a646f3fc7faa41d0e7c8861951a5c83bd0387af1cc4545951fb"
-    },
-    {
-      "id": "CCB-AGENT-012",
-      "group": "AGENT",
-      "title": "文件工作区",
-      "features": [
-        "文件树",
-        "文件/目录搜索",
-        "标签开关",
-        "代码展示",
-        "文本搜索",
-        "行选择",
-        "滚动恢复"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/file-tabs.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "ad6a0403eab4e9970bf669cbb6c72c666b3ad2345952c84811bd019d61ed94a6"
-    },
-    {
-      "id": "CCB-AGENT-013",
-      "group": "AGENT",
-      "title": "文件评论与review",
-      "features": [
-        "行级评论增删改",
-        "上下文注入",
-        "文件diff",
-        "review开关"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/review-tab.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "fd314ce5839a9aa5c4095ea8664e0b94f98debb7d1c49428917fdd3b64a9c0fc"
-    },
-    {
-      "id": "CCB-AGENT-014",
-      "group": "AGENT",
-      "title": "媒体与GIS文件预览",
-      "features": [
-        "图片/audio/SVG",
-        "GIS文件进入GeoPreview",
-        "制图MCP输出自动打开"
-      ],
-      "evidence": "opencode/packages/app/src/pages/session/file-tabs.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "ad6a0403eab4e9970bf669cbb6c72c666b3ad2345952c84811bd019d61ed94a6"
-    },
-    {
-      "id": "CCB-AGENT-015",
-      "group": "AGENT",
-      "title": "终端",
-      "features": [
-        "真PTY/WebSocket",
-        "多终端tab",
-        "排序/关闭",
-        "可调高度",
-        "重连和buffer恢复"
-      ],
-      "evidence": "opencode/packages/app/src/components/terminal.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "5a64d1437960e779d850983043c3f369afe99f1c84c0e0b606b4285e111e8009"
-    },
-    {
-      "id": "CCB-AGENT-016",
-      "group": "AGENT",
-      "title": "外部应用联动",
-      "features": [
-        "复制工作目录",
-        "可用外部应用打开目录"
-      ],
-      "evidence": "opencode/packages/app/src/components/session/session-header.tsx",
-      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "b23138bd10e4d7700721ce40becf2a0d15531414d8ff5c226a808d0e5c4fcdad"
-    },
-    {
-      "id": "CCB-CONFIG-001",
-      "group": "CONFIG",
-      "title": "提供者认证",
-      "features": [
-        "API key",
-        "OAuth",
-        "连接和断开",
-        "认证状态"
-      ],
-      "evidence": "opencode/packages/app/src/components/dialog-connect-provider.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "1b01e7899438deae42ea5c4c0fe3404f60bd11b8ed5ee36656e5e099e817e698"
-    },
-    {
-      "id": "CCB-CONFIG-002",
-      "group": "CONFIG",
-      "title": "自定义提供者",
-      "features": [
-        "ID/显示名/Base URL",
-        "模型ID/名称增删",
-        "额外HTTP headers",
-        "表单校验与保存"
-      ],
-      "evidence": "opencode/packages/app/src/components/dialog-custom-provider.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "605f4fc8b6058b24dbbc46e2fafedc7b0df0dff4b22c8bc8c45423372b106baa"
-    },
-    {
-      "id": "CCB-CONFIG-003",
-      "group": "CONFIG",
-      "title": "模型管理",
-      "features": [
-        "搜索",
-        "显示/隐藏",
-        "模型选择",
-        "模型信息"
-      ],
-      "evidence": "opencode/packages/app/src/components/settings-models.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "2ec254fe07939dddbb48c0ae62a43db36f6f15ef814811ba194903b7a1d1fc12"
-    },
-    {
-      "id": "CCB-CONFIG-004",
-      "group": "CONFIG",
-      "title": "服务端选择",
-      "features": [
-        "本地/远程服务器",
-        "添加/切换/移除",
-        "健康状态"
-      ],
-      "evidence": "opencode/packages/app/src/components/settings-servers.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "a7c63a2885734d78266648f275b8f6cc0490ccf6a3f54bd04255a1835782f211"
-    },
-    {
-      "id": "CCB-CONFIG-005",
-      "group": "CONFIG",
-      "title": "MCP管理实绩",
-      "features": [
-        "已配置服务器搜索",
-        "连接/错误/禁用/认证状态",
-        "启停与认证"
-      ],
-      "evidence": "opencode/packages/app/src/components/dialog-select-mcp.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "e2d79a55dcf3b525661ab708d6fbc2ebc7882140d16d9c50712b5213f5326ccb"
-    },
-    {
-      "id": "CCB-CONFIG-006",
-      "group": "CONFIG",
-      "title": "Skill与Plugin实绩",
-      "features": [
-        "SKILL.md发现",
-        "slash技能调用",
-        "权限",
-        "自定义tool/plugin hooks",
-        "插件列表和诊断"
-      ],
-      "evidence": "opencode/packages/opencode/src/tool/registry.ts",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "6ea6470225fa08f682c04d861b2d1ed8f54ab428bc6e82da4702f0490ea6e7c5"
-    },
-    {
-      "id": "CCB-CONFIG-007",
-      "group": "CONFIG",
-      "title": "外观与布局",
-      "features": [
-        "旧/新布局能力并集",
-        "主题/颜色模式",
-        "UI/代码/终端字体",
-        "面板开关"
-      ],
-      "evidence": "opencode/packages/app/src/components/settings-general.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "8db902eb8768e46fc2e4bb45cf2027544caa482e789ed4b2c17124d36993fc64"
-    },
-    {
-      "id": "CCB-CONFIG-008",
-      "group": "CONFIG",
-      "title": "操作设置",
-      "features": [
-        "语言",
-        "默认shell",
-        "推理摘要",
-        "工具内容展开",
-        "通知/提示音",
-        "快捷键搜索修改reset"
-      ],
-      "evidence": "opencode/packages/app/src/components/settings-general.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "8db902eb8768e46fc2e4bb45cf2027544caa482e789ed4b2c17124d36993fc64"
-    },
-    {
-      "id": "CCB-CONFIG-009",
-      "group": "CONFIG",
-      "title": "桌面辅助",
-      "features": [
-        "标题栏会话tab",
-        "导航",
-        "窗口菜单",
-        "版本/更新/发布说明",
-        "平台设置"
-      ],
-      "evidence": "opencode/packages/app/src/components/titlebar.tsx",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "ed4fbcf80f47a9a5c6d9ee8f547827398b797d6a5eff770c6a1385bcf11d6e46"
-    },
-    {
-      "id": "CCB-CONFIG-010",
-      "group": "CONFIG",
-      "title": "环境与打包",
-      "features": [
-        "独立应用身份/XDG配置",
-        "Python/QGIS环境检测与向导",
-        "开发/验收启动",
-        "封装与许可"
-      ],
-      "evidence": "geoagent-tools/setup_wizard.py",
-      "target_module": "Settings/Extension/Platform adapters",
-      "source_status": "source_verified",
-      "migration_status": "pending_parity_verification",
-      "source_sha256": "cf315f0b7f0c445d87391017a560a2436b1fdded7a002e67e2614fb36a5490f6"
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-001",
@@ -2110,7 +1702,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "db_mcp",
-      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-002",
@@ -2122,7 +1715,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "db_mcp",
-      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-003",
@@ -2134,7 +1728,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "db_mcp",
-      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-004",
@@ -2149,7 +1744,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "db_mcp",
-      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-005",
@@ -2164,7 +1760,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "db_mcp",
-      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-006",
@@ -2181,7 +1778,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "db_mcp",
-      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-007",
@@ -2197,7 +1795,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-008",
@@ -2209,7 +1808,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-009",
@@ -2223,7 +1823,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-010",
@@ -2246,7 +1847,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-011",
@@ -2263,7 +1865,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-012",
@@ -2277,7 +1880,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-013",
@@ -2292,7 +1896,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-014",
@@ -2308,7 +1913,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "geoserver_mcp",
-      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-015",
@@ -2361,7 +1967,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "map_mcp",
-      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-016",
@@ -2411,7 +2018,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "map_mcp",
-      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-017",
@@ -2426,7 +2034,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "map_mcp",
-      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-018",
@@ -2438,7 +2047,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "map_mcp",
-      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-019",
@@ -2454,7 +2064,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "preview_mcp",
-      "source_sha256": "d2a420b144e1b6526289360fb1a92cf5f96c291b9ce03c60d4efd98c6adcb76a"
+      "source_sha256": "d2a420b144e1b6526289360fb1a92cf5f96c291b9ce03c60d4efd98c6adcb76a",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-020",
@@ -2469,7 +2080,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "preview_mcp",
-      "source_sha256": "d2a420b144e1b6526289360fb1a92cf5f96c291b9ce03c60d4efd98c6adcb76a"
+      "source_sha256": "d2a420b144e1b6526289360fb1a92cf5f96c291b9ce03c60d4efd98c6adcb76a",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-021",
@@ -2484,7 +2096,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "python_mcp",
-      "source_sha256": "7f21ff4c3c121527188813336d9a1e8f504c2389650313a244464e6aaf0f681f"
+      "source_sha256": "7f21ff4c3c121527188813336d9a1e8f504c2389650313a244464e6aaf0f681f",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-022",
@@ -2496,7 +2109,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "python_mcp",
-      "source_sha256": "7f21ff4c3c121527188813336d9a1e8f504c2389650313a244464e6aaf0f681f"
+      "source_sha256": "7f21ff4c3c121527188813336d9a1e8f504c2389650313a244464e6aaf0f681f",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-023",
@@ -2510,7 +2124,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "qgis_mcp",
-      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b"
+      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-024",
@@ -2524,7 +2139,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "qgis_mcp",
-      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b"
+      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-025",
@@ -2539,7 +2155,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "qgis_mcp",
-      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b"
+      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-026",
@@ -2553,7 +2170,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-027",
@@ -2568,7 +2186,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-028",
@@ -2586,7 +2205,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-029",
@@ -2600,7 +2220,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-030",
@@ -2619,7 +2240,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-031",
@@ -2636,7 +2258,8 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
     },
     {
       "id": "CCB-TOOL-032",
@@ -2652,7 +2275,224 @@
       "source_status": "source_verified",
       "migration_status": "pending_parity_verification",
       "server": "rs_mcp",
-      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d",
+      "acceptance_scope": "required_gis_core"
+    }
+  ],
+  "excluded_legacy_feature_groups": [
+    {
+      "id": "CCB-AGENT-001",
+      "title": "项目与工作目录",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-002",
+      "title": "会话管理",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-003",
+      "title": "会话分享",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-004",
+      "title": "会话分叉与回滚",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-005",
+      "title": "多轮流式对话",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-006",
+      "title": "输入与附件",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-007",
+      "title": "模型与Agent选择",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-008",
+      "title": "运行控制",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-009",
+      "title": "后续消息队列",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-010",
+      "title": "权限与澄清",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-011",
+      "title": "Shell输入",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-012",
+      "title": "文件工作区",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-013",
+      "title": "文件评论与review",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-014",
+      "title": "媒体与GIS文件预览",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-015",
+      "title": "终端",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-AGENT-016",
+      "title": "外部应用联动",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-001",
+      "title": "提供者认证",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-002",
+      "title": "自定义提供者",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-003",
+      "title": "模型管理",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-004",
+      "title": "服务端选择",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-005",
+      "title": "MCP管理实绩",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-006",
+      "title": "Skill与Plugin实绩",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-007",
+      "title": "外观与布局",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-008",
+      "title": "操作设置",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-009",
+      "title": "桌面辅助",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    },
+    {
+      "id": "CCB-CONFIG-010",
+      "title": "环境与打包",
+      "acceptance_scope": "not_required_legacy_parity",
+      "reason": "用户明确只要求GIS核心功能；宿主通用功能不要求与OpenCode逐项一致"
+    }
+  ],
+  "project_core_requirements": [
+    {
+      "id": "GS-CORE-001",
+      "title": "主模型GIS自然语言闭环",
+      "acceptance": "多轮工程上下文、缺项澄清、真实工具调用与结果解释；不限3模板；Jev关闭后可工作",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-002",
+      "title": "统一工程与空间资源",
+      "acceptance": "Project/Layer/ResourceRef/ArtifactRef；资源版本、位置、来源与血缘；工程保存恢复",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-003",
+      "title": "地理语义契约",
+      "acceptance": "几何、CRS、坐标顺序、距离单位、波段、网格、NoData、LOS单位/方向/参考校验",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-004",
+      "title": "GIS持久任务服务",
+      "acceptance": "真实状态/进度、查询/取消、重复提交、重连和服务重启恢复；区分UI关闭与计算取消",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-005",
+      "title": "五类任务覆盖",
+      "acceptance": "自然语言遥感解析、空间查询、缓冲区分析、InSAR成果解析、地图制图及组合",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-006",
+      "title": "跨端接入与执行位置",
+      "acceptance": "Web/桌面/移动共享协议；本地和服务器工作器；Web优先、手机实机后验",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-007",
+      "title": "可扩展工具与参数窗口",
+      "acceptance": "真实目录、参数说明/验证、注册与停用；Schema生成表单；手动与Agent同网关",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
+    },
+    {
+      "id": "GS-CORE-008",
+      "title": "GIS配置与可用性诊断",
+      "acceptance": "模型连接使用宿主能力；GIS连接/执行环境配置、凭据隔离、不可用原因和产物导出",
+      "status": "planned_pending_runtime_verification",
+      "origin": "thesis requirements and GIS product scope"
     }
   ]
 }

@@ -1,0 +1,2658 @@
+{
+  "schema_version": "1.0.0",
+  "recorded_at": "2026-10-07",
+  "inspected_at": "2026-10-06",
+  "scope": {
+    "root": "E:/.Down/ccb",
+    "included": [
+      "opencode",
+      "geoagent-tools",
+      "root startup/environment/docs"
+    ],
+    "excluded": [
+      "pi-geoagent"
+    ],
+    "runtime_data_migration": "plan separately; never copy credentials into source"
+  },
+  "mcp_tools": [
+    {
+      "server": "db_mcp",
+      "tool_id": "db_connect",
+      "parameters": [
+        "host",
+        "dbname",
+        "user",
+        "password",
+        "port"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py",
+      "line": 80,
+      "doc": "连接 PostgreSQL/PostGIS 数据库并测试。成功后缓存连接参数（仅进程内存）。",
+      "parameter_specs": [
+        {
+          "name": "host",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "dbname",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "user",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "password",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "port",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "5432"
+        }
+      ]
+    },
+    {
+      "server": "db_mcp",
+      "tool_id": "db_status",
+      "parameters": [],
+      "evidence": "geoagent-tools/db_mcp/server.py",
+      "line": 127,
+      "doc": "查看当前数据库连接状态（脱敏，不显示密码明文）。",
+      "parameter_specs": []
+    },
+    {
+      "server": "db_mcp",
+      "tool_id": "db_list_tables",
+      "parameters": [],
+      "evidence": "geoagent-tools/db_mcp/server.py",
+      "line": 138,
+      "doc": "列出数据库中所有 PostGIS 空间表（查 geometry_columns 系统视图）。",
+      "parameter_specs": []
+    },
+    {
+      "server": "db_mcp",
+      "tool_id": "db_table_info",
+      "parameters": [
+        "table",
+        "schema"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py",
+      "line": 167,
+      "doc": "查看单个空间表的详细信息：字段列表、几何类型、SRID、行数、地理范围。",
+      "parameter_specs": [
+        {
+          "name": "table",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "schema",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'public'"
+        }
+      ]
+    },
+    {
+      "server": "db_mcp",
+      "tool_id": "db_query",
+      "parameters": [
+        "sql",
+        "limit"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py",
+      "line": 231,
+      "doc": "执行只读 SQL 查询（SELECT/WITH）。写操作会被拒绝。",
+      "parameter_specs": [
+        {
+          "name": "sql",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "limit",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "1000"
+        }
+      ]
+    },
+    {
+      "server": "db_mcp",
+      "tool_id": "db_export_layer",
+      "parameters": [
+        "table",
+        "output",
+        "schema",
+        "where"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py",
+      "line": 283,
+      "doc": "把空间表导出为 GeoJSON 文件（供地图前端加载）。",
+      "parameter_specs": [
+        {
+          "name": "table",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "schema",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'public'"
+        },
+        {
+          "name": "where",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_connect",
+      "parameters": [
+        "url",
+        "user",
+        "password"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 70,
+      "doc": "连接 GeoServer REST API 并测试（缓存凭证到进程内存）。",
+      "parameter_specs": [
+        {
+          "name": "url",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'http://localhost:8080/geoserver'"
+        },
+        {
+          "name": "user",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'admin'"
+        },
+        {
+          "name": "password",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'geoserver'"
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_list_workspaces",
+      "parameters": [],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 101,
+      "doc": "列出 GeoServer 所有工作区（workspace）。",
+      "parameter_specs": []
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_create_workspace",
+      "parameters": [
+        "name"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 121,
+      "doc": "创建工作区。若已存在则返回提示（不报错）。",
+      "parameter_specs": [
+        {
+          "name": "name",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_publish_postgis",
+      "parameters": [
+        "workspace",
+        "store",
+        "table",
+        "host",
+        "port",
+        "dbname",
+        "user",
+        "password",
+        "schema",
+        "srs"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 143,
+      "doc": "将 PostGIS 数据表发布为 GeoServer 图层（自动创建数据存储）。",
+      "parameter_specs": [
+        {
+          "name": "workspace",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "store",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "table",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "host",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'localhost'"
+        },
+        {
+          "name": "port",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "5432"
+        },
+        {
+          "name": "dbname",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "user",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'postgres'"
+        },
+        {
+          "name": "password",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "schema",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'public'"
+        },
+        {
+          "name": "srs",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'EPSG:4326'"
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_publish_shapefile",
+      "parameters": [
+        "workspace",
+        "store",
+        "zip_path",
+        "srs"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 235,
+      "doc": "上传本地 Shapefile（ZIP 压缩包）并发布为图层。",
+      "parameter_specs": [
+        {
+          "name": "workspace",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "store",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "zip_path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "srs",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'EPSG:4326'"
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_list_layers",
+      "parameters": [
+        "workspace"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 284,
+      "doc": "列出 GeoServer 图层（可按工作区过滤）。",
+      "parameter_specs": [
+        {
+          "name": "workspace",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_layer_wms_url",
+      "parameters": [
+        "workspace",
+        "layer"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 309,
+      "doc": "返回已发布图层的 WMS URL 模板，可直接在地图前端加载。",
+      "parameter_specs": [
+        {
+          "name": "workspace",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "layer",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "geoserver_mcp",
+      "tool_id": "geoserver_delete_layer",
+      "parameters": [
+        "workspace",
+        "layer",
+        "confirm"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py",
+      "line": 336,
+      "doc": "删除 GeoServer 图层（同时删除 featuretype）。",
+      "parameter_specs": [
+        {
+          "name": "workspace",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "layer",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "confirm",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "False"
+        }
+      ]
+    },
+    {
+      "server": "map_mcp",
+      "tool_id": "make_thematic_map",
+      "parameters": [
+        "data_path",
+        "title",
+        "subtitle",
+        "field",
+        "scheme",
+        "classes",
+        "breaks",
+        "cmap",
+        "normalize_by",
+        "symbol",
+        "size_field",
+        "size_min",
+        "size_max",
+        "edge_color",
+        "edge_width",
+        "opacity",
+        "missing_color",
+        "label_field",
+        "projection",
+        "extent",
+        "basemap",
+        "overlay",
+        "legend",
+        "legend_title",
+        "legend_loc",
+        "scalebar",
+        "scalebar_position",
+        "scalebar_units",
+        "north_arrow",
+        "north_arrow_position",
+        "graticule",
+        "source",
+        "preset",
+        "figsize",
+        "dpi",
+        "fmt",
+        "font_scale",
+        "background",
+        "output",
+        "method"
+      ],
+      "evidence": "geoagent-tools/map_mcp/server.py",
+      "line": 86,
+      "doc": "生成出版级矢量专题地图，保存到当前项目目录并出现在文件树中。",
+      "parameter_specs": [
+        {
+          "name": "data_path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "title",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "subtitle",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "field",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "scheme",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'natural_breaks'"
+        },
+        {
+          "name": "classes",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "5"
+        },
+        {
+          "name": "breaks",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "cmap",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'YlOrRd'"
+        },
+        {
+          "name": "normalize_by",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "symbol",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "size_field",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "size_min",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "10.0"
+        },
+        {
+          "name": "size_max",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "350.0"
+        },
+        {
+          "name": "edge_color",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'#333333'"
+        },
+        {
+          "name": "edge_width",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "0.3"
+        },
+        {
+          "name": "opacity",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        },
+        {
+          "name": "missing_color",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'#d9d9d9'"
+        },
+        {
+          "name": "label_field",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "projection",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "extent",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "basemap",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "overlay",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "legend",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "legend_title",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "legend_loc",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "scalebar",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "scalebar_position",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "scalebar_units",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'km'"
+        },
+        {
+          "name": "north_arrow",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "north_arrow_position",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "graticule",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "source",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "preset",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'print'"
+        },
+        {
+          "name": "figsize",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "dpi",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "0"
+        },
+        {
+          "name": "fmt",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'png'"
+        },
+        {
+          "name": "font_scale",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        },
+        {
+          "name": "background",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "method",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        }
+      ]
+    },
+    {
+      "server": "map_mcp",
+      "tool_id": "make_raster_map",
+      "parameters": [
+        "data_path",
+        "title",
+        "subtitle",
+        "band",
+        "rgb",
+        "cmap",
+        "categorical",
+        "stretch",
+        "stretch_pct",
+        "vmin",
+        "vmax",
+        "gamma",
+        "nodata",
+        "hillshade",
+        "hillshade_alpha",
+        "projection",
+        "extent",
+        "basemap",
+        "overlay",
+        "legend",
+        "legend_title",
+        "legend_loc",
+        "scalebar",
+        "scalebar_position",
+        "scalebar_units",
+        "north_arrow",
+        "north_arrow_position",
+        "graticule",
+        "source",
+        "preset",
+        "figsize",
+        "dpi",
+        "fmt",
+        "font_scale",
+        "background",
+        "opacity",
+        "output"
+      ],
+      "evidence": "geoagent-tools/map_mcp/server.py",
+      "line": 227,
+      "doc": "生成出版级栅格地图（DEM/影像/指数/分类栅格），保存到当前项目目录。",
+      "parameter_specs": [
+        {
+          "name": "data_path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "title",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "subtitle",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "band",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "1"
+        },
+        {
+          "name": "rgb",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "cmap",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'viridis'"
+        },
+        {
+          "name": "categorical",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "False"
+        },
+        {
+          "name": "stretch",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'percent'"
+        },
+        {
+          "name": "stretch_pct",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'2,98'"
+        },
+        {
+          "name": "vmin",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "None"
+        },
+        {
+          "name": "vmax",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "None"
+        },
+        {
+          "name": "gamma",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        },
+        {
+          "name": "nodata",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "None"
+        },
+        {
+          "name": "hillshade",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "hillshade_alpha",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "0.45"
+        },
+        {
+          "name": "projection",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "extent",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "basemap",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "overlay",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "legend",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "legend_title",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "legend_loc",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "scalebar",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "scalebar_position",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "scalebar_units",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'km'"
+        },
+        {
+          "name": "north_arrow",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "north_arrow_position",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'auto'"
+        },
+        {
+          "name": "graticule",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "True"
+        },
+        {
+          "name": "source",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "preset",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'print'"
+        },
+        {
+          "name": "figsize",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "dpi",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "0"
+        },
+        {
+          "name": "fmt",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'png'"
+        },
+        {
+          "name": "font_scale",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        },
+        {
+          "name": "background",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "opacity",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        }
+      ]
+    },
+    {
+      "server": "map_mcp",
+      "tool_id": "describe_layer",
+      "parameters": [
+        "data_path",
+        "max_fields"
+      ],
+      "evidence": "geoagent-tools/map_mcp/server.py",
+      "line": 321,
+      "doc": "读取图层概况：几何类型、坐标系、要素数、范围，以及每个字段的统计与分布。",
+      "parameter_specs": [
+        {
+          "name": "data_path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "max_fields",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "30"
+        }
+      ]
+    },
+    {
+      "server": "map_mcp",
+      "tool_id": "map_capabilities",
+      "parameters": [],
+      "evidence": "geoagent-tools/map_mcp/server.py",
+      "line": 422,
+      "doc": "列出制图工具支持的分级方法、投影、画布预设与常用色带，便于挑参数。",
+      "parameter_specs": []
+    },
+    {
+      "server": "preview_mcp",
+      "tool_id": "preview_vector",
+      "parameters": [
+        "path",
+        "layer",
+        "max_features"
+      ],
+      "evidence": "geoagent-tools/preview_mcp/server.py",
+      "line": 90,
+      "doc": "把矢量数据渲染成 PNG 缩略图（GeoJSON / GeoPackage / Shapefile 等）。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "layer",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        },
+        {
+          "name": "max_features",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "20000"
+        }
+      ]
+    },
+    {
+      "server": "preview_mcp",
+      "tool_id": "preview_raster",
+      "parameters": [
+        "path",
+        "band"
+      ],
+      "evidence": "geoagent-tools/preview_mcp/server.py",
+      "line": 138,
+      "doc": "把栅格渲染成 PNG 缩略图。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "band",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "0"
+        }
+      ]
+    },
+    {
+      "server": "python_mcp",
+      "tool_id": "run_python",
+      "parameters": [
+        "code",
+        "timeout"
+      ],
+      "evidence": "geoagent-tools/python_mcp/server.py",
+      "line": 73,
+      "doc": "在隔离子进程中执行一段 Python 代码，返回其 stdout 与 stderr。",
+      "parameter_specs": [
+        {
+          "name": "code",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "timeout",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "30"
+        }
+      ]
+    },
+    {
+      "server": "python_mcp",
+      "tool_id": "python_env_info",
+      "parameters": [],
+      "evidence": "geoagent-tools/python_mcp/server.py",
+      "line": 131,
+      "doc": "返回当前用于执行代码的 Python 解释器路径、版本与工作目录（当前项目目录）。",
+      "parameter_specs": []
+    },
+    {
+      "server": "qgis_mcp",
+      "tool_id": "qgis_list_algorithms",
+      "parameters": [
+        "filter"
+      ],
+      "evidence": "geoagent-tools/qgis_mcp/server.py",
+      "line": 63,
+      "doc": "列出可用的 QGIS Processing 算法。",
+      "parameter_specs": [
+        {
+          "name": "filter",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "''"
+        }
+      ]
+    },
+    {
+      "server": "qgis_mcp",
+      "tool_id": "qgis_algorithm_help",
+      "parameters": [
+        "algorithm_id"
+      ],
+      "evidence": "geoagent-tools/qgis_mcp/server.py",
+      "line": 100,
+      "doc": "查看某个 QGIS 算法的参数 schema 与输出说明。",
+      "parameter_specs": [
+        {
+          "name": "algorithm_id",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "qgis_mcp",
+      "tool_id": "qgis_run",
+      "parameters": [
+        "algorithm_id",
+        "inputs"
+      ],
+      "evidence": "geoagent-tools/qgis_mcp/server.py",
+      "line": 141,
+      "doc": "执行一个 QGIS Processing 算法。",
+      "parameter_specs": [
+        {
+          "name": "algorithm_id",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "inputs",
+          "annotation": "dict",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "rs_raster_info",
+      "parameters": [
+        "path"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 46,
+      "doc": "查看栅格文件的元信息：波段数、尺寸、坐标系、地理范围、数据类型、nodata。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "rs_band_stats",
+      "parameters": [
+        "path",
+        "band"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 73,
+      "doc": "计算栅格某个波段的基础统计量（忽略 nodata）。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "band",
+          "annotation": "int",
+          "required": false,
+          "default_expression": "1"
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "rs_spectral_index",
+      "parameters": [
+        "path",
+        "index",
+        "band_a",
+        "band_b",
+        "output"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 102,
+      "doc": "计算归一化光谱指数并输出为单波段 GeoTIFF。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "index",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "band_a",
+          "annotation": "int",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "band_b",
+          "annotation": "int",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "dem_info",
+      "parameters": [
+        "path"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 258,
+      "doc": "查看 DEM 文件专项信息：高程范围、均值、空间分辨率、坐标系、单位。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "dem_hillshade",
+      "parameters": [
+        "path",
+        "output",
+        "azimuth",
+        "altitude",
+        "z_factor",
+        "multidirectional"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 304,
+      "doc": "根据 DEM 生成山影图（Hillshade），输出单波段 uint8 GeoTIFF。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "azimuth",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "315.0"
+        },
+        {
+          "name": "altitude",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "45.0"
+        },
+        {
+          "name": "z_factor",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        },
+        {
+          "name": "multidirectional",
+          "annotation": "bool",
+          "required": false,
+          "default_expression": "False"
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "dem_slope",
+      "parameters": [
+        "path",
+        "output",
+        "unit",
+        "z_factor"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 381,
+      "doc": "计算坡度，输出单波段 float32 GeoTIFF。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "unit",
+          "annotation": "str",
+          "required": false,
+          "default_expression": "'degree'"
+        },
+        {
+          "name": "z_factor",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "1.0"
+        }
+      ]
+    },
+    {
+      "server": "rs_mcp",
+      "tool_id": "dem_aspect",
+      "parameters": [
+        "path",
+        "output",
+        "flat_slope_deg"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py",
+      "line": 428,
+      "doc": "计算坡向（下坡方向），输出单波段 float32 GeoTIFF。",
+      "parameter_specs": [
+        {
+          "name": "path",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "output",
+          "annotation": "str",
+          "required": true,
+          "default_expression": null
+        },
+        {
+          "name": "flat_slope_deg",
+          "annotation": "float",
+          "required": false,
+          "default_expression": "0.1"
+        }
+      ]
+    }
+  ],
+  "qgis_discovery": {
+    "version": "4.0.3-Norrköping",
+    "flags": [
+      "--json",
+      "--skip-loading-plugins",
+      "list"
+    ],
+    "provider_counts": {
+      "3d": 1,
+      "native": 333,
+      "pdal": 24
+    },
+    "catalog_count": 358,
+    "algorithm_execution_verified": false
+  },
+  "requirements": [
+    {
+      "id": "CCB-GIS-001",
+      "group": "GIS",
+      "title": "多格式矢量加载",
+      "features": [
+        "shp/geojson/gpkg/kml/gml/gpx/fgb",
+        "多文件选择",
+        "转换WGS84 GeoJSON",
+        "失败提示与图层清理"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-002",
+      "group": "GIS",
+      "title": "栅格加载",
+      "features": [
+        "tif/tiff/img/vrt/jp2/dem/asc",
+        "PNG与地理范围",
+        "RGB或指定波段",
+        "伪彩色重渲染"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-003",
+      "group": "GIS",
+      "title": "多图层管理",
+      "features": [
+        "添加与选中",
+        "显隐",
+        "上下排序",
+        "定位",
+        "移除",
+        "底图切换后恢复"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-004",
+      "group": "GIS",
+      "title": "底图与地图",
+      "features": [
+        "空白/OSM/高德",
+        "缩放和平移",
+        "鼠标坐标",
+        "地图尺寸自适应"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-005",
+      "group": "GIS",
+      "title": "要素识别",
+      "features": [
+        "点击要素",
+        "显示属性浮窗",
+        "关闭或点击空白清除"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-006",
+      "group": "GIS",
+      "title": "属性表",
+      "features": [
+        "动态列",
+        "总条数",
+        "列头升降序",
+        "虚拟滚动"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-007",
+      "group": "GIS",
+      "title": "矢量样式",
+      "features": [
+        "填色和透明度",
+        "边界色宽",
+        "数值字段专题",
+        "分位数/等间隔",
+        "图例",
+        "单色恢复"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-008",
+      "group": "GIS",
+      "title": "栅格与WMS样式",
+      "features": [
+        "逐图层透明度",
+        "栅格波段",
+        "viridis/gray/terrain/heat",
+        "WMS无波段设置"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-009",
+      "group": "GIS",
+      "title": "点线面绘制",
+      "features": [
+        "点单击",
+        "线面逐顶点",
+        "移动预览",
+        "双击完成",
+        "面闭合",
+        "最少顶点校验"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-010",
+      "group": "GIS",
+      "title": "绘制操作",
+      "features": [
+        "停止",
+        "撤销上一完成要素",
+        "清除",
+        "绘制要素数",
+        "保存GeoJSON或受支持时复制"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-011",
+      "group": "GIS",
+      "title": "工程保存与打开",
+      "features": [
+        "图层顺序/路径/类型/样式/可见性/WMS",
+        "中心与缩放",
+        "逐源恢复",
+        "缺源不阻断其他源"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-012",
+      "group": "GIS",
+      "title": "地图PNG导出",
+      "features": [
+        "等待地图idle",
+        "保存canvas PNG",
+        "目标路径与失败提示"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-013",
+      "group": "GIS",
+      "title": "PostGIS图形入口",
+      "features": [
+        "连接/断开",
+        "当前连接",
+        "刷新",
+        "空间表搜索",
+        "schema/几何/SRID",
+        "导出GeoJSON并入图"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-014",
+      "group": "GIS",
+      "title": "GeoServer图形入口",
+      "features": [
+        "连接",
+        "图层列表",
+        "搜索",
+        "workspace:layer解析",
+        "加载WMS",
+        "界面断开"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-GIS-015",
+      "group": "GIS",
+      "title": "工作台操作",
+      "features": [
+        "图层/样式/编辑/数据库/GeoServer面板",
+        "紧凑抽屉",
+        "横向工具栏",
+        "状态/加载/错误提示"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/geo-preview.tsx",
+      "target_module": "Project/Layer/Map/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "3aec53adccb0160fd56a9a0082d25f3ee963996531f7fe68bc6660f226211eaf"
+    },
+    {
+      "id": "CCB-AGENT-001",
+      "group": "AGENT",
+      "title": "项目与工作目录",
+      "features": [
+        "选择目录",
+        "项目切换和命名",
+        "工作区/工作树选择",
+        "创建worktree",
+        "最近项目"
+      ],
+      "evidence": "opencode/packages/app/src/pages/layout.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "0269329b216c7087b0363794eceb4b686c82b6184b64496d89068016a7ad2967"
+    },
+    {
+      "id": "CCB-AGENT-002",
+      "group": "AGENT",
+      "title": "会话管理",
+      "features": [
+        "新建",
+        "历史列表",
+        "父子导航",
+        "未读导航",
+        "重命名",
+        "归档",
+        "确认后删除"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/use-session-commands.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "b1e9470b971e98b8788f9cb882fde5d7df31e82d60fdbf43d401e2852d95503a"
+    },
+    {
+      "id": "CCB-AGENT-003",
+      "group": "AGENT",
+      "title": "会话分享",
+      "features": [
+        "配置允许时分享",
+        "复制和查看链接",
+        "取消分享"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/timeline/message-timeline.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "9d0ab7cd3d1796ad17aaac2e93fe719ed331da3658ca32d09b7c7612811bbbf1"
+    },
+    {
+      "id": "CCB-AGENT-004",
+      "group": "AGENT",
+      "title": "会话分叉与回滚",
+      "features": [
+        "按消息Fork",
+        "新会话导航",
+        "revert/undo",
+        "unrevert/redo",
+        "恢复编辑草稿"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/use-session-commands.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "b1e9470b971e98b8788f9cb882fde5d7df31e82d60fdbf43d401e2852d95503a"
+    },
+    {
+      "id": "CCB-AGENT-005",
+      "group": "AGENT",
+      "title": "多轮流式对话",
+      "features": [
+        "真实主模型",
+        "用户/助手消息",
+        "工具卡",
+        "推理显示",
+        "上下文量与拆分"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "365d45e925a7a0d0924e890cc34967fac1480f58f4044bc5211ce60090e6aadb"
+    },
+    {
+      "id": "CCB-AGENT-006",
+      "group": "AGENT",
+      "title": "输入与附件",
+      "features": [
+        "图片粘贴/拖拽",
+        "移除附件",
+        "文件/目录/行上下文",
+        "@Agent",
+        "slash命令/MCP/skill",
+        "输入历史"
+      ],
+      "evidence": "opencode/packages/app/src/components/prompt-input.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "c3f0992daf4b92d97e523222437e94cb82c6ecd825f1c8517ba32fea9a6901c3"
+    },
+    {
+      "id": "CCB-AGENT-007",
+      "group": "AGENT",
+      "title": "模型与Agent选择",
+      "features": [
+        "Agent",
+        "provider/model",
+        "variant",
+        "运行时切换"
+      ],
+      "evidence": "opencode/packages/app/src/components/prompt-input.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "c3f0992daf4b92d97e523222437e94cb82c6ecd825f1c8517ba32fea9a6901c3"
+    },
+    {
+      "id": "CCB-AGENT-008",
+      "group": "AGENT",
+      "title": "运行控制",
+      "features": [
+        "停止/abort",
+        "运行中追加提示",
+        "手动compact",
+        "模型重试状态"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/use-session-commands.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "b1e9470b971e98b8788f9cb882fde5d7df31e82d60fdbf43d401e2852d95503a"
+    },
+    {
+      "id": "CCB-AGENT-009",
+      "group": "AGENT",
+      "title": "后续消息队列",
+      "features": [
+        "客户端持久队列",
+        "编辑",
+        "手动发送",
+        "暂停/恢复",
+        "空闲发送",
+        "失败保留"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "365d45e925a7a0d0924e890cc34967fac1480f58f4044bc5211ce60090e6aadb"
+    },
+    {
+      "id": "CCB-AGENT-010",
+      "group": "AGENT",
+      "title": "权限与澄清",
+      "features": [
+        "权限请求",
+        "一次/总是/拒绝",
+        "autoaccept",
+        "问题阻塞与回答",
+        "build/plan Agent"
+      ],
+      "evidence": "opencode/packages/opencode/src/permission/index.ts",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "6da1851434b9d200a62d6d3e5ac22f920da4f2b1d77e0ef8bb1dead7c434feef"
+    },
+    {
+      "id": "CCB-AGENT-011",
+      "group": "AGENT",
+      "title": "Shell输入",
+      "features": [
+        "shell模式",
+        "专门历史",
+        "真实session.shell执行"
+      ],
+      "evidence": "opencode/packages/app/src/components/prompt-input/submit.ts",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "08f805349e338a646f3fc7faa41d0e7c8861951a5c83bd0387af1cc4545951fb"
+    },
+    {
+      "id": "CCB-AGENT-012",
+      "group": "AGENT",
+      "title": "文件工作区",
+      "features": [
+        "文件树",
+        "文件/目录搜索",
+        "标签开关",
+        "代码展示",
+        "文本搜索",
+        "行选择",
+        "滚动恢复"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/file-tabs.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "ad6a0403eab4e9970bf669cbb6c72c666b3ad2345952c84811bd019d61ed94a6"
+    },
+    {
+      "id": "CCB-AGENT-013",
+      "group": "AGENT",
+      "title": "文件评论与review",
+      "features": [
+        "行级评论增删改",
+        "上下文注入",
+        "文件diff",
+        "review开关"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/review-tab.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "fd314ce5839a9aa5c4095ea8664e0b94f98debb7d1c49428917fdd3b64a9c0fc"
+    },
+    {
+      "id": "CCB-AGENT-014",
+      "group": "AGENT",
+      "title": "媒体与GIS文件预览",
+      "features": [
+        "图片/audio/SVG",
+        "GIS文件进入GeoPreview",
+        "制图MCP输出自动打开"
+      ],
+      "evidence": "opencode/packages/app/src/pages/session/file-tabs.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "ad6a0403eab4e9970bf669cbb6c72c666b3ad2345952c84811bd019d61ed94a6"
+    },
+    {
+      "id": "CCB-AGENT-015",
+      "group": "AGENT",
+      "title": "终端",
+      "features": [
+        "真PTY/WebSocket",
+        "多终端tab",
+        "排序/关闭",
+        "可调高度",
+        "重连和buffer恢复"
+      ],
+      "evidence": "opencode/packages/app/src/components/terminal.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "5a64d1437960e779d850983043c3f369afe99f1c84c0e0b606b4285e111e8009"
+    },
+    {
+      "id": "CCB-AGENT-016",
+      "group": "AGENT",
+      "title": "外部应用联动",
+      "features": [
+        "复制工作目录",
+        "可用外部应用打开目录"
+      ],
+      "evidence": "opencode/packages/app/src/components/session/session-header.tsx",
+      "target_module": "ModelRuntimeAdapter/Session/Workspace UI",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "b23138bd10e4d7700721ce40becf2a0d15531414d8ff5c226a808d0e5c4fcdad"
+    },
+    {
+      "id": "CCB-CONFIG-001",
+      "group": "CONFIG",
+      "title": "提供者认证",
+      "features": [
+        "API key",
+        "OAuth",
+        "连接和断开",
+        "认证状态"
+      ],
+      "evidence": "opencode/packages/app/src/components/dialog-connect-provider.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "1b01e7899438deae42ea5c4c0fe3404f60bd11b8ed5ee36656e5e099e817e698"
+    },
+    {
+      "id": "CCB-CONFIG-002",
+      "group": "CONFIG",
+      "title": "自定义提供者",
+      "features": [
+        "ID/显示名/Base URL",
+        "模型ID/名称增删",
+        "额外HTTP headers",
+        "表单校验与保存"
+      ],
+      "evidence": "opencode/packages/app/src/components/dialog-custom-provider.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "605f4fc8b6058b24dbbc46e2fafedc7b0df0dff4b22c8bc8c45423372b106baa"
+    },
+    {
+      "id": "CCB-CONFIG-003",
+      "group": "CONFIG",
+      "title": "模型管理",
+      "features": [
+        "搜索",
+        "显示/隐藏",
+        "模型选择",
+        "模型信息"
+      ],
+      "evidence": "opencode/packages/app/src/components/settings-models.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "2ec254fe07939dddbb48c0ae62a43db36f6f15ef814811ba194903b7a1d1fc12"
+    },
+    {
+      "id": "CCB-CONFIG-004",
+      "group": "CONFIG",
+      "title": "服务端选择",
+      "features": [
+        "本地/远程服务器",
+        "添加/切换/移除",
+        "健康状态"
+      ],
+      "evidence": "opencode/packages/app/src/components/settings-servers.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "a7c63a2885734d78266648f275b8f6cc0490ccf6a3f54bd04255a1835782f211"
+    },
+    {
+      "id": "CCB-CONFIG-005",
+      "group": "CONFIG",
+      "title": "MCP管理实绩",
+      "features": [
+        "已配置服务器搜索",
+        "连接/错误/禁用/认证状态",
+        "启停与认证"
+      ],
+      "evidence": "opencode/packages/app/src/components/dialog-select-mcp.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "e2d79a55dcf3b525661ab708d6fbc2ebc7882140d16d9c50712b5213f5326ccb"
+    },
+    {
+      "id": "CCB-CONFIG-006",
+      "group": "CONFIG",
+      "title": "Skill与Plugin实绩",
+      "features": [
+        "SKILL.md发现",
+        "slash技能调用",
+        "权限",
+        "自定义tool/plugin hooks",
+        "插件列表和诊断"
+      ],
+      "evidence": "opencode/packages/opencode/src/tool/registry.ts",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "6ea6470225fa08f682c04d861b2d1ed8f54ab428bc6e82da4702f0490ea6e7c5"
+    },
+    {
+      "id": "CCB-CONFIG-007",
+      "group": "CONFIG",
+      "title": "外观与布局",
+      "features": [
+        "旧/新布局能力并集",
+        "主题/颜色模式",
+        "UI/代码/终端字体",
+        "面板开关"
+      ],
+      "evidence": "opencode/packages/app/src/components/settings-general.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "8db902eb8768e46fc2e4bb45cf2027544caa482e789ed4b2c17124d36993fc64"
+    },
+    {
+      "id": "CCB-CONFIG-008",
+      "group": "CONFIG",
+      "title": "操作设置",
+      "features": [
+        "语言",
+        "默认shell",
+        "推理摘要",
+        "工具内容展开",
+        "通知/提示音",
+        "快捷键搜索修改reset"
+      ],
+      "evidence": "opencode/packages/app/src/components/settings-general.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "8db902eb8768e46fc2e4bb45cf2027544caa482e789ed4b2c17124d36993fc64"
+    },
+    {
+      "id": "CCB-CONFIG-009",
+      "group": "CONFIG",
+      "title": "桌面辅助",
+      "features": [
+        "标题栏会话tab",
+        "导航",
+        "窗口菜单",
+        "版本/更新/发布说明",
+        "平台设置"
+      ],
+      "evidence": "opencode/packages/app/src/components/titlebar.tsx",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "ed4fbcf80f47a9a5c6d9ee8f547827398b797d6a5eff770c6a1385bcf11d6e46"
+    },
+    {
+      "id": "CCB-CONFIG-010",
+      "group": "CONFIG",
+      "title": "环境与打包",
+      "features": [
+        "独立应用身份/XDG配置",
+        "Python/QGIS环境检测与向导",
+        "开发/验收启动",
+        "封装与许可"
+      ],
+      "evidence": "geoagent-tools/setup_wizard.py",
+      "target_module": "Settings/Extension/Platform adapters",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "source_sha256": "cf315f0b7f0c445d87391017a560a2436b1fdded7a002e67e2614fb36a5490f6"
+    },
+    {
+      "id": "CCB-TOOL-001",
+      "group": "TOOL",
+      "title": "db_connect",
+      "features": [
+        "host",
+        "dbname",
+        "user",
+        "password",
+        "port"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py:80",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "db_mcp",
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+    },
+    {
+      "id": "CCB-TOOL-002",
+      "group": "TOOL",
+      "title": "db_status",
+      "features": [],
+      "evidence": "geoagent-tools/db_mcp/server.py:127",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "db_mcp",
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+    },
+    {
+      "id": "CCB-TOOL-003",
+      "group": "TOOL",
+      "title": "db_list_tables",
+      "features": [],
+      "evidence": "geoagent-tools/db_mcp/server.py:138",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "db_mcp",
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+    },
+    {
+      "id": "CCB-TOOL-004",
+      "group": "TOOL",
+      "title": "db_table_info",
+      "features": [
+        "table",
+        "schema"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py:167",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "db_mcp",
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+    },
+    {
+      "id": "CCB-TOOL-005",
+      "group": "TOOL",
+      "title": "db_query",
+      "features": [
+        "sql",
+        "limit"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py:231",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "db_mcp",
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+    },
+    {
+      "id": "CCB-TOOL-006",
+      "group": "TOOL",
+      "title": "db_export_layer",
+      "features": [
+        "table",
+        "output",
+        "schema",
+        "where"
+      ],
+      "evidence": "geoagent-tools/db_mcp/server.py:283",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "db_mcp",
+      "source_sha256": "1ed85fd21f4d9d0da2080600f63904f04e9a0ce35b4667279d3e9201a39c8803"
+    },
+    {
+      "id": "CCB-TOOL-007",
+      "group": "TOOL",
+      "title": "geoserver_connect",
+      "features": [
+        "url",
+        "user",
+        "password"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:70",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-008",
+      "group": "TOOL",
+      "title": "geoserver_list_workspaces",
+      "features": [],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:101",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-009",
+      "group": "TOOL",
+      "title": "geoserver_create_workspace",
+      "features": [
+        "name"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:121",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-010",
+      "group": "TOOL",
+      "title": "geoserver_publish_postgis",
+      "features": [
+        "workspace",
+        "store",
+        "table",
+        "host",
+        "port",
+        "dbname",
+        "user",
+        "password",
+        "schema",
+        "srs"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:143",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-011",
+      "group": "TOOL",
+      "title": "geoserver_publish_shapefile",
+      "features": [
+        "workspace",
+        "store",
+        "zip_path",
+        "srs"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:235",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-012",
+      "group": "TOOL",
+      "title": "geoserver_list_layers",
+      "features": [
+        "workspace"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:284",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-013",
+      "group": "TOOL",
+      "title": "geoserver_layer_wms_url",
+      "features": [
+        "workspace",
+        "layer"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:309",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-014",
+      "group": "TOOL",
+      "title": "geoserver_delete_layer",
+      "features": [
+        "workspace",
+        "layer",
+        "confirm"
+      ],
+      "evidence": "geoagent-tools/geoserver_mcp/server.py:336",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "geoserver_mcp",
+      "source_sha256": "deaced3a0f40122b518606ea8e43e502664ac9cf47eeed92679d1b4d6671f02e"
+    },
+    {
+      "id": "CCB-TOOL-015",
+      "group": "TOOL",
+      "title": "make_thematic_map",
+      "features": [
+        "data_path",
+        "title",
+        "subtitle",
+        "field",
+        "scheme",
+        "classes",
+        "breaks",
+        "cmap",
+        "normalize_by",
+        "symbol",
+        "size_field",
+        "size_min",
+        "size_max",
+        "edge_color",
+        "edge_width",
+        "opacity",
+        "missing_color",
+        "label_field",
+        "projection",
+        "extent",
+        "basemap",
+        "overlay",
+        "legend",
+        "legend_title",
+        "legend_loc",
+        "scalebar",
+        "scalebar_position",
+        "scalebar_units",
+        "north_arrow",
+        "north_arrow_position",
+        "graticule",
+        "source",
+        "preset",
+        "figsize",
+        "dpi",
+        "fmt",
+        "font_scale",
+        "background",
+        "output",
+        "method"
+      ],
+      "evidence": "geoagent-tools/map_mcp/server.py:86",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "map_mcp",
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+    },
+    {
+      "id": "CCB-TOOL-016",
+      "group": "TOOL",
+      "title": "make_raster_map",
+      "features": [
+        "data_path",
+        "title",
+        "subtitle",
+        "band",
+        "rgb",
+        "cmap",
+        "categorical",
+        "stretch",
+        "stretch_pct",
+        "vmin",
+        "vmax",
+        "gamma",
+        "nodata",
+        "hillshade",
+        "hillshade_alpha",
+        "projection",
+        "extent",
+        "basemap",
+        "overlay",
+        "legend",
+        "legend_title",
+        "legend_loc",
+        "scalebar",
+        "scalebar_position",
+        "scalebar_units",
+        "north_arrow",
+        "north_arrow_position",
+        "graticule",
+        "source",
+        "preset",
+        "figsize",
+        "dpi",
+        "fmt",
+        "font_scale",
+        "background",
+        "opacity",
+        "output"
+      ],
+      "evidence": "geoagent-tools/map_mcp/server.py:227",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "map_mcp",
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+    },
+    {
+      "id": "CCB-TOOL-017",
+      "group": "TOOL",
+      "title": "describe_layer",
+      "features": [
+        "data_path",
+        "max_fields"
+      ],
+      "evidence": "geoagent-tools/map_mcp/server.py:321",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "map_mcp",
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+    },
+    {
+      "id": "CCB-TOOL-018",
+      "group": "TOOL",
+      "title": "map_capabilities",
+      "features": [],
+      "evidence": "geoagent-tools/map_mcp/server.py:422",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "map_mcp",
+      "source_sha256": "8a7563af1a3b1da472a26bea45db1a4b671c4c01d625d17298f65bb2377475a6"
+    },
+    {
+      "id": "CCB-TOOL-019",
+      "group": "TOOL",
+      "title": "preview_vector",
+      "features": [
+        "path",
+        "layer",
+        "max_features"
+      ],
+      "evidence": "geoagent-tools/preview_mcp/server.py:90",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "preview_mcp",
+      "source_sha256": "d2a420b144e1b6526289360fb1a92cf5f96c291b9ce03c60d4efd98c6adcb76a"
+    },
+    {
+      "id": "CCB-TOOL-020",
+      "group": "TOOL",
+      "title": "preview_raster",
+      "features": [
+        "path",
+        "band"
+      ],
+      "evidence": "geoagent-tools/preview_mcp/server.py:138",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "preview_mcp",
+      "source_sha256": "d2a420b144e1b6526289360fb1a92cf5f96c291b9ce03c60d4efd98c6adcb76a"
+    },
+    {
+      "id": "CCB-TOOL-021",
+      "group": "TOOL",
+      "title": "run_python",
+      "features": [
+        "code",
+        "timeout"
+      ],
+      "evidence": "geoagent-tools/python_mcp/server.py:73",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "python_mcp",
+      "source_sha256": "7f21ff4c3c121527188813336d9a1e8f504c2389650313a244464e6aaf0f681f"
+    },
+    {
+      "id": "CCB-TOOL-022",
+      "group": "TOOL",
+      "title": "python_env_info",
+      "features": [],
+      "evidence": "geoagent-tools/python_mcp/server.py:131",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "python_mcp",
+      "source_sha256": "7f21ff4c3c121527188813336d9a1e8f504c2389650313a244464e6aaf0f681f"
+    },
+    {
+      "id": "CCB-TOOL-023",
+      "group": "TOOL",
+      "title": "qgis_list_algorithms",
+      "features": [
+        "filter"
+      ],
+      "evidence": "geoagent-tools/qgis_mcp/server.py:63",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "qgis_mcp",
+      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b"
+    },
+    {
+      "id": "CCB-TOOL-024",
+      "group": "TOOL",
+      "title": "qgis_algorithm_help",
+      "features": [
+        "algorithm_id"
+      ],
+      "evidence": "geoagent-tools/qgis_mcp/server.py:100",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "qgis_mcp",
+      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b"
+    },
+    {
+      "id": "CCB-TOOL-025",
+      "group": "TOOL",
+      "title": "qgis_run",
+      "features": [
+        "algorithm_id",
+        "inputs"
+      ],
+      "evidence": "geoagent-tools/qgis_mcp/server.py:141",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "qgis_mcp",
+      "source_sha256": "d213a03086e223b61d52e57c12aeb4684e4360bec734beb2c4efc8d2824a253b"
+    },
+    {
+      "id": "CCB-TOOL-026",
+      "group": "TOOL",
+      "title": "rs_raster_info",
+      "features": [
+        "path"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:46",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    },
+    {
+      "id": "CCB-TOOL-027",
+      "group": "TOOL",
+      "title": "rs_band_stats",
+      "features": [
+        "path",
+        "band"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:73",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    },
+    {
+      "id": "CCB-TOOL-028",
+      "group": "TOOL",
+      "title": "rs_spectral_index",
+      "features": [
+        "path",
+        "index",
+        "band_a",
+        "band_b",
+        "output"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:102",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    },
+    {
+      "id": "CCB-TOOL-029",
+      "group": "TOOL",
+      "title": "dem_info",
+      "features": [
+        "path"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:258",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    },
+    {
+      "id": "CCB-TOOL-030",
+      "group": "TOOL",
+      "title": "dem_hillshade",
+      "features": [
+        "path",
+        "output",
+        "azimuth",
+        "altitude",
+        "z_factor",
+        "multidirectional"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:304",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    },
+    {
+      "id": "CCB-TOOL-031",
+      "group": "TOOL",
+      "title": "dem_slope",
+      "features": [
+        "path",
+        "output",
+        "unit",
+        "z_factor"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:381",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    },
+    {
+      "id": "CCB-TOOL-032",
+      "group": "TOOL",
+      "title": "dem_aspect",
+      "features": [
+        "path",
+        "output",
+        "flat_slope_deg"
+      ],
+      "evidence": "geoagent-tools/rs_mcp/server.py:428",
+      "target_module": "ToolProvider/MCP adapter",
+      "source_status": "source_verified",
+      "migration_status": "pending_parity_verification",
+      "server": "rs_mcp",
+      "source_sha256": "1ee4ded6714f32e4dc645744e122f814ab538020725822fc4b076a440051e18d"
+    }
+  ]
+}
