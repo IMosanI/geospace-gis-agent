@@ -1,0 +1,316 @@
+"""GIS metadata persistence and atomic task/artifact publication."""
+
+import hashlib
+import json
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from .data import describe_collection
+from .registry import ToolError, get_registration
+from .schemas import DataRef
+from .store import Store
+from .workspace_models import LayerRecord, ProjectRecord, ResourceRef, TaskEvent, TaskRecord
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def version(value):
+    return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+
+def spatial_artifact(body):
+    if body.get("type") in ("Feature", "FeatureCollection"):
+        return "vector"
+    if body.get("type") == "RasterResult":
+        return "raster"
+    raise ToolError("only vector or raster resources can become map layers")
+
+
+class WorkspaceStore:
+    def __init__(self, store: Store):
+        self.store = store
+        with store._connect() as c:
+            c.executescript("""
+                CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gis_tasks (
+                    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES gis_projects(id),
+                    request_key TEXT NOT NULL, request_hash TEXT NOT NULL,
+                    status TEXT NOT NULL, record TEXT NOT NULL,
+                    lease_token TEXT, lease_until REAL, UNIQUE(project_id,request_key)
+                );
+                CREATE INDEX IF NOT EXISTS gis_tasks_queue ON gis_tasks(status,project_id);
+                CREATE TABLE IF NOT EXISTS gis_task_events (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES gis_tasks(id), event TEXT NOT NULL
+                );
+            """)
+
+    def _project(self, c, project_id):
+        row = c.execute("SELECT record FROM gis_projects WHERE id=?", (project_id,)).fetchone()
+        if not row:
+            raise ToolError("project not found", 404)
+        return ProjectRecord.model_validate_json(row[0])
+
+    def _save_project(self, c, project):
+        project.revision += 1
+        project.updated_at = now()
+        c.execute("UPDATE gis_projects SET record=? WHERE id=?", (project.model_dump_json(), project.id))
+
+    def create_project(self, request):
+        project = ProjectRecord(id=str(uuid4()), name=request.name, created_at=now(), updated_at=now())
+        with self.store._connect() as c:
+            c.execute("INSERT INTO gis_projects VALUES (?,?)", (project.id, project.model_dump_json()))
+        return project
+
+    def list_projects(self):
+        with self.store._connect() as c:
+            rows = c.execute("SELECT record FROM gis_projects ORDER BY rowid DESC LIMIT 100").fetchall()
+        return [ProjectRecord.model_validate_json(r[0]) for r in rows]
+
+    def get_project(self, project_id):
+        with self.store._connect() as c:
+            return self._project(c, project_id)
+
+    def resource_info(self, ref):
+        if ref.kind == "dataset":
+            item = self.store.get_dataset(ref.id)
+            if not item:
+                raise ToolError("dataset not found", 404)
+            descriptor, _ = item
+            info = {"kind": "vector", "descriptor": descriptor.model_dump(mode="json"), "version": descriptor.version}
+        elif ref.kind == "raster":
+            item = self.store.get_raster(ref.id)
+            if not item:
+                raise ToolError("raster not found", 404)
+            descriptor, _ = item
+            info = {"kind": "raster", "descriptor": descriptor.model_dump(mode="json"), "version": descriptor.version}
+        else:
+            item = self.store.get_artifact(ref.id)
+            if not item:
+                raise ToolError("artifact not found", 404)
+            body, media = item
+            kind = spatial_artifact(body)
+            if kind == "vector":
+                fc = body if body["type"] == "FeatureCollection" else {"type": "FeatureCollection", "features": [body]}
+                descriptor = describe_collection("Analysis result", fc).model_dump(mode="json")
+            else:
+                descriptor = body["raster"]
+            descriptor["id"] = ref.id if kind == "vector" else descriptor["id"]
+            if kind == "vector":
+                with self.store._connect() as c:
+                    created = c.execute("SELECT created_at FROM runs WHERE artifact_id=? LIMIT 1", (ref.id,)).fetchone()
+                descriptor["created_at"] = created[0] if created else None
+            info = {"kind": kind, "descriptor": descriptor, "version": version(body), "media_type": media}
+            if kind == "raster":
+                info["preview"] = body["preview"]
+        if info["version"] != ref.version:
+            raise ToolError("resource version mismatch", 409)
+        return info
+
+    def add_layer(self, project_id, request):
+        self.resource_info(request.resource)
+        layer = LayerRecord(**request.model_dump(), id=str(uuid4()), project_id=project_id, created_at=now())
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            project = self._project(c, project_id)
+            if len(project.layers) >= 100:
+                raise ToolError("project supports at most 100 layers", 413)
+            project.layers.append(layer)
+            self._save_project(c, project)
+        return project
+
+    def update_project(self, project_id, request):
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            project = self._project(c, project_id)
+            if project.revision != request.revision:
+                raise ToolError("project changed; reload before editing", 409)
+            if request.name is not None:
+                project.name = request.name
+            if request.view is not None:
+                project.view = request.view
+            if request.layer_order is not None:
+                by_id = {l.id: l for l in project.layers}
+                if len(request.layer_order) != len(by_id) or set(request.layer_order) != set(by_id):
+                    raise ToolError("layer_order must be an exact permutation")
+                project.layers = [by_id[i] for i in request.layer_order]
+            self._save_project(c, project)
+        return project
+
+    def update_layer(self, project_id, layer_id, request=None, *, revision=None, delete=False):
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            project = self._project(c, project_id)
+            if project.revision != (revision if delete else request.revision):
+                raise ToolError("project changed; reload before editing", 409)
+            layer = next((l for l in project.layers if l.id == layer_id), None)
+            if layer is None:
+                raise ToolError("layer not found in project", 404)
+            if delete:
+                project.layers = [l for l in project.layers if l.id != layer_id]
+            else:
+                patch = request.model_dump(exclude_none=True, exclude={"revision"})
+                layer = LayerRecord.model_validate({**layer.model_dump(), **patch})
+                project.layers = [layer if l.id == layer_id else l for l in project.layers]
+            self._save_project(c, project)
+        return project
+
+    def layer_content(self, project_id, layer_id):
+        project = self.get_project(project_id)
+        layer = next((l for l in project.layers if l.id == layer_id), None)
+        if layer is None:
+            raise ToolError("layer not found in project", 404)
+        info = self.resource_info(layer.resource)
+        if info["kind"] == "raster":
+            descriptor = info["descriptor"]
+            rid = descriptor["id"]
+            preview = info.get("preview", {"url": f"/v1/rasters/{rid}/preview.png", "bounds": descriptor["bounds"]})
+            return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"]}
+        if layer.resource.kind == "dataset":
+            body = self.store.get_dataset(layer.resource.id)[1]
+        else:
+            body = self.store.get_artifact(layer.resource.id)[0]
+        if body["type"] == "Feature":
+            body = {"type": "FeatureCollection", "features": [body]}
+        return {"kind": "vector", "descriptor": info["descriptor"], "geojson": body}
+
+    def _task(self, c, project_id, task_id):
+        row = c.execute("SELECT record FROM gis_tasks WHERE id=? AND project_id=?", (task_id, project_id)).fetchone()
+        if not row:
+            raise ToolError("task not found in project", 404)
+        return TaskRecord.model_validate_json(row[0])
+
+    def _save_task(self, c, task, detail=None):
+        task.updated_at = now()
+        c.execute("UPDATE gis_tasks SET status=?,record=? WHERE id=?", (task.status, task.model_dump_json(), task.id))
+        event = {"task_id": task.id, "status": task.status, "at": task.updated_at.isoformat(), "detail": detail}
+        c.execute("INSERT INTO gis_task_events(task_id,event) VALUES (?,?)", (task.id, canonical(event)))
+
+    def create_task(self, project_id, request):
+        request_hash = version(request.model_dump(mode="json", exclude={"request_key"}))
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            project = self._project(c, project_id)
+            existing = c.execute("SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?", (project_id, request.request_key)).fetchone()
+            if existing:
+                if existing[0] != request_hash:
+                    raise ToolError("request_key already belongs to different input", 409)
+                return TaskRecord.model_validate_json(existing[1])
+            registration = get_registration(request.tool_id)
+            if registration is None:
+                raise ToolError("unknown tool_id", 404)
+            data = registration.model.model_validate(request.input)
+            # Layer/resource membership is explicit, never inferred from another project.
+            allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
+            for slot in registration.reference_slots:
+                ref = getattr(data, slot, None)
+                if ref is not None and (ref.kind, ref.id) not in allowed:
+                    raise ToolError("input resource must belong to this project", 422)
+            dataset_id = getattr(data, "dataset_id", None)
+            if dataset_id is not None and ("dataset", dataset_id) not in allowed:
+                raise ToolError("input dataset must belong to this project", 422)
+            task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now())
+            c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
+            self._save_task(c, task, "accepted")
+        return task
+
+    def get_task(self, project_id, task_id):
+        with self.store._connect() as c:
+            return self._task(c, project_id, task_id)
+
+    def list_tasks(self, project_id):
+        with self.store._connect() as c:
+            self._project(c, project_id)
+            rows = c.execute("SELECT record FROM gis_tasks WHERE project_id=? ORDER BY rowid DESC LIMIT 100", (project_id,)).fetchall()
+        return [TaskRecord.model_validate_json(r[0]) for r in rows]
+
+    def task_events(self, project_id, task_id, after=0):
+        with self.store._connect() as c:
+            self._task(c, project_id, task_id)
+            rows = c.execute("SELECT sequence,event FROM gis_task_events WHERE task_id=? AND sequence>? ORDER BY sequence LIMIT 200", (task_id, after)).fetchall()
+        return [TaskEvent(sequence=r[0], **json.loads(r[1])) for r in rows]
+
+    def cancel_task(self, project_id, task_id):
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            task = self._task(c, project_id, task_id)
+            if task.status in ("queued", "running"):
+                task.status = "cancelled" if task.status == "queued" else "cancelling"
+                self._save_task(c, task, "user requested cancellation")
+        return task
+
+    def claim_task(self, lease_seconds=30):
+        current = now().timestamp()
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            stale = c.execute("SELECT record FROM gis_tasks WHERE status IN ('running','cancelling') AND lease_until<?", (current,)).fetchall()
+            for row in stale:
+                task = TaskRecord.model_validate_json(row[0])
+                task.status = "cancelled" if task.status == "cancelling" else "queued"
+                self._save_task(c, task, "expired worker lease; retrying validated GIS computation" if task.status == "queued" else "cancelled after interrupted worker")
+            row = c.execute("SELECT record FROM gis_tasks WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
+            if row is None:
+                return None
+            task = TaskRecord.model_validate_json(row[0])
+            token = str(uuid4())
+            task.status = "running"
+            task.attempt += 1
+            c.execute("UPDATE gis_tasks SET lease_token=?,lease_until=? WHERE id=?", (token, current + lease_seconds, task.id))
+            self._save_task(c, task, "GIS worker started")
+        return task, token
+
+    def heartbeat(self, task_id, token, lease_seconds=30):
+        with self.store._connect() as c:
+            row = c.execute("SELECT status,lease_until FROM gis_tasks WHERE id=? AND lease_token=?", (task_id, token)).fetchone()
+            if row is None or row[0] not in ("running", "cancelling") or row[1] is None or row[1] < now().timestamp():
+                return False
+            c.execute("UPDATE gis_tasks SET lease_until=? WHERE id=? AND lease_token=?", (now().timestamp() + lease_seconds, task_id, token))
+            return row[0] == "running"
+
+    def settle(self, project_id, task_id, token, status, error=None):
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT status,lease_until FROM gis_tasks WHERE id=? AND lease_token=?", (task_id, token)).fetchone()
+            if not row or row[0] not in ("running", "cancelling") or row[1] is None or row[1] < now().timestamp():
+                return
+            task = self._task(c, project_id, task_id)
+            task.status = "cancelled" if row[0] == "cancelling" else status
+            task.error = None if task.status == "cancelled" else error
+            self._save_task(c, task, error)
+
+
+class TaskOutputStore(Store):
+    # Initialization belongs to the parent service. Constructing an ordinary
+    # Store in each worker would apply unrelated workflow-restart recovery.
+    def __init__(self, repository, project_id, task_id, token):
+        self.path = repository.store.path
+        self.repository = repository
+        self.project_id, self.task_id, self.token = project_id, task_id, token
+
+    def save_run(self, record, artifact, media_type, *, raster=None, assets=None):
+        with self._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT status,lease_until FROM gis_tasks WHERE id=? AND lease_token=?", (self.task_id, self.token)).fetchone()
+            if not row or row[0] != "running" or row[1] < now().timestamp():
+                raise ToolError("task execution lease expired or task was cancelled", 409)
+            task = self.repository._task(c, self.project_id, self.task_id)
+            self._save_run_in(c, record, artifact, media_type, raster=raster, assets=assets)
+            task.run_id, task.artifact_id, task.error = record.id, record.artifact_id, record.error
+            task.status = record.status
+            if record.status == "succeeded" and artifact.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
+                project = self.repository._project(c, self.project_id)
+                if len(project.layers) >= 100:
+                    raise ToolError("project supports at most 100 layers", 413)
+                layer = LayerRecord(id=str(uuid4()), project_id=project.id,
+                    name=task.request.output_name or get_registration(task.request.tool_id).spec.name,
+                    resource=ResourceRef(kind="artifact", id=record.artifact_id, version=version(artifact)), created_at=now())
+                project.layers.append(layer)
+                task.output_layer_id = layer.id
+                self.repository._save_project(c, project)
+            self.repository._save_task(c, task, "result published" if task.status == "succeeded" else task.error)

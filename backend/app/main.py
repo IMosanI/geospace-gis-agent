@@ -1,6 +1,7 @@
 """Runnable GIS tools, restricted GeoJSON ingestion and persistent local records."""
 
 import json
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,11 +20,24 @@ from .workflows import MAX_WORKFLOW_BYTES, compile_workflow, execute_workflow
 
 bootstrap()
 
-app = FastAPI(title="Cross-platform GIS Agent", version="0.3.0")
+from .task_runtime import stop_all
+from .workspace_api import router as workspace_router
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    try:
+        yield
+    finally:
+        stop_all()
+
+
+app = FastAPI(title="Cross-platform GIS Agent", version="0.4.0", lifespan=lifespan)
+app.include_router(workspace_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
+    allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"],
 )
 
 

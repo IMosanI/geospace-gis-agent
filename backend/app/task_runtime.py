@@ -1,0 +1,125 @@
+"""Local process runner; durable GIS metadata outlives every UI and Agent."""
+
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .workspace_store import WorkspaceStore
+
+
+class TaskRunner:
+    def __init__(self, repository: WorkspaceStore, *, concurrency=2, timeout=180):
+        self.repository = repository
+        self.concurrency = concurrency
+        self.timeout = timeout
+        self._stop = threading.Event()
+        self._thread = None
+        self._start_lock = threading.Lock()
+
+    def start(self):
+        with self._start_lock:
+            if self._thread is None or not self._thread.is_alive():
+                self._stop.clear()
+                self._thread = threading.Thread(target=self._loop, name="geospace-gis-tasks", daemon=True)
+                self._thread.start()
+        return self
+
+    @staticmethod
+    def _terminate(process):
+        if process.poll() is not None:
+            return
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGTERM)
+            else:
+                process.terminate()
+            process.wait(timeout=0.5)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            if process.poll() is None:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+                process.wait(timeout=1)
+
+    def _loop(self):
+        active = {}
+        try:
+            while not self._stop.is_set():
+                try:
+                    for task_id, (task, token, process, started) in list(active.items()):
+                        if process.poll() is not None:
+                            self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exited without committing a result")
+                            del active[task_id]
+                        elif not self.repository.heartbeat(task_id, token):
+                            self._terminate(process)
+                            self.repository.settle(task.project_id, task_id, token, "cancelled")
+                            del active[task_id]
+                        elif time.monotonic() - started > self.timeout:
+                            self._terminate(process)
+                            self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exceeded execution timeout")
+                            del active[task_id]
+                    while len(active) < self.concurrency and not self._stop.is_set():
+                        claimed = self.repository.claim_task()
+                        if claimed is None:
+                            break
+                        task, token = claimed
+                        env = os.environ.copy()
+                        backend = str(Path(__file__).resolve().parents[1])
+                        env["PYTHONPATH"] = backend + os.pathsep + env.get("PYTHONPATH", "")
+                        try:
+                            process = subprocess.Popen([sys.executable, "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
+                                cwd=backend, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=os.name == "posix")
+                        except OSError:
+                            self.repository.settle(task.project_id, task.id, token, "failed", "GIS worker could not start")
+                            continue
+                        active[task.id] = (task, token, process, time.monotonic())
+                except sqlite3.OperationalError:
+                    # A temporary writer lock must not strand durable jobs.
+                    # Lease expiry fences any worker whose heartbeat was delayed.
+                    self._stop.wait(0.25)
+                self._stop.wait(0.15)
+        finally:
+            for task, token, process, _ in active.values():
+                try:
+                    self._terminate(process)
+                finally:
+                    try:
+                        # Requeue validated computations, never publication side effects.
+                        self.repository.settle(task.project_id, task.id, token, "queued")
+                    except sqlite3.Error:
+                        # The expired durable lease remains the recovery path.
+                        pass
+
+    def stop(self):
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=6)
+
+
+_runners = {}
+_lock = threading.Lock()
+
+
+def runner_for(store):
+    key = str(store.path.resolve())
+    with _lock:
+        runner = _runners.get(key)
+        if runner is None or (runner._thread is not None and not runner._thread.is_alive()):
+            runner = TaskRunner(WorkspaceStore(store)).start()
+            _runners[key] = runner
+        return runner
+
+
+def stop_all():
+    with _lock:
+        runners = list(_runners.values())
+        _runners.clear()
+    for runner in runners:
+        runner.stop()

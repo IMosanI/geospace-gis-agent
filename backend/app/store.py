@@ -11,7 +11,7 @@ from .schemas import DatasetDescriptor, RunRecord, WorkflowRecord, SourceRecord
 
 
 class Store:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, recover_workflows=True):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
@@ -55,20 +55,21 @@ class Store:
                     ALTER TABLE runs_nullable RENAME TO runs;
                     CREATE INDEX runs_created_at ON runs(created_at DESC);
                 """)
-            rows = connection.execute("SELECT record FROM workflows").fetchall()
-            for row in rows:
-                record = WorkflowRecord.model_validate_json(row[0])
-                if record.status != "running":
-                    continue
-                record.status = "failed"
-                record.error = "workflow interrupted by server restart; automatic resume is not supported"
-                record.final_artifact_id = None
-                for step in record.nodes:
-                    if step.status in ("running", "pending"):
-                        step.status = "failed" if step.status == "running" else "skipped"
-                        step.error = record.error
-                connection.execute("UPDATE workflows SET record = ? WHERE id = ?",
-                                   (record.model_dump_json(), record.id))
+            if recover_workflows:
+                rows = connection.execute("SELECT record FROM workflows").fetchall()
+                for row in rows:
+                    record = WorkflowRecord.model_validate_json(row[0])
+                    if record.status != "running":
+                        continue
+                    record.status = "failed"
+                    record.error = "workflow interrupted by server restart; automatic resume is not supported"
+                    record.final_artifact_id = None
+                    for step in record.nodes:
+                        if step.status in ("running", "pending"):
+                            step.status = "failed" if step.status == "running" else "skipped"
+                            step.error = record.error
+                    connection.execute("UPDATE workflows SET record = ? WHERE id = ?",
+                                       (record.model_dump_json(), record.id))
 
     @contextmanager
     def _connect(self):
@@ -156,16 +157,20 @@ class Store:
     def save_run(self, record: RunRecord, artifact: dict | None, media_type: str, *, raster=None, assets=None):
         # Both records become visible together, including after a process restart.
         with self._connect() as connection:
-            if raster is not None:
-                descriptor, blob = raster
-                connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
-            if artifact is not None:
-                connection.execute("INSERT INTO artifacts VALUES (?, ?, ?)",
-                                   (record.artifact_id, json.dumps(artifact, ensure_ascii=False, allow_nan=False), media_type))
-            for name,(blob,asset_media) in (assets or {}).items():
-                connection.execute("INSERT INTO artifact_assets VALUES (?,?,?,?)",(record.artifact_id,name,blob,asset_media))
-            connection.execute("INSERT INTO runs VALUES (?, ?, ?, ?)",
-                               (record.id, record.model_dump_json(), record.created_at.isoformat(), record.artifact_id))
+            self._save_run_in(connection, record, artifact, media_type, raster=raster, assets=assets)
+
+    def _save_run_in(self, connection, record, artifact, media_type, *, raster=None, assets=None):
+        # Narrow transaction hook: callers may atomically associate GIS task state.
+        if raster is not None:
+            descriptor, blob = raster
+            connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
+        if artifact is not None:
+            connection.execute("INSERT INTO artifacts VALUES (?, ?, ?)",
+                               (record.artifact_id, json.dumps(artifact, ensure_ascii=False, allow_nan=False), media_type))
+        for name,(blob,asset_media) in (assets or {}).items():
+            connection.execute("INSERT INTO artifact_assets VALUES (?,?,?,?)",(record.artifact_id,name,blob,asset_media))
+        connection.execute("INSERT INTO runs VALUES (?, ?, ?, ?)",
+                           (record.id, record.model_dump_json(), record.created_at.isoformat(), record.artifact_id))
 
     def get_run(self, run_id: str) -> RunRecord | None:
         with self._connect() as connection:

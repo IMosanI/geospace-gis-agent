@@ -1,0 +1,148 @@
+"""Host-independent GIS project, layer and asynchronous task contracts."""
+
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, field_validator
+
+from .schemas import GeoContext, GeoPoint, StrictModel
+from .json_values import validate_web_json_numbers
+
+Identifier = Annotated[str, Field(min_length=1, max_length=128)]
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class ProjectCreate(StrictModel):
+    name: Name
+
+    @field_validator("name")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("name cannot be blank")
+        return value.strip()
+
+
+class MapView(StrictModel):
+    center: tuple[float, float] = (104.07, 30.67)
+    zoom: float = Field(default=9, ge=0, le=24, strict=True)
+    basemap: Literal["blank", "osm"] = "osm"
+
+    @field_validator("center", mode="before")
+    @classmethod
+    def position(cls, value):
+        GeoPoint.strict_position(value)
+        if len(value) != 2 or not -180 <= value[0] <= 180 or not -90 <= value[1] <= 90:
+            raise ValueError("center must be WGS84 longitude/latitude")
+        return value
+
+
+class ResourceRef(StrictModel):
+    kind: Literal["dataset", "raster", "artifact"]
+    id: Identifier
+    version: Identifier
+
+
+class LayerStyle(StrictModel):
+    color: str = Field(default="#c98a45", pattern=r"^#[0-9a-fA-F]{6}$")
+    opacity: float = Field(default=0.7, ge=0, le=1, strict=True)
+    outline: str = Field(default="#e2c8a8", pattern=r"^#[0-9a-fA-F]{6}$")
+    width: float = Field(default=1, ge=0, le=20, strict=True)
+
+
+class LayerCreate(StrictModel):
+    name: Name
+    resource: ResourceRef
+    visible: bool = Field(default=True, strict=True)
+    style: LayerStyle = Field(default_factory=LayerStyle)
+
+    @field_validator("name")
+    @classmethod
+    def nonblank(cls, value):
+        return ProjectCreate.nonblank(value)
+
+
+class LayerRecord(LayerCreate):
+    id: str
+    project_id: str
+    created_at: datetime
+
+
+class ProjectUpdate(StrictModel):
+    revision: int = Field(ge=1, strict=True)
+    name: Name | None = None
+    view: MapView | None = None
+    # An exact permutation prevents accidentally dropping another tab's layers.
+    layer_order: list[Identifier] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def nonblank(cls, value):
+        return ProjectCreate.nonblank(value) if value is not None else value
+
+
+class LayerUpdate(StrictModel):
+    revision: int = Field(ge=1, strict=True)
+    name: Name | None = None
+    visible: bool | None = Field(default=None, strict=True)
+    style: LayerStyle | None = None
+
+    @field_validator("name")
+    @classmethod
+    def nonblank(cls, value):
+        return ProjectCreate.nonblank(value) if value is not None else value
+
+
+class ProjectRecord(StrictModel):
+    id: str
+    name: str
+    revision: int = 1
+    created_at: datetime
+    updated_at: datetime
+    view: MapView = Field(default_factory=MapView)
+    layers: list[LayerRecord] = Field(default_factory=list)
+
+
+class TaskCreate(StrictModel):
+    @field_validator("input")
+    @classmethod
+    def finite_input(cls, value):
+        validate_web_json_numbers(value)
+        return value
+
+    request_key: Identifier
+    tool_id: Identifier
+    input: dict[str, Any]
+    context: GeoContext = Field(default_factory=GeoContext)
+    prompt: str | None = Field(default=None, max_length=2000)
+    output_name: Name | None = None
+
+    @field_validator("output_name")
+    @classmethod
+    def nonblank(cls, value):
+        return ProjectCreate.nonblank(value) if value is not None else value
+
+
+TaskStatus = Literal["queued", "running", "cancelling", "cancelled", "succeeded", "failed"]
+
+
+class TaskRecord(StrictModel):
+    id: str
+    project_id: str
+    request: TaskCreate
+    status: TaskStatus
+    created_at: datetime
+    updated_at: datetime
+    attempt: int = 0
+    run_id: str | None = None
+    artifact_id: str | None = None
+    output_layer_id: str | None = None
+    error: str | None = None
+
+
+class TaskEvent(StrictModel):
+    sequence: int
+    task_id: str
+    status: TaskStatus
+    at: datetime
+    detail: str | None = None
