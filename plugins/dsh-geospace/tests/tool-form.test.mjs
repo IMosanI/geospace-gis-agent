@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formKind, initialScalarValue, parseIntegerList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from '../src/workbench/toolForm.mjs';
+import { cartographyKind, cartographySourceValues, formKind, initialScalarValue, mapDownloadName, parseIntegerList, parseNumberList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateCartographyForm, validateForm } from '../src/workbench/toolForm.mjs';
 
 const bbox = { type: 'array', minItems: 4, maxItems: 4, prefixItems: Array.from({ length: 4 }, () => ({ type: 'number' })) };
 const querySchema = { properties: { field: { anyOf: [{ type: 'string' }, { type: 'null' }] }, value: {}, operator: { type: 'string' }, bbox: { anyOf: [bbox, { type: 'null' }] } } };
@@ -85,4 +85,86 @@ test('buffer source is mandatory in the layer-only panel and removed reference c
   assert.match(validateForm(schema, { source, distance: 1000, unit: 'm' }, 'vector.buffer', [], { source: [] }), /已失效/);
   assert.equal(validateForm(schema, { source, distance: 1000, unit: 'm' }, 'vector.buffer', [], { source: [source] }), '');
   assert.match(validateForm(schema, { source: { ...source, kind: 'raster' }, distance: 1000, unit: 'm' }, 'vector.buffer', [], { source: [source] }), /已失效/);
+});
+
+const vectorRef = { type: 'object', properties: { kind: { enum: ['dataset', 'artifact'] }, id: { type: 'string' } } };
+const rasterRef = { type: 'object', properties: { kind: { enum: ['raster', 'artifact'] }, id: { type: 'string' } } };
+const tuple = (count, type = 'number') => ({ type: 'array', minItems: count, maxItems: count, prefixItems: Array.from({ length: count }, () => ({ type })) });
+const mapSchema = { required: ['source'], properties: {
+  source: vectorRef, field: { type: 'string' }, normalize_by: { type: 'string' }, size_field: { type: 'string' }, label_field: { type: 'string' },
+  breaks: { type: 'array', maxItems: 12, items: { type: 'number' } }, extent: tuple(4), figsize: tuple(2), rgb: tuple(3, 'integer'), stretch_pct: tuple(2),
+  basemap: { type: 'array', maxItems: 6, items: { enum: ['coastline', 'borders', 'land', 'ocean', 'lakes', 'rivers'] } }, overlays: { type: 'array', maxItems: 4, items: vectorRef }, hillshade: rasterRef,
+  dpi: { type: 'integer', minimum: 48, maximum: 600 }, title: { type: 'string', maxLength: 120 }, gamma: { type: 'number', exclusiveMinimum: .1, maximum: 5 },
+} };
+const mapFields = [...queryFields, { name: 'total', type: 'number' }];
+const rasterSource = { kind: 'raster', id: 'raster-a' };
+const mapReferences = { source: [source, rasterSource], overlays: [source], hillshade: [rasterSource] };
+const validateMap = (values, toolId = 'map.thematic') => validateCartographyForm(mapSchema, { source, ...values }, toolId, mapFields, mapReferences, 4);
+
+test('cartography scalar field choices preserve empty names while null remains single-color; source changes clear dependent choices', () => {
+  assert.equal(validateMap({ field: null }), '');
+  assert.equal(validateMap({ field: '', scheme: 'categorical' }), '');
+  assert.match(validateMap({ field: 'deleted', scheme: 'categorical' }), /存在的字段/);
+  assert.match(validateMap({ field: '', scheme: 'quantile' }), /类别分级/);
+  const changed = cartographySourceValues({ source, field: '', normalize_by: 'total', size_field: 'height', label_field: 'name', title: '保留标题', scheme: 'quantile' }, rasterSource);
+  assert.deepEqual(changed, { source: rasterSource, title: '保留标题', scheme: 'quantile' });
+});
+
+test('cartography numeric list parsing accepts finite floats and enforces tuple sizes without JSON', () => {
+  assert.deepEqual(parseNumberList('-2.5, 0, 1e-3'), { value: [-2.5, 0, .001] });
+  assert.deepEqual(parseNumberList('1,2,3', { length: 3, integer: true }), { value: [1, 2, 3] });
+  assert.deepEqual(parseNumberList(' '), { value: undefined });
+  for (const raw of ['1,,2', '1,', '[1,2]', 'NaN', 'Infinity', '0x10']) assert.ok(parseNumberList(raw).error, raw);
+  assert.ok(parseNumberList('1,2', { length: 3 }).error);
+  assert.ok(parseNumberList('1,2.5,3', { length: 3, integer: true }).error);
+  assert.ok(parseNumberList(Array.from({ length: 13 }, () => '1').join(',')).error);
+});
+
+test('manual thematic breaks, normalization, symbol ranges and legacy method overrides respect model constraints', () => {
+  assert.equal(validateMap({ field: 'height', scheme: 'manual', breaks: [-1.5, 0, 2.5] }), '');
+  assert.match(validateMap({ field: 'height', scheme: 'manual' }), /严格递增/);
+  assert.match(validateMap({ field: 'height', scheme: 'manual', breaks: [1, 1] }), /严格递增/);
+  assert.match(validateMap({ field: 'height', scheme: 'quantile', method: 'manual' }), /严格递增/);
+  assert.match(validateMap({ normalize_by: 'area' }), /先选择专题字段/);
+  assert.equal(validateMap({ field: 'height', normalize_by: 'area' }), '');
+  assert.match(validateMap({ field: 'height', scheme: 'categorical', normalize_by: 'total' }), /不能归一化/);
+  assert.match(validateMap({ field: 'height', size_min: 100, size_max: 10 }), /最小符号面积/);
+  assert.match(validateMap({ size_field: 'name' }), /数值字段/);
+});
+
+test('RGB, stretch and continuous raster ranges reject incompatible or incomplete display settings', () => {
+  assert.equal(validateMap({ source: rasterSource, rgb: [1, 2, 3], stretch_pct: [2, 98] }, 'map.raster'), '');
+  for (const rgb of [[1, 2], [1, 2, 5], [1, 2.5, 3], [0, 2, 3], [1, '', 3]]) assert.notEqual(validateMap({ source: rasterSource, rgb }, 'map.raster'), '');
+  assert.match(validateMap({ source: rasterSource, stretch_pct: [98, 2] }, 'map.raster'), /百分位/);
+  assert.match(validateMap({ source: rasterSource, vmin: 1 }, 'map.raster'), /一起填写/);
+  assert.match(validateMap({ source: rasterSource, vmin: 2, vmax: 1 }, 'map.raster'), /下限 < 上限/);
+  assert.equal(validateMap({ source: rasterSource, vmin: -1, vmax: 1 }, 'map.raster'), '');
+  for (const conflicting of [{ rgb: [1, 2, 3] }, { gamma: 2 }, { vmin: 0, vmax: 1 }]) assert.match(validateMap({ source: rasterSource, categorical: true, ...conflicting }, 'map.raster'), /类别栅格/);
+});
+
+test('cartography vector overlays and raster shade use real compatible references; optional unknown controls cannot silently disappear', () => {
+  assert.equal(validateMap({ basemap: ['land', 'coastline'], overlays: [source], hillshade: rasterSource }), '');
+  assert.match(validateMap({ overlays: Array.from({ length: 5 }, () => source) }), /最多选择 4/);
+  assert.match(validateMap({ overlays: [{ kind: 'dataset', id: 'removed' }] }), /有效矢量图层/);
+  assert.match(validateMap({ hillshade: source }), /已失效/);
+  assert.match(validateMap({ basemap: ['unknown'] }), /背景要素/);
+  assert.match(validateMap({ basemap: ['land', 'land'] }), /背景要素/);
+  assert.match(validateCartographyForm({ ...mapSchema, properties: { ...mapSchema.properties, future: { type: 'object' } } }, { source }, 'map.thematic', mapFields, mapReferences), /尚不支持/);
+  assert.equal(cartographyKind('overlays', mapSchema.properties.overlays), 'overlays');
+});
+
+test('map canvas, clipping extent, colors and download filenames are bounded before submitting', () => {
+  assert.equal(validateMap({ preset: 'web', figsize: [10, 7.5], dpi: 96, extent: [114, 22, 115, 23], fmt: 'pdf', output: '地图.pdf', background: '#aabbCC' }), '');
+  for (const invalid of [{ figsize: [1, 8] }, { figsize: [24, 24], dpi: 600 }, { dpi: 601 }, { extent: [-170, 0, 170, 10] }, { extent: [114, '', 115, 23] }, { output: '../地图.png' }, { fmt: 'pdf', output: '地图.png' }, { background: 'red' }, { title: 'x'.repeat(121) }]) assert.notEqual(validateMap(invalid), '', JSON.stringify(invalid));
+  assert.match(validateMap({ title: 'bad\u0000title' }), /控制字符/);
+});
+
+test('map downloads select the chosen format and use final binary media types instead of always naming SVG', () => {
+  for (const fmt of ['png', 'svg', 'pdf', 'jpg']) assert.equal(mapDownloadName('地图.json', { fmt }), '地图.' + fmt);
+  assert.equal(mapDownloadName('地图.svg', {}, 'image/png'), '地图.png');
+  assert.equal(mapDownloadName('地图.json', {}, 'application/pdf'), '地图.pdf');
+  assert.equal(mapDownloadName('地图.png', {}, 'image/jpeg'), '地图.jpg');
+  assert.equal(mapDownloadName('地图', { format: 'pdf' }), '地图.pdf');
+  assert.equal(mapDownloadName('任务结果.json', { type: 'MapLayout', format: 'pdf', filename: '用户指定.pdf' }), '用户指定.pdf');
+  assert.equal(mapDownloadName('高程.json', { type: 'RasterResult' }), '高程.tif');
 });

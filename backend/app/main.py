@@ -362,7 +362,7 @@ def search_stac(request:StacSearch,store:Store=Depends(get_store)):
 def artifact_asset(id:str,name:str,store:Store=Depends(get_store)):
     asset=store.get_asset(id,name)
     if asset is None:raise HTTPException(404,'artifact asset not found')
-    return Response(asset[0],media_type=asset[1],headers={'Content-Disposition':'inline; filename="geospace-map.svg"'})
+    return Response(asset[0],media_type=asset[1],headers={'Content-Disposition':'inline; filename="geospace-'+name+'"','X-Content-Type-Options':'nosniff'})
 
 
 from .planning import PlanRequest,make_plan

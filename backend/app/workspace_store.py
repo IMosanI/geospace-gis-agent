@@ -266,10 +266,10 @@ class WorkspaceStore:
             choose(request.tool_id, request.implementation_id, registration.handler, data)
             # Layer/resource membership is explicit, never inferred from another project.
             allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
-            for slot in registration.reference_slots:
-                ref = getattr(data, slot, None)
-                if ref is not None and (ref.kind, ref.id) not in allowed:
-                    raise ToolError("input resource must belong to this project", 422)
+            from .registry import iter_references
+            for slot,ref in iter_references(registration,data):
+                if (ref.kind,ref.id) not in allowed:
+                    raise ToolError('input resource must belong to this project',422)
             dataset_id = getattr(data, "dataset_id", None)
             if dataset_id is not None and ("dataset", dataset_id) not in allowed:
                 raise ToolError("input dataset must belong to this project", 422)
@@ -358,6 +358,9 @@ class TaskOutputStore(Store):
             if not row or row[0] != "running" or row[1] < now().timestamp():
                 raise ToolError("task execution lease expired or task was cancelled", 409)
             task = self.repository._task(c, self.project_id, self.task_id)
+            if record.status=='succeeded' and artifact.get('type')=='MapLayout':
+                project=self.repository._project(c,self.project_id)
+                artifact.setdefault('metadata',{}).update(project_id=project.id,project_name=project.name,task_id=self.task_id)
             self._save_run_in(c, record, artifact, media_type, raster=raster, assets=assets)
             task.run_id, task.artifact_id, task.error = record.id, record.artifact_id, record.error
             task.status = record.status

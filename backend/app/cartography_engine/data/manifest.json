@@ -1,0 +1,43 @@
+{
+  "source": "Natural Earth 1:110m",
+  "license": "Public domain",
+  "terms": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "purpose": "Context only, unsuitable for local analysis; original de facto boundary policy applies",
+  "datasets": [
+    {
+      "name": "land",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson",
+      "source_sha256": "9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9",
+      "geometry_count": 127,
+      "stored_sha256": "ec326643dcfd095baf30dd9609c21cad63b0bbcf9ce97b91d930736124f44f53"
+    },
+    {
+      "name": "coastline",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_coastline.geojson",
+      "source_sha256": "851f581ff5ffb844deed8ae1a9ce22e3c4bb3d74fa342cadb5d8e39b41ae7c3c",
+      "geometry_count": 134,
+      "stored_sha256": "8784274bcc09d8fd7f0287597c18afb491c71f3fe31413f18a55decf7828e9c2"
+    },
+    {
+      "name": "borders",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_boundary_lines_land.geojson",
+      "source_sha256": "d42479fd79552cca4eec7f85fcdca717a790d29ff06be7676f1af0568c6d3f7c",
+      "geometry_count": 331,
+      "stored_sha256": "01c6ca2eb288470258f5db900e69631da4d8231ae7e76a062f8a072ed297ce5f"
+    },
+    {
+      "name": "lakes",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_lakes.geojson",
+      "source_sha256": "eb02ecc86c82004fccbf979058bfabbbd6c2d07968c7844d38eb1c9152d2ffc9",
+      "geometry_count": 24,
+      "stored_sha256": "3387e79346a98f52adc2e877f62228de973becd2aa675ab8615275b04e418705"
+    },
+    {
+      "name": "rivers",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_rivers_lake_centerlines.geojson",
+      "source_sha256": "55aa4497405afc07cdc931b7fbe062c4d6693ba2a550c0d24899953f5d507c8d",
+      "geometry_count": 13,
+      "stored_sha256": "7bc498eec300671380045c1394b23802d10e183e071a5cc4e477a83dcd5fcf62"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Content, Project, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
+import { CartographyDialog } from './CartographyDialog';
 import { formKind, initialScalarValue, parseIntegerList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from './toolForm.mjs';
 
 const labels: Record<string, string> = {
@@ -16,7 +17,7 @@ const optionLabels: Record<string, string> = { m: '米', km: '千米', mm: '毫�
 const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段', 'B：红光波段'], NDWI: ['A：绿光波段', 'B：近红外波段'], NDBI: ['A：短波红外波段', 'B：近红外波段'] };
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
-export function ToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation = 'python' }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
+function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation = 'python' }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
   const schema = tool.input_schema;
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
@@ -129,4 +130,8 @@ export function ToolDialog({ tool, project, contents, offset, onClose, onAccepte
     {error && <p className="gs-error" role="alert">{error}</p>}
     <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>
   </section>;
+}
+
+export function ToolDialog(props: React.ComponentProps<typeof StandardToolDialog>) {
+  return ['map.thematic', 'map.raster'].includes(props.tool.id) ? <CartographyDialog {...props} /> : <StandardToolDialog {...props} />;
 }

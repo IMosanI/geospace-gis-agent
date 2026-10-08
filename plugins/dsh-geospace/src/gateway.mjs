@@ -5,7 +5,7 @@ const patterns = {
     /^\/health$/, /^\/v1\/(tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
-    new RegExp('^/v1/artifacts/' + id + '(/assets/map[.]svg)?$'),
+    new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),

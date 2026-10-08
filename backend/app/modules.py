@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import os
 import re
-from typing import get_args
+from typing import get_args, get_origin
 from .schemas import DataRef
 
 from . import registry
@@ -55,15 +55,18 @@ class ModuleManager:
                 raise ValueError("invalid reference slots")
             if any(not data_reference(item.model.model_fields[slot].annotation) for slot in item.reference_slots):
                 raise ValueError("reference slots must accept DataRef")
+            all_slots=(*item.reference_slots,*item.reference_lists)
+            if len(all_slots)!=len(set(all_slots)) or any(slot not in item.model.model_fields for slot in item.reference_lists):raise ValueError('invalid reference lists')
+            if any(get_origin(item.model.model_fields[slot].annotation) is not list or not data_reference(get_args(item.model.model_fields[slot].annotation)[0]) for slot in item.reference_lists):raise ValueError('reference lists must contain DataRef')
             if any(callback is not None and not callable(callback) for callback in (item.preflight, item.eligibility, item.eligibility_context)):
                 raise ValueError("invalid registration callback")
             if not item.spec.output_kind or len(item.spec.output_kind.split("|")) != len(set(item.spec.output_kind.split("|"))) or set(item.spec.output_kind.split("|")) - {"Feature", "FeatureCollection", "DatasetSummary", "RasterResult", "MapLayout"}:
                 raise ValueError("unsupported output contract")
-        if any(set(item.reference_types)-set(item.reference_slots) or set(item.reference_types.values())-{'geometry','raster'} for item in definition.registrations):
+        if any(set(item.reference_types)-set((*item.reference_slots,*item.reference_lists)) or set(item.reference_types.values())-{'geometry','raster'} for item in definition.registrations):
             raise ValueError('invalid declared reference types')
         proposed = {**self.definitions, manifest.id: definition}
         self._validate_graph(proposed, require_known=False)
-        snapshot = ModuleDefinition(manifest.model_copy(deep=True), tuple(registry.replace(item, spec=item.spec.model_copy(deep=True), reference_slots=tuple(item.reference_slots),reference_types=dict(item.reference_types)) for item in definition.registrations))
+        snapshot = ModuleDefinition(manifest.model_copy(deep=True), tuple(registry.replace(item, spec=item.spec.model_copy(deep=True), reference_slots=tuple(item.reference_slots),reference_lists=tuple(item.reference_lists),reference_types=dict(item.reference_types)) for item in definition.registrations))
         self.definitions[manifest.id] = snapshot
 
     @staticmethod

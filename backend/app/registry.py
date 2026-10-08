@@ -45,6 +45,16 @@ class Registration:
     feature_id: bool = False
     reference_types: dict[str,str] = field(default_factory=dict)
     eligibility_context: Callable | None = None
+    reference_lists: tuple[str, ...] = ()
+
+
+def iter_references(registration,data):
+    """Declared single and repeated resources; query values are never inferred refs."""
+    for slot in registration.reference_slots:
+        reference=getattr(data,slot,None)
+        if reference is not None:yield slot,reference
+    for slot in registration.reference_lists:
+        for reference in getattr(data,slot,[]) or []:yield slot,reference
 
 
 @dataclass
@@ -144,10 +154,8 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
     staged = None
     try:
         # Capture resolved sources even if a later calculation fails.
-        for slot in registration.reference_slots:
-            reference=getattr(data,slot,None)
-            if reference is not None:
-                record.sources.append(resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))[2])
+        for slot,reference in iter_references(registration,data):
+            record.sources.append(resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))[2])
         if getattr(data,'dataset_id',None) is not None:
             record.sources.append(resolve_source(store,DataRef(kind='dataset',id=data.dataset_id))[2])
         result = handler(data, store)
@@ -175,11 +183,16 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
             if type(selected_band) is not int or not 1<=selected_band<=saved[0].count:raise ValueError('invalid selected preview band')
             artifact['preview']={'url':'/v1/rasters/'+raster_id+'/preview.png?band='+str(selected_band),'bounds':list(saved[0].bounds)}
             artifact['download_url']='/v1/rasters/'+raster_id+'/download.tif'
+        allowed_assets={'map.svg':'image/svg+xml','map.png':'image/png','map.pdf':'application/pdf','map.jpg':'image/jpeg'}
+        if sum(len(blob) for blob,media in staged.assets.values())>32*1024*1024:raise ValueError('artifact assets exceed 32 MiB')
         for name,(blob,media) in staged.assets.items():
-            if name not in ('map.svg',) or len(blob)>5*1024*1024: raise ValueError('invalid or oversized artifact asset')
+            if name not in allowed_assets or media!=allowed_assets[name] or len(blob)>20*1024*1024:raise ValueError('invalid or oversized artifact asset')
         if artifact['type']=='MapLayout':
-            if 'map.svg' not in staged.assets: raise ValueError('map layout requires a generated SVG')
-            artifact['download_url']='/v1/artifacts/'+artifact_id+'/assets/map.svg'
+            primary='map.'+artifact.get('format','svg')
+            if primary not in staged.assets:raise ValueError('map layout requires its declared generated asset')
+            artifact['download_url']='/v1/artifacts/'+artifact_id+'/assets/'+primary
+            artifact['downloads']={name:'/v1/artifacts/'+artifact_id+'/assets/'+name for name in staged.assets}
+            if 'map.png' in staged.assets:artifact['preview_url']=artifact['downloads']['map.png']
         metadata = artifact.setdefault("metadata", {})
         metadata.update(tool_id=tool_id, tool_version=registration.spec.version, sources=sources, implementation_id=selected_implementation)
         import json

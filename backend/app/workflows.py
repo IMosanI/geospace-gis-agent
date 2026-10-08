@@ -49,6 +49,11 @@ def compile_workflow(graph: WorkflowRequest, store):
             if slot not in refs and getattr(data, slot, None) is not None:
                 reference = getattr(data, slot)
                 resolve_reference(store, reference, registration.reference_types.get(slot,"geometry"))
+        # Repeated references are concrete resources. NodeRef lists deliberately
+        # stay unsupported until their compile/output compatibility is declared.
+        for slot in registration.reference_lists:
+            for reference in getattr(data,slot,[]) or []:
+                resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))
         if getattr(data, "dataset_id", None) is not None:
             resolve_source(store, DataRef(kind="dataset", id=data.dataset_id))
         dependencies[node.id], references[node.id] = deps, refs

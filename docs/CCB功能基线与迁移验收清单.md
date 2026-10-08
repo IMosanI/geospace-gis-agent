@@ -6,6 +6,10 @@
 
 源码审查与QGIS元信息验证完成于2026-10-06；来源为旧CCB活跃GIS代码和geoagent-tools。本次只修订范围，没有迁移实现或新增运行证据。详见[机器清单](requirements/ccb-functional-baseline.json)及[DSH插件路线](DSH插件路线与GIS核心范围.md)。
 
+## 2026-10-08 制图实现增量
+
+下表是冻结的原项目需求核对；实施证据另按阶段维护。制图矢量/栅格/概览能力已接入共同map.cartography模块，提供40/37参数与4种实际输出，分组窗口与认证预览已写入DSH插件。899后端/39插件检查及真实6Task通过；浏览器与主模型调用仍未验收，不能据此把47项迁移整体标完成。详见[制图阶段验收](阶段C3-专题制图与多格式地图验收.md)。
+
 ## 统计与环境
 
 7个FastMCP server，32个唯一注册工具ID，全部有实现体。Python2、QGIS3、RS7、preview2、map4、db6、GeoServer8。QGIS的list/help/run是动态算法适配器，不能把3接口当3算法。

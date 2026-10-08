@@ -94,4 +94,6 @@ def compose(data,store):
 def module_definition():
     spec=GeoToolSpec(id='map.compose',name='SVG thematic map composition',description='Compose a selected vector result with title, legend, north arrow, approximate scale and provenance; exports SVG.',input_schema=MapInput.model_json_schema(),version='1.0.0',output_kind='MapLayout',output_media_type='application/json')
     reg=Registration(spec,MapInput,compose,('source',),eligibility=lambda primary,secondary:primary is not None)
-    return ModuleDefinition(GeoModuleSpec(id='map.cartography',name='Cartography',version='1.0.0',description='Self-contained SVG maps',tool_ids=[spec.id]),(reg,))
+    from .cartography_engine import registrations
+    tools=(reg,*registrations())
+    return ModuleDefinition(GeoModuleSpec(id='map.cartography',name='Cartography',version='2.0.0',description='Resource based vector/raster cartography and offline layouts',tool_ids=[item.spec.id for item in tools]),tools)

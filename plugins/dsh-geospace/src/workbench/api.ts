@@ -4,6 +4,7 @@ export type Project = { id: string; name: string; revision: number; layers: Laye
 export type Task = { id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string }; updated_at: string };
 export type Tool = { id: string; name: string; description: string; input_schema: any; output_kind: string };
 export type Content = { kind: 'vector' | 'raster'; descriptor: any; geojson?: any; preview_url?: string; bounds?: number[] };
+import { mapDownloadName } from './toolForm.mjs';
 
 export async function api(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
   const response = await fetch('/api/geospace/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, path, ...(body === undefined ? {} : { body }) }), signal });
@@ -17,8 +18,9 @@ export async function download(path: string, name: string) {
   if (result.encoding === 'base64') {
     const data = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
     blob = new Blob([data], { type: result.media_type });
+    if (['image/png', 'image/jpeg', 'image/svg+xml', 'application/pdf', 'image/tiff'].includes(result.media_type?.split(';')[0])) name = mapDownloadName(name, {}, result.media_type);
   } else {
-    if (result.download_url) return download(result.download_url, name.replace(/[.]json$/, result.type === 'RasterResult' || result.kind === 'raster' ? '.tif' : '.svg'));
+    if (result.download_url) return download(result.download_url, mapDownloadName(name, result));
     const value = result.kind === 'vector' ? result.geojson : result;
     if (value?.type === 'Feature' || value?.type === 'FeatureCollection') name = name.replace(/[.]json$/, '.geojson');
     blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/geo+json' });
@@ -48,6 +50,9 @@ const names: Record<string, [string, string]> = {
   'insar.normalize': ['InSAR单位规范化', '按明确的单位和方向约定规范形变成果。'],
   'insar.anomaly': ['InSAR异常区域', '提取超过形变阈值的区域。'],
   'map.compose': ['专题地图', '生成包含标题、图例、比例尺和指北针的SVG地图。'],
+  'map.thematic': ['专题地图制图', '按数据字段分级设色或绘制比例符号，设置版式并导出 PNG、SVG、PDF 或 JPEG。'],
+  'map.raster': ['栅格地图制图', '设置单波段或 RGB 显示、拉伸与阴影，生成可下载的地图。'],
+  'map.capabilities': ['制图能力概览', '查看可用分级方法、投影、配色与离线背景资源。'],
 };
 export const toolName = (tool: Tool) => names[tool.id]?.[0] || tool.name;
 export const toolDescription = (tool: Tool) => names[tool.id]?.[1] || tool.description;

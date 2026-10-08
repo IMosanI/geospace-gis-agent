@@ -87,3 +87,92 @@ export function validateForm(schema, values, toolId, queryFields = [], available
   }
   return '';
 }
+
+const cartographyBasic = new Set(['source', 'title', 'subtitle', 'source_label']);
+const cartographyTheme = new Set(['field', 'scheme', 'classes', 'breaks', 'cmap', 'symbol', 'band', 'rgb', 'categorical', 'stretch', 'stretch_pct']);
+const cartographyLayout = new Set(['preset', 'fmt', 'dpi', 'figsize', 'output', 'legend', 'scalebar', 'north_arrow', 'graticule']);
+export function cartographyGroup(key) {
+  return cartographyBasic.has(key) ? 'basic' : cartographyTheme.has(key) ? 'theme' : cartographyLayout.has(key) ? 'layout' : 'advanced';
+}
+
+export function cartographyKind(key, node) {
+  if (['field', 'normalize_by', 'size_field', 'label_field'].includes(key)) return 'field';
+  if (node.type === 'array' && ['breaks', 'rgb', 'stretch_pct', 'figsize', 'extent'].includes(key)) return 'numbers';
+  if (key === 'basemap' && node.type === 'array') return 'basemap';
+  if (key === 'overlays' && node.type === 'array') return 'overlays';
+  return formKind(key, node, 'map.thematic');
+}
+
+export function parseNumberList(raw, { length, maxItems = 12, integer = false } = {}) {
+  if (!raw.trim()) return { value: undefined };
+  const parts = raw.split(',').map(item => item.trim());
+  const values = parts.map(Number);
+  if (parts.some(item => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(item)) || values.some(item => !Number.isFinite(item) || integer && !Number.isSafeInteger(item))) return { error: integer ? '请输入逗号分隔的整数' : '请输入逗号分隔的有限数值' };
+  if (length !== undefined && values.length !== length || values.length > maxItems) return { error: length ? '需要 ' + length + ' 项数值' : '最多 ' + maxItems + ' 项数值' };
+  return { value: values };
+}
+
+export function cartographySourceValues(values, reference) {
+  const next = { ...values };
+  if (reference) next.source = reference; else delete next.source;
+  for (const key of ['field', 'normalize_by', 'size_field', 'label_field']) delete next[key];
+  return next;
+}
+
+const canvasPresets = { web: [10, 7.5, 96], print: [11.69, 8.27, 300], a4_portrait: [8.27, 11.69, 300], poster: [16.54, 11.69, 300], slide: [13.33, 7.5, 200], square: [8, 8, 300], thumbnail: [4, 3, 96] };
+export function validateCartographyForm(schema, values, toolId, fields = [], references = {}, bandCount) {
+  const basicError = validateForm(schema, values, toolId, fields, references);
+  if (basicError) return basicError;
+  for (const [key, raw] of Object.entries(schema.properties || {})) {
+    const node = resolveInput(schema, raw), kind = cartographyKind(key, node), value = values[key];
+    if (kind === 'unsupported') return key + '：此制图参数尚不支持，请通过 GIS 助手调用';
+    if (value === undefined || value === null) continue;
+    if (kind === 'string' && (typeof value !== 'string' || node.maxLength !== undefined && value.length > node.maxLength)) return key + '：文字超出允许长度';
+    if (kind === 'field') {
+      if (key === 'normalize_by' && value === 'area') continue;
+      const field = fields.find(item => item.name === value);
+      if (!field) return key + '：请选择当前数据中存在的字段';
+      if (['normalize_by', 'size_field'].includes(key) && !['number', 'mixed'].includes(field.type)) return key + '：需要数值字段';
+    }
+    if (kind === 'numbers') {
+      if (!Array.isArray(value) || !value.length || value.some(item => typeof item !== 'number' || !Number.isFinite(item))) return key + '：请完整填写有限数值';
+      if (node.minItems !== undefined && value.length < node.minItems || node.maxItems !== undefined && value.length > node.maxItems) return key + '：数值项数不符';
+      if (key === 'rgb' && value.some(item => !Number.isSafeInteger(item) || item < 1 || item > 16 || bandCount !== undefined && item > bandCount)) return 'rgb：波段必须是来源中存在的整数编号';
+      if (key === 'stretch_pct' && !(0 <= value[0] && value[0] < value[1] && value[1] <= 100)) return 'stretch_pct：百分位须满足 0 ≤ 下限 < 上限 ≤ 100';
+      if (key === 'extent' && !(-180 <= value[0] && value[0] < value[2] && value[2] <= 180 && -90 <= value[1] && value[1] < value[3] && value[3] <= 90 && value[2] - value[0] <= 180)) return 'extent：需要有效 WGS84 西、南、东、北范围，跨度不能超过 180°';
+    }
+    if (kind === 'basemap' && (!Array.isArray(value) || value.length > (node.maxItems ?? 6) || new Set(value).size !== value.length || value.some(item => !node.items.enum.includes(item)))) return 'basemap：请选择支持的背景要素';
+    if (kind === 'overlays' && (!Array.isArray(value) || value.length > (node.maxItems ?? 4) || value.some(item => !references.overlays?.some(ref => ref.kind === item.kind && ref.id === item.id)))) return 'overlays：最多选择 4 个有效矢量图层';
+  }
+  if (toolId === 'map.thematic') {
+    const scheme = values.method ?? values.scheme;
+    if (scheme === 'manual' && (!values.breaks?.length || values.breaks.some((item, index, list) => index && list[index - 1] >= item))) return 'breaks：手动分级需要严格递增的分界值';
+    if (values.normalize_by !== undefined && values.normalize_by !== null && (values.field === undefined || values.field === null)) return 'normalize_by：请先选择专题字段';
+    if (scheme === 'categorical' && values.normalize_by !== undefined && values.normalize_by !== null) return 'normalize_by：类别分级不能归一化';
+    if (values.size_min > values.size_max) return 'size_min：最小符号面积不能大于最大值';
+    const field = fields.find(item => item.name === values.field);
+    if (field && !['number', 'mixed', 'null'].includes(field.type) && scheme !== 'categorical') return 'scheme：文字或布尔字段请选择类别分级';
+  }
+  if (toolId === 'map.raster') {
+    if (bandCount !== undefined && values.band > bandCount) return 'band：波段超出当前来源';
+    const hasMin = values.vmin !== undefined && values.vmin !== null, hasMax = values.vmax !== undefined && values.vmax !== null;
+    if (hasMin !== hasMax || hasMin && values.vmin >= values.vmax) return 'vmin：显示下限和上限须一起填写，且下限 < 上限';
+    if (values.categorical && (values.rgb !== undefined && values.rgb !== null || (values.gamma ?? 1) !== 1 || hasMin)) return 'categorical：类别栅格不能使用 RGB、伽马调整或连续范围';
+  }
+  for (const key of ['background', 'edge_color', 'missing_color']) if (values[key] !== undefined && !/^#[0-9a-fA-F]{6}$/.test(values[key])) return key + '：请使用六位十六进制颜色';
+  for (const key of ['title', 'subtitle', 'source_label', 'legend_title']) if (values[key] && /[\x00-\x08\x0b-\x1f]/.test(values[key])) return key + '：文字包含不支持的控制字符';
+  const [presetWidth, presetHeight, presetDpi] = canvasPresets[values.preset || 'web'] || canvasPresets.web;
+  const [width, height] = values.figsize || [presetWidth, presetHeight], dpi = values.dpi || presetDpi;
+  if (!(width >= 2 && width <= 24 && height >= 2 && height <= 24) || width * height * dpi * dpi > 20_000_000) return 'figsize：宽高须在 2–24 英寸内，总像素最多 2000 万';
+  if (values.output && (/[\/\\:\x00-\x1f]/.test(values.output) || ['.', '..'].includes(values.output))) return 'output：只填写文件名，不能填写路径';
+  if (values.output?.includes('.') && !values.output.toLowerCase().endsWith('.' + (values.fmt || 'png'))) return 'output：文件扩展名须与输出格式一致';
+  return '';
+}
+
+export function mapDownloadName(name, result = {}, mediaType = '') {
+  if (result.type === 'MapLayout' && typeof result.filename === 'string' && result.filename) name = result.filename;
+  const mediaExtensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'application/pdf': 'pdf', 'image/tiff': 'tif' };
+  const format = result.fmt || result.format;
+  const extension = ['png', 'svg', 'pdf', 'jpg'].includes(format) ? format : mediaExtensions[mediaType.split(';')[0]] || (result.type === 'RasterResult' || result.kind === 'raster' ? 'tif' : result.kind === 'vector' ? 'geojson' : 'svg');
+  return name.replace(/[.](?:json|geojson|png|svg|pdf|jpg|jpeg|tif|tiff)$/i, '') + '.' + extension;
+}
