@@ -44,6 +44,10 @@ class WorkspaceStore:
                     status TEXT NOT NULL, record TEXT NOT NULL,
                     lease_token TEXT, lease_until REAL, UNIQUE(project_id,request_key)
                 );
+                CREATE TABLE IF NOT EXISTS gis_drawings (
+                    project_id TEXT NOT NULL REFERENCES gis_projects(id), request_key TEXT NOT NULL,
+                    request_hash TEXT NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(project_id,request_key)
+                );
                 CREATE INDEX IF NOT EXISTS gis_tasks_queue ON gis_tasks(status,project_id);
                 CREATE TABLE IF NOT EXISTS gis_task_events (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -124,6 +128,46 @@ class WorkspaceStore:
             project.layers.append(layer)
             self._save_project(c, project)
         return project
+
+    def save_drawing(self,project_id,request):
+        from copy import deepcopy
+        from .geometry import checked_collection
+        fingerprint = version(request.model_dump(mode='json',exclude={'request_key'}))
+        with self.store._connect() as c:
+            c.execute('BEGIN IMMEDIATE')
+            project = self._project(c,project_id)
+            saved = c.execute('SELECT request_hash,receipt FROM gis_drawings WHERE project_id=? AND request_key=?',(project_id,request.request_key)).fetchone()
+            if saved:
+                if saved[0] != fingerprint: raise ToolError('drawing request_key belongs to different input',409)
+                return json.loads(saved[1])
+            if len(project.layers) >= 100: raise ToolError('project supports at most 100 layers',413)
+            collection = deepcopy(request.geojson)
+            features = collection.get('features')
+            if collection.get('type') != 'FeatureCollection' or not isinstance(features,list) or not 1 <= len(features) <= 1000:
+                raise ToolError('drawing requires 1..1000 point, line or polygon features')
+            if any(not isinstance(f,dict) or not isinstance(f.get('geometry'),dict) or f['geometry'].get('type') not in ('Point','LineString','Polygon') for f in features):
+                raise ToolError('drawing supports Point, LineString and Polygon')
+            origin = {'kind':'map_drawing','project_id':project_id,'source_crs':'EPSG:4326','created_at':now().isoformat()}
+            metadata = collection.setdefault('metadata',{})
+            if not isinstance(metadata,dict): raise ToolError('drawing metadata must be an object')
+            metadata['origin'] = origin
+            try:
+                collection = checked_collection(collection)
+                for feature in collection['features']:
+                    geometry=feature['geometry']
+                    paths=[geometry['coordinates']] if geometry['type']=='LineString' else geometry['coordinates'] if geometry['type']=='Polygon' else []
+                    if any(abs(a[0]-b[0])>180 for path in paths for a,b in zip(path,path[1:])):
+                        raise ToolError('drawing crosses the antimeridian; split it into separate features')
+                descriptor = describe_collection(request.name,collection).model_copy(update={'provenance':origin})
+            except ValueError as error:
+                raise ToolError(str(error)) from error
+            resource = ResourceRef(kind='dataset',id=descriptor.id,version=descriptor.version)
+            layer = LayerRecord(id=str(uuid4()),project_id=project_id,name=request.name,resource=resource,style=request.style,created_at=now())
+            self.store._save_dataset_in(c,descriptor,collection)
+            project.layers.append(layer); self._save_project(c,project)
+            receipt = {'project_id':project_id,'layer_id':layer.id,'resource':resource.model_dump(mode='json'),'descriptor':descriptor.model_dump(mode='json')}
+            c.execute('INSERT INTO gis_drawings VALUES (?,?,?,?)',(project_id,request.request_key,fingerprint,canonical(receipt)))
+        return receipt
 
     def update_project(self, project_id, request):
         with self.store._connect() as c:

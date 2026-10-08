@@ -138,11 +138,15 @@ class Store:
 
     def save_dataset(self, descriptor: DatasetDescriptor, geojson: dict):
         with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO datasets VALUES (?, ?, ?, ?)",
-                (descriptor.id, descriptor.model_dump_json(),
-                 json.dumps(geojson, ensure_ascii=False, allow_nan=False), descriptor.created_at.isoformat()),
-            )
+            self._save_dataset_in(connection, descriptor, geojson)
+
+    @staticmethod
+    def _save_dataset_in(connection, descriptor, geojson):
+        connection.execute(
+            "INSERT INTO datasets VALUES (?, ?, ?, ?)",
+            (descriptor.id, descriptor.model_dump_json(),
+             json.dumps(geojson, ensure_ascii=False, allow_nan=False), descriptor.created_at.isoformat()),
+        )
 
     def list_datasets(self) -> list[DatasetDescriptor]:
         with self._connect() as connection:

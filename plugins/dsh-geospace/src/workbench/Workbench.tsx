@@ -5,6 +5,7 @@ import { MapPane } from './MapPane';
 import { ToolDialog } from './ToolDialog';
 import { QgisCatalog } from './QgisCatalog';
 import { FileImportDialog } from './FileImportDialog';
+import { DrawingPanel } from './DrawingPanel';
 
 const states: Record<string, string> = { queued: '排队中', running: '计算中', cancelling: '正在取消', cancelled: '已取消', succeeded: '已完成', failed: '失败' };
 export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) => Promise<void> }) {
@@ -12,6 +13,10 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   const [contents, setContents] = useState<Record<string, Content>>({}), [tasks, setTasks] = useState<Task[]>([]), [selected, setSelected] = useState(''), [fit, setFit] = useState<string | null>(null);
   const [windows, setWindows] = useState<string[]>([]), [search, setSearch] = useState(''), [toolbox, setToolbox] = useState(false), [table, setTable] = useState(false), [identify, setIdentify] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState(''), [ready, setReady] = useState(false), [goal, setGoal] = useState(''), [asking, setAsking] = useState(false), [tab, setTab] = useState<'assistant' | 'style'>('assistant');
+  const [drawingOpen,setDrawingOpen] = useState(false), [drawingDraft,setDrawingDraft] = useState<any>(null);
+  const drawingHandler = useRef<((point: [number,number]) => void) | null>(null);
+  const receiveDrawingPoint = useCallback((point: [number,number]) => { drawingHandler.current?.(point); },[]);
+  const registerDrawing = useCallback((handler: ((point: [number,number]) => void) | null) => { drawingHandler.current=handler; },[]);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [qgisOpen, setQgisOpen] = useState(false), [preferred, setPreferred] = useState<Record<string, string>>({});
   const [styleDrafts, setStyleDrafts] = useState<Record<string, Layer['style']>>({});
@@ -49,7 +54,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   async function choose(id: string) {
     clearTimeout(viewTimer.current); Object.values(styleTimers.current).forEach(clearTimeout); styleTimers.current = {}; loadToken.current++; requested.current = id;
     cache.current = {}; versions.current = {}; draftStyles.current = {}; setStyleDrafts({}); current.current = null;
-    setProject(null); setUploadFile(null); setQgisOpen(false); setWindows([]); setIdentify(null); setFit(null); setTasks([]); setContents({}); setError('');
+    setProject(null); setDrawingOpen(false); setDrawingDraft(null); drawingHandler.current=null; setUploadFile(null); setQgisOpen(false); setWindows([]); setIdentify(null); setFit(null); setTasks([]); setContents({}); setError('');
     if (id) await refresh(id);
   }
   useEffect(() => {
@@ -141,7 +146,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   const displayStyle = active ? styleDrafts[active.id] || active.style : undefined;
   const rows = content?.geojson?.features || [], columns: string[] = [...new Set<string>(rows.flatMap((f: any) => Object.keys(f.properties || {})))];
   return <main className="gs-workbench">
-    <header className="gs-top"><div className="gs-brand"><strong>GS</strong><span>GEOSPACE <small>GIS WORKSPACE</small></span></div><nav><button onClick={create}>新建工程</button><button onClick={() => upload.current?.click()} disabled={!project}>添加数据</button><button onClick={() => setToolbox(v => !v)} disabled={!project}>分析工具</button><button onClick={() => setTable(v => !v)} disabled={!active}>属性表</button><button onClick={() => setQgisOpen(v => !v)} disabled={!project}>QGIS工具库</button><button onClick={() => active && download('/v1/projects/' + project!.id + '/layers/' + active.id + '/content', active.name + '.json').catch(failure)} disabled={!active}>导出图层</button></nav><span className={'gs-connection ' + (ready ? 'online' : '')}>{ready ? 'GIS 服务在线' : '等待 GIS 服务'}</span></header>
+    <header className="gs-top"><div className="gs-brand"><strong>GS</strong><span>GEOSPACE <small>GIS WORKSPACE</small></span></div><nav><button onClick={create}>新建工程</button><button onClick={() => upload.current?.click()} disabled={!project}>添加数据</button><button onClick={() => setToolbox(v => !v)} disabled={!project}>分析工具</button><button onClick={() => setDrawingOpen(true)} disabled={!project}>绘制要素</button><button onClick={() => setTable(v => !v)} disabled={!active}>属性表</button><button onClick={() => setQgisOpen(v => !v)} disabled={!project}>QGIS工具库</button><button onClick={() => active && download('/v1/projects/' + project!.id + '/layers/' + active.id + '/content', active.name + '.json').catch(failure)} disabled={!active}>导出图层</button></nav><span className={'gs-connection ' + (ready ? 'online' : '')}>{ready ? 'GIS 服务在线' : '等待 GIS 服务'}</span></header>
     <div className="gs-projectbar"><select aria-label="选择GIS工程" value={project?.id || ''} onChange={e => { void choose(e.target.value); }}><option value="">选择工程</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><span>{project ? project.layers.length + ' 个图层 · 自动保存工程' : '创建工程，然后添加空间数据'}</span></div>
     {error && <div className="gs-banner" role="alert"><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
     <div className="gs-body">
@@ -150,10 +155,11 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
         {selected === layer.id && <div className="gs-layer-actions"><button onClick={() => locate(layer.id)}>定位</button><button onClick={() => { setTab('style'); }}>样式</button><button onClick={() => setTable(true)}>属性</button><button onClick={() => void reorder(layer, -1)} disabled={!index}>↑</button><button onClick={() => void reorder(layer, 1)} disabled={index === project.layers.length - 1}>↓</button><button onClick={() => void remove(layer)}>移除</button></div>}
         <small>{contents[layer.id]?.kind === 'raster' ? '栅格' : '矢量'}{contents[layer.id]?.descriptor?.feature_count !== undefined ? ' · ' + contents[layer.id].descriptor.feature_count + ' 要素' : ''}</small>
       </div>)}<div className="gs-layer-footer"><button onClick={() => upload.current?.click()} disabled={!project}>＋ 添加数据</button></div></aside>
-      <section className="gs-center">{project ? <MapPane project={project} contents={contents} fit={fit} onView={saveView} onIdentify={setIdentify} onError={setError} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>添加数据、选择分析工具，或用自然语言描述地理任务。</p><button className="gs-primary" onClick={create} disabled={!ready}>新建工程</button></div>}
+      <section className="gs-center">{project ? <MapPane project={project} contents={contents} fit={fit} onView={saveView} onIdentify={setIdentify} onError={setError} draft={drawingDraft} onDrawPoint={drawingOpen ? receiveDrawingPoint : undefined} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>添加数据、选择分析工具，或用自然语言描述地理任务。</p><button className="gs-primary" onClick={create} disabled={!ready}>新建工程</button></div>}
         {identify && <div className="gs-identify"><header>位置 / 要素属性<button onClick={() => setIdentify(null)}>×</button></header>{Object.entries(identify).map(([k, v]) => <div key={k}><span>{k}</span><b>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</b></div>)}</div>}
         {toolbox && <div className="gs-toolbox"><header>分析工具<button onClick={() => setToolbox(false)}>×</button></header><input aria-label="搜索GIS工具" placeholder="搜索名称或分析任务" value={search} onChange={e => setSearch(e.target.value)} /><p>{tools.length} 项已接入分析工具 · 更多算法见QGIS工具库</p><div>{tools.filter(t => (toolName(t) + toolDescription(t) + t.name + t.description + t.id).toLowerCase().includes(search.toLowerCase())).map(t => <button key={t.id} onClick={() => { setWindows(v => v.includes(t.id) ? v : [...v, t.id]); }}><strong>{toolName(t)}</strong><small>{toolDescription(t)}</small></button>)}</div></div>}
         {project && windows.map((id, index) => tools.find(t => t.id === id) ? <ToolDialog key={id} offset={index} initialLayerId={selected} defaultImplementation={preferred[id]} tool={tools.find(t => t.id === id)!} project={project} contents={contents} onClose={() => setWindows(v => v.filter(k => k !== id))} onAccepted={() => void refresh(project.id)} /> : null)}
+        {drawingOpen && project && <DrawingPanel projectId={project.id} onClose={() => { setDrawingOpen(false); setDrawingDraft(null); drawingHandler.current=null; }} onRegisterHandler={registerDrawing} onPreview={setDrawingDraft} onSaved={async receipt => { await refresh(receipt.project_id); if (requested.current === receipt.project_id) { setSelected(receipt.layer_id); locate(receipt.layer_id); } }} />}
         {uploadFile && project && <FileImportDialog key={project.id + uploadFile.name} file={uploadFile} onClose={() => setUploadFile(null)} onImported={addImported} />}
         {qgisOpen && <QgisCatalog onClose={() => setQgisOpen(false)} onBuffer={() => { setPreferred(v => ({ ...v, 'vector.buffer': 'qgis' })); setWindows(v => v.includes('vector.buffer') ? v : [...v, 'vector.buffer']); setQgisOpen(false); }} />}
       </section>

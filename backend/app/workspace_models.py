@@ -147,3 +147,21 @@ class TaskEvent(StrictModel):
     status: TaskStatus
     at: datetime
     detail: str | None = None
+
+
+class DrawingCreate(StrictModel):
+    request_key: Identifier
+    name: Name
+    geojson: dict[str, Any]
+    style: LayerStyle = Field(default_factory=LayerStyle)
+
+    @field_validator('name')
+    @classmethod
+    def nonblank(cls,value):
+        return ProjectCreate.nonblank(value)
+
+    @field_validator('geojson')
+    @classmethod
+    def finite(cls,value):
+        validate_web_json_numbers(value)
+        return value

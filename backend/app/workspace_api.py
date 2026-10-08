@@ -1,15 +1,17 @@
 """Host-independent project/layer/task HTTP surface."""
 
 import json
+import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
+from fastapi.concurrency import run_in_threadpool
 
 from .registry import ToolError
 from .store import Store, get_store
 from .task_runtime import runner_for
-from .workspace_models import LayerCreate, LayerUpdate, ProjectCreate, ProjectUpdate, TaskCreate
+from .workspace_models import LayerCreate, LayerUpdate, ProjectCreate, ProjectUpdate, TaskCreate, DrawingCreate
 from .workspace_store import WorkspaceStore
 
 router = APIRouter(prefix="/v1/projects", tags=["GIS workspace"])
@@ -60,6 +62,18 @@ def context(project_id: str, repo: Repo):
 @router.post("/{project_id}/layers", status_code=201)
 def add_layer(project_id: str, request: LayerCreate, repo: Repo):
     return call(repo.add_layer, project_id, request)
+
+
+@router.post('/{project_id}/drawings',status_code=201)
+async def drawing(project_id: str, request: Request, repo: Repo):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk) > 1024*1024: raise HTTPException(413,'drawing request exceeds 1 MiB')
+        body.extend(chunk)
+    try: model = DrawingCreate.model_validate(json.loads(body))
+    except (ValueError,UnicodeDecodeError): raise HTTPException(422,'invalid drawing request') from None
+    try: return await run_in_threadpool(call,repo.save_drawing,project_id,model)
+    except sqlite3.Error: raise HTTPException(503,'GIS resource storage unavailable') from None
 
 
 @router.patch("/{project_id}/layers/{layer_id}")
