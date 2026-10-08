@@ -13,4 +13,6 @@ def module_definitions():
     """The composition entry point for developer-approved modules."""
     from ..raster_tools import module_definitions as raster_modules
     from ..cartography import module_definition as map_module
-    return [vector_module(), catalog_module(), *raster_modules(), map_module()]
+    from ..terrain_tools import module_definition as terrain_module
+    from ..spectral_tools import module_definition as spectral_module
+    return [vector_module(), catalog_module(), *raster_modules(), map_module(), terrain_module(), spectral_module()]

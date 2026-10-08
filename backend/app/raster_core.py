@@ -157,11 +157,25 @@ def preview(blob,descriptor,band=1):
         reproject(np.where(valid,values,NODATA),warped,src_transform=ds.transform,src_crs=ds.crs,src_nodata=NODATA,
                   dst_transform=transform,dst_crs='EPSG:3857',dst_nodata=NODATA,resampling=Resampling.nearest)
         ok=np.isfinite(warped)
-        minimum,maximum=(-1,1) if descriptor.role=='ndvi' else (0,1) if descriptor.role=='mask' else (descriptor.bands[band-1].minimum or 0,descriptor.bands[band-1].maximum or 1)
+        minimum,maximum=(-1,1) if descriptor.role in ('ndvi','ndwi','ndbi') else (0,1) if descriptor.role=='mask' else (descriptor.bands[band-1].minimum or 0,descriptor.bands[band-1].maximum or 1)
         scaled=np.where(ok,np.clip((warped-minimum)/(maximum-minimum if maximum!=minimum else 1),0,1),0)
         rgba=np.zeros((height,width,4),dtype='uint8')
         rgba[:,:,0]=(210*(1-scaled)+30*scaled).astype('uint8')
         rgba[:,:,1]=(70*(1-scaled)+205*scaled).astype('uint8')
         rgba[:,:,2]=(45*(1-scaled)+125*scaled).astype('uint8')
+        if descriptor.role=='hillshade':
+            grey=np.where(ok,np.clip(warped,1,255),0).astype('uint8')
+            rgba[:,:,:3]=grey[:,:,None]
+        elif descriptor.role=='aspect':
+            hue=np.where(ok,warped % 360,0)/60
+            chroma=.68; secondary=chroma*(1-np.abs(hue % 2-1)); base=.2
+            sectors=np.floor(hue).astype('int32') % 6
+            for channel,choices in enumerate([(chroma,secondary,0,0,secondary,chroma),(secondary,chroma,chroma,secondary,0,0),(0,0,secondary,chroma,chroma,secondary)]):
+                rgba[:,:,channel]=((np.choose(sectors,choices)+base)*255).astype('uint8')
+            rgba[ok&(warped<0),:3]=110
+        elif descriptor.role=='ndwi':
+            rgba[:,:,0]=(150*(1-scaled)+35*scaled).astype('uint8')
+            rgba[:,:,1]=(130*(1-scaled)+145*scaled).astype('uint8')
+            rgba[:,:,2]=(90*(1-scaled)+210*scaled).astype('uint8')
         rgba[:,:,3]=ok.astype('uint8')*210
         return png(rgba)
