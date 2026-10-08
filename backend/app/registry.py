@@ -110,6 +110,8 @@ def resolve_source(store, reference: DataRef):
         provenance = {**reference.model_dump(), "version": descriptor.version}
         if descriptor.source is not None:
             provenance["origin"] = descriptor.source.model_dump(mode="json")
+        elif descriptor.provenance:
+            provenance["origin"] = descriptor.provenance
         return descriptor, collection, provenance
     artifact = store.get_artifact(reference.id)
     if artifact is None:

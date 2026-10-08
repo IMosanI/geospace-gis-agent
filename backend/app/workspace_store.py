@@ -179,7 +179,7 @@ class WorkspaceStore:
             descriptor = info["descriptor"]
             rid = descriptor["id"]
             preview = info.get("preview", {"url": f"/v1/rasters/{rid}/preview.png", "bounds": descriptor["bounds"]})
-            return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"]}
+            return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"], "download_url": "/v1/rasters/" + rid + "/download.tif"}
         if layer.resource.kind == "dataset":
             body = self.store.get_dataset(layer.resource.id)[1]
         else:

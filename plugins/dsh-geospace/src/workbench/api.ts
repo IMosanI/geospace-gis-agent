@@ -18,7 +18,7 @@ export async function download(path: string, name: string) {
     const data = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
     blob = new Blob([data], { type: result.media_type });
   } else {
-    if (result.download_url) return download(result.download_url, name.replace(/[.]json$/, result.type === 'RasterResult' ? '.tif' : '.svg'));
+    if (result.download_url) return download(result.download_url, name.replace(/[.]json$/, result.type === 'RasterResult' || result.kind === 'raster' ? '.tif' : '.svg'));
     const value = result.kind === 'vector' ? result.geojson : result;
     if (value?.type === 'Feature' || value?.type === 'FeatureCollection') name = name.replace(/[.]json$/, '.geojson');
     blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/geo+json' });

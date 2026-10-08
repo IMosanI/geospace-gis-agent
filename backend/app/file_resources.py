@@ -1,0 +1,287 @@
+"""Bounded local-file normalization into host-independent GIS resources."""
+import base64
+import binascii
+from contextlib import contextmanager
+from datetime import date, datetime
+import hashlib
+from io import BytesIO
+import json
+import math
+from pathlib import Path, PurePosixPath
+import stat
+import tempfile
+import zipfile
+from xml.etree import ElementTree
+
+import numpy as np
+import pyogrio
+from pyogrio import raw
+from pyproj import CRS, Transformer
+import rasterio
+from rasterio.io import MemoryFile
+from shapely import from_wkb
+from shapely.geometry import mapping
+from shapely.ops import transform
+
+from .data import MAX_FEATURES, describe_collection
+from .geometry import checked_collection
+from .raster_core import MAX_BANDS, MAX_CELLS, MAX_PIXELS, checked_tiff_blocks, describe as describe_raster
+from .registry import ToolError
+
+MAX_FILE_BYTES = 4 * 1024 * 1024
+MAX_REQUEST_BYTES = 6 * 1024 * 1024
+VECTOR = {'.geojson', '.json', '.gpkg', '.kml', '.gml', '.gpx', '.fgb', '.zip'}
+RASTER = {'.tif', '.tiff', '.img', '.jp2', '.dem', '.asc'}
+# This service does not fetch remote schemas or decode executable VRT pixels.
+pyogrio.set_gdal_config_options({'GML_FETCH_REMOTE_SCHEMA': 'NO'})
+
+
+def decode_upload(request):
+    name = request.filename
+    if not name or len(name) > 200 or name != Path(name).name or any(c in name for c in (chr(92), '/', ':', chr(0))) or any(ord(c) < 32 for c in name):
+        raise ToolError('filename must be a plain file name')
+    suffix = Path(name).suffix.lower()
+    if suffix not in VECTOR | RASTER:
+        raise ToolError('supported files: GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile ZIP, TIFF/IMG/JP2/DEM/ASC')
+    if len(request.content_base64) > (MAX_FILE_BYTES + 2) // 3 * 4:
+        raise ToolError('file exceeds 4 MiB', 413)
+    try:
+        blob = base64.b64decode(request.content_base64, validate=True)
+    except (ValueError, binascii.Error) as error:
+        raise ToolError('file content must be valid base64') from error
+    if not blob or len(blob) > MAX_FILE_BYTES:
+        raise ToolError('empty or oversized file', 413)
+    if suffix in {'.gml', '.kml', '.gpx'}:
+        upper = blob.replace(bytes([0]), b'').upper()
+        if b'<!DOCTYPE' in upper or b'<!ENTITY' in upper:
+            raise ToolError('XML entities and document type declarations are unsupported')
+    if suffix in VECTOR:
+        verify_vector_signature(suffix, blob)
+    return suffix, blob
+
+
+def verify_vector_signature(suffix, blob):
+    # Do this before any GDAL driver auto-probing can follow OGR_VRT sources.
+    if suffix in {'.geojson','.json'}:
+        try: body = json.loads(blob)
+        except ValueError as error: raise ToolError('GeoJSON must be a JSON Feature or FeatureCollection') from error
+        if not isinstance(body, dict) or body.get('type') not in ('Feature','FeatureCollection'):
+            raise ToolError('GeoJSON must be a JSON Feature or FeatureCollection')
+    elif suffix == '.fgb':
+        if blob[:8] != bytes.fromhex('6667620366676201'): raise ToolError('invalid FlatGeobuf signature')
+    elif suffix == '.gpkg':
+        if blob[:16] != b'SQLite format 3'+bytes([0]) or blob[68:72] not in (b'GPKG', b'GP10'):
+            raise ToolError('invalid GeoPackage signature')
+    elif suffix in {'.kml','.gpx','.gml'}:
+        try: root = ElementTree.fromstring(blob)
+        except ElementTree.ParseError as error: raise ToolError('invalid GIS XML document') from error
+        local = root.tag.split('}')[-1]
+        if suffix == '.kml' and local != 'kml' or suffix == '.gpx' and local != 'gpx' or suffix == '.gml' and local != 'FeatureCollection':
+            raise ToolError('XML root does not match the declared GIS format')
+
+
+def json_collection(blob):
+    body = json.loads(blob)
+    if body['type'] == 'Feature': body = {'type':'FeatureCollection', 'features':[body]}
+    if not isinstance(body.get('features'), list) or len(body['features']) > MAX_FEATURES:
+        raise ToolError('GeoJSON feature limit exceeded or invalid collection', 413)
+    if any(not isinstance(f,dict) or f.get('geometry') is None for f in body['features']):
+        raise ToolError('null geometries require explicit cleanup before importing')
+    if any(f.get('properties') is not None and not isinstance(f.get('properties'),dict) for f in body['features']):
+        raise ToolError('GeoJSON feature properties must be an object or null')
+    declared = body.get('crs')
+    crs = 'EPSG:4326' if declared is None else declared.get('properties', {}).get('name') if isinstance(declared,dict) else None
+    if crs is None: raise ToolError('invalid declared GeoJSON CRS')
+    return body, crs
+
+
+@contextmanager
+def vector_path(suffix, blob):
+    with tempfile.TemporaryDirectory(prefix='geospace-file-') as scratch:
+        root = Path(scratch)
+        if suffix == '.zip':
+            try:
+                archive = zipfile.ZipFile(BytesIO(blob))
+            except zipfile.BadZipFile as error:
+                raise ToolError('invalid Shapefile ZIP') from error
+            with archive:
+                members = archive.infolist()
+                if not 1 <= len(members) <= 16 or sum(m.file_size for m in members) > 32 * 1024 * 1024:
+                    raise ToolError('Shapefile archive exceeds extraction limits', 413)
+                paths = []
+                seen = set()
+                for member in members:
+                    name = member.filename
+                    relative = PurePosixPath(name)
+                    mode = member.external_attr >> 16
+                    if relative.is_absolute() or len(relative.parts) != 1 or any(c in name for c in (chr(92), ':', chr(0))) or name in ('.','..') or stat.S_ISLNK(mode) or member.is_dir() or member.flag_bits & 1:
+                        raise ToolError('archive must contain regular Shapefile components at its root')
+                    key = name.casefold()
+                    if key in seen or relative.suffix.lower() not in {'.shp','.shx','.dbf','.prj','.cpg','.qix','.sbn','.sbx'}:
+                        raise ToolError('duplicate or unsupported archive component')
+                    seen.add(key); paths.append(root / name)
+                shp = [p for p in paths if p.suffix.lower() == '.shp']
+                if len(shp) != 1 or not {'.shx','.dbf'}.issubset({p.suffix.lower() for p in paths if p.stem.casefold() == shp[0].stem.casefold()}):
+                    raise ToolError('ZIP must include one Shapefile with matching SHX/DBF')
+                if any(p.stem.casefold() != shp[0].stem.casefold() for p in paths):
+                    raise ToolError('ZIP components must belong to the same Shapefile')
+                extracted = 0
+                for member, destination in zip(members, paths):
+                    # All final paths are verified children of the private temporary root.
+                    if destination.parent.resolve() != root.resolve():
+                        raise ToolError('invalid archive destination')
+                    with archive.open(member) as source, destination.open('wb') as output:
+                        while chunk := source.read(65536):
+                            extracted += len(chunk)
+                            if extracted > 32 * 1024 * 1024: raise ToolError('Shapefile archive exceeds extraction limits', 413)
+                            output.write(chunk)
+                if shp[0].read_bytes()[:4] != bytes.fromhex('0000270a'): raise ToolError('invalid Shapefile signature')
+                yield shp[0]
+        else:
+            path = root / ('input' + suffix); path.write_bytes(blob); yield path
+
+
+def spatial_layers(path):
+    expected = {'.geojson':'GeoJSON','.json':'GeoJSON','.gpkg':'GPKG','.kml':'KML','.gml':'GML','.gpx':'GPX','.fgb':'FlatGeobuf','.shp':'ESRI Shapefile'}[path.suffix.lower()]
+    actual = pyogrio.read_info(path)['driver']
+    if actual not in ({'KML','LIBKML'} if expected == 'KML' else {expected}): raise ToolError('vector driver does not match the declared format')
+    return [{'name': str(name), 'geometry_type': str(kind)} for name, kind in pyogrio.list_layers(path) if kind is not None]
+
+
+def selected_layer(path, requested):
+    layers = spatial_layers(path)
+    if not layers:
+        raise ToolError('file has no spatial layers')
+    if requested is None:
+        if len(layers) != 1:
+            raise ToolError('file has multiple layers; choose one before importing')
+        return layers[0]['name']
+    if requested not in [l['name'] for l in layers]:
+        raise ToolError('selected layer is not present in file')
+    return requested
+
+
+def resolve_crs(actual, supplied):
+    try:
+        known = CRS.from_user_input(actual) if actual else None
+        chosen = CRS.from_user_input(supplied) if supplied else None
+    except ValueError as error:
+        raise ToolError('source CRS must be a valid EPSG code') from error
+    if known and chosen and known != chosen:
+        raise ToolError('supplied CRS conflicts with the coordinate system declared in the file')
+    if known is None and chosen is None:
+        raise ToolError('file has no CRS; specify its actual source CRS before importing')
+    return known or chosen
+
+
+def scalar(value):
+    if isinstance(value, np.ndarray): return [scalar(v) for v in value.tolist()]
+    if isinstance(value, np.generic): value = value.item()
+    if value is None or isinstance(value, (str, bool, int)): return value
+    if isinstance(value, float): return value if math.isfinite(value) else None
+    if isinstance(value, (date, datetime)): return value.isoformat()
+    raise ToolError('unsupported attribute value type')
+
+
+@contextmanager
+def raster_source(blob, suffix):
+    expected = {'.tif':'GTiff', '.tiff':'GTiff', '.img':'HFA', '.jp2':'JP2OpenJPEG', '.dem':'USGSDEM', '.asc':'AAIGrid'}[suffix]
+    if suffix in {'.tif','.tiff'}:
+        if blob[:4] not in (b'II*'+bytes([0]), b'MM'+bytes([0])+b'*', b'II+'+bytes([0]), b'MM'+bytes([0])+b'+'):
+            raise ToolError('TIFF file must contain actual TIFF bytes')
+        checked_tiff_blocks(blob)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO'):
+        with MemoryFile(blob) as mem, mem.open(driver=expected) as ds:
+            if ds.driver != expected: raise ToolError('file driver does not match the declared format')
+            if not 1 <= ds.count <= MAX_BANDS or ds.width*ds.height > MAX_PIXELS or ds.width*ds.height*ds.count > MAX_CELLS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
+                raise ToolError('raster exceeds supported pixel/band/type limits', 413)
+            if any(w*h*np.dtype(t).itemsize > 16*1024*1024 for (h,w),t in zip(ds.block_shapes,ds.dtypes)):
+                raise ToolError('raster decoded block exceeds memory limit', 413)
+            yield ds
+
+
+
+def inspect(request):
+    suffix, blob = decode_upload(request)
+    if suffix in {'.geojson','.json'}:
+        body, crs = json_collection(blob)
+        fields = sorted({key for f in body['features'] for key in (f.get('properties') or {})})
+        return {'kind':'vector','filename':request.filename,'byte_size':len(blob),'layers':[{'name':'input','geometry_type':'Mixed','crs':crs,'feature_count':len(body['features']),'fields':fields,'driver':'GeoJSON'}]}
+    if suffix in VECTOR:
+        with vector_path(suffix, blob) as path:
+            result = []
+            for layer in spatial_layers(path):
+                info = pyogrio.read_info(path, layer=layer['name'])
+                result.append({**layer, 'crs': info['crs'], 'feature_count': int(info['features']), 'fields': [str(f) for f in info['fields']], 'driver': info['driver']})
+            return {'kind': 'vector', 'filename': request.filename, 'layers': result, 'byte_size': len(blob)}
+    with raster_source(blob, suffix) as ds:
+        return {'kind': 'raster', 'filename': request.filename, 'width': ds.width, 'height': ds.height, 'count': ds.count, 'crs': ds.crs.to_string() if ds.crs else None, 'driver': ds.driver, 'byte_size': len(blob)}
+
+
+def imported(request, store):
+    suffix, blob = decode_upload(request)
+    name = request.name or Path(request.filename).stem
+    provenance = {'kind': 'uploaded_file', 'filename': request.filename, 'source_sha256': hashlib.sha256(blob).hexdigest()}
+    if suffix in {'.geojson','.json'}:
+        from shapely.geometry import shape
+        collection, declared = json_collection(blob)
+        if request.layer not in (None,'input'): raise ToolError('selected layer is not present in file')
+        crs = resolve_crs(declared, request.source_crs)
+        collection.pop('crs',None)
+        if crs != CRS.from_epsg(4326):
+            forward = Transformer.from_crs(crs,'EPSG:4326',always_xy=True)
+            for feature in collection['features']:
+                feature['geometry'] = mapping(transform(forward.transform, shape(feature['geometry'])))
+        provenance.update(driver='GeoJSON',layer='input',source_crs=crs.to_string(),output_crs='EPSG:4326',encoding='UTF-8')
+        metadata = collection.setdefault('metadata',{})
+        if not isinstance(metadata,dict): raise ToolError('GeoJSON metadata must be an object')
+        metadata['origin'] = provenance
+        collection = checked_collection(collection)
+        descriptor = describe_collection(name,collection).model_copy(update={'provenance':provenance})
+        try: store.save_dataset(descriptor,collection)
+        except Exception as error: raise ToolError('GIS resource storage unavailable',503) from error
+        return {'kind':'dataset','descriptor':descriptor,'resource':{'kind':'dataset','id':descriptor.id,'version':descriptor.version}}
+    if suffix in VECTOR:
+        with vector_path(suffix, blob) as path:
+            layer = selected_layer(path, request.layer)
+            info = pyogrio.read_info(path, layer=layer)
+            if info['features'] > MAX_FEATURES: raise ToolError('vector file exceeds feature limit', 413)
+            crs = resolve_crs(info['crs'], request.source_crs)
+            meta, fids, geometries, fields = raw.read(path, layer=layer, max_features=MAX_FEATURES+1, return_fids=True, datetime_as_string=True)
+            if geometries is None or len(geometries) > MAX_FEATURES: raise ToolError('vector file exceeds feature limit', 413)
+            transformer = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
+            features = []
+            for index, wkb in enumerate(geometries):
+                if wkb is None: raise ToolError('null geometries require explicit cleanup before importing')
+                geometry = transform(transformer.transform, from_wkb(wkb))
+                features.append({'type': 'Feature', 'id': str(fids[index]), 'geometry': mapping(geometry), 'properties': {str(field): scalar(values[index]) for field, values in zip(meta['fields'], fields)}})
+            provenance.update(driver=info['driver'], layer=layer, source_crs=crs.to_string(), output_crs='EPSG:4326', encoding=meta.get('encoding'))
+            collection = checked_collection({'type': 'FeatureCollection', 'features': features, 'metadata': {'origin': provenance}})
+            descriptor = describe_collection(name, collection).model_copy(update={'provenance': provenance})
+            try: store.save_dataset(descriptor, collection)
+            except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
+            return {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version}}
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO'):
+        with raster_source(blob, suffix) as ds:
+            if ds.driver == 'VRT': raise ToolError('external VRT resources require a controlled resource bundle')
+            if not 1 <= ds.count <= MAX_BANDS or ds.width*ds.height > MAX_PIXELS or ds.width*ds.height*ds.count > MAX_CELLS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
+                raise ToolError('raster exceeds supported pixel/band/type limits', 413)
+            crs = resolve_crs(ds.crs, request.source_crs)
+            provenance.update(driver=ds.driver, source_crs=crs.to_string(), normalization='float64 GeoTIFF with per-band NoData masks')
+            with MemoryFile() as result:
+                with result.open(driver='GTiff', width=ds.width, height=ds.height, count=ds.count, crs=crs, transform=ds.transform, dtype='float64', nodata=float('nan'), compress='deflate') as output:
+                    for index in range(1, ds.count+1):
+                        raw_values = ds.read(index, masked=True)
+                        if np.dtype(raw_values.dtype).kind in 'ui' and np.dtype(raw_values.dtype).itemsize == 8:
+                            valid_values = raw_values.compressed()
+                            if np.any(valid_values > 2**53-1) or np.dtype(raw_values.dtype).kind == 'i' and np.any(valid_values < -(2**53-1)):
+                                raise ToolError('64-bit integer pixels exceed exact float64 normalization range')
+                        values = raw_values.astype('float64'); output.write(values.filled(float('nan')), index)
+                        if ds.descriptions[index-1]: output.set_band_description(index, ds.descriptions[index-1])
+                        if ds.units[index-1]: output.set_band_unit(index, ds.units[index-1])
+                    output.scales = ds.scales; output.offsets = ds.offsets
+                normalized = result.read()
+    descriptor = describe_raster(normalized, name, provenance=provenance)
+    try: store.save_raster(descriptor, normalized)
+    except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
+    return {'kind': 'raster', 'descriptor': descriptor, 'resource': {'kind': 'raster', 'id': descriptor.id, 'version': descriptor.version}}

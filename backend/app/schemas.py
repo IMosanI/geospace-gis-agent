@@ -190,6 +190,7 @@ class DatasetDescriptor(StrictModel):
     byte_size: int
     created_at: datetime
     source: "SourceProvenance | None" = None
+    provenance: dict = Field(default_factory=dict)
 
 
 class DatasetUpload(StrictModel):

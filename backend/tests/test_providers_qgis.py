@@ -359,4 +359,3 @@ def test_vendor_failure_does_not_expose_private_diagnostics(monkeypatch):
         qgis.invoke("run", "native:buffer", {"INPUT": "synthetic"})
     assert error.value.status_code == 422
     assert "private" not in str(error.value) and "credential" not in str(error.value)
-

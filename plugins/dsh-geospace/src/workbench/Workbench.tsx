@@ -4,6 +4,7 @@ import { api, download, toolName, toolDescription } from './api';
 import { MapPane } from './MapPane';
 import { ToolDialog } from './ToolDialog';
 import { QgisCatalog } from './QgisCatalog';
+import { FileImportDialog } from './FileImportDialog';
 
 const states: Record<string, string> = { queued: '排队中', running: '计算中', cancelling: '正在取消', cancelled: '已取消', succeeded: '已完成', failed: '失败' };
 export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) => Promise<void> }) {
@@ -11,6 +12,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   const [contents, setContents] = useState<Record<string, Content>>({}), [tasks, setTasks] = useState<Task[]>([]), [selected, setSelected] = useState(''), [fit, setFit] = useState<string | null>(null);
   const [windows, setWindows] = useState<string[]>([]), [search, setSearch] = useState(''), [toolbox, setToolbox] = useState(false), [table, setTable] = useState(false), [identify, setIdentify] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState(''), [ready, setReady] = useState(false), [goal, setGoal] = useState(''), [asking, setAsking] = useState(false), [tab, setTab] = useState<'assistant' | 'style'>('assistant');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [qgisOpen, setQgisOpen] = useState(false), [preferred, setPreferred] = useState<Record<string, string>>({});
   const [styleDrafts, setStyleDrafts] = useState<Record<string, Layer['style']>>({});
   const draftStyles = useRef<Record<string, Layer['style']>>({});
@@ -47,7 +49,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   async function choose(id: string) {
     clearTimeout(viewTimer.current); Object.values(styleTimers.current).forEach(clearTimeout); styleTimers.current = {}; loadToken.current++; requested.current = id;
     cache.current = {}; versions.current = {}; draftStyles.current = {}; setStyleDrafts({}); current.current = null;
-    setProject(null); setWindows([]); setIdentify(null); setFit(null); setTasks([]); setContents({}); setError('');
+    setProject(null); setUploadFile(null); setQgisOpen(false); setWindows([]); setIdentify(null); setFit(null); setTasks([]); setContents({}); setError('');
     if (id) await refresh(id);
   }
   useEffect(() => {
@@ -74,17 +76,11 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     try { const p = await api('POST', '/v1/projects', { name }); setProjects(v => [p, ...v]); await choose(p.id); }
     catch (e) { failure(e); }
   }
-  async function importFile(file?: File) {
-    if (!file || !project) return;
-    setError('');
-    try {
-      if (file.size > 5 * 1024 * 1024) throw new Error('当前 GeoJSON 通路支持 5 MiB，较大文件将由 GIS 工作器接入');
-      const geojson = JSON.parse(await file.text()), name = file.name.replace(/[.]geojson$/i, '').replace(/[.]json$/i, '');
-      const dataset = await api('POST', '/v1/datasets', { name, geojson });
-      const p = await api('POST', '/v1/projects/' + project.id + '/layers', { name, resource: { kind: 'dataset', id: dataset.id, version: dataset.version } });
-      await refresh(p.id); setSelected(p.layers.at(-1).id); setFit(p.layers.at(-1).id);
-    } catch (e) { failure(e); }
-    finally { if (upload.current) upload.current.value = ''; }
+  async function addImported(result: any) {
+    const p = current.current; if (!p) return;
+    const saved = await api('POST', '/v1/projects/' + p.id + '/layers', { name: result.descriptor.name, resource: result.resource });
+    await refresh(p.id);
+    if (requested.current === p.id) { setSelected(saved.layers.at(-1).id); setFit(saved.layers.at(-1).id); }
   }
   async function patchLayer(layer: Layer, patch: any) {
     const p = current.current; if (!p) return;
@@ -149,7 +145,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     <div className="gs-projectbar"><select aria-label="选择GIS工程" value={project?.id || ''} onChange={e => { void choose(e.target.value); }}><option value="">选择工程</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><span>{project ? project.layers.length + ' 个图层 · 自动保存工程' : '创建工程，然后添加空间数据'}</span></div>
     {error && <div className="gs-banner" role="alert"><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
     <div className="gs-body">
-      <aside className="gs-layers"><h2>图层</h2>{!project?.layers.length && <p className="gs-empty">添加 GeoJSON 数据后即可分析。其他 GIS 格式与服务正在接入。</p>}{project?.layers.map((layer, index) => <div className={'gs-layer ' + (selected === layer.id ? 'selected' : '')} key={layer.id}>
+      <aside className="gs-layers"><h2>图层</h2>{!project?.layers.length && <p className="gs-empty">添加矢量或栅格数据，选择工具开始分析。</p>}{project?.layers.map((layer, index) => <div className={'gs-layer ' + (selected === layer.id ? 'selected' : '')} key={layer.id}>
         <div><input aria-label={layer.name + '可见性'} type="checkbox" checked={layer.visible} onChange={e => void patchLayer(layer, { visible: e.target.checked })} /><button className="gs-layername" onClick={() => setSelected(layer.id)}>{layer.name}</button><span className="gs-swatch" style={{ background: layer.style.color }} /></div>
         {selected === layer.id && <div className="gs-layer-actions"><button onClick={() => locate(layer.id)}>定位</button><button onClick={() => { setTab('style'); }}>样式</button><button onClick={() => setTable(true)}>属性</button><button onClick={() => void reorder(layer, -1)} disabled={!index}>↑</button><button onClick={() => void reorder(layer, 1)} disabled={index === project.layers.length - 1}>↓</button><button onClick={() => void remove(layer)}>移除</button></div>}
         <small>{contents[layer.id]?.kind === 'raster' ? '栅格' : '矢量'}{contents[layer.id]?.descriptor?.feature_count !== undefined ? ' · ' + contents[layer.id].descriptor.feature_count + ' 要素' : ''}</small>
@@ -158,6 +154,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
         {identify && <div className="gs-identify"><header>位置 / 要素属性<button onClick={() => setIdentify(null)}>×</button></header>{Object.entries(identify).map(([k, v]) => <div key={k}><span>{k}</span><b>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</b></div>)}</div>}
         {toolbox && <div className="gs-toolbox"><header>分析工具<button onClick={() => setToolbox(false)}>×</button></header><input aria-label="搜索GIS工具" placeholder="搜索名称或分析任务" value={search} onChange={e => setSearch(e.target.value)} /><p>{tools.length} 项已接入分析工具 · 更多算法见QGIS工具库</p><div>{tools.filter(t => (toolName(t) + toolDescription(t) + t.name + t.description + t.id).toLowerCase().includes(search.toLowerCase())).map(t => <button key={t.id} onClick={() => { setWindows(v => v.includes(t.id) ? v : [...v, t.id]); }}><strong>{toolName(t)}</strong><small>{toolDescription(t)}</small></button>)}</div></div>}
         {project && windows.map((id, index) => tools.find(t => t.id === id) ? <ToolDialog key={id} offset={index} defaultImplementation={preferred[id]} tool={tools.find(t => t.id === id)!} project={project} contents={contents} onClose={() => setWindows(v => v.filter(k => k !== id))} onAccepted={() => void refresh(project.id)} /> : null)}
+        {uploadFile && project && <FileImportDialog key={project.id + uploadFile.name} file={uploadFile} onClose={() => setUploadFile(null)} onImported={addImported} />}
         {qgisOpen && <QgisCatalog onClose={() => setQgisOpen(false)} onBuffer={() => { setPreferred(v => ({ ...v, 'vector.buffer': 'qgis' })); setWindows(v => v.includes('vector.buffer') ? v : [...v, 'vector.buffer']); setQgisOpen(false); }} />}
       </section>
       <aside className="gs-right"><div className="gs-tabs"><button className={tab === 'assistant' ? 'active' : ''} onClick={() => setTab('assistant')}>GIS 助手</button><button className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>图层样式</button></div>
@@ -166,6 +163,6 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     </div>
     {table && active && <section className="gs-table"><header>{active.name} · 属性表 <span>{rows.length} 个要素</span><button onClick={() => setTable(false)}>×</button></header>{content?.kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <div><table><thead><tr><th>序号</th>{columns.map(k => <th key={k}>{k}</th>)}</tr></thead><tbody>{rows.slice(0, 200).map((f: any, i: number) => <tr key={i}><td>{i + 1}</td>{columns.map(k => <td key={k}>{typeof f.properties?.[k] === 'object' ? JSON.stringify(f.properties[k]) : String(f.properties?.[k] ?? '')}</td>)}</tr>)}</tbody></table>{rows.length > 200 && <p className="gs-muted">当前显示前 200 行；完整属性保留在数据与导出中。</p>}</div>}</section>}
     <footer className="gs-status"><span>{active ? active.name : '未选择图层'}</span><span>{tasks.filter(t => ['queued', 'running', 'cancelling'].includes(t.status)).length} 项活动任务</span><span>坐标显示 WGS84 · 分析使用明确单位</span></footer>
-    <input ref={upload} type="file" accept=".geojson,.json" hidden onChange={e => void importFile(e.target.files?.[0])} />
+    <input ref={upload} type="file" accept=".geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" hidden onChange={e => { setUploadFile(e.target.files?.[0] || null); e.target.value = ''; }} />
   </main>;
 }

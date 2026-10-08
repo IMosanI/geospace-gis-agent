@@ -25,3 +25,10 @@ test('installed QGIS metadata and implementations are exposed without enabling a
   for (const path of ['/v1/providers', '/v1/implementations', '/v1/providers/qgis/algorithms', '/v1/providers/qgis/algorithms/native:buffer']) assert.equal(validateCall({ path }).path, path);
   for (const call of [{ method: 'POST', path: '/v1/providers/qgis/algorithms/native:buffer', body: {} }, { path: '/v1/providers/qgis/algorithms/native:buffer&calc.exe' }, { path: '/v1/providers/qgis/algorithms/../script.py' }]) assert.throws(() => validateCall(call));
 });
+
+test('file uploads use bounded explicit GIS endpoints, not server paths', () => {
+  const upload = { filename: 'schools.fgb', content_base64: 'AAA=' };
+  for (const path of ['/v1/files/inspect', '/v1/files/import']) assert.equal(validateCall({ method: 'POST', path, body: upload }).path, path);
+  assert.throws(() => validateCall({ path: '/v1/files/inspect' }));
+  assert.throws(() => validateCall({ method: 'POST', path: '/v1/files/read', body: { path: '/etc/passwd' } }));
+});
