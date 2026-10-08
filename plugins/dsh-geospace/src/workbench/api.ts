@@ -1,0 +1,28 @@
+export type Ref = { kind: 'dataset' | 'raster' | 'artifact'; id: string; version: string };
+export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number } };
+export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank' } };
+export type Task = { id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string }; updated_at: string };
+export type Tool = { id: string; name: string; description: string; input_schema: any; output_kind: string };
+export type Content = { kind: 'vector' | 'raster'; descriptor: any; geojson?: any; preview_url?: string; bounds?: number[] };
+
+export async function api(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
+  const response = await fetch('/api/geospace/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, path, ...(body === undefined ? {} : { body }) }), signal });
+  const reply = await response.json();
+  if (!response.ok || reply.status >= 400) throw new Error(typeof reply.error === 'string' ? reply.error : typeof reply.data?.detail === 'string' ? reply.data.detail : 'GIS 请求失败，请检查服务与参数');
+  return reply.encoding === 'base64' ? reply : reply.data;
+}
+export async function download(path: string, name: string) {
+  const result = await api('GET', path);
+  let blob: Blob;
+  if (result.encoding === 'base64') {
+    const data = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
+    blob = new Blob([data], { type: result.media_type });
+  } else {
+    if (result.download_url) return download(result.download_url, name.replace(/[.]json$/, result.type === 'RasterResult' ? '.tif' : '.svg'));
+    const value = result.kind === 'vector' ? result.geojson : result;
+    if (value?.type === 'Feature' || value?.type === 'FeatureCollection') name = name.replace(/[.]json$/, '.geojson');
+    blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/geo+json' });
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

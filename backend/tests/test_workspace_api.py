@@ -131,6 +131,62 @@ def test_project_layer_crud_cas_order_and_reload(api, repo):
     assert api.get(f"/v1/projects/{pid}/layers/{first.id}/content").status_code == 404
 
 
+def test_project_context_resolves_vector_metadata_without_features(api, repo):
+    state, task, _, sink = claimed_buffer(repo)
+    execute(task, sink)
+    dataset, descriptor, _ = dataset_layer(repo, state.id)
+    saved = api.get(f"/v1/projects/{state.id}").json()
+    response = api.get(f"/v1/projects/{state.id}/context")
+    assert response.status_code == 200
+    context = response.json()
+    assert {key: value for key, value in context.items() if key != "layers"} == {
+        key: value for key, value in saved.items() if key != "layers"
+    }
+    assert [layer["id"] for layer in context["layers"]] == [layer["id"] for layer in saved["layers"]]
+    for metadata, original in zip(context["layers"], saved["layers"]):
+        assert {key: metadata[key] for key in original} == original
+        assert metadata["kind"] == "vector"
+        assert "geojson" not in metadata and "features" not in metadata
+        assert "features" not in metadata["descriptor"] and "pixels" not in metadata["descriptor"]
+    result, source = context["layers"]
+    assert source["id"] == dataset.id
+    assert source["descriptor"] == descriptor.model_dump(mode="json")
+    assert source["descriptor"]["fields"] == [{"name": "name", "type": "string"}]
+    assert source["descriptor"]["feature_count"] == 1
+    assert source["descriptor"]["geometry_types"] == ["Point"]
+    assert source["descriptor"]["bbox"] == [114.1694, 22.3193, 114.1694, 22.3193]
+    assert result["descriptor"]["id"] == result["resource"]["id"]
+    assert result["descriptor"]["geometry_types"] == ["Polygon"]
+    assert {field["name"] for field in result["descriptor"]["fields"]} >= {"distance_m"}
+    assert result["descriptor"]["created_at"] == repo.store.get_run(
+        repo.get_task(state.id, task.id).run_id
+    ).created_at.isoformat()
+    assert api.get(f"/v1/projects/{state.id}").json() == saved
+
+
+def test_project_context_empty_and_unknown_project(api, repo):
+    state = project(repo)
+    assert api.get(f"/v1/projects/{state.id}/context").json() == state.model_dump(mode="json")
+    assert api.get("/v1/projects/missing-project/context").status_code == 404
+
+
+@pytest.mark.parametrize("failure,status", [("missing", 404), ("version", 409)])
+def test_project_context_rejects_unavailable_pinned_resource(api, repo, failure, status):
+    state = project(repo)
+    _, descriptor, _ = dataset_layer(repo, state.id)
+    before = repo.get_project(state.id).model_dump(mode="json")
+    with repo.store._connect() as connection:
+        if failure == "missing":
+            connection.execute("DELETE FROM datasets WHERE id=?", (descriptor.id,))
+        else:
+            descriptor.version = "replacement-version"
+            connection.execute("UPDATE datasets SET descriptor=? WHERE id=?", (
+                descriptor.model_dump_json(), descriptor.id,
+            ))
+    assert api.get(f"/v1/projects/{state.id}/context").status_code == status
+    assert api.get(f"/v1/projects/{state.id}").json() == before
+
+
 def test_layer_resource_version_rejected_without_project_mutation(api, repo):
     state = project(repo)
     layer, descriptor, _ = dataset_layer(repo, state.id)
@@ -505,7 +561,7 @@ def test_concurrent_runners_claim_one_task_only_once(repo):
     assert [event.status for event in repo.task_events(state.id, task.id)] == ["queued", "running"]
 
 
-def test_raster_task_layer_preserves_selected_band_two_preview(repo):
+def test_raster_task_layer_preserves_selected_band_two_preview(api, repo):
     import numpy as np
     from rasterio.transform import from_origin
     from app.raster_core import describe, encode
@@ -544,6 +600,18 @@ def test_raster_task_layer_preserves_selected_band_two_preview(repo):
     assert repo.get_project(state.id).revision == 3
     restarted = WorkspaceStore(Store(repo.store.path, recover_workflows=False))
     assert restarted.layer_content(state.id, completed.output_layer_id) == content
+    response = api.get(f"/v1/projects/{state.id}/context")
+    assert response.status_code == 200
+    layers = response.json()["layers"]
+    assert [layer["kind"] for layer in layers] == ["raster", "raster"]
+    assert [layer["resource"]["kind"] for layer in layers] == ["raster", "artifact"]
+    for layer in layers:
+        assert layer["descriptor"] == descriptor.model_dump(mode="json")
+        assert layer["descriptor"]["count"] == 2
+        assert [band["index"] for band in layer["descriptor"]["bands"]] == [1, 2]
+        assert [band["mean"] for band in layer["descriptor"]["bands"]] == [2.5, 25]
+        assert "pixels" not in layer and "pixels" not in layer["descriptor"]
+        assert "features" not in layer and "geojson" not in layer
 
 
 def test_idempotent_task_retry_survives_input_layer_deletion(api, repo):

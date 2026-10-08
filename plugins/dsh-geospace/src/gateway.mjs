@@ -1,0 +1,72 @@
+// Shared validation for the authenticated Host proxy and model-facing tools.
+const id = '[A-Za-z0-9-]{1,128}';
+const patterns = {
+  GET: [
+    /^\/health$/, /^\/v1\/(tools|modules|datasets|rasters|resources)$/,
+    new RegExp('^/v1/datasets/' + id + '(/features)?$'),
+    new RegExp('^/v1/artifacts/' + id + '(/assets/map[.]svg)?$'),
+    new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
+    new RegExp('^/v1/projects(/' + id + ')?$'),
+    new RegExp('^/v1/projects/' + id + '/context$'),
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/content$'),
+    new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
+  ],
+  POST: [
+    /^\/v1\/datasets$/, /^\/v1\/projects$/,
+    new RegExp('^/v1/projects/' + id + '/(layers|tasks)$'),
+    new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),
+  ],
+  PATCH: [new RegExp('^/v1/projects/' + id + '(/layers/' + id + ')?$')],
+  DELETE: [new RegExp('^/v1/projects/' + id + '/layers/' + id + '$')],
+};
+
+export function validateCall(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('request must be an object');
+  if (Object.keys(input).some(k => !['method', 'path', 'body'].includes(k))) throw new Error('unknown request property');
+  const method = input.method || 'GET';
+  const path = input.path;
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('%') || path.includes(String.fromCharCode(92))) throw new Error('invalid GIS path');
+  const url = new URL(path, 'http://gis.invalid');
+  if (url.hash || !patterns[method]?.some(p => p.test(url.pathname))) throw new Error('GIS operation is not exposed');
+  const allowedQuery = url.pathname.endsWith('/events') ? ['after'] : method === 'DELETE' ? ['revision'] : url.pathname.endsWith('/preview.png') ? ['band'] : [];
+  for (const [key, value] of url.searchParams) {
+    if (!allowedQuery.includes(key) || !/^\d{1,9}$/.test(value) || url.searchParams.getAll(key).length !== 1) throw new Error('invalid GIS query');
+  }
+  if (method === 'DELETE' && !url.searchParams.has('revision')) throw new Error('revision is required');
+  if (method === 'GET' || method === 'DELETE') {
+    if (input.body !== undefined) throw new Error('this operation has no body');
+  } else if (input.body !== undefined && (!input.body || typeof input.body !== 'object' || Array.isArray(input.body))) {
+    throw new Error('GIS body must be an object');
+  }
+  const encoded = input.body === undefined ? undefined : JSON.stringify(input.body);
+  if (encoded && Buffer.byteLength(encoded) > 6 * 1024 * 1024) throw new Error('GIS request exceeds 6 MiB');
+  return { method, path, encoded };
+}
+
+export function backendOrigin(value = 'http://127.0.0.1:8768') {
+  const url = new URL(value);
+  if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('C1 backendUrl must be a plain loopback HTTP origin');
+  return url.origin;
+}
+
+export function clientFor(value) {
+  const origin = backendOrigin(value);
+  async function reply(input, signal) {
+    const call = validateCall(input);
+    const response = await fetch(origin + call.path, {
+      method: call.method, body: call.encoded, signal,
+      headers: call.encoded ? { 'content-type': 'application/json' } : {}, redirect: 'error',
+    });
+    const media = response.headers.get('content-type') || 'application/octet-stream';
+    if (media.includes('json')) return { status: response.status, data: await response.json(), media_type: media };
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 32 * 1024 * 1024) throw new Error('GIS response exceeds 32 MiB');
+    return { status: response.status, data: bytes.toString('base64'), encoding: 'base64', media_type: media };
+  }
+  async function data(input, signal) {
+    const result = await reply(input, signal);
+    if (result.status >= 400) throw new Error('GIS ' + result.status + ': ' + JSON.stringify(result.data?.detail || 'request failed').slice(0, 500));
+    return result.data;
+  }
+  return { reply, data };
+}

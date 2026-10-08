@@ -52,6 +52,11 @@ def update_project(project_id: str, request: ProjectUpdate, repo: Repo):
     return call(repo.update_project, project_id, request)
 
 
+@router.get("/{project_id}/context")
+def context(project_id: str, repo: Repo):
+    return call(repo.project_context, project_id)
+
+
 @router.post("/{project_id}/layers", status_code=201)
 def add_layer(project_id: str, request: LayerCreate, repo: Repo):
     return call(repo.add_layer, project_id, request)

@@ -1,6 +1,6 @@
 # DSH插件路线与GIS核心范围
 
-版本V2.2，2026-10-07。用户明确只要求CCB的GIS核心功能；通用编程工作区不再是兼容门禁。DSH为优先技术验证宿主，尚未安装或装载GIS插件，不能把文档/源码接口当运行验收通过。
+版本V2.3，2026-10-08。用户明确只要求CCB的GIS核心功能；通用编程工作区不再是兼容门禁。DSH 0.2.0-rc.2已在隔离测试目录实际安装并装载GIS组合插件；认证代理/工具注册已验证，界面、真实主模型和完整生命周期门禁仍待验收。
 
 ## 当前必需范围
 
@@ -24,7 +24,7 @@
 | 后台任务 | 默认LocalJobRegistry为进程内实现；owner/service disposal取消关联工作 | GIS持久任务由独立核心管理，关闭UI/中止订阅不等于取消计算 |
 | MCP | 支持stdio与Streamable HTTP；当前不支持task-based execution | 可接入旧服务；长任务由GIS任务API受理、查询及取消 |
 
-依据：[官方架构](https://deepseek-harness.github.io/deepseek-harness/reference/)、[官方桌面](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md)、[UI Layout](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-layout/README.md)、[Sidebar](https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/sidebar-right)、[Client Modules](https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/client-modules)、[API Gateway](https://deepseek-harness.github.io/deepseek-harness/en/reference/api-gateway)、[Jobs](https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/jobs)、[MCP](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/mcp.md)。本文是设计判断；界面嵌入、插件构建、模型和GIS执行尚待运行验证。
+依据：[官方架构](https://deepseek-harness.github.io/deepseek-harness/reference/)、[官方桌面](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md)、[UI Layout](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-layout/README.md)、[Sidebar](https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/sidebar-right)、[Client Modules](https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/client-modules)、[API Gateway](https://deepseek-harness.github.io/deepseek-harness/en/reference/api-gateway)、[Jobs](https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/jobs)、[MCP](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/mcp.md)。插件构建、实际宿主加载、公开工具编译与认证代理已验证；工作台浏览器验收和真实模型执行仍待完成。
 
 ## 模块边界与交付
 
@@ -62,4 +62,4 @@ C1通过才把DSH宿主记作实现已接入；接口缺口先用公开扩展解
 
 主要拟研究贡献仍为“地理语义约束的跨引擎任务契约”和“数据位置与终端能力联合调度”；Jev候选排序为辅助。DSH的插件架构、Agent循环、UI框架属于复用基础，不宣称为本项目原创。宿主多平台不等于GIS环境已跨平台验收；手机实机按用户要求后置。
 
-本次交付是范围与路线修订，旧GIS源码/用户配置未改动，没有安装依赖、读取凭据或执行DSH/GIS算法。
+2026-10-07范围修订未运行宿主；2026-10-08已新增插件源码、实际安装和装载隔离DSH测试宿主。用户真实配置/凭据未读取或修改。详见[DSH接入验收](阶段C1-DSH插件接入验收.md)。

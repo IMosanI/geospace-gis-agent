@@ -161,6 +161,14 @@ class WorkspaceStore:
             self._save_project(c, project)
         return project
 
+    def project_context(self, project_id):
+        project = self.get_project(project_id)
+        result = project.model_dump(mode="json")
+        for layer in result["layers"]:
+            info = self.resource_info(ResourceRef.model_validate(layer["resource"]))
+            layer.update(kind=info["kind"], descriptor=info["descriptor"])
+        return result
+
     def layer_content(self, project_id, layer_id):
         project = self.get_project(project_id)
         layer = next((l for l in project.layers if l.id == layer_id), None)
