@@ -126,7 +126,7 @@ def resolve_source(store, reference: DataRef):
     return descriptor, collection, {**reference.model_dump(), "version": descriptor.version}
 
 
-def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure=False):
+def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure=False, implementation_id=None):
     """One validated handler path shared by runs and workflows."""
     from shapely.errors import GEOSException
     from pyproj.exceptions import ProjError
@@ -134,8 +134,10 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
     if registration is None:
         raise ToolError("unknown tool_id", 404)
     data = registration.model.model_validate(raw_input)
+    from .implementations import choose
+    handler, selected_implementation = choose(tool_id, implementation_id, registration.handler, data)
     record = RunRecord(id=str(uuid4()), status="succeeded", tool_id=tool_id,
-                       tool_version=registration.spec.version, prompt=prompt,
+                       tool_version=registration.spec.version, implementation_id=selected_implementation, prompt=prompt,
                        created_at=datetime.now(timezone.utc), context=context, input=raw_input)
     staged = None
     try:
@@ -146,7 +148,7 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
                 record.sources.append(resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))[2])
         if getattr(data,'dataset_id',None) is not None:
             record.sources.append(resolve_source(store,DataRef(kind='dataset',id=data.dataset_id))[2])
-        result = registration.handler(data, store)
+        result = handler(data, store)
         staged = result if isinstance(result,StagedResult) else StagedResult(*result)
         artifact, sources = staged.artifact, staged.sources
         record.sources = sources
@@ -177,7 +179,7 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
             if 'map.svg' not in staged.assets: raise ValueError('map layout requires a generated SVG')
             artifact['download_url']='/v1/artifacts/'+artifact_id+'/assets/map.svg'
         metadata = artifact.setdefault("metadata", {})
-        metadata.update(tool_id=tool_id, tool_version=registration.spec.version, sources=sources)
+        metadata.update(tool_id=tool_id, tool_version=registration.spec.version, sources=sources, implementation_id=selected_implementation)
         import json
         from .data import MAX_DATASET_BYTES
         from .json_values import validate_web_json_numbers

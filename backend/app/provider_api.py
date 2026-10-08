@@ -1,0 +1,30 @@
+"""Provider catalog is distinct from validated executable logical tools."""
+from fastapi import APIRouter, HTTPException
+from .registry import ToolError
+from .implementations import list_implementations
+from .providers import qgis
+
+router = APIRouter(prefix="/v1")
+
+@router.get("/implementations")
+def implementations():
+    return {"implementations": list_implementations()}
+
+@router.get("/providers")
+def providers():
+    return {"providers": [{"id": "python", "available": True}, {"id": "qgis", "available": qgis.executable() is not None,
+        "catalog_path": "/v1/providers/qgis/algorithms", "catalog_is_execution_proof": False}]}
+
+@router.get("/providers/qgis/algorithms")
+def algorithms():
+    try:
+        return qgis.catalog()
+    except ToolError as error:
+        raise HTTPException(error.status_code, str(error)) from error
+
+@router.get("/providers/qgis/algorithms/{identifier}")
+def algorithm(identifier: str):
+    try:
+        return qgis.algorithm_help(identifier)
+    except ToolError as error:
+        raise HTTPException(error.status_code, str(error)) from error

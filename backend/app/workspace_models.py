@@ -112,6 +112,7 @@ class TaskCreate(StrictModel):
 
     request_key: Identifier
     tool_id: Identifier
+    implementation_id: Identifier | None = None
     input: dict[str, Any]
     context: GeoContext = Field(default_factory=GeoContext)
     prompt: str | None = Field(default=None, max_length=2000)

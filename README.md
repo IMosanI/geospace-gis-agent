@@ -126,3 +126,6 @@ npm run preview -- --host 127.0.0.1 --port 5174
 ```
 
 打开 http://localhost:5174/ 。生产构建注册应用外壳service worker，只缓存应用资源，不缓存/v1、用户数据或像元。PWA的manifest与图标已提供，实际安装、离线启动、升级和手机实机尚未验证。
+
+
+DSH组合插件位于plugins/dsh-geospace，独立GIS服务仍可由Web/API访问。QGIS真实目录、算法参数与米制缓冲第二实现已接入；安装和范围见[插件说明](plugins/dsh-geospace/README.md)及[QGIS增量验收](docs/阶段C2-QGIS目录与双引擎缓冲验收.md)。运行数据/认证信息不进入Git，完整主模型/UI/跨端验收仍在推进。

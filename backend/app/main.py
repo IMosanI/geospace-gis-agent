@@ -34,6 +34,8 @@ async def lifespan(_app):
 
 app = FastAPI(title="Cross-platform GIS Agent", version="0.4.0", lifespan=lifespan)
 app.include_router(workspace_router)
+from .provider_api import router as provider_router
+app.include_router(provider_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],

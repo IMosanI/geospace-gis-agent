@@ -20,3 +20,8 @@ test('body/method/query limits preserve cancellation and revision semantics', ()
   assert.throws(() => validateCall({ path: '/health', body: {} }));
   assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects', body: { name: 'x'.repeat(6 * 1024 * 1024) } }));
 });
+
+test('installed QGIS metadata and implementations are exposed without enabling arbitrary algorithms', () => {
+  for (const path of ['/v1/providers', '/v1/implementations', '/v1/providers/qgis/algorithms', '/v1/providers/qgis/algorithms/native:buffer']) assert.equal(validateCall({ path }).path, path);
+  for (const call of [{ method: 'POST', path: '/v1/providers/qgis/algorithms/native:buffer', body: {} }, { path: '/v1/providers/qgis/algorithms/native:buffer&calc.exe' }, { path: '/v1/providers/qgis/algorithms/../script.py' }]) assert.throws(() => validateCall(call));
+});

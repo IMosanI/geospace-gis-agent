@@ -64,15 +64,24 @@ export function apply(ctx, config = {}) {
       if (a.tool_id) {
         const found = tools.find(t => t.id === a.tool_id);
         if (!found) throw new Error('GIS tool is unavailable');
-        return found;
+        const { implementations } = await api.data({ path: '/v1/implementations' }, signal);
+        return { ...found, implementations: implementations.filter(i => i.tool_id === found.id) };
       }
       const words = (a.search || '').toLowerCase().split(/\s+/).filter(Boolean);
       return { tools: tools.filter(t => words.every(w => (t.id + ' ' + t.name + ' ' + t.description).toLowerCase().includes(w))).slice(0, 30).map(({ input_schema, ...t }) => t) };
     });
+  tool('gis_qgis_tools', 'Discover installed QGIS Processing algorithms or read exact parameters. Catalog-only entries are not validated logical implementations and cannot be sent to gis_run as invented tool IDs. Currently native:buffer is registered as vector.buffer with implementation qgis; require a source layer and metric units.',
+    { search: text('Filter installed name/id/group.', false), algorithm_id: text('Exact installed algorithm ID to inspect.', false) }, async (a, signal) => {
+      if (a.algorithm_id) return api.data({ path: '/v1/providers/qgis/algorithms/' + a.algorithm_id }, signal);
+      const catalog = await api.data({ path: '/v1/providers/qgis/algorithms' }, signal);
+      const words = (a.search || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const algorithms = catalog.algorithms.filter(t => words.every(w => (t.id + ' ' + t.name + ' ' + t.group).toLowerCase().includes(w)));
+      return { ...catalog, algorithms: algorithms.slice(0, 80), matching_count: algorithms.length, truncated: algorithms.length > 80 };
+    });
   tool('gis_run', 'Submit a validated GIS task. Inspect gis_tools schema and gis_context first; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Ask for missing semantics. Jev is not required.',
-    { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching the inspected tool schema.' }, output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false) },
+    { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching the inspected tool schema.' }, implementation_id: text('Optional registered implementation from gis_tools; omit for default Python.', false), output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false) },
     async (a, signal) => {
-      const task = await api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/tasks', body: { request_key: a.request_key || randomUUID(), tool_id: a.tool_id, input: a.input, ...(a.output_name ? { output_name: a.output_name } : {}) } }, signal);
+      const task = await api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/tasks', body: { request_key: a.request_key || randomUUID(), tool_id: a.tool_id, input: a.input, ...(a.implementation_id ? { implementation_id: a.implementation_id } : {}), ...(a.output_name ? { output_name: a.output_name } : {}) } }, signal);
       return waitTask(api, a.project_id, task.id, signal, 20);
     });
   tool('gis_task', 'Observe, wait for or cancel an existing GIS task. Closing the map or stopping this observation does not cancel computation; use action cancel explicitly.',

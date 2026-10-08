@@ -26,3 +26,23 @@ export async function download(path: string, name: string) {
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+const names: Record<string, [string, string]> = {
+  'vector.buffer': ['缓冲区', '按米或千米建立周边范围，可选择融合重叠区域。'],
+  'vector.query': ['空间与属性查询', '按字段条件或地图范围筛选要素。'],
+  'vector.intersection': ['区域裁剪', '用多边形区域裁剪另一个矢量图层。'],
+  'data.describe': ['矢量数据概览', '查看要素数量、字段、范围和来源。'],
+  'raster.describe': ['栅格数据概览', '查看波段、像元大小、范围和坐标系。'],
+  'raster.ndvi': ['NDVI植被指数', '选择红光和近红外波段计算植被指数。'],
+  'raster.threshold': ['栅格阈值筛选', '按指定阈值选出像元区域。'],
+  'raster.clip': ['栅格区域裁剪', '按地理范围裁剪栅格。'],
+  'raster.stats': ['波段统计', '统计有效像元的最小值、最大值和均值。'],
+  'raster.points': ['栅格转点', '将有效像元转换为带数值的点要素。'],
+  'raster.reproject': ['栅格重投影', '将栅格转换到指定坐标参考系。'],
+  'insar.describe': ['InSAR成果概览', '核对形变单位、视线方向与参考基准。'],
+  'insar.normalize': ['InSAR单位规范化', '按明确的单位和方向约定规范形变成果。'],
+  'insar.anomaly': ['InSAR异常区域', '提取超过形变阈值的区域。'],
+  'map.compose': ['专题地图', '生成包含标题、图例、比例尺和指北针的SVG地图。'],
+};
+export const toolName = (tool: Tool) => names[tool.id]?.[0] || tool.name;
+export const toolDescription = (tool: Tool) => names[tool.id]?.[1] || tool.description;

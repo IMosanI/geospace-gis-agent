@@ -201,7 +201,11 @@ class WorkspaceStore:
         c.execute("INSERT INTO gis_task_events(task_id,event) VALUES (?,?)", (task.id, canonical(event)))
 
     def create_task(self, project_id, request):
-        request_hash = version(request.model_dump(mode="json", exclude={"request_key"}))
+        canonical_request = request.model_dump(mode="json", exclude={"request_key"})
+        # Preserve pre-implementation retry hashes across service upgrades.
+        if canonical_request.get("implementation_id") in (None, "python"):
+            canonical_request.pop("implementation_id", None)
+        request_hash = version(canonical_request)
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
             project = self._project(c, project_id)
@@ -214,6 +218,8 @@ class WorkspaceStore:
             if registration is None:
                 raise ToolError("unknown tool_id", 404)
             data = registration.model.model_validate(request.input)
+            from .implementations import choose
+            choose(request.tool_id, request.implementation_id, registration.handler, data)
             # Layer/resource membership is explicit, never inferred from another project.
             allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
             for slot in registration.reference_slots:

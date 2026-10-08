@@ -148,6 +148,7 @@ class RunRecord(StrictModel):
     context: GeoContext
     input: dict[str, Any] | None = None
     tool_version: str | None = None
+    implementation_id: str | None = None
     sources: list[dict[str, Any]] = Field(default_factory=list)
 
 
