@@ -16,4 +16,5 @@ def module_definitions():
     from ..terrain_tools import module_definition as terrain_module
     from ..spectral_tools import module_definition as spectral_module
     from ..qgis_processing import module_definition as qgis_module
-    return [vector_module(), catalog_module(), *raster_modules(), map_module(), terrain_module(), spectral_module(), qgis_module()]
+    from ..database import module_definition as database_module
+    return [database_module(), vector_module(), catalog_module(), *raster_modules(), map_module(), terrain_module(), spectral_module(), qgis_module()]

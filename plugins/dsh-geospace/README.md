@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。然后通过DSH公开CLI安装生成的tar包：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.9.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.10.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -33,10 +33,22 @@ DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格�
 
 已验证插件实际装载、公开defineTool编译、匿名请求401/认证请求200、路径限制及metadata上下文，真实GIS缓冲区由独立任务服务完成。自动测试与打包通过。
 
-应用内浏览器目前阻止本地测试地址，因此GIS工作台视觉和交互验收尚未完成。主模型真实自然语言执行、插件禁用/重装生命周期、桌面及手机实机也未计作通过。工具参数面板正在补全，当前尚未迁移全部CCB GIS功能；QGIS目录和米制缓冲双实现已接入；其余算法、完整制图、数据库等继续逐项接入。
+应用内浏览器目前阻止本地测试地址，因此GIS工作台视觉和交互验收尚未完成。主模型真实自然语言执行、插件禁用/重装生命周期、桌面及手机实机也未计作通过。工具参数面板正在补全，当前尚未迁移全部CCB GIS功能；QGIS目录和米制缓冲双实现已接入；制图、受控通用QGIS与PostGIS已接入；复杂算法参数、GeoServer与其余GIS行为继续逐项补齐。
 
 Cartography: map.thematic / map.raster expose classified vector and calibrated raster layouts, four formats, offline Natural Earth context and project-owned overlays. Map previews and downloads stay behind the authenticated gateway. CJK labels require an installed font; no system fonts are redistributed.
 
 QGIS Processing: installed native algorithm help supplies controlled parameter windows. qgis.run binds current project vector/raster resources and returns typed spatial results; scripts/expressions/database/file parameters are not implicitly enabled. Catalog counts remain metadata counts.
 
 When a local port is occupied, launch the dedicated GIS service on a free loopback port and set GEOSPACE_BACKEND_URL for the DSH process. This explicit environment override passes the same loopback-origin validation; it does not grant remote proxy access.
+
+## PostGIS 数据库
+
+工作台“数据库”打开独立窗口：新建/重新连接、断开、刷新和搜索空间表、字段/主键/SRID/范围、只读 SQL 与空间导入。密码只在 GIS 服务父进程内存保存，服务重启后需重新连接；不进入 Task、Run、Agent 上下文、前端持久存储或 Git。主模型仅引用工程拥有的 connection ID，使用 db.status/db.tables/db.table_info/db.query/db.export。
+
+默认只接受本地主机，远程数据库由服务进程 GEOSPACE_DB_HOSTS 显式列出主机名；请使用只读数据库账号。重连保留连接 ID 和数据库身份，改变主机/库/账号/SSL 模式请新建连接，避免排队任务指向其他库。原型不管理数据库建表、写入或账号授权。
+
+查询限定单条 SELECT，常用聚合/空间函数和受限类型转换，禁止写 CTE、系统表、锁、外部函数及多语句；不代表完整 SQL 或数据库操作系统沙箱。事务只读、5秒语句/1秒锁等待，单结果2MiB，查询最多1000行、空间导入最多10000要素；达到行数上限会明确标记截断。带重复列名的查询需要别名。
+
+空间导入变换为WGS84并生成持久图层，记录连接版本与结果快照hash。未知SRID需要显式提供原始坐标系，混合SRID拒绝导入。目前仅选择单个注册空间列的表；外部认证、多空间列选择和大规模流式导入另行验收。返回GeoJSON采用下载资产，不要求模型填写服务器任意文件路径。
+
+开发者可用两个私有测试配置运行真实PostGIS回归：GEOSPACE_TEST_POSTGIS_ADMIN_CONFIG、GEOSPACE_TEST_POSTGIS_CONFIG；测试只允许名称以geospace_test开头的隔离数据库。CI自建PostGIS服务及只读角色，不读取用户数据库配置。

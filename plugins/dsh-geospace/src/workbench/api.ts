@@ -30,6 +30,11 @@ export async function download(path: string, name: string) {
 }
 
 const names: Record<string, [string, string]> = {
+  'db.status':['数据库连接状态','查看当前工程连接是否需要重新启用。'],
+  'db.tables':['浏览空间表','查看 PostGIS 空间表及几何类型和坐标系。'],
+  'db.table_info':['空间表信息','查看字段、主键、行数和空间范围。'],
+  'db.query':['数据库只读查询','使用 SQL 和 PostGIS 函数进行受限查询。'],
+  'db.export':['空间表导入地图','筛选空间数据并作为新的地图图层加入工程。'],
   'qgis.run': ['QGIS 通用算法', '从本机工具库选择算法，打开实际参数窗口并保存空间成果。'],
   'raster.index': ['归一化光谱指数', '选择NDVI、NDWI或NDBI，并明确正向和减去的谱段。'],
   'terrain.describe': ['DEM高程概览', '核对高程单位、有效值与地面分辨率。'],

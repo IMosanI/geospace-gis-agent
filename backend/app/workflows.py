@@ -26,6 +26,7 @@ def compile_workflow(graph: WorkflowRequest, store):
         registration = get_registration(node.tool_id)
         if registration is None:
             raise ValueError("unknown tool_id: " + node.tool_id)
+        if registration.provider=="postgis":raise ValueError("database operations require the project task API; import their snapshot before a legacy workflow")
         registrations[node.id] = registration
         deps = set(node.depends_on)
         if len(deps) != len(node.depends_on):

@@ -8,3 +8,5 @@ rasterio==1.5.2
 pyogrio==0.13.0
 matplotlib==3.11.2
 mapclassify==2.11.0
+psycopg[binary]==3.3.6
+sqlglot==30.21.0

@@ -1,0 +1,9 @@
+import React from 'react';
+export function DatabaseResult({artifact}:{artifact:any}) {
+ if(artifact.type==='FeatureCollection')return <p>已导入 {artifact.features.length} 个空间要素。{artifact.metadata?.truncated?'达到导入上限，剩余要素未读取。':''}</p>;
+ if(artifact.rows)return <><p>{artifact.returned_rows} 行查询结果{artifact.truncated?' · 达到查询上限，结果已截断':''}</p><div className="gs-db-result"><table><thead><tr>{artifact.columns.map((name:string)=><th key={name}>{name}</th>)}</tr></thead><tbody>{artifact.rows.slice(0,200).map((row:any,i:number)=><tr key={i}>{artifact.columns.map((name:string)=><td key={name}>{row[name]===null?'NULL':typeof row[name]==='object'?JSON.stringify(row[name]):String(row[name]??'')}</td>)}</tr>)}</tbody></table></div>{artifact.rows.length>200&&<p className="gs-muted">窗口显示前 200 行，完整结果可在任务记录中下载。</p>}</>;
+ if(artifact.tables)return <div className="gs-db-result"><table><thead><tr><th>空间表</th><th>几何</th><th>SRID</th></tr></thead><tbody>{artifact.tables.map((row:any,i:number)=><tr key={i}><td>{row.schema_name}.{row.table_name}</td><td>{row.type}</td><td>{row.srid||'未知'}</td></tr>)}</tbody></table></div>;
+ if(artifact.table){const info=artifact.table;return <><p>{info.schema_name}.{info.table_name} · {info.row_count} 行 · {info.type} · SRID {info.srid||'未知'}</p><p className="gs-muted">WGS84 范围：{info.bounds?info.bounds.map((v:number)=>v.toFixed(5)).join(', '):'暂无可用范围'}</p><div className="gs-db-result"><table><thead><tr><th>字段</th><th>类型</th><th>允许空值</th></tr></thead><tbody>{info.fields.map((f:any)=><tr key={f.column_name}><td>{f.column_name}{info.primary_keys?.includes(f.column_name)?' [PK]':''}</td><td>{f.udt_name}</td><td>{f.is_nullable==='YES'?'是':'否'}</td></tr>)}</tbody></table></div></>;}
+ if(artifact.connection)return <p>{artifact.connection.name} · {artifact.connection.connected?'已连接':'需要重新连接'} · PostGIS {artifact.connection.postgis_version}</p>;
+ return <p className="gs-muted">暂无表格结果。</p>;
+}

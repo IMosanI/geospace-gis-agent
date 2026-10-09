@@ -46,6 +46,7 @@ class Registration:
     reference_types: dict[str,str] = field(default_factory=dict)
     eligibility_context: Callable | None = None
     reference_lists: tuple[str, ...] = ()
+    provider: str = "python"
 
 
 def iter_references(registration,data):
@@ -80,6 +81,11 @@ def resolve_raster(store,reference):
 
 
 def resolve_reference(store,reference,kind='geometry'):
+    if kind=='connection':
+        from .database.storage import get
+        if reference.kind!='connection':raise ToolError('reference must be a database connection')
+        record=get(store,reference.id,getattr(store,'project_id',None))
+        return record,None,{'kind':'connection','id':record['id'],'version':record['version'],'provider':'postgis'}
     return resolve_raster(store,reference) if kind=='raster' else resolve_source(store,reference)
 
 

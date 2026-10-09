@@ -20,6 +20,7 @@ class TaskRunner:
         self._stop = threading.Event()
         self._thread = None
         self._start_lock = threading.Lock()
+        self._broker = None
 
     def start(self):
         with self._start_lock:
@@ -73,6 +74,14 @@ class TaskRunner:
                         backend = str(Path(__file__).resolve().parents[1])
                         env["PYTHONPATH"] = backend + os.pathsep + env.get("PYTHONPATH", "")
                         try:
+                            from .registry import get_registration
+                            registration=get_registration(task.request.tool_id)
+                            if registration is not None and registration.provider=="postgis":
+                                if self._broker is None:
+                                    from .database.broker import DatabaseBroker
+                                    self._broker=DatabaseBroker(self.repository)
+                                env["GEOSPACE_TASK_BROKER"]=self._broker.origin
+                            else:env.pop("GEOSPACE_TASK_BROKER",None)
                             process = subprocess.Popen([sys.executable, "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
                                 cwd=backend, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=os.name == "posix")
@@ -101,6 +110,8 @@ class TaskRunner:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=6)
+        if self._broker is not None:
+            self._broker.stop();self._broker=None
 
 
 _runners = {}

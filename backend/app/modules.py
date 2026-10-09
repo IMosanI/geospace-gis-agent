@@ -41,6 +41,7 @@ class ModuleManager:
         if manifest.id in manifest.dependencies or len(manifest.dependencies) != len(set(manifest.dependencies)):
             raise ValueError("invalid module dependencies")
         for item in definition.registrations:
+            if not identifier.fullmatch(item.provider):raise ValueError("invalid implementation provider")
             if item.spec.id in {"unsupported", "sources", "workflow", "toolbox"}:
                 raise ValueError("tool ID is reserved")
             if not callable(item.handler) or not isinstance(item.model, type) or not issubclass(item.model, registry.BaseModel):
@@ -62,7 +63,7 @@ class ModuleManager:
                 raise ValueError("invalid registration callback")
             if not item.spec.output_kind or len(item.spec.output_kind.split("|")) != len(set(item.spec.output_kind.split("|"))) or set(item.spec.output_kind.split("|")) - {"Feature", "FeatureCollection", "DatasetSummary", "RasterResult", "MapLayout"}:
                 raise ValueError("unsupported output contract")
-        if any(set(item.reference_types)-set((*item.reference_slots,*item.reference_lists)) or set(item.reference_types.values())-{'geometry','raster'} for item in definition.registrations):
+        if any(set(item.reference_types)-set((*item.reference_slots,*item.reference_lists)) or set(item.reference_types.values())-{'geometry','raster','connection'} for item in definition.registrations):
             raise ValueError('invalid declared reference types')
         proposed = {**self.definitions, manifest.id: definition}
         self._validate_graph(proposed, require_known=False)

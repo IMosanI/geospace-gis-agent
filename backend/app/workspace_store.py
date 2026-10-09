@@ -37,6 +37,7 @@ class WorkspaceStore:
         self.store = store
         with store._connect() as c:
             c.executescript("""
+                CREATE TABLE IF NOT EXISTS gis_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_tasks (
                     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES gis_projects(id),
@@ -211,6 +212,9 @@ class WorkspaceStore:
         for layer in result["layers"]:
             info = self.resource_info(ResourceRef.model_validate(layer["resource"]))
             layer.update(kind=info["kind"], descriptor=info["descriptor"])
+        from .database.storage import list_connections
+        from .database.manager import manager_for
+        result["connections"]=[{**item,"connected":manager_for(self.store).connected(item["id"])} for item in list_connections(self.store,project_id)]
         return result
 
     def layer_content(self, project_id, layer_id):
@@ -266,6 +270,7 @@ class WorkspaceStore:
             choose(request.tool_id, request.implementation_id, registration.handler, data)
             # Layer/resource membership is explicit, never inferred from another project.
             allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
+            allowed.update(("connection",row[0]) for row in c.execute("SELECT id FROM gis_connections WHERE project_id=?",(project_id,)).fetchall())
             from .registry import iter_references
             for slot,ref in iter_references(registration,data):
                 if (ref.kind,ref.id) not in allowed:
