@@ -30,6 +30,7 @@ export async function download(path: string, name: string) {
 }
 
 const names: Record<string, [string, string]> = {
+  'qgis.run': ['QGIS 通用算法', '从本机工具库选择算法，打开实际参数窗口并保存空间成果。'],
   'raster.index': ['归一化光谱指数', '选择NDVI、NDWI或NDBI，并明确正向和减去的谱段。'],
   'terrain.describe': ['DEM高程概览', '核对高程单位、有效值与地面分辨率。'],
   'terrain.slope': ['DEM坡度', '按真实地面距离计算角度或百分比坡度。'],

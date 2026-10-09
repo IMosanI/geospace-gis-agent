@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。然后通过DSH公开CLI安装生成的tar包：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.7.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.9.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -36,3 +36,7 @@ DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格�
 应用内浏览器目前阻止本地测试地址，因此GIS工作台视觉和交互验收尚未完成。主模型真实自然语言执行、插件禁用/重装生命周期、桌面及手机实机也未计作通过。工具参数面板正在补全，当前尚未迁移全部CCB GIS功能；QGIS目录和米制缓冲双实现已接入；其余算法、完整制图、数据库等继续逐项接入。
 
 Cartography: map.thematic / map.raster expose classified vector and calibrated raster layouts, four formats, offline Natural Earth context and project-owned overlays. Map previews and downloads stay behind the authenticated gateway. CJK labels require an installed font; no system fonts are redistributed.
+
+QGIS Processing: installed native algorithm help supplies controlled parameter windows. qgis.run binds current project vector/raster resources and returns typed spatial results; scripts/expressions/database/file parameters are not implicitly enabled. Catalog counts remain metadata counts.
+
+When a local port is occupied, launch the dedicated GIS service on a free loopback port and set GEOSPACE_BACKEND_URL for the DSH process. This explicit environment override passes the same loopback-origin validation; it does not grant remote proxy access.

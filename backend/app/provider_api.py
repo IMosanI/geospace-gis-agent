@@ -25,6 +25,13 @@ def algorithms():
 @router.get("/providers/qgis/algorithms/{identifier}")
 def algorithm(identifier: str):
     try:
-        return qgis.algorithm_help(identifier)
+        help=qgis.algorithm_help(identifier)
+        from .qgis_processing.contract import compile_contract
+        help={**help,'geospace_execution':compile_contract(help)}
+        from .registry import get_registration
+        if get_registration('qgis.run') is None:
+            help['geospace_execution'].update(supported=False,status='catalog_only')
+            help['geospace_execution']['reasons'].append('QGIS execution module is disabled')
+        return help
     except ToolError as error:
         raise HTTPException(error.status_code, str(error)) from error

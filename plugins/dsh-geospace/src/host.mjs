@@ -13,7 +13,7 @@ const text = (description, required = true) => ({ type: 'string', description, .
 const project = text('The project ID obtained from gis_projects. Never invent IDs.');
 
 export function apply(ctx, config = {}) {
-  const api = clientFor(config.backendUrl);
+  const api = clientFor(process.env.GEOSPACE_BACKEND_URL || config.backendUrl);
   ctx.connection.fetch.register({
     path: '/api/geospace/request', methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
@@ -70,7 +70,7 @@ export function apply(ctx, config = {}) {
       const words = (a.search || '').toLowerCase().split(/\s+/).filter(Boolean);
       return { tools: tools.filter(t => words.every(w => (t.id + ' ' + t.name + ' ' + t.description).toLowerCase().includes(w))).slice(0, 30).map(({ input_schema, ...t }) => t) };
     });
-  tool('gis_qgis_tools', 'Discover installed QGIS Processing algorithms or read exact parameters. Catalog-only entries are not validated logical implementations and cannot be sent to gis_run as invented tool IDs. Currently native:buffer is registered as vector.buffer with implementation qgis; require a source layer and metric units.',
+  tool('gis_qgis_tools', 'Discover installed QGIS Processing algorithms or read exact parameters. Inspect geospace_execution in algorithm help. If supported, call gis_run tool_id qgis.run implementation qgis with its exact resource bindings and parameters. Parameter readiness is not proof that every catalog entry has been experimentally validated. Native:buffer also has a dedicated vector.buffer metric implementation.',
     { search: text('Filter installed name/id/group.', false), algorithm_id: text('Exact installed algorithm ID to inspect.', false) }, async (a, signal) => {
       if (a.algorithm_id) return api.data({ path: '/v1/providers/qgis/algorithms/' + a.algorithm_id }, signal);
       const catalog = await api.data({ path: '/v1/providers/qgis/algorithms' }, signal);
