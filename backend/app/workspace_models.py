@@ -27,6 +27,13 @@ class MapView(StrictModel):
     center: tuple[float, float] = (104.07, 30.67)
     zoom: float = Field(default=9, ge=0, le=24, strict=True)
     basemap: Literal["blank", "osm"] = "osm"
+    crs: str = "EPSG:3857"
+
+    @field_validator("crs")
+    @classmethod
+    def projection(cls, value):
+        from .projection_api import projection_info
+        return projection_info(value)["code"]
 
     @field_validator("center", mode="before")
     @classmethod

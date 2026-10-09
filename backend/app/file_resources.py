@@ -19,17 +19,17 @@ from pyogrio import raw
 from pyproj import CRS, Transformer
 import rasterio
 from rasterio.io import MemoryFile
-from shapely import from_wkb
+from shapely import from_wkb, make_valid
 from shapely.geometry import mapping
 from shapely.ops import transform
 
-from .data import MAX_FEATURES, describe_collection
+from .data import MAX_FEATURES, GEOMETRY_TYPES, describe_collection
 from .geometry import checked_collection
 from .raster_core import MAX_BANDS, MAX_CELLS, MAX_PIXELS, checked_tiff_blocks, describe as describe_raster
 from .registry import ToolError
 
-MAX_FILE_BYTES = 4 * 1024 * 1024
-MAX_REQUEST_BYTES = 6 * 1024 * 1024
+MAX_FILE_BYTES = 16 * 1024 * 1024
+MAX_REQUEST_BYTES = 24 * 1024 * 1024
 VECTOR = {'.geojson', '.json', '.gpkg', '.kml', '.gml', '.gpx', '.fgb', '.zip'}
 RASTER = {'.tif', '.tiff', '.img', '.jp2', '.dem', '.asc'}
 # This service does not fetch remote schemas or decode executable VRT pixels.
@@ -40,11 +40,30 @@ def decode_upload(request):
     name = request.filename
     if not name or len(name) > 200 or name != Path(name).name or any(c in name for c in (chr(92), '/', ':', chr(0))) or any(ord(c) < 32 for c in name):
         raise ToolError('filename must be a plain file name')
+    if request.components is not None:
+        if request.content_base64 or Path(request.filename).suffix.lower() != '.zip':
+            raise ToolError('Shapefile components require an empty ZIP upload envelope')
+        output = BytesIO()
+        total = 0
+        with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as archive:
+            for component in sorted(request.components, key=lambda item: item.filename.casefold()):
+                if len(component.content_base64) > (MAX_FILE_BYTES + 2) // 3 * 4:
+                    raise ToolError('Shapefile components exceed 16 MiB', 413)
+                try:
+                    part = base64.b64decode(component.content_base64, validate=True)
+                except (ValueError, binascii.Error) as error:
+                    raise ToolError('file content must be valid base64') from error
+                total += len(part)
+                if not part or total > MAX_FILE_BYTES:
+                    raise ToolError('empty or oversized Shapefile components', 413)
+                archive.writestr(zipfile.ZipInfo(component.filename, date_time=(1980, 1, 1, 0, 0, 0)), part)
+        blob = output.getvalue()
+        return '.zip', blob
     suffix = Path(name).suffix.lower()
     if suffix not in VECTOR | RASTER:
         raise ToolError('supported files: GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile ZIP, TIFF/IMG/JP2/DEM/ASC')
     if len(request.content_base64) > (MAX_FILE_BYTES + 2) // 3 * 4:
-        raise ToolError('file exceeds 4 MiB', 413)
+        raise ToolError('file exceeds 16 MiB', 413)
     try:
         blob = base64.b64decode(request.content_base64, validate=True)
     except (ValueError, binascii.Error) as error:
@@ -114,15 +133,18 @@ def vector_path(suffix, blob):
                     name = member.filename
                     relative = PurePosixPath(name)
                     mode = member.external_attr >> 16
-                    if relative.is_absolute() or len(relative.parts) != 1 or any(c in name for c in (chr(92), ':', chr(0))) or name in ('.','..') or stat.S_ISLNK(mode) or member.is_dir() or member.flag_bits & 1:
+                    if relative.is_absolute() or len(relative.parts) != 1 or any(c in name for c in (chr(92), ':', chr(0))) or name in ('.','..') or stat.S_ISLNK(mode) or member.is_dir() or member.flag_bits & 1 or len(name) > 200 or any(ord(c) < 32 for c in name):
                         raise ToolError('archive must contain regular Shapefile components at its root')
                     key = name.casefold()
-                    if key in seen or relative.suffix.lower() not in {'.shp','.shx','.dbf','.prj','.cpg','.qix','.sbn','.sbx'}:
+                    if key in seen or relative.suffix.lower() not in {'.shp','.shx','.dbf','.prj','.cpg','.qix','.sbn','.sbx','.qpj'}:
                         raise ToolError('duplicate or unsupported archive component')
                     seen.add(key); paths.append(root / name)
                 shp = [p for p in paths if p.suffix.lower() == '.shp']
-                if len(shp) != 1 or not {'.shx','.dbf'}.issubset({p.suffix.lower() for p in paths if p.stem.casefold() == shp[0].stem.casefold()}):
-                    raise ToolError('ZIP must include one Shapefile with matching SHX/DBF')
+                if len(shp) != 1:
+                    raise ToolError('Select exactly one .shp and its matching .shx/.dbf components')
+                missing = {'.shx','.dbf'} - {p.suffix.lower() for p in paths if p.stem.casefold() == shp[0].stem.casefold()}
+                if missing:
+                    raise ToolError('Shapefile is missing matching components: ' + ', '.join(sorted(missing)))
                 if any(p.stem.casefold() != shp[0].stem.casefold() for p in paths):
                     raise ToolError('ZIP components must belong to the same Shapefile')
                 extracted = 0
@@ -161,17 +183,19 @@ def selected_layer(path, requested):
     return requested
 
 
-def resolve_crs(actual, supplied):
+def resolve_crs(actual, supplied, override=False):
     try:
-        known = CRS.from_user_input(actual) if actual else None
         chosen = CRS.from_user_input(supplied) if supplied else None
+        known = CRS.from_user_input(actual) if actual and not override else None
     except ValueError as error:
         raise ToolError('source CRS must be a valid EPSG code') from error
-    if known and chosen and known != chosen:
+    if override and chosen is None:
+        raise ToolError('source CRS correction requires an explicit source_crs')
+    if known and chosen and known != chosen and not override:
         raise ToolError('supplied CRS conflicts with the coordinate system declared in the file')
     if known is None and chosen is None:
         raise ToolError('file has no CRS; specify its actual source CRS before importing')
-    return known or chosen
+    return chosen if override else known or chosen
 
 
 def scalar(value):
@@ -218,25 +242,69 @@ def inspect(request):
         return {'kind': 'raster', 'filename': request.filename, 'width': ds.width, 'height': ds.height, 'count': ds.count, 'crs': ds.crs.to_string() if ds.crs else None, 'driver': ds.driver, 'byte_size': len(blob)}
 
 
+def prepared_geometry(geometry, repair, provenance):
+    if repair and not geometry.is_valid and not geometry.is_empty:
+        geometry = make_valid(geometry)
+        provenance['repaired_feature_count'] += 1
+        if geometry.is_empty or not geometry.is_valid or geometry.geom_type not in GEOMETRY_TYPES:
+            raise ToolError('geometry repair produced an empty or unsupported geometry; clean this feature explicitly before importing')
+    return geometry
+
+
+def normalized_geometry(geometry, repair, provenance):
+    result = mapping(geometry)
+    if repair and 'coordinates' in result:
+        def clamp(coords):
+            if coords and isinstance(coords[0], (int, float)):
+                position = list(coords)
+                for index, bound in ((0, 180), (1, 90)):
+                    value = position[index]
+                    if bound < value <= bound + 1e-8:
+                        position[index] = float(bound)
+                        provenance['clamped_coordinate_count'] += 1
+                    elif -bound - 1e-8 <= value < -bound:
+                        position[index] = float(-bound)
+                        provenance['clamped_coordinate_count'] += 1
+                return position
+            return [clamp(item) for item in coords]
+        result['coordinates'] = clamp(result['coordinates'])
+    return result
+
+
+def validated_import_collection(collection):
+    try:
+        return checked_collection(collection)
+    except (ValueError, TypeError) as error:
+        raise ToolError('GIS data validation failed: ' + str(error)) from error
+
+
 def imported(request, store):
     suffix, blob = decode_upload(request)
     name = request.name or Path(request.filename).stem
     provenance = {'kind': 'uploaded_file', 'filename': request.filename, 'source_sha256': hashlib.sha256(blob).hexdigest()}
+    if request.repair_geometry and suffix in RASTER:
+        raise ToolError('geometry repair is available only for vector files')
+    if request.repair_geometry:
+        provenance.update(geometry_repair='shapely.make_valid', repaired_feature_count=0, clamped_coordinate_count=0)
+    if request.override_source_crs:
+        provenance.update(source_crs_override=True)
     if suffix in {'.geojson','.json'}:
         from shapely.geometry import shape
         collection, declared = json_collection(blob)
         if request.layer not in (None,'input'): raise ToolError('selected layer is not present in file')
-        crs = resolve_crs(declared, request.source_crs)
+        if request.override_source_crs: provenance['declared_source_crs'] = declared
+        crs = resolve_crs(declared, request.source_crs, request.override_source_crs)
         collection.pop('crs',None)
-        if crs != CRS.from_epsg(4326):
-            forward = Transformer.from_crs(crs,'EPSG:4326',always_xy=True)
+        forward = Transformer.from_crs(crs,'EPSG:4326',always_xy=True) if crs != CRS.from_epsg(4326) else None
+        if forward or request.repair_geometry:
             for feature in collection['features']:
-                feature['geometry'] = mapping(transform(forward.transform, shape(feature['geometry'])))
+                geometry = prepared_geometry(shape(feature['geometry']), request.repair_geometry, provenance)
+                feature['geometry'] = normalized_geometry(transform(forward.transform, geometry) if forward else geometry, request.repair_geometry, provenance)
         provenance.update(driver='GeoJSON',layer='input',source_crs=crs.to_string(),output_crs='EPSG:4326',encoding='UTF-8')
         metadata = collection.setdefault('metadata',{})
         if not isinstance(metadata,dict): raise ToolError('GeoJSON metadata must be an object')
         metadata['origin'] = provenance
-        collection = checked_collection(collection)
+        collection = validated_import_collection(collection)
         descriptor = describe_collection(name,collection).model_copy(update={'provenance':provenance})
         try: store.save_dataset(descriptor,collection)
         except Exception as error: raise ToolError('GIS resource storage unavailable',503) from error
@@ -246,17 +314,18 @@ def imported(request, store):
             layer = selected_layer(path, request.layer)
             info = pyogrio.read_info(path, layer=layer)
             if info['features'] > MAX_FEATURES: raise ToolError('vector file exceeds feature limit', 413)
-            crs = resolve_crs(info['crs'], request.source_crs)
+            if request.override_source_crs: provenance['declared_source_crs'] = info['crs']
+            crs = resolve_crs(info['crs'], request.source_crs, request.override_source_crs)
             meta, fids, geometries, fields = raw.read(path, layer=layer, max_features=MAX_FEATURES+1, return_fids=True, datetime_as_string=True)
             if geometries is None or len(geometries) > MAX_FEATURES: raise ToolError('vector file exceeds feature limit', 413)
             transformer = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
             features = []
             for index, wkb in enumerate(geometries):
                 if wkb is None: raise ToolError('null geometries require explicit cleanup before importing')
-                geometry = transform(transformer.transform, from_wkb(wkb))
-                features.append({'type': 'Feature', 'id': str(fids[index]), 'geometry': mapping(geometry), 'properties': {str(field): scalar(values[index]) for field, values in zip(meta['fields'], fields)}})
+                geometry = transform(transformer.transform, prepared_geometry(from_wkb(wkb), request.repair_geometry, provenance))
+                features.append({'type': 'Feature', 'id': str(fids[index]), 'geometry': normalized_geometry(geometry, request.repair_geometry, provenance), 'properties': {str(field): scalar(values[index]) for field, values in zip(meta['fields'], fields)}})
             provenance.update(driver=info['driver'], layer=layer, source_crs=crs.to_string(), output_crs='EPSG:4326', encoding=meta.get('encoding'))
-            collection = checked_collection({'type': 'FeatureCollection', 'features': features, 'metadata': {'origin': provenance}})
+            collection = validated_import_collection({'type': 'FeatureCollection', 'features': features, 'metadata': {'origin': provenance}})
             descriptor = describe_collection(name, collection).model_copy(update={'provenance': provenance})
             try: store.save_dataset(descriptor, collection)
             except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
@@ -266,7 +335,8 @@ def imported(request, store):
             if ds.driver == 'VRT': raise ToolError('external VRT resources require a controlled resource bundle')
             if not 1 <= ds.count <= MAX_BANDS or ds.width*ds.height > MAX_PIXELS or ds.width*ds.height*ds.count > MAX_CELLS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
                 raise ToolError('raster exceeds supported pixel/band/type limits', 413)
-            crs = resolve_crs(ds.crs, request.source_crs)
+            if request.override_source_crs: provenance['declared_source_crs'] = ds.crs.to_string() if ds.crs else None
+            crs = resolve_crs(ds.crs, request.source_crs, request.override_source_crs)
             provenance.update(driver=ds.driver, source_crs=crs.to_string(), normalization='float64 GeoTIFF with per-band NoData masks')
             with MemoryFile() as result:
                 with result.open(driver='GTiff', width=ds.width, height=ds.height, count=ds.count, crs=crs, transform=ds.transform, dtype='float64', nodata=float('nan'), compress='deflate') as output:

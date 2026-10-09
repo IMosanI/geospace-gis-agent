@@ -18,7 +18,7 @@ test('body/method/query limits preserve cancellation and revision semantics', ()
   assert.throws(() => validateCall({ method: 'DELETE', path: '/v1/projects/a/layers/b' }));
   assert.equal(validateCall({ method: 'DELETE', path: '/v1/projects/a/layers/b?revision=2' }).method, 'DELETE');
   assert.throws(() => validateCall({ path: '/health', body: {} }));
-  assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects', body: { name: 'x'.repeat(6 * 1024 * 1024) } }));
+  assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects', body: { name: 'x'.repeat(24 * 1024 * 1024) } }));
 });
 
 test('installed QGIS metadata and implementations are exposed without enabling arbitrary algorithms', () => {

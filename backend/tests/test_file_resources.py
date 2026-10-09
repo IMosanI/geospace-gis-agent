@@ -248,9 +248,9 @@ def test_invalid_envelopes_are_rejected_without_storage(api, isolated_store, end
 @pytest.mark.parametrize("endpoint", ["inspect", "import"])
 def test_file_and_request_limits_are_enforced(api, isolated_store, endpoint):
     # Exercise the real transport limit without generating a native GIS resource.
-    response = api.post("/v1/files/" + endpoint, json=envelope("a.tif", b"x" * (4 * 1024 * 1024 + 1)))
+    response = api.post("/v1/files/" + endpoint, json=envelope("a.tif", b"x" * (16 * 1024 * 1024 + 1)))
     assert response.status_code == 413
-    response = api.post("/v1/files/" + endpoint, content=b" " * (6 * 1024 * 1024 + 1),
+    response = api.post("/v1/files/" + endpoint, content=b" " * (24 * 1024 * 1024 + 1),
                         headers={"content-type": "application/json"})
     assert response.status_code == 413
     assert_empty_store(isolated_store)
@@ -587,3 +587,133 @@ def test_real_img_and_lossless_jp2_preserve_declared_pixels_and_projected_grid(
         actual = ds.read(1, masked=True)
         np.testing.assert_array_equal(np.ma.getmaskarray(actual), ~valid)
         np.testing.assert_array_equal(actual.compressed(), values[valid])
+
+def test_direct_shapefile_components_use_bounded_archive_validation(api, isolated_store, tmp_path):
+    path = tmp_path / "schools.shp"
+    write_points(path, driver="ESRI Shapefile")
+    components = [envelope(p.name, p.read_bytes()) for p in sorted(tmp_path.glob("schools.*"))]
+    payload = {"filename": "schools.zip", "components": components}
+    inspection = api.post("/v1/files/inspect", json=payload)
+    assert inspection.status_code == 200, inspection.text
+    assert inspection.json()["layers"][0]["crs"] == "EPSG:3857"
+    result = api.post("/v1/files/import", json=payload)
+    assert result.status_code == 201, result.text
+    _, collection = isolated_store.get_dataset(result.json()["resource"]["id"])
+    feature = next(f for f in collection["features"] if f["properties"]["name"] == "学校 A")
+    assert feature["geometry"]["coordinates"] == pytest.approx([114.1694, 22.3193], abs=1e-8)
+
+
+@pytest.mark.parametrize("component_name", ["../schools.prj", "schools.py", "schools\\prj"])
+def test_direct_components_cannot_bypass_archive_guards(api, isolated_store, component_name):
+    components = [envelope(name, b"synthetic") for name in ["schools.shp", "schools.shx", "schools.dbf", component_name]]
+    result = api.post("/v1/files/inspect", json={"filename": "schools.zip", "components": components})
+    assert result.status_code == 422
+    assert_empty_store(isolated_store)
+
+
+def test_missing_shapefile_components_are_named(api, isolated_store):
+    result = api.post("/v1/files/inspect", json=envelope("schools.zip", make_zip(["schools.shp", "schools.prj"])))
+    assert result.status_code == 422
+    assert ".shx" in result.json()["detail"] and ".dbf" in result.json()["detail"]
+    assert_empty_store(isolated_store)
+
+
+def test_explicit_correction_of_wrong_geojson_crs_preserves_provenance(api, isolated_store):
+    xy = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True).transform(114.1694, 22.3193)
+    body = {"type": "FeatureCollection", "crs": {"type": "name", "properties": {"name": "EPSG:4326"}},
+            "features": [{"type": "Feature", "id": 7, "properties": {"name": "school"},
+                          "geometry": {"type": "Point", "coordinates": list(xy)}}]}
+    payload = envelope("wrong.geojson", json.dumps(body).encode(), source_crs="EPSG:3857")
+    assert api.post("/v1/files/import", json=payload).status_code == 422
+    result = api.post("/v1/files/import", json={**payload, "override_source_crs": True})
+    assert result.status_code == 201, result.text
+    descriptor, collection = isolated_store.get_dataset(result.json()["resource"]["id"])
+    assert descriptor.provenance["declared_source_crs"] == "EPSG:4326"
+    assert descriptor.provenance["source_crs"] == "EPSG:3857"
+    assert descriptor.provenance["source_crs_override"] is True
+    assert collection["features"][0]["geometry"]["coordinates"] == pytest.approx([114.1694, 22.3193], abs=1e-8)
+
+
+def test_override_requires_explicit_crs(api, isolated_store):
+    payload = envelope("known.tif", raster_bytes(), override_source_crs=True)
+    result = api.post("/v1/files/import", json=payload)
+    assert result.status_code == 422
+    assert "requires" in result.json()["detail"]
+    assert_empty_store(isolated_store)
+
+def invalid_polygon_payload(coordinates, **changes):
+    return envelope("invalid.geojson", json.dumps({"type": "FeatureCollection",
+        "features": [{"type": "Feature", "id": 12, "properties": {"name": "keep"},
+        "geometry": {"type": "Polygon", "coordinates": [coordinates]}}]}).encode(), **changes)
+
+
+def test_invalid_geometry_repair_is_explicit_and_audited(api, isolated_store):
+    payload = invalid_polygon_payload([[0, 0], [2, 2], [0, 2], [2, 0], [0, 0]])
+    rejected = api.post("/v1/files/import", json=payload)
+    assert rejected.status_code == 422
+    assert "invalid geometry topology" in rejected.json()["detail"]
+    assert_empty_store(isolated_store)
+    result = api.post("/v1/files/import", json={**payload, "repair_geometry": True})
+    assert result.status_code == 201, result.text
+    descriptor, collection = isolated_store.get_dataset(result.json()["resource"]["id"])
+    assert descriptor.provenance["repaired_feature_count"] == 1
+    assert descriptor.provenance["geometry_repair"] == "shapely.make_valid"
+    assert descriptor.provenance["source_crs"] == "EPSG:4326"
+    feature = collection["features"][0]
+    assert feature["id"] == 12 and feature["properties"] == {"name": "keep"}
+    assert feature["geometry"]["type"] == "MultiPolygon"
+
+
+@pytest.mark.parametrize("coordinates,message", [
+    ([[0, 0], [2, 0], [2, 2], [1, 2], [1, 3], [1, 2], [0, 2], [0, 0]], "unsupported"),
+    ([[200, 0], [202, 2], [200, 2], [202, 0], [200, 0]], "WGS84"),
+])
+def test_repair_cannot_bypass_geometry_types_or_coordinate_bounds(api, isolated_store, coordinates, message):
+    result = api.post("/v1/files/import", json=invalid_polygon_payload(coordinates, repair_geometry=True))
+    assert result.status_code == 422
+    assert message in result.json()["detail"]
+    assert_empty_store(isolated_store)
+
+
+def test_direct_shapefile_bundle_hash_does_not_depend_on_selection_order(tmp_path):
+    from app.file_api import FileUpload
+    path = tmp_path / "schools.shp"
+    write_points(path, driver="ESRI Shapefile")
+    parts = [envelope(p.name, p.read_bytes()) for p in sorted(tmp_path.glob("schools.*"))]
+    a = file_resources.decode_upload(FileUpload(filename="schools.zip", components=parts))[1]
+    b = file_resources.decode_upload(FileUpload(filename="schools.zip", components=parts[::-1]))[1]
+    assert a == b
+
+def test_direct_shapefile_missing_components_are_named(api, isolated_store):
+    result = api.post("/v1/files/inspect", json={"filename": "schools.zip", "components": [envelope("schools.shp", b"synthetic")]})
+    assert result.status_code == 422
+    assert ".shx" in result.json()["detail"] and ".dbf" in result.json()["detail"]
+    assert_empty_store(isolated_store)
+
+@pytest.mark.parametrize("coordinates,expected,count", [
+    ([180 + 1e-10, 20], [180, 20], 1),
+    ([-180 - 1e-8, -90 - 1e-8], [-180, -90], 2),
+    ([180 + 1e-8, 90 + 1e-8], [180, 90], 2),
+])
+def test_boundary_roundoff_clamping_requires_explicit_repair(api, isolated_store, coordinates, expected, count):
+    body = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+        "geometry": {"type": "Point", "coordinates": coordinates}}]}
+    payload = envelope("boundary.geojson", json.dumps(body).encode())
+    rejected = api.post("/v1/files/import", json=payload)
+    assert rejected.status_code == 422 and "WGS84" in rejected.json()["detail"]
+    assert_empty_store(isolated_store)
+    accepted = api.post("/v1/files/import", json={**payload, "repair_geometry": True})
+    assert accepted.status_code == 201, accepted.text
+    descriptor, collection = isolated_store.get_dataset(accepted.json()["resource"]["id"])
+    assert collection["features"][0]["geometry"]["coordinates"] == expected
+    assert descriptor.provenance["clamped_coordinate_count"] == count
+    assert descriptor.provenance["repaired_feature_count"] == 0
+
+
+@pytest.mark.parametrize("coordinates", [[180 + 2e-8, 0], [0, -90 - 2e-8], [181, 0]])
+def test_repair_keeps_true_coordinate_overflow_rejected(api, isolated_store, coordinates):
+    body = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+        "geometry": {"type": "Point", "coordinates": coordinates}}]}
+    response = api.post("/v1/files/import", json=envelope("outside.geojson", json.dumps(body).encode(), repair_geometry=True))
+    assert response.status_code == 422 and "WGS84" in response.json()["detail"]
+    assert_empty_store(isolated_store)

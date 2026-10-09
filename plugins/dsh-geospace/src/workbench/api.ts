@@ -1,6 +1,6 @@
 export type Ref = { kind: 'dataset' | 'raster' | 'artifact'; id: string; version: string };
 export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number } };
-export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank' } };
+export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank'; crs: string } };
 export type Task = { id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string }; updated_at: string };
 export type Tool = { id: string; name: string; description: string; input_schema: any; output_kind: string };
 export type Content = { kind: 'vector' | 'raster'; descriptor: any; geojson?: any; preview_url?: string; bounds?: number[] };

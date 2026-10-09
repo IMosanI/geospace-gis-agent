@@ -1,112 +1,83 @@
-import React, { useEffect, useRef } from 'react';
-import * as maplibregl from 'maplibre-gl';
-import workerSource from 'geospace-map-worker';
-import type { Content, Project } from './api';
-import { api } from './api';
-import { mapPng } from './mapExport.mjs';
-import { MapSyncGate,createFitController } from './mapState.mjs';
+import React,{useEffect,useRef} from 'react';
+import OlMap from 'ol/Map.js';
+import View from 'ol/View.js';
+import GeoJSON from 'ol/format/GeoJSON.js';
+import VectorLayer from 'ol/layer/Vector.js';
+import ImageLayer from 'ol/layer/Image.js';
+import TileLayer from 'ol/layer/Tile.js';
+import VectorSource from 'ol/source/Vector.js';
+import ImageStatic from 'ol/source/ImageStatic.js';
+import OSM from 'ol/source/OSM.js';
+import Style from 'ol/style/Style.js';
+import Stroke from 'ol/style/Stroke.js';
+import Fill from 'ol/style/Fill.js';
+import CircleStyle from 'ol/style/Circle.js';
+import {defaults as controls} from 'ol/control/defaults.js';
+import ScaleLine from 'ol/control/ScaleLine.js';
+import {transformExtent} from 'ol/proj.js';
+import {getPointResolution} from 'ol/proj.js';
+import {get as getProjection} from 'ol/proj.js';
+import type {Content,Project} from './api';
+import {api} from './api';
+import {MapSyncGate,createFitController} from './mapState.mjs';
+import {registerProjection,displayCenter,geographicCenter} from './mapProjection.mjs';
+import {openLayersPng} from './openLayersExport.mjs';
 
-type Props = { project: Project; contents: Record<string, Content>; fit: string | null; onView: (center: [number, number], zoom: number) => void; onIdentify: (value: Record<string, any>) => void; onError: (message: string) => void; draft?: any; onDrawPoint?: (point: [number,number]) => void; onRegisterExport?: (handler: (()=>Promise<Blob>) | null)=>void };
-export function MapPane({ project, contents, fit, onView, onIdentify, onError, draft, onDrawPoint, onRegisterExport }: Props) {
-  const element = useRef<HTMLDivElement>(null), map = useRef<any>(null), ready = useRef(false), current = useRef<any>({ project, contents, fit, draft });
-  const callbacks = useRef({ onView, onIdentify, onError, onDrawPoint });
-  callbacks.current = { onView, onIdentify, onError, onDrawPoint }; current.current = { project, contents, fit, draft };
-  const rasterUrls = useRef<Record<string, string>>({});
-  const generation = useRef(0),scope=useRef<any>(null),locator=useRef(createFitController());
-  function requestSync(){if(!ready.current||!scope.current)return;scope.current.gate.run(sync());}
-  function workspaceLayer(instance: any, spec: any) { instance.addLayer(spec,instance.getLayer('drawing-draft-fill') ? 'drawing-draft-fill' : undefined); }
-  async function sync() {
-    const instance = map.current;
-    if (!instance || !ready.current) return;
-    const token = ++generation.current;
-    const state = current.current,signal=scope.current?.signal;const failures:string[]=[];
-    for (const styleLayer of [...instance.getStyle().layers]) if (styleLayer.id.startsWith('gs-')) instance.removeLayer(styleLayer.id);
-    for (const name of Object.keys(instance.getStyle().sources)) if (name.startsWith('gs-')) instance.removeSource(name);
-    for (const url of Object.values(rasterUrls.current)) URL.revokeObjectURL(url);
-    rasterUrls.current = {};
-    for (const layer of [...state.project.layers].reverse()) {
-      if (token !== generation.current || map.current !== instance) return;
-      const content = state.contents[layer.id]; if (!layer.visible || !content) continue;
-      const id = 'gs-' + layer.id, s = layer.style;
-      if (content.kind === 'vector') {
-        instance.addSource(id, { type: 'geojson', data: content.geojson });
-        workspaceLayer(instance, { id: id + '-fill', type: 'fill', source: id, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': s.color, 'fill-opacity': s.opacity } });
-        workspaceLayer(instance, { id: id + '-line', type: 'line', source: id, filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': s.outline, 'line-width': s.width, 'line-opacity': s.opacity } });
-        workspaceLayer(instance, { id: id + '-point', type: 'circle', source: id, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': s.color, 'circle-opacity': s.opacity, 'circle-stroke-color': s.outline, 'circle-stroke-width': s.width } });
-      } else if (content.preview_url && content.bounds) {
-        try {
-          const result = await api('GET', content.preview_url,undefined,signal);
-          if (token !== generation.current || !map.current) return;
-          const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
-          const url = URL.createObjectURL(new Blob([bytes], { type: result.media_type })); rasterUrls.current[id] = url;
-          const [w, south, e, n] = content.bounds;
-          instance.addSource(id, { type: 'image', url, coordinates: [[w, n], [e, n], [e, south], [w, south]] });
-          workspaceLayer(instance, { id: id + '-raster', type: 'raster', source: id, paint: { 'raster-opacity': s.opacity } });
-        } catch (error: any) { if (token !== generation.current || map.current !== instance) return; failures.push(layer.name);callbacks.current.onError(layer.name + '预览失败：' + (error.message || '请检查栅格资源')); }
-      }
+type Props={project:Project;contents:Record<string,Content>;fit:string|null;onView:(center:[number,number],zoom:number)=>void;onIdentify:(value:Record<string,any>)=>void;onError:(message:string)=>void;draft?:any;onDrawPoint?:(point:[number,number])=>void;onRegisterExport?:(handler:(()=>Promise<Blob>)|null)=>void};
+export function MapPane(props:Props){
+ const element=useRef<HTMLDivElement>(null),map=useRef<OlMap|null>(null),current=useRef(props);current.current=props;
+ const scope=useRef<any>(null),generation=useRef(0),urls=useRef<string[]>([]),locator=useRef(createFitController()),draftLayer=useRef<VectorLayer<any>|null>(null);
+ const format=useRef(new GeoJSON());
+ function fitCurrent(){const p=current.current;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,Boolean(map.current),(value:number[])=>{const instance=map.current!;const extent=transformExtent(value,'EPSG:4326',instance.getView().getProjection(),16);if(extent.every(Number.isFinite))instance.getView().fit(extent,{padding:[45,45,45,45],maxZoom:16,duration:300});});}
+ function features(geojson:any){return format.current.readFeatures(geojson,{dataProjection:'EPSG:4326',featureProjection:map.current!.getView().getProjection()});}
+ function syncDraft(){if(!map.current||!draftLayer.current)return;const source=draftLayer.current.getSource();source?.clear();if(current.current.draft)source?.addFeatures(features(current.current.draft));map.current.getViewport().style.cursor=current.current.onDrawPoint?'crosshair':'';}
+ async function sync(){
+  const instance=map.current;if(!instance)return;const token=++generation.current,state=current.current,signal=scope.current.signal;const oldUrls=urls.current;urls.current=[];
+  for(const layer of [...instance.getLayers().getArray()])if(layer.get('workspace'))instance.removeLayer(layer);
+  oldUrls.forEach(URL.revokeObjectURL);const failures:string[]=[];
+  for(const item of [...state.project.layers].reverse()){
+   if(token!==generation.current||instance!==map.current)return;
+   const content=state.contents[item.id];if(!item.visible||!content)continue;
+   try{
+    let layer:any;
+    if(content.kind==='vector')layer=new VectorLayer({source:new VectorSource({features:features(content.geojson),wrapX:false}),style:new Style({fill:new Fill({color:item.style.color}),stroke:new Stroke({color:item.style.outline,width:item.style.width}),image:new CircleStyle({radius:5,fill:new Fill({color:item.style.color}),stroke:new Stroke({color:item.style.outline,width:item.style.width})})})});
+    else if(content.preview_url&&content.bounds){
+     const result=await api('GET',content.preview_url,undefined,signal);if(token!==generation.current||instance!==map.current)return;
+     const bytes=Uint8Array.from(atob(result.data),(c:string)=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:result.media_type}));urls.current.push(url);
+     layer=new ImageLayer({source:new ImageStatic({url,imageExtent:transformExtent(content.bounds,'EPSG:4326','EPSG:3857'),projection:'EPSG:3857'})});
     }
-    syncDraft();
-    if(failures.length)throw new Error("图层预览失败："+failures.join("、")+"。检查后切换图层显隐或底图重新加载，再导出。");
+    if(layer){layer.set('workspace',true);layer.set('gisLayerId',item.id);layer.setOpacity(item.style.opacity);instance.getLayers().insertAt(instance.getLayers().getLength()-1,layer);}
+   }catch(error:any){if(signal.aborted||token!==generation.current||instance!==map.current)return;failures.push(item.name);current.current.onError(item.name+'预览失败：'+error.message);}
   }
-  function syncDraft() {
-    const instance = map.current; if (!instance || !ready.current) return;
-    const value = current.current.draft;
-    const id = 'drawing-draft';
-    const names = [id+'-fill',id+'-line',id+'-vertices'];
-    if (!value) { for (const name of names) if (instance.getLayer(name)) instance.removeLayer(name); if (instance.getSource(id)) instance.removeSource(id); return; }
-    if (instance.getSource(id)) instance.getSource(id).setData(value);
-    else {
-      instance.addSource(id,{type:'geojson',data:value});
-      instance.addLayer({id:names[0],type:'fill',source:id,filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#d2ae6b','fill-opacity':.15}});
-      instance.addLayer({id:names[1],type:'line',source:id,paint:{'line-color':'#e4d3a7','line-width':2,'line-dasharray':[2,2]}});
-      instance.addLayer({id:names[2],type:'circle',source:id,filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':4,'circle-color':'#ebe4cf','circle-stroke-color':'#9e6e36','circle-stroke-width':1}});
-    }
-    for (const name of names) instance.moveLayer(name);
-  }
-  function drawingMode() {
-    const instance=map.current; if (!instance) return;
-    if (callbacks.current.onDrawPoint) instance.doubleClickZoom.disable(); else instance.doubleClickZoom.enable();
-    instance.getCanvas().style.cursor=callbacks.current.onDrawPoint ? 'crosshair' : '';
-  }
-  function longitude(value: number) { return ((value+180)%360+360)%360-180; }
-  function fitCurrent() {
-    const state = current.current;
-    const bounds = state.fit ? state.contents[state.fit]?.descriptor?.bbox || state.contents[state.fit]?.bounds : null;
-    locator.current.fit(state.fit,bounds,ready.current&&Boolean(map.current),(value:number[])=>map.current.fitBounds([[value[0], value[1]], [value[2], value[3]]], { padding: 55, maxZoom: 14, duration: 500 }));
-  }
-  useEffect(() => {
-    if (!element.current) return;
-    const exportAbort=new AbortController(),gate=new MapSyncGate();
-    scope.current={gate,signal:exportAbort.signal};
-    const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-    maplibregl.setWorkerUrl(workerUrl);
-    const blank = project.view.basemap === 'blank';
-    const instance = new maplibregl.Map({ container: element.current, center: project.view.center, zoom: project.view.zoom, preserveDrawingBuffer: true,
-      style: { version: 8, sources: blank ? {} : { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' } },
-        layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#141817' } }, ...(blank ? [] : [{ id: 'osm', type: 'raster', source: 'osm' }])] } as any });
-    map.current = instance;
-    onRegisterExport?.(async()=>{
-      const epoch=await gate.wait({signal:exportAbort.signal});
-      if(map.current!==instance||exportAbort.signal.aborted)throw new Error('地图已关闭或工程已切换');
-      const blob=await mapPng(instance,{signal:exportAbort.signal}) as Blob;
-      if(gate.epoch!==epoch||map.current!==instance||exportAbort.signal.aborted)throw new Error('地图图层正在更新，请完成后重试导出');
-      return blob;
-    });
-    instance.addControl(new maplibregl.NavigationControl(), 'top-right');
-    instance.addControl(new maplibregl.ScaleControl(), 'bottom-left');
-    instance.on('load', () => { ready.current = true; requestSync();gate.markReady(); fitCurrent(); syncDraft(); drawingMode(); });
-    instance.on('moveend', () => { const c = instance.getCenter(); callbacks.current.onView([longitude(c.lng), c.lat], instance.getZoom()); });
-    instance.on('click', event => {
-      if (callbacks.current.onDrawPoint) { callbacks.current.onDrawPoint([longitude(event.lngLat.lng),event.lngLat.lat]); return; }
-      const layers = instance.getStyle().layers.filter(l => l.id.startsWith('gs-') && !l.id.endsWith('-raster')).map(l => l.id);
-      const feature = layers.length ? instance.queryRenderedFeatures(event.point, { layers })[0] : null;
-      callbacks.current.onIdentify(feature ? feature.properties || {} : { 经度: +event.lngLat.lng.toFixed(6), 纬度: +event.lngLat.lat.toFixed(6) });
-    });
-    const resize = new ResizeObserver(() => instance.resize()); resize.observe(element.current);
-    return () => { exportAbort.abort();gate.close();scope.current=null; onRegisterExport?.(null); ready.current = false; generation.current++; resize.disconnect(); instance.remove(); URL.revokeObjectURL(workerUrl); map.current = null; for (const url of Object.values(rasterUrls.current)) URL.revokeObjectURL(url); rasterUrls.current = {}; };
-  }, [project.id, project.view.basemap]);
-  useEffect(() => { requestSync(); }, [project.layers, contents]);
-  useEffect(() => { fitCurrent(); }, [fit, contents]);
-  useEffect(() => { syncDraft(); drawingMode(); }, [draft, onDrawPoint]);
-  return <div className="gs-map" ref={element} aria-label="GIS 地图" />;
+  syncDraft();fitCurrent();if(failures.length)throw new Error('图层预览失败：'+failures.join('、'));
+ }
+ function requestSync(){if(scope.current&&map.current)scope.current.gate.run(sync());}
+ useEffect(()=>{
+  if(!element.current)return;const abort=new AbortController(),gate=new MapSyncGate();scope.current={signal:abort.signal,gate};locator.current=createFitController();
+  let instance:OlMap|undefined,resize:ResizeObserver|undefined;
+  (async()=>{
+   try{
+    const code=props.project.view.crs||'EPSG:3857';let projection=getProjection(code);
+    if(!projection)projection=registerProjection(await api('GET','/v1/crs/'+code,undefined,abort.signal));
+    if(abort.signal.aborted)return;
+    const layers:any[]=props.project.view.basemap==='osm'?[new TileLayer({source:new OSM({crossOrigin:'anonymous'})})]:[];
+    draftLayer.current=new VectorLayer({source:new VectorSource({wrapX:false}),style:new Style({fill:new Fill({color:'rgba(59,130,246,0.16)'}),stroke:new Stroke({color:'#3b82f6',width:2,lineDash:[5,5]}),image:new CircleStyle({radius:4,fill:new Fill({color:'#3b82f6'})})})});layers.push(draftLayer.current);
+    const center=displayCenter(current.current.project.view.center,projection);
+    // Zoom persisted in the common project is a ground-resolution scale, independent of CRS units.
+    const meters=156543.03392804097*Math.cos(current.current.project.view.center[1]*Math.PI/180)/2**current.current.project.view.zoom;
+    const factor=getPointResolution(projection,1,center,'m');
+    instance=new OlMap({target:element.current!,layers,controls:controls({rotate:false}).extend([new ScaleLine()]),view:new View({projection,center,resolution:meters/factor,minZoom:0,maxZoom:24})});map.current=instance;
+    current.current.onRegisterExport?.(async()=>{const epoch=await gate.wait({signal:abort.signal});if(map.current!==instance)throw new Error('地图已切换');const background=getComputedStyle(element.current!).backgroundColor;const blob=await openLayersPng(instance,{signal:abort.signal,background});if(gate.epoch!==epoch)throw new Error('地图图层正在更新，请重试');return blob;});
+    instance.on('moveend',()=>{try{const view=instance!.getView(),center=geographicCenter(view.getCenter(),view.getProjection());const meters=getPointResolution(view.getProjection(),view.getResolution()!,view.getCenter()!,'m');const zoom=Math.log2(156543.03392804097*Math.cos(center[1]*Math.PI/180)/meters);if(Number.isFinite(zoom))current.current.onView(center,Math.max(0,Math.min(24,zoom)));}catch(error:any){current.current.onError(error.message);}});
+    instance.on('singleclick',event=>{try{const coordinate=geographicCenter(event.coordinate,instance!.getView().getProjection());if(current.current.onDrawPoint){current.current.onDrawPoint(coordinate);return;}const feature=instance!.forEachFeatureAtPixel(event.pixel,(feature,layer)=>layer?.get('workspace')?feature:undefined);if(feature){const properties={...feature.getProperties()};delete properties[feature.getGeometryName()];current.current.onIdentify(properties);}else current.current.onIdentify({坐标系:code,横坐标:+event.coordinate[0].toFixed(3),纵坐标:+event.coordinate[1].toFixed(3),经度:+coordinate[0].toFixed(6),纬度:+coordinate[1].toFixed(6)});}catch(error:any){current.current.onError(error.message);}});
+    instance.on('dblclick',event=>{if(current.current.onDrawPoint){event.preventDefault();return false;}});
+    resize=new ResizeObserver(()=>instance?.updateSize());resize.observe(element.current!);requestSync();gate.markReady();
+   }catch(error:any){if(!abort.signal.aborted){gate.run(Promise.reject(error));gate.markReady();current.current.onError('地图初始化失败：'+error.message);}}
+  })();
+  return()=>{abort.abort();gate.close();scope.current=null;generation.current++;resize?.disconnect();current.current.onRegisterExport?.(null);instance?.setTarget(undefined);instance?.dispose();map.current=null;draftLayer.current=null;urls.current.forEach(URL.revokeObjectURL);urls.current=[];};
+ },[props.project.id,props.project.view.basemap,props.project.view.crs]);
+ useEffect(()=>{requestSync();},[props.project.layers,props.contents]);
+ useEffect(()=>{fitCurrent();},[props.fit,props.contents]);
+ useEffect(()=>{syncDraft();},[props.draft,props.onDrawPoint]);
+ return <div className="gs-map" ref={element} aria-label="GIS 地图"/>;
 }

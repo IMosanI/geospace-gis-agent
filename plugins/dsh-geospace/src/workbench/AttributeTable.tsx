@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ATTRIBUTE_HEADER_HEIGHT, attributeFeatures, attributeColumns, attributeValue, attributeVirtualRange, formatAttribute, sortAttributeIndices } from './attributeTable.mjs';
 import attributeTableCss from './attribute-table.css';
+import { PanelResize } from './PanelResize';
+import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
-export function AttributeTable({ name, geojson, kind, onClose }: { name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void }) {
+export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange }: { name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
   const features = useMemo(() => attributeFeatures(geojson), [geojson]);
   const columns = useMemo(() => attributeColumns(features), [features]);
   const [sort, setSort] = useState<{ column: string; direction: 'asc' | 'desc' } | null>(null);
-  const [scrollTop, setScrollTop] = useState(0), [height, setHeight] = useState(160);
+  const [scrollTop, setScrollTop] = useState(0), [viewportHeight, setViewportHeight] = useState(160);
+  const bounds = panelBounds(PANEL_LIMITS.tableHeight.min, maxHeight), tableHeight = clampPanelSize(height, bounds.min, bounds.max, DEFAULT_PANEL_LAYOUT.tableHeight);
   const viewport = useRef<HTMLDivElement>(null);
   const indices = useMemo(() => sortAttributeIndices(features, sort?.column, sort?.direction), [features, sort]);
   useEffect(() => {
@@ -16,21 +19,22 @@ export function AttributeTable({ name, geojson, kind, onClose }: { name: string;
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    const measure = () => setHeight(element.clientHeight);
+    const measure = () => setViewportHeight(element.clientHeight);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, [kind]);
-  const range = attributeVirtualRange(indices.length, Math.max(0, scrollTop - ATTRIBUTE_HEADER_HEIGHT), Math.max(0, height - ATTRIBUTE_HEADER_HEIGHT));
+  const range = attributeVirtualRange(indices.length, Math.max(0, scrollTop - ATTRIBUTE_HEADER_HEIGHT), Math.max(0, viewportHeight - ATTRIBUTE_HEADER_HEIGHT));
   function toggleSort(column: string) {
     setSort(previous => ({ column, direction: previous?.column === column && previous.direction === 'asc' ? 'desc' : 'asc' }));
     setScrollTop(0);
     if (viewport.current) viewport.current.scrollTop = 0;
   }
-  return <section className="gs-attribute-table" aria-label={name + ' 属性表'}>
+  return <section className="gs-attribute-table" aria-label={name + ' 属性表'} style={{ height: tableHeight, minHeight: bounds.min, maxHeight: bounds.max }}>
     <style>{attributeTableCss}</style>
-    <header><strong>{name} · 属性表</strong><span>{kind === 'raster' ? '栅格图层' : features.length + ' 个要素 · ' + columns.length + ' 个字段'}</span><button onClick={onClose} aria-label="关闭属性表">×</button></header>
+    {onHeightChange && <PanelResize axis="vertical" value={tableHeight} min={bounds.min} max={bounds.max} direction={-1} defaultValue={DEFAULT_PANEL_LAYOUT.tableHeight} onChange={onHeightChange} label="调整属性表高度" />}
+    <header><strong>{name} · 属性表</strong><span>{kind === 'raster' ? '栅格图层' : features.length + ' 个要素 · ' + columns.length + ' 个字段'}</span><button onClick={onClose} aria-label="隐藏属性表">×</button></header>
     {kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <>
       <div className="gs-attribute-viewport" ref={viewport} onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
         <table aria-rowcount={features.length + 1}><colgroup><col style={{ width: 90 }} />{columns.map(column => <col key={column} style={{ width: 180 }} />)}</colgroup>

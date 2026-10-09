@@ -38,6 +38,8 @@ from .provider_api import router as provider_router
 app.include_router(provider_router)
 from .file_api import router as file_router
 app.include_router(file_router)
+from .projection_api import router as projection_router
+app.include_router(projection_router)
 from .database.api import router as database_router
 app.include_router(database_router)
 app.add_middleware(

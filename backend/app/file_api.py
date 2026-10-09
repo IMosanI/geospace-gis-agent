@@ -8,9 +8,16 @@ from .store import get_store
 from .registry import ToolError
 from . import file_resources
 
-class FileUpload(StrictModel):
+class FileComponent(StrictModel):
     filename: str = Field(min_length=1, max_length=200)
     content_base64: str
+
+class FileUpload(StrictModel):
+    filename: str = Field(min_length=1, max_length=200)
+    content_base64: str = ""
+    components: list[FileComponent] | None = Field(default=None, min_length=1, max_length=16)
+    override_source_crs: bool = False
+    repair_geometry: bool = False
     name: str | None = Field(default=None, min_length=1, max_length=200)
     layer: str | None = Field(default=None, min_length=1, max_length=200)
     source_crs: str | None = Field(default=None, pattern='^EPSG:[0-9]{4,6}$')
@@ -20,7 +27,7 @@ router = APIRouter(prefix='/v1/files')
 async def payload(request):
     body = bytearray()
     async for chunk in request.stream():
-        if len(body)+len(chunk) > file_resources.MAX_REQUEST_BYTES: raise HTTPException(413, 'file request exceeds 6 MiB')
+        if len(body)+len(chunk) > file_resources.MAX_REQUEST_BYTES: raise HTTPException(413, 'file request exceeds 24 MiB')
         body.extend(chunk)
     try: return FileUpload.model_validate(json.loads(body))
     except (ValueError, UnicodeDecodeError, ValidationError): raise HTTPException(422, 'invalid file upload envelope') from None

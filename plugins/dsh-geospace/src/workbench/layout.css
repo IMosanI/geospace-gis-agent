@@ -1,0 +1,21 @@
+.gs-panel-resize{position:relative;flex-shrink:0;touch-action:none;user-select:none;background:var(--gs-resize-background,transparent);outline:none}
+.gs-panel-resize::before{content:"";position:absolute;background:var(--gs-line);border-radius:1px}
+.gs-panel-resize-x{width:8px;min-width:8px;max-width:8px;align-self:stretch;cursor:col-resize}
+.gs-panel-resize-x::before{left:3px;top:8px;bottom:8px;width:2px}
+.gs-panel-resize-y{height:8px;min-height:8px;max-height:8px;width:100%;cursor:row-resize}
+.gs-panel-resize-y::before{top:3px;left:12px;right:12px;height:2px}
+.gs-panel-resize:hover::before,.gs-panel-resize:focus-visible::before,.gs-panel-resize.gs-resizing::before{background:var(--gs-accent)}
+.gs-panel-resize:focus-visible{outline:1px solid var(--gs-accent);outline-offset:-1px}
+
+.gs-viewport{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.gs-viewport>.gs-body{min-height:0;flex:1;min-width:0;overflow:hidden}
+.gs-body>.gs-layers,.gs-body>.gs-right{min-width:0}
+.gs-layers>.gs-panel-header{margin-bottom:14px}
+.gs-projectbar{height:auto;min-height:38px;flex-wrap:wrap;gap:8px;padding-top:5px;padding-bottom:5px}
+.gs-projectbar select{max-width:100%}
+.gs-tabs>.gs-panel-close{margin-left:auto}
+.gs-top{gap:12px}
+.gs-top nav{flex-wrap:wrap}
+.gs-projectbar .gs-panel-toggle{width:auto;padding:0 8px}
+.gs-workbench{min-height:0}
+.gs-map{background:var(--gs-base)}

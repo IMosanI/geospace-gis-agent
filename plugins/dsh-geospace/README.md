@@ -6,14 +6,14 @@
 
 - DSH：@deepseek-ai/dsh 0.2.0-rc.2（已实际安装和启动）
 - Cordis 4.0.4、Schemastery 3.18.4、dsh-tools 0.2.0-rc.2
-- Node.js 24；共享宿主React，MapLibre GL 6.11.2内置私有worker
+- Node.js 24；共享宿主React；OpenLayers 10.11.0 + Proj4 2.20.9，支持真实二维EPSG地图显示
 - GIS服务：Python 3.12及仓库backend/requirements-dev.txt
 
 ## 构建和本地安装
 
-在插件目录执行npm ci、npm test、npm run build、npm pack。然后通过DSH公开CLI安装生成的tar包：
+在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.11.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.12.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -33,7 +33,7 @@ DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格�
 
 已验证插件实际装载、公开defineTool编译、匿名请求401/认证请求200、路径限制及metadata上下文，真实GIS缓冲区由独立任务服务完成。自动测试与打包通过。
 
-应用内浏览器目前阻止本地测试地址，因此GIS工作台视觉和交互验收尚未完成。主模型真实自然语言执行、插件禁用/重装生命周期、桌面及手机实机也未计作通过。工具参数面板正在补全，当前尚未迁移全部CCB GIS功能；QGIS目录和米制缓冲双实现已接入；制图、受控通用QGIS与PostGIS已接入；复杂算法参数、GeoServer与其余GIS行为继续逐项补齐。
+本机 Desktop 已显示旧版工作台与在线服务。0.1.12 包含新建工程原生表单、DSH主题、源CRS纠正/几何修复、直接Shapefile组件、多EPSG地图显示及可调/隐藏面板；新版实际视觉、地图操作和PNG落盘由用户安装后验收。主模型真实自然语言执行、插件禁用/重装生命周期、桌面及手机实机也未计作通过。工具参数面板正在补全，当前尚未迁移全部CCB GIS功能；QGIS目录和米制缓冲双实现已接入；制图、受控通用QGIS与PostGIS已接入；复杂算法参数、GeoServer与其余GIS行为继续逐项补齐。
 
 Cartography: map.thematic / map.raster expose classified vector and calibrated raster layouts, four formats, offline Natural Earth context and project-owned overlays. Map previews and downloads stay behind the authenticated gateway. CJK labels require an installed font; no system fonts are redistributed.
 
@@ -54,3 +54,9 @@ When a local port is occupied, launch the dedicated GIS service on a free loopba
 开发者可用两个私有测试配置运行真实PostGIS回归：GEOSPACE_TEST_POSTGIS_ADMIN_CONFIG、GEOSPACE_TEST_POSTGIS_CONFIG；测试只允许名称以geospace_test开头的隔离数据库。CI自建PostGIS服务及只读角色，不读取用户数据库配置。
 
 工作台菜单按工程/数据/分析/制图展开。属性表显示全量要素，字段排序与虚拟行滚动不改变数据；底图可切换OSM/空白并保留视图。当前视图PNG与专题地图产物导出分开：前者等待最新图层预览与地图idle，工程切换会取消，不能用未加载栅格的画布冒充完整导出。上述UI代码与状态测试已通过，浏览器交互/下载落盘仍需验收。
+
+### DSH appearance
+
+The workbench inherits the host font and appearance. Its surfaces, labels, borders, controls, hover states, status colors and radii use the official DSH --dsw-alias-* and --dsw-radius-* tokens, matching the installed Button, Input, MenuSurface and Modal primitives. No separate GIS dark palette is forced; the host controls light and dark modes. If tokens are unavailable, CSS system colors provide a neutral fallback. Layout sizes and resize behavior are maintained separately in the workbench layout stylesheet.
+
+0.1.12 import limits: uploaded file/components total 16 MiB; JSON envelope 24 MiB; normalized vector data 64 MiB (GEOSPACE_MAX_DATASET_BYTES can reduce this), with existing feature/geometry limits. Shapefile requires same-name SHP/SHX/DBF and available PRJ/CPG. Missing CRS, erroneous declared CRS and invalid topology are separate cases; correction and repair require explicit choices and preserve provenance.

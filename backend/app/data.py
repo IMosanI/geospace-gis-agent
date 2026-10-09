@@ -13,7 +13,7 @@ from shapely.validation import explain_validity
 from .json_values import finite_web_number, validate_web_json_numbers
 from .schemas import DatasetDescriptor, DatasetField, QueryInput
 
-MAX_DATASET_BYTES = int(os.environ.get("GEOSPACE_MAX_DATASET_BYTES", 5 * 1024 * 1024))
+MAX_DATASET_BYTES = int(os.environ.get("GEOSPACE_MAX_DATASET_BYTES", 64 * 1024 * 1024))
 MAX_FEATURES = int(os.environ.get("GEOSPACE_MAX_FEATURES", 10_000))
 GEOMETRY_TYPES = {"Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"}
 WGS84_NAMES = {"EPSG:4326", "OGC:CRS84", "urn:ogc:def:crs:OGC:1.3:CRS84", "urn:ogc:def:crs:EPSG::4326"}

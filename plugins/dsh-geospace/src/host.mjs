@@ -19,7 +19,7 @@ export function apply(ctx, config = {}) {
     async fetch(request) {
       try {
         const raw = await request.text();
-        if (Buffer.byteLength(raw) > 6 * 1024 * 1024) return Response.json({ error: 'request too large' }, { status: 413 });
+        if (Buffer.byteLength(raw) > 24 * 1024 * 1024) return Response.json({ error: 'request too large' }, { status: 413 });
         return Response.json(await api.reply(JSON.parse(raw), request.signal));
       } catch (error) {
         if (request.signal.aborted) throw error;

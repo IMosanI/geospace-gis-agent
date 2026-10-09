@@ -2,7 +2,7 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
   GET: [
-    /^\/health$/, /^\/v1\/(tools|modules|datasets|rasters|resources|providers|implementations)$/,
+    /^\/health$/, /^\/v1\/crs\/EPSG:[0-9]{4,6}$/, /^\/v1\/(tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
     new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
@@ -43,7 +43,7 @@ export function validateCall(input) {
     throw new Error('GIS body must be an object');
   }
   const encoded = input.body === undefined ? undefined : JSON.stringify(input.body);
-  if (encoded && Buffer.byteLength(encoded) > 6 * 1024 * 1024) throw new Error('GIS request exceeds 6 MiB');
+  if (encoded && Buffer.byteLength(encoded) > 24 * 1024 * 1024) throw new Error('GIS request exceeds 24 MiB');
   return { method, path, encoded };
 }
 
