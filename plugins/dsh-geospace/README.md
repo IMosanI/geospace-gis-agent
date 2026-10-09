@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。然后通过DSH公开CLI安装生成的tar包：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.10.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.11.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -52,3 +52,5 @@ When a local port is occupied, launch the dedicated GIS service on a free loopba
 空间导入变换为WGS84并生成持久图层，记录连接版本与结果快照hash。未知SRID需要显式提供原始坐标系，混合SRID拒绝导入。目前仅选择单个注册空间列的表；外部认证、多空间列选择和大规模流式导入另行验收。返回GeoJSON采用下载资产，不要求模型填写服务器任意文件路径。
 
 开发者可用两个私有测试配置运行真实PostGIS回归：GEOSPACE_TEST_POSTGIS_ADMIN_CONFIG、GEOSPACE_TEST_POSTGIS_CONFIG；测试只允许名称以geospace_test开头的隔离数据库。CI自建PostGIS服务及只读角色，不读取用户数据库配置。
+
+工作台菜单按工程/数据/分析/制图展开。属性表显示全量要素，字段排序与虚拟行滚动不改变数据；底图可切换OSM/空白并保留视图。当前视图PNG与专题地图产物导出分开：前者等待最新图层预览与地图idle，工程切换会取消，不能用未加载栅格的画布冒充完整导出。上述UI代码与状态测试已通过，浏览器交互/下载落盘仍需验收。

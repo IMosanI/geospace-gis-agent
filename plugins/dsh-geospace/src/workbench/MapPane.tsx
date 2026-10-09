@@ -3,20 +3,23 @@ import * as maplibregl from 'maplibre-gl';
 import workerSource from 'geospace-map-worker';
 import type { Content, Project } from './api';
 import { api } from './api';
+import { mapPng } from './mapExport.mjs';
+import { MapSyncGate,createFitController } from './mapState.mjs';
 
-type Props = { project: Project; contents: Record<string, Content>; fit: string | null; onView: (center: [number, number], zoom: number) => void; onIdentify: (value: Record<string, any>) => void; onError: (message: string) => void; draft?: any; onDrawPoint?: (point: [number,number]) => void };
-export function MapPane({ project, contents, fit, onView, onIdentify, onError, draft, onDrawPoint }: Props) {
+type Props = { project: Project; contents: Record<string, Content>; fit: string | null; onView: (center: [number, number], zoom: number) => void; onIdentify: (value: Record<string, any>) => void; onError: (message: string) => void; draft?: any; onDrawPoint?: (point: [number,number]) => void; onRegisterExport?: (handler: (()=>Promise<Blob>) | null)=>void };
+export function MapPane({ project, contents, fit, onView, onIdentify, onError, draft, onDrawPoint, onRegisterExport }: Props) {
   const element = useRef<HTMLDivElement>(null), map = useRef<any>(null), ready = useRef(false), current = useRef<any>({ project, contents, fit, draft });
   const callbacks = useRef({ onView, onIdentify, onError, onDrawPoint });
   callbacks.current = { onView, onIdentify, onError, onDrawPoint }; current.current = { project, contents, fit, draft };
   const rasterUrls = useRef<Record<string, string>>({});
-  const generation = useRef(0);
+  const generation = useRef(0),scope=useRef<any>(null),locator=useRef(createFitController());
+  function requestSync(){if(!ready.current||!scope.current)return;scope.current.gate.run(sync());}
   function workspaceLayer(instance: any, spec: any) { instance.addLayer(spec,instance.getLayer('drawing-draft-fill') ? 'drawing-draft-fill' : undefined); }
   async function sync() {
     const instance = map.current;
     if (!instance || !ready.current) return;
     const token = ++generation.current;
-    const state = current.current;
+    const state = current.current,signal=scope.current?.signal;const failures:string[]=[];
     for (const styleLayer of [...instance.getStyle().layers]) if (styleLayer.id.startsWith('gs-')) instance.removeLayer(styleLayer.id);
     for (const name of Object.keys(instance.getStyle().sources)) if (name.startsWith('gs-')) instance.removeSource(name);
     for (const url of Object.values(rasterUrls.current)) URL.revokeObjectURL(url);
@@ -32,17 +35,18 @@ export function MapPane({ project, contents, fit, onView, onIdentify, onError, d
         workspaceLayer(instance, { id: id + '-point', type: 'circle', source: id, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': s.color, 'circle-opacity': s.opacity, 'circle-stroke-color': s.outline, 'circle-stroke-width': s.width } });
       } else if (content.preview_url && content.bounds) {
         try {
-          const result = await api('GET', content.preview_url);
+          const result = await api('GET', content.preview_url,undefined,signal);
           if (token !== generation.current || !map.current) return;
           const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
           const url = URL.createObjectURL(new Blob([bytes], { type: result.media_type })); rasterUrls.current[id] = url;
           const [w, south, e, n] = content.bounds;
           instance.addSource(id, { type: 'image', url, coordinates: [[w, n], [e, n], [e, south], [w, south]] });
           workspaceLayer(instance, { id: id + '-raster', type: 'raster', source: id, paint: { 'raster-opacity': s.opacity } });
-        } catch (error: any) { if (token !== generation.current || map.current !== instance) return; callbacks.current.onError(layer.name + '预览失败：' + (error.message || '请检查栅格资源')); }
+        } catch (error: any) { if (token !== generation.current || map.current !== instance) return; failures.push(layer.name);callbacks.current.onError(layer.name + '预览失败：' + (error.message || '请检查栅格资源')); }
       }
     }
     syncDraft();
+    if(failures.length)throw new Error("图层预览失败："+failures.join("、")+"。检查后切换图层显隐或底图重新加载，再导出。");
   }
   function syncDraft() {
     const instance = map.current; if (!instance || !ready.current) return;
@@ -68,10 +72,12 @@ export function MapPane({ project, contents, fit, onView, onIdentify, onError, d
   function fitCurrent() {
     const state = current.current;
     const bounds = state.fit ? state.contents[state.fit]?.descriptor?.bbox || state.contents[state.fit]?.bounds : null;
-    if (bounds && map.current && ready.current) map.current.fitBounds([[bounds[0], bounds[1]], [bounds[2], bounds[3]]], { padding: 55, maxZoom: 14, duration: 500 });
+    locator.current.fit(state.fit,bounds,ready.current&&Boolean(map.current),(value:number[])=>map.current.fitBounds([[value[0], value[1]], [value[2], value[3]]], { padding: 55, maxZoom: 14, duration: 500 }));
   }
   useEffect(() => {
     if (!element.current) return;
+    const exportAbort=new AbortController(),gate=new MapSyncGate();
+    scope.current={gate,signal:exportAbort.signal};
     const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     maplibregl.setWorkerUrl(workerUrl);
     const blank = project.view.basemap === 'blank';
@@ -79,9 +85,16 @@ export function MapPane({ project, contents, fit, onView, onIdentify, onError, d
       style: { version: 8, sources: blank ? {} : { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' } },
         layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#141817' } }, ...(blank ? [] : [{ id: 'osm', type: 'raster', source: 'osm' }])] } as any });
     map.current = instance;
+    onRegisterExport?.(async()=>{
+      const epoch=await gate.wait({signal:exportAbort.signal});
+      if(map.current!==instance||exportAbort.signal.aborted)throw new Error('地图已关闭或工程已切换');
+      const blob=await mapPng(instance,{signal:exportAbort.signal}) as Blob;
+      if(gate.epoch!==epoch||map.current!==instance||exportAbort.signal.aborted)throw new Error('地图图层正在更新，请完成后重试导出');
+      return blob;
+    });
     instance.addControl(new maplibregl.NavigationControl(), 'top-right');
     instance.addControl(new maplibregl.ScaleControl(), 'bottom-left');
-    instance.on('load', () => { ready.current = true; void sync(); fitCurrent(); syncDraft(); drawingMode(); });
+    instance.on('load', () => { ready.current = true; requestSync();gate.markReady(); fitCurrent(); syncDraft(); drawingMode(); });
     instance.on('moveend', () => { const c = instance.getCenter(); callbacks.current.onView([longitude(c.lng), c.lat], instance.getZoom()); });
     instance.on('click', event => {
       if (callbacks.current.onDrawPoint) { callbacks.current.onDrawPoint([longitude(event.lngLat.lng),event.lngLat.lat]); return; }
@@ -90,9 +103,9 @@ export function MapPane({ project, contents, fit, onView, onIdentify, onError, d
       callbacks.current.onIdentify(feature ? feature.properties || {} : { 经度: +event.lngLat.lng.toFixed(6), 纬度: +event.lngLat.lat.toFixed(6) });
     });
     const resize = new ResizeObserver(() => instance.resize()); resize.observe(element.current);
-    return () => { ready.current = false; generation.current++; resize.disconnect(); instance.remove(); URL.revokeObjectURL(workerUrl); map.current = null; for (const url of Object.values(rasterUrls.current)) URL.revokeObjectURL(url); rasterUrls.current = {}; };
+    return () => { exportAbort.abort();gate.close();scope.current=null; onRegisterExport?.(null); ready.current = false; generation.current++; resize.disconnect(); instance.remove(); URL.revokeObjectURL(workerUrl); map.current = null; for (const url of Object.values(rasterUrls.current)) URL.revokeObjectURL(url); rasterUrls.current = {}; };
   }, [project.id, project.view.basemap]);
-  useEffect(() => { void sync(); }, [project.layers, contents]);
+  useEffect(() => { requestSync(); }, [project.layers, contents]);
   useEffect(() => { fitCurrent(); }, [fit, contents]);
   useEffect(() => { syncDraft(); drawingMode(); }, [draft, onDrawPoint]);
   return <div className="gs-map" ref={element} aria-label="GIS 地图" />;
