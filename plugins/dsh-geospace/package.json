@@ -1,6 +1,6 @@
 {
   "name": "@geospace/dsh-gis",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Modular GIS workbench and typed tool gateway for DeepSeek Harness",
   "type": "module",
   "license": "MIT",

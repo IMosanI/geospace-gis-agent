@@ -286,38 +286,44 @@ class WorkspaceStore:
         c.execute("INSERT INTO gis_task_events(task_id,event) VALUES (?,?)", (task.id, canonical(event)))
 
     def create_task(self, project_id, request):
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return self._create_task_in(c, project_id, request)
+
+    def _create_task_in(self, c, project_id, request, *, model_run_id=None, model_artifacts=()):
         canonical_request = request.model_dump(mode="json", exclude={"request_key"})
         # Preserve pre-implementation retry hashes across service upgrades.
         if canonical_request.get("implementation_id") in (None, "python"):
             canonical_request.pop("implementation_id", None)
         request_hash = version(canonical_request)
-        with self.store._connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            project = self._project(c, project_id)
-            existing = c.execute("SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?", (project_id, request.request_key)).fetchone()
-            if existing:
-                if existing[0] != request_hash:
-                    raise ToolError("request_key already belongs to different input", 409)
-                return TaskRecord.model_validate_json(existing[1])
-            registration = get_registration(request.tool_id)
-            if registration is None:
-                raise ToolError("unknown tool_id", 404)
-            data = registration.model.model_validate(request.input)
-            from .implementations import choose
-            choose(request.tool_id, request.implementation_id, registration.handler, data)
-            # Layer/resource membership is explicit, never inferred from another project.
-            allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
-            allowed.update(("connection",row[0]) for row in c.execute("SELECT id FROM gis_connections WHERE project_id=?",(project_id,)).fetchall())
-            from .registry import iter_references
-            for slot,ref in iter_references(registration,data):
-                if (ref.kind,ref.id) not in allowed:
-                    raise ToolError('input resource must belong to this project',422)
-            dataset_id = getattr(data, "dataset_id", None)
-            if dataset_id is not None and ("dataset", dataset_id) not in allowed:
-                raise ToolError("input dataset must belong to this project", 422)
-            task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now())
-            c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
-            self._save_task(c, task, "accepted")
+        project = self._project(c, project_id)
+        existing = c.execute("SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?", (project_id, request.request_key)).fetchone()
+        if existing:
+            if existing[0] != request_hash:
+                raise ToolError("request_key already belongs to different input", 409)
+            saved = TaskRecord.model_validate_json(existing[1])
+            if saved.model_run_id != model_run_id: raise ToolError('task retry key belongs to a different model run',409)
+            return saved
+        registration = get_registration(request.tool_id)
+        if registration is None:
+            raise ToolError("unknown tool_id", 404)
+        data = registration.model.model_validate(request.input)
+        from .implementations import choose
+        choose(request.tool_id, request.implementation_id, registration.handler, data)
+        # Layer/resource membership is explicit, never inferred from another project.
+        allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
+        allowed.update(model_artifacts)
+        allowed.update(("connection",row[0]) for row in c.execute("SELECT id FROM gis_connections WHERE project_id=?",(project_id,)).fetchall())
+        from .registry import iter_references
+        for slot,ref in iter_references(registration,data):
+            if (ref.kind,ref.id) not in allowed:
+                raise ToolError('input resource must belong to this project',422)
+        dataset_id = getattr(data, "dataset_id", None)
+        if dataset_id is not None and ("dataset", dataset_id) not in allowed:
+            raise ToolError("input dataset must belong to this project", 422)
+        task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=model_run_id is None)
+        c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
+        self._save_task(c, task, "accepted")
         return task
 
     def get_task(self, project_id, task_id):
@@ -406,7 +412,7 @@ class TaskOutputStore(Store):
             self._save_run_in(c, record, artifact, media_type, raster=raster, assets=assets)
             task.run_id, task.artifact_id, task.error = record.id, record.artifact_id, record.error
             task.status = record.status
-            if record.status == "succeeded" and artifact.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
+            if task.publish_layer and record.status == "succeeded" and artifact.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
                 project = self.repository._project(c, self.project_id)
                 if len(project.layers) >= 100:
                     raise ToolError("project supports at most 100 layers", 413)

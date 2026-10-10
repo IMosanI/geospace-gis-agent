@@ -2,13 +2,15 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
   GET: [
-    /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|modules|datasets|rasters|resources|providers|implementations)$/,
+    /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
     new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
+    new RegExp('^/v1/projects/' + id + '/models(/' + id + ')?$'),
+    new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/tables)?$'),
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|preview[.]png)$'),
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
@@ -17,12 +19,14 @@ const patterns = {
     /^\/v1\/files\/(inspect|import|uploads)$/,
     new RegExp('^/v1/files/uploads/' + id + '/(chunks|inspect|finalize)$'),
     /^\/v1\/datasets$/, /^\/v1\/projects$/,
+    new RegExp('^/v1/projects/' + id + '/models(/validate)?$'),
+    new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/cancel)?$'),
     new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings)$'),
     new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/(reconnect|disconnect|table-info))?$'),
   ],
-  PATCH: [new RegExp('^/v1/projects/' + id + '(/layers/' + id + ')?$')],
-  DELETE: [new RegExp('^/v1/projects/' + id + '/layers/' + id + '$'),new RegExp('^/v1/files/uploads/' + id + '$')],
+  PATCH: [new RegExp('^/v1/projects/' + id + '(/layers/' + id + ')?$'), new RegExp('^/v1/projects/' + id + '/models/' + id + '$')],
+  DELETE: [new RegExp('^/v1/projects/' + id + '/models/' + id + '$'),new RegExp('^/v1/projects/' + id + '/layers/' + id + '$'),new RegExp('^/v1/files/uploads/' + id + '$')],
 };
 
 export function validateCall(input) {

@@ -158,6 +158,8 @@ TaskStatus = Literal["queued", "running", "cancelling", "cancelled", "succeeded"
 
 
 class TaskRecord(StrictModel):
+    model_run_id: str | None = None
+    publish_layer: bool = True
     id: str
     project_id: str
     request: TaskCreate

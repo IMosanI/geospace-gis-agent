@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.15.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.16.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -25,7 +25,7 @@ DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格�
 
 ## 当前接口
 
-主Agent注册gis_projects、gis_context、gis_tools、gis_qgis_tools、gis_run、gis_task、gis_import_geojson、gis_result。工具目录和参数取自GIS服务；gis_run提交持久Task并短时观察，长任务用gis_task继续查看。自然语言内容与工程元数据分别提交；上下文绑定实际Agent实例，不把全工程数据混入提示。
+主Agent注册gis_projects、gis_context、gis_tools、gis_qgis_tools、gis_model、gis_run、gis_task、gis_import_geojson、gis_result。工具目录和参数取自GIS服务；gis_run提交持久Task并短时观察，长任务用gis_task继续查看。自然语言内容与工程元数据分别提交；上下文绑定实际Agent实例，不把全工程数据混入提示。
 
 客户端通过DSH认证后的精确路由/api/geospace/request访问允许的GIS操作，不占用宿主通用RPC拦截器。浏览器预览、矢量属性、结果导出与地图状态使用共同Project/Layer/Resource/Task协议。
 
@@ -92,3 +92,14 @@ TIFF现在走最高1GiB的4MiB分片上传，保留完整原文件、原尺寸�
 Host在每次模型请求组装时刷新该Agent的工程metadata；普通会话不额外取数，宿主抑制runtime context时不恢复它。数据源内容/像元和数据库密码仍不进入该上下文。会话scope或工程变更导致刷新不安全时明确失败，不能拿旧快照继续推理。
 
 157插件自动检查、公开DSH SlotCore真实注册契约与build/pack通过；测试覆盖范围是会话归属、竞态/引用清理、工作台不跳转/隐藏不卸载、scoped embedded Factory调用、metadata刷新与失败。真实DSH Desktop视觉、流式内容/审批/追问交互、用户默认模型自然语言任务闭环待安装后验收；未调用用户模型或改变配置。更新后完全退出DSH（包括托盘）再打开。
+
+
+## 0.1.16 地理处理模型构建器
+
+打开“分析 → 模型构建器”。左侧添加输入、工具与输出；选择输入图层和工具参数，点击/拖动输出端口到下一步输入，输出节点填写成果名称。窗口、节点和面板均可调整；窄窗口通过工具库/参数按钮切换。先保存，再检查和运行，图中错误会定位节点；工具的真实输入 schema 和矢量/栅格端口由服务目录提供。
+
+模型保存属于工程，使用修订版本防止覆盖另一窗口的修改。JSON 导入后必须重新选择输入图层，文件是 GeoSpace version 1 图，不承诺兼容 GeoLibre 的模型文件。上限 256 KiB、64 节点、128 连接、每工程 100 个保存模型和 4 个同时运行的模型。Python 导出使用标准库调用同一 REST 协议；默认地址 http://127.0.0.1:18768，可用 GEOSPACE_URL / GEOSPACE_PROJECT 修改。不得把模型凭据放在导出图中。
+
+运行会冻结图、资源引用和工具版本，按依赖创建现有 GIS Task。中间成果保留在任务记录，但仅输出节点新增地图图层；统计和制图输出可下载。关闭窗口不取消计算，取消按钮显式停止后续步骤和活动子任务；服务重启由现有 worker lease 恢复。GIS 助手的 gis_model 只提供目录、查询、检查和保存草稿，没有执行动作，由人检查后运行。
+
+首版 23 个核心工具可进入画板；QGIS 通用算法的动态/多输出端口、数据库连接节点、循环/条件/迭代器未接入。QGIS 和 PostGIS 现有独立工具窗口继续可用，数据库数据先导出工程图层再建模。完整 Desktop 主模型对话、草稿生成与真实研究数据验收仍待用户安装，不把浏览器合成环境当作实际 Desktop 通过。

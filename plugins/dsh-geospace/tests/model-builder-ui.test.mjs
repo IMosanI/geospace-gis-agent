@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compileComponent,domHarness,React,act,deferred} from './helpers/react-dom.mjs';
+const ModelBuilder=await compileComponent(new URL('../src/workbench/modelBuilder/ModelBuilder.tsx',import.meta.url),'ModelBuilder');
+const project={id:'p',layers:[{id:'layer',name:'Points',resource:{kind:'dataset',id:'d',version:'v'}}]};
+const contents={layer:{kind:'vector',descriptor:{}}};
+const tool={id:'vector.buffer',name:'Buffer',description:'Buffer',output_type:'vector',ports:[{name:'source',kind:'vector',required:false}],input_schema:{properties:{source:{type:'object'},distance:{type:'number',exclusiveMinimum:0},unit:{type:'string',enum:['m','km'],default:'m'}},required:['distance']}};
+function setup(v,t,{graph,saved,saveResult}={}){
+ const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:v.window.sessionStorage});t.after(()=>{if(old)Object.defineProperty(globalThis,'sessionStorage',old);else delete globalThis.sessionStorage;});
+ v.window.confirm=()=>true;const calls=[];
+ if(graph)sessionStorage.setItem('geospace-model-draft-p',JSON.stringify({graph,saved}));
+ globalThis.fetch=async(_url,options)=>{const c=JSON.parse(options.body);calls.push(c);let data;
+  if(c.path==='/v1/model-tools')data={tools:[tool]};else if(c.method==='POST'&&c.path.endsWith('/models/validate'))data={valid:true,issues:[]};else if(['POST','PATCH'].includes(c.method)&&/\/models(?:\/m)?$/.test(c.path)){data=saveResult?await saveResult.promise:{id:'m',revision:1,graph:c.body.graph};}else if(c.method==='POST'&&c.path.endsWith('/model-runs'))data={id:'r',status:'queued',graph:saved?.graph||graph,steps:[],outputs:[]};else if(c.path.endsWith('/models'))data={models:[]};else if(c.path.endsWith('/model-runs'))data={runs:[]};else throw new Error('Unexpected '+c.path);
+  return {ok:true,json:async()=>({status:200,data})};
+ };return calls;
+}
+function draft(){return {version:1,name:'Saved draft',nodes:[{id:'in',kind:'input',label:'Points',layer_id:'layer',position:{x:80,y:80}},{id:'buffer',kind:'tool',label:'Buffer',tool_id:'vector.buffer',parameters:{distance:100,unit:'m'},position:{x:360,y:80}},{id:'out',kind:'output',label:'Buffer result',position:{x:640,y:80}}],edges:[{id:'e1',source:'in',target:'buffer',target_port:'source'},{id:'e2',source:'buffer',target:'out',target_port:'source'}]};}
+const button=(v,text)=>[...v.container.querySelectorAll('button')].find(b=>b.textContent===text);
+test('restores unsaved model graph and preserves later edits while a save is pending',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft(),pending=deferred();const calls=setup(v,t,{graph,saveResult:pending});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ assert.equal(v.container.querySelectorAll('.gs-model-node').length,3);
+ await v.click(button(v,'保存'));await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'Edited while saving');
+ await act(async()=>pending.resolve({id:'m',revision:1,graph}));
+ assert.equal(v.container.querySelector('[aria-label="模型名称"]').value,'Edited while saving');assert.ok(button(v,'▶ 运行').disabled);
+ const persisted=JSON.parse(sessionStorage.getItem('geospace-model-draft-p'));assert.equal(persisted.graph.name,'Edited while saving');assert.equal(persisted.saved.revision,1);
+ assert.equal(calls.filter(c=>c.method==='POST'&&c.path.endsWith('/models')).length,1);
+});
+test('keyboard/click ports connect, edges delete, node movement and arrange update the graph',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft();graph.edges=[];setup(v,t,{graph});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ await v.click(v.container.querySelector('[aria-label="选择 Points 的输出端口"]'));assert.ok(v.container.querySelector('.gs-model-node.input').classList.contains('armed'));
+ await v.click(v.container.querySelector('[aria-label="连接到 Buffer source"]'));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,1);
+ const move=v.container.querySelector('[aria-label="移动节点 Buffer"]');await v.event(move,new v.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+ assert.equal(JSON.parse(sessionStorage.getItem('geospace-model-draft-p')).graph.nodes[1].position.x,370);
+ await v.event(v.container.querySelector('.gs-model-wire-hit'),new v.window.MouseEvent('click',{bubbles:true}));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,0);
+ await v.click(button(v,'自动排列'));assert.equal(v.container.querySelectorAll('.gs-model-node').length,3);
+});
+test('cyclic imported graph arrange displays an error without crashing',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft();graph.edges.push({id:'cycle',source:'buffer',target:'buffer',target_port:'source'});setup(v,t,{graph});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));await v.click(button(v,'自动排列'));
+ assert.ok(v.container.querySelector('[role="alert"]').textContent.includes('循环'));assert.equal(v.container.querySelectorAll('.gs-model-node').length,3);
+});
+test('run submits saved revision and does not run a modified graph',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft(),saved={id:'m',revision:3,graph};const calls=setup(v,t,{graph,saved});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));assert.equal(button(v,'▶ 运行').disabled,false);
+ await v.click(button(v,'▶ 运行'));const call=calls.find(c=>c.method==='POST'&&c.path.endsWith('/model-runs'));assert.equal(call.body.model_id,'m');assert.equal(call.body.revision,3);assert.ok(call.body.request_key);
+ await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'New edit');assert.equal(button(v,'▶ 运行').disabled,true);
+});
+test('starting a new model while saving does not reuse the old saved identity',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft(),pending=deferred();setup(v,t,{graph,saveResult:pending});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));await v.click(button(v,'保存'));
+ // New is disabled during a save through the toolbar, while other source
+ // changes may arrive from a file operation started before the request.
+ assert.ok(button(v,'新建').disabled);
+ await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'Still same draft');
+ await act(async()=>pending.resolve({id:'m',revision:1,graph}));
+ await v.click(button(v,'新建'));
+ const state=JSON.parse(sessionStorage.getItem('geospace-model-draft-p'));assert.equal(state.saved,null);assert.equal(state.graph.nodes.length,0);
+});

@@ -21,6 +21,8 @@ class TaskRunner:
         self._thread = None
         self._start_lock = threading.Lock()
         self._broker = None
+        from .model_builder.store import ModelRepository
+        self.models = ModelRepository(repository)
 
     def start(self):
         with self._start_lock:
@@ -65,6 +67,8 @@ class TaskRunner:
                             self._terminate(process)
                             self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exceeded execution timeout")
                             del active[task_id]
+                    from .model_builder.runtime import advance_models
+                    advance_models(self.models)
                     while len(active) < self.concurrency and not self._stop.is_set():
                         claimed = self.repository.claim_task()
                         if claimed is None:

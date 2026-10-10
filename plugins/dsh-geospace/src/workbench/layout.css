@@ -7,7 +7,7 @@
 .gs-panel-resize:hover::before,.gs-panel-resize:focus-visible::before,.gs-panel-resize.gs-resizing::before{background:var(--gs-accent)}
 .gs-panel-resize:focus-visible{outline:1px solid var(--gs-accent);outline-offset:-1px}
 
-.gs-viewport{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.gs-viewport{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
 .gs-viewport>.gs-body{min-height:0;flex:1;min-width:0;overflow:hidden}
 .gs-body>.gs-layers,.gs-body>.gs-right{min-width:0}
 .gs-layers>.gs-panel-header{margin-bottom:14px}

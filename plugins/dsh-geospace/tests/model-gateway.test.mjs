@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateCall} from '../src/gateway.mjs';
+import {apply} from '../src/host.mjs';
+import {pythonModelScript} from '../src/workbench/modelBuilder/pythonExport.mjs';
+import {spawnSync} from 'node:child_process';
+test('model gateway exposes only the explicit project model surface',()=>{
+ for(const path of ['/v1/model-tools','/v1/projects/p/models','/v1/projects/p/models/m','/v1/projects/p/model-runs','/v1/projects/p/model-runs/r'])assert.doesNotThrow(()=>validateCall({path}));
+ for(const path of ['/v1/projects/p/models','/v1/projects/p/models/validate','/v1/projects/p/model-runs','/v1/projects/p/model-runs/r/cancel'])assert.doesNotThrow(()=>validateCall({method:'POST',path,body:{}}));
+ assert.doesNotThrow(()=>validateCall({method:'PATCH',path:'/v1/projects/p/models/m',body:{}}));
+ assert.doesNotThrow(()=>validateCall({method:'DELETE',path:'/v1/projects/p/models/m?revision=1'}));
+ for(const call of [{method:'DELETE',path:'/v1/projects/p/models/m'},{method:'POST',path:'/v1/projects/p/models/m/run',body:{}},{path:'/v1/projects/p/model-runs/r?token=secret'},{method:'PATCH',path:'/v1/projects/p/model-runs/r',body:{}}])assert.throws(()=>validateCall(call));
+});
+test('GIS agent author saves validated review drafts without running a model',async t=>{
+ const tools=[],ctx={on(){},tools:{register:t=>tools.push(t)},connection:{fetch:{register(){}}},systemPrompt:{context(){},section(){}},sessionController:{}};
+ apply(ctx,{backendUrl:'http://127.0.0.1:8768'});
+ const tool=tools.find(t=>t.name==='gis_model');assert.ok(tool);
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});const calls=[];
+ globalThis.fetch=async(url,request)=>{calls.push({url,method:request.method,body:JSON.parse(request.body)});return {status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>url.endsWith('/validate')?{valid:true,issues:[]}:{id:'m',revision:1,graph:{version:1,name:'Draft',nodes:[],edges:[]}}};};
+ const result=await tool.execute({project_id:'p',action:'save',graph:{version:1,name:'Draft',nodes:[],edges:[]}},{signal:new AbortController().signal});
+ assert.equal(result.review_required,true);assert.equal(calls.length,2);assert.ok(calls.every(c=>!c.url.includes('model-runs')));
+ await assert.rejects(()=>tool.execute({project_id:'p',action:'save',model_id:'m',graph:{}},{signal:new AbortController().signal}),/revision/);
+ await assert.rejects(()=>tool.execute({project_id:'p',action:'run',graph:{}},{signal:new AbortController().signal}),/action.*must be one of/);
+ assert.equal(calls.length,2);
+});
+test('Python export compiles model names as data and includes no credentials',()=>{
+ const graph={version:1,name:'Dangerous " name\n import os; raise RuntimeError()',nodes:[],edges:[]};
+ const source=pythonModelScript(graph,'p');
+ const result=spawnSync('python3',['-c','import sys; compile(sys.stdin.read(), "model.py", "exec")'],{input:source,encoding:'utf8'});
+ assert.equal(result.status,0,result.stderr);assert.ok(source.includes('/models/validate'));assert.ok(source.includes('ProxyHandler({})'));assert.ok(!source.includes('apikey_'));
+});
