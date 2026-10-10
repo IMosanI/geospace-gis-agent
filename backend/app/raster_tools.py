@@ -30,7 +30,7 @@ def get(data,store):return resolve_raster(store,data.source)
 def describe_handler(data,store):
     descriptor,blob,source=get(data,store)
     if data.band>descriptor.count:raise ValueError('band index exceeds source')
-    return result(descriptor,source,{'selected_band':data.band,'statistics':'full resolution, calibrated values'})
+    return result(descriptor,source,{'selected_band':data.band,'statistics':descriptor.provenance.get('band_statistics','full resolution, calibrated values')})
 
 def stats_handler(data,store):
     descriptor,blob,source=get(data,store)

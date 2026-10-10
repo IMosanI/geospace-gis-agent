@@ -7,8 +7,8 @@ test('published DSH compiler accepts all eight tools and exact authenticated rou
   const ctx = { tools: { register: t => tools.push(t) }, connection: { fetch: { register: r => routes.push(r) } }, systemPrompt: { context: c => contexts.push(c), section: s => sections.push(s) }, sessionController: { resolveAgent: () => { throw new Error('not invoked'); } } };
   apply(ctx, { backendUrl: 'http://127.0.0.1:8768' });
   assert.deepEqual(tools.map(t => t.name), ['gis_projects','gis_context','gis_tools','gis_qgis_tools','gis_run','gis_task','gis_import_geojson','gis_result']);
-  assert.deepEqual(routes.map(r => r.path), ['/api/geospace/request','/api/geospace/context']);
-  assert.ok(routes.every(r => r.methods.length === 1 && r.methods[0] === 'POST'));
+  assert.deepEqual(routes.map(r => r.path), ['/api/geospace/request','/api/geospace/download','/api/geospace/context']);
+  assert.deepEqual(routes.map(r=>r.methods),[['POST'],['GET'],['POST']]);
   assert.equal(contexts[0].text({}), '');
   assert.equal(contexts[0].text({ scope: {} }), '');
   assert.equal(sections[0].interpolate, false);

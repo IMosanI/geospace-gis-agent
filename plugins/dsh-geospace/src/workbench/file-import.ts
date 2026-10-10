@@ -36,3 +36,32 @@ export async function importEnvelope(files: File[], signal: AbortSignal) {
   if (files.length !== 1) throw new Error('一次请选择一个 GIS 文件，或一个 Shapefile 的全部配套文件');
   return fileEnvelope(files[0], signal);
 }
+
+
+export type ImportRequest = (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<any>;
+export async function uploadTiff(file: File, signal: AbortSignal, request: ImportRequest, progress: (percent: number) => void) {
+  if (file.size > 1024 * 1024 * 1024) throw new Error('TIFF 最大支持 1 GiB；请裁剪或分块后导入。');
+  if (file.size < 8) throw new Error('TIFF 文件为空或不完整。');
+  // Keep start alive long enough to receive the cancellation handle even if the
+  // dialog closes while the server is creating its staging session.
+  const session = await request('POST', '/v1/files/uploads', { filename: file.name, size: file.size });
+  try {
+    if (signal.aborted) throw new Error('文件读取已取消');
+    const chunkSize = Math.min(session.chunk_size, 4 * 1024 * 1024);
+    if (!Number.isInteger(chunkSize) || chunkSize < 1) throw new Error('上传分片大小无效');
+    for (let offset = 0; offset < file.size;) {
+      const end = Math.min(offset + chunkSize, file.size);
+      const part = new File([file.slice(offset, end)], file.name);
+      const envelope = await fileEnvelope(part, signal);
+      const reply = await request('POST', '/v1/files/uploads/' + session.id + '/chunks', { offset, content_base64: envelope.content_base64 }, signal);
+      if (reply.offset !== end) throw new Error('上传偏移不一致，请重新选择文件');
+      offset = end;
+      progress(Math.round(offset / file.size * 100));
+    }
+    const info = await request('POST', '/v1/files/uploads/' + session.id + '/inspect', {}, signal);
+    return { uploadId: session.id as string, info };
+  } catch (error) {
+    try { await request('DELETE', '/v1/files/uploads/' + session.id); } catch { /* Server staging also expires after 24 hours. */ }
+    throw error;
+  }
+}

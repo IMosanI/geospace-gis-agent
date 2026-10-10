@@ -1,0 +1,272 @@
+"""Managed original TIFFs and bounded, resumable upload staging."""
+import base64
+import binascii
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import hashlib
+import math
+import mmap
+import os
+from pathlib import Path
+import re
+import threading
+import time
+from uuid import uuid4
+
+import numpy as np
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.warp import transform_bounds
+
+from .registry import ToolError
+from .resource_models import RasterDescriptor, RasterBand
+
+MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+MAX_CHUNK_BYTES = 4 * 1024 * 1024
+UPLOAD_TTL = 24 * 60 * 60
+_LOCKS = tuple(threading.RLock() for _ in range(64))
+
+
+@dataclass(frozen=True)
+class ManagedRasterFile:
+    path: Path
+    byte_size: int
+    effective_crs: str
+
+
+def session_lock(store, id):
+    return _LOCKS[hash((str(store.path.resolve()), id)) % len(_LOCKS)]
+
+
+def upload_path(store, id):
+    if not re.fullmatch(r'[0-9a-f]{32}', id):
+        raise ToolError('upload not found', 404)
+    root = store.path.parent / 'uploads'
+    root.mkdir(exist_ok=True)
+    return root / (id + '.part')
+
+
+def required_session(store, id):
+    upload_path(store, id)
+    with store._connect() as connection:
+        row = connection.execute('SELECT filename,size,received,created_at,expected_sha256,result FROM file_uploads WHERE id=?', (id,)).fetchone()
+    if row is None:
+        raise ToolError('upload not found or expired', 404)
+    return dict(zip(('filename','size','received','created_at','expected_sha256','result'), row))
+
+
+def start(store, request):
+    name = request.filename
+    if name != Path(name).name or any(c in name for c in ('/', chr(92), ':', chr(0))) or any(ord(c) < 32 for c in name):
+        raise ToolError('filename must be a plain file name')
+    if Path(name).suffix.lower() not in {'.tif','.tiff'}:
+        raise ToolError('large-file uploads support TIFF/GeoTIFF only')
+    with store._connect() as connection:
+        expired = connection.execute('SELECT id FROM file_uploads WHERE created_at<?', (time.time()-UPLOAD_TTL,)).fetchall()
+    for row in expired:
+        with session_lock(store,row[0]):
+            with store._connect() as connection:
+                connection.execute('BEGIN IMMEDIATE')
+                current = connection.execute('SELECT created_at FROM file_uploads WHERE id=?', (row[0],)).fetchone()
+                if current is None or current[0] >= time.time()-UPLOAD_TTL:
+                    continue
+                upload_path(store,row[0]).unlink(missing_ok=True)
+                connection.execute('DELETE FROM file_uploads WHERE id=?',(row[0],))
+    upload_root = store.path.parent / 'uploads'
+    if upload_root.exists():
+        for candidate in upload_root.glob('*.part'):
+            if not re.fullmatch(r'[0-9a-f]{32}', candidate.stem):
+                continue
+            with session_lock(store,candidate.stem):
+                with store._connect() as connection:
+                    connection.execute('BEGIN IMMEDIATE')
+                    registered = connection.execute('SELECT 1 FROM file_uploads WHERE id=?', (candidate.stem,)).fetchone()
+                    try:
+                        old = time.time()-candidate.stat().st_mtime>UPLOAD_TTL
+                    except FileNotFoundError:
+                        continue
+                    if registered is None and old:
+                        candidate.unlink()
+    managed_root = store.path.parent / 'rasters'
+    if managed_root.exists():
+        for candidate in managed_root.glob('*.tif'):
+            with store._connect() as connection:
+                connection.execute('BEGIN IMMEDIATE')
+                registered = connection.execute('SELECT 1 FROM managed_rasters WHERE id=?',(candidate.stem,)).fetchone()
+                try:
+                    old = time.time()-candidate.stat().st_mtime>UPLOAD_TTL
+                except FileNotFoundError:
+                    continue
+                if registered is None and old:
+                    candidate.unlink(missing_ok=True)
+    id = uuid4().hex
+    with store._connect() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        active = connection.execute('SELECT COUNT(*) FROM file_uploads WHERE result IS NULL').fetchone()[0]
+        if active >= 4:
+            raise ToolError('too many unfinished uploads; cancel a previous upload first', 429)
+        path = upload_path(store, id)
+        path.touch(exist_ok=False)
+        try:
+            connection.execute('INSERT INTO file_uploads VALUES (?,?,?,?,?,?,?)', (id,name,request.size,0,time.time(),request.sha256,None))
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+    return {'id':id, 'offset':0, 'chunk_size':MAX_CHUNK_BYTES, 'size':request.size}
+
+
+def append(store, id, request):
+    with session_lock(store,id):
+        row = required_session(store,id)
+        if row['result'] is not None:
+            raise ToolError('upload is already finalized',409)
+        if len(request.content_base64) > (MAX_CHUNK_BYTES+2)//3*4:
+            raise ToolError('upload chunk exceeds 4 MiB',413)
+        try:
+            chunk=base64.b64decode(request.content_base64,validate=True)
+        except (ValueError,binascii.Error) as error:
+            raise ToolError('chunk content must be valid base64') from error
+        if not chunk or len(chunk)>MAX_CHUNK_BYTES:
+            raise ToolError('empty or oversized upload chunk',413)
+        offset=request.offset
+        if offset+len(chunk)>row['size']:
+            raise ToolError('chunk exceeds declared file size',413)
+        path=upload_path(store,id)
+        if offset<row['received']:
+            if offset+len(chunk)>row['received']:
+                raise ToolError('chunk overlaps an uncommitted offset',409)
+            with path.open('rb') as stream:
+                stream.seek(offset)
+                if stream.read(len(chunk)) != chunk:
+                    raise ToolError('retry content differs from the accepted chunk',409)
+            return {'id':id,'offset':row['received'],'size':row['size']}
+        if offset!=row['received']:
+            raise ToolError('upload offset must match the next sequential offset',409)
+        if offset==0 and chunk[:4] not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
+            raise ToolError('upload must contain actual TIFF bytes')
+        with path.open('r+b') as stream:
+            # Recover a write interrupted before its SQLite offset was committed.
+            stream.truncate(offset)
+            stream.seek(offset)
+            stream.write(chunk)
+            stream.flush()
+            os.fsync(stream.fileno())
+        received=offset+len(chunk)
+        with store._connect() as connection:
+            connection.execute('UPDATE file_uploads SET received=?,created_at=? WHERE id=?',(received,time.time(),id))
+        return {'id':id,'offset':received,'size':row['size']}
+
+
+def checked_managed_tiff(path):
+    from .raster_core import checked_tiff_blocks
+    size=path.stat().st_size
+    if not 8<=size<=MAX_UPLOAD_BYTES:
+        raise ToolError('TIFF must have 8 bytes to 1 GiB',413)
+    with path.open('rb') as stream:
+        signature=stream.read(4)
+        if signature not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
+            raise ToolError('upload must contain actual TIFF bytes')
+        with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as mapped:
+            try:
+                checked_tiff_blocks(mapped,limit_pixels=False)
+            except ValueError as error:
+                raise ToolError(str(error)) from error
+
+
+def inspect_path(path, filename):
+    from .raster_core import MAX_BANDS
+    checked_managed_tiff(path)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
+        with rasterio.open(path,driver='GTiff') as ds:
+            if ds.driver!='GTiff' or not 1<=ds.count<=MAX_BANDS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
+                raise ToolError('TIFF requires supported real numeric raster bands')
+            return {'kind':'raster','managed':True,'filename':filename,'width':ds.width,'height':ds.height,'count':ds.count,
+                    'crs':ds.crs.to_string() if ds.crs else None,'driver':ds.driver,'byte_size':path.stat().st_size}
+
+
+def inspect_upload(store,id):
+    with session_lock(store,id):
+        row=required_session(store,id)
+        if row['received']!=row['size']:
+            raise ToolError('upload is incomplete',409)
+        if row['result'] is not None:
+            raise ToolError('upload is already finalized',409)
+        return inspect_path(upload_path(store,id),row['filename'])
+
+
+def describe_path(path, filename, request, source_hash):
+    from .file_resources import resolve_crs
+    from .raster_core import MAX_PIXELS,MAX_CELLS,MAX_RASTER_BYTES,stats
+    if request.name is not None and not request.name.strip():
+        raise ToolError('raster name must have 1..200 characters')
+    checked_managed_tiff(path)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
+        with rasterio.open(path,driver='GTiff') as ds:
+            actual=ds.crs.to_string() if ds.crs else None
+            crs=resolve_crs(actual,request.source_crs,request.override_source_crs)
+            if any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
+                raise ToolError('only real numeric raster bands are supported')
+            if not all(math.isfinite(x) for x in tuple(ds.transform)[:6]) or ds.transform.a*ds.transform.e-ds.transform.b*ds.transform.d==0:
+                raise ToolError('invalid geotransform')
+            bounds=transform_bounds(crs,'EPSG:4326',*ds.bounds,densify_pts=21)
+            w,s,e,n=bounds
+            if not all(math.isfinite(v) for v in bounds) or not -180<=w<e<=180 or not -85<=s<n<=85:
+                raise ToolError('raster extent must fit ordinary WGS84 map bounds, without antimeridian/poles')
+            sample_height=min(512,ds.height);sample_width=min(512,ds.width)
+            bands=[]
+            for index in range(1,ds.count+1):
+                raw=ds.read(index,out_shape=(sample_height,sample_width),masked=True,resampling=Resampling.nearest).astype('float64')
+                scale=ds.scales[index-1];offset=ds.offsets[index-1]
+                if not math.isfinite(scale) or not math.isfinite(offset):
+                    raise ToolError('nonfinite band calibration')
+                values=raw.data*scale+offset
+                valid=~np.ma.getmaskarray(raw)&np.isfinite(values)
+                sampled=stats(values,valid);sampled['valid_count']=-1
+                nodata=ds.nodatavals[index-1]
+                if nodata is not None and math.isinf(nodata):
+                    raise ToolError('infinite nodata is unsupported')
+                bands.append(RasterBand(index=index,name=(ds.descriptions[index-1] or 'Band '+str(index))[:128],dtype=ds.dtypes[index-1],
+                    nodata=None if nodata is None or math.isnan(nodata) else nodata,nodata_is_nan=nodata is not None and math.isnan(nodata),
+                    scale=scale,offset=offset,unit=ds.units[index-1],**sampled))
+            size=path.stat().st_size
+            provenance={'kind':'uploaded_file','filename':filename,'source_sha256':source_hash,'source_crs':crs.to_string(),
+                        'declared_source_crs':actual,'storage':'managed_original_tiff','normalization':'none; original pixels retained',
+                        'band_statistics':'sampled; 64-bit integer display/statistics may be approximate; valid_count=-1 means full count is unknown',
+                        'statistics_sample_shape':[sample_height,sample_width],
+                        'full_resolution_analysis_supported':ds.width*ds.height<=MAX_PIXELS and ds.width*ds.height*ds.count<=MAX_CELLS and size<=MAX_RASTER_BYTES}
+            if request.override_source_crs: provenance['source_crs_override']=True
+            return RasterDescriptor(id=str(uuid4()),name=(request.name or Path(filename).stem).strip(),version='sha256:'+source_hash,
+                created_at=datetime.now(timezone.utc),width=ds.width,height=ds.height,count=ds.count,crs=crs.to_string(),
+                transform=list(tuple(ds.transform)[:6]),bounds=bounds,byte_size=size,bands=bands,provenance=provenance)
+
+
+def finalize(store,id,request):
+    import json
+    with session_lock(store,id):
+        row=required_session(store,id)
+        if row['result'] is not None:
+            return json.loads(row['result'])
+        if row['received']!=row['size']:
+            raise ToolError('upload is incomplete',409)
+        path=upload_path(store,id)
+        digest=hashlib.sha256()
+        with path.open('rb') as stream:
+            while chunk:=stream.read(MAX_CHUNK_BYTES): digest.update(chunk)
+        source_hash=digest.hexdigest()
+        if row['expected_sha256'] and source_hash!=row['expected_sha256']:
+            raise ToolError('uploaded TIFF checksum does not match the expected SHA-256')
+        descriptor=describe_path(path,row['filename'],request,source_hash)
+        result={'kind':'raster','descriptor':descriptor.model_dump(mode='json'),'resource':{'kind':'raster','id':descriptor.id,'version':descriptor.version}}
+        store.save_managed_raster(descriptor,path,id,json.dumps(result,ensure_ascii=False))
+        return result
+
+
+def cancel(store,id):
+    with session_lock(store,id):
+        row=required_session(store,id)
+        if row['result'] is not None:
+            return {'id':id,'cancelled':False,'finalized':True}
+        upload_path(store,id).unlink(missing_ok=True)
+        with store._connect() as connection:
+            connection.execute('DELETE FROM file_uploads WHERE id=?',(id,))
+        return {'id':id,'cancelled':True}

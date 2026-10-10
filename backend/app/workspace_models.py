@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from .schemas import GeoContext, GeoPoint, StrictModel
 from .json_values import validate_web_json_numbers
@@ -50,7 +50,27 @@ class ResourceRef(StrictModel):
     version: Identifier
 
 
+class RasterDisplay(StrictModel):
+    mode: Literal["single", "rgb"] = "single"
+    band: int = Field(default=1, ge=1, le=16, strict=True)
+    red: int = Field(default=1, ge=1, le=16, strict=True)
+    green: int = Field(default=2, ge=1, le=16, strict=True)
+    blue: int = Field(default=3, ge=1, le=16, strict=True)
+    palette: Literal["gray", "viridis", "terrain", "blue-red"] = "gray"
+    stretch: Literal["minmax", "percentile", "manual"] = "minmax"
+    minimum: float | None = Field(default=None, allow_inf_nan=False, strict=True)
+    maximum: float | None = Field(default=None, allow_inf_nan=False, strict=True)
+    gamma: float = Field(default=1, ge=0.1, le=5, allow_inf_nan=False, strict=True)
+
+    @model_validator(mode="after")
+    def manual_range(self):
+        if self.stretch == "manual" and (self.minimum is None or self.maximum is None or self.minimum >= self.maximum):
+            raise ValueError("manual stretch requires finite minimum < maximum in calibrated source band units")
+        return self
+
+
 class LayerStyle(StrictModel):
+    raster: RasterDisplay | None = None
     color: str = Field(default="#c98a45", pattern=r"^#[0-9a-fA-F]{6}$")
     opacity: float = Field(default=0.7, ge=0, le=1, strict=True)
     outline: str = Field(default="#e2c8a8", pattern=r"^#[0-9a-fA-F]{6}$")

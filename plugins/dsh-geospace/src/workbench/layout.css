@@ -19,3 +19,8 @@
 .gs-projectbar .gs-panel-toggle{width:auto;padding:0 8px}
 .gs-workbench{min-height:0}
 .gs-map{background:var(--gs-base)}
+
+.gs-status{height:auto;min-height:30px;align-items:center;flex-wrap:wrap}
+.gs-map-scale{display:flex;align-items:center;min-width:80px;margin-left:auto}
+.gs-map-scale .ol-scale-line{position:static;background:transparent;padding:1px 6px}
+.gs-map-scale .ol-scale-line-inner{color:var(--gs-secondary);border-color:var(--gs-secondary);font-size:11px;margin:0}

@@ -1,0 +1,267 @@
+"""Large uploads retain original bytes; previews never become analysis inputs."""
+import base64
+import hashlib
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import numpy as np
+import pytest
+import rasterio
+from rasterio.io import MemoryFile
+from rasterio.transform import from_origin
+
+from app.main import app
+from app import large_rasters
+from app.raster_core import opened, preview
+from app.store import Store
+
+
+@pytest.fixture
+def api():
+    with TestClient(app) as client:
+        yield client
+
+
+def tiff_bytes(width=1100,height=1100,crs='EPSG:32648'):
+    values=np.arange(width*height,dtype='uint16').reshape(height,width)
+    with MemoryFile() as mem:
+        with mem.open(driver='GTiff',width=width,height=height,count=1,dtype='uint16',
+                crs=crs,transform=from_origin(500000,2500000,30,30),nodata=65535,
+                tiled=True,blockxsize=256,blockysize=256,compress='deflate') as ds:
+            ds.write(values,1);ds.scales=(.1,);ds.offsets=(-5,);ds.units=('m',)
+        return mem.read(),values
+
+
+def upload(api,blob,filename='large.tif',**start):
+    result=api.post('/v1/files/uploads',json={'filename':filename,'size':len(blob),**start})
+    assert result.status_code==201,result.text
+    id=result.json()['id']
+    for offset in range(0,len(blob),512*1024):
+        chunk=blob[offset:offset+512*1024]
+        reply=api.post('/v1/files/uploads/'+id+'/chunks',json={'offset':offset,'content_base64':base64.b64encode(chunk).decode()})
+        assert reply.status_code==200,reply.text
+        assert reply.json()['offset']==offset+len(chunk)
+    return id
+
+
+def test_managed_tiff_retains_pixels_calibration_hash_and_bounds_without_full_analysis(api,isolated_store):
+    blob,values=tiff_bytes()
+    id=upload(api,blob,sha256=hashlib.sha256(blob).hexdigest())
+    info=api.post('/v1/files/uploads/'+id+'/inspect').json()
+    assert info['width']==info['height']==1100 and info['crs']=='EPSG:32648'
+    result=api.post('/v1/files/uploads/'+id+'/finalize',json={'name':'Original elevation'})
+    assert result.status_code==201,result.text
+    resource=result.json()['resource']
+    descriptor,handle=isolated_store.get_raster(resource['id'])
+    assert isinstance(handle,large_rasters.ManagedRasterFile)
+    assert handle.path.read_bytes()==blob
+    assert descriptor.version=='sha256:'+hashlib.sha256(blob).hexdigest()
+    assert descriptor.width==descriptor.height==1100
+    assert descriptor.bands[0].dtype=='uint16' and descriptor.bands[0].scale==.1 and descriptor.bands[0].offset==-5
+    assert descriptor.bands[0].valid_count==-1
+    assert descriptor.provenance['full_resolution_analysis_supported'] is False
+    assert descriptor.provenance['band_statistics'].startswith('sampled')
+    with opened(handle,allow_large=True) as ds:
+        assert ds.scales==(.1,) and ds.offsets==(-5,)
+        np.testing.assert_array_equal(ds.read(1,window=rasterio.windows.Window(50,70,4,3)),values[70:73,50:54])
+    with pytest.raises(ValueError,match='full-resolution.*budget'):
+        with opened(handle):
+            pytest.fail('large original must not enter the in-memory analysis path')
+    png=preview(handle,descriptor)
+    assert png.startswith(b'\x89PNG')
+    assert api.get('/v1/rasters/'+resource['id']+'/preview.png').status_code==200
+    repeated=api.post('/v1/files/uploads/'+id+'/finalize',json={'name':'Ignored retry'})
+    assert repeated.json()['resource']==resource
+    reloaded=Store(isolated_store.path)
+    assert reloaded.get_raster(resource['id'])[1].path.read_bytes()==blob
+    assert resource['id'] in [r.id for r in reloaded.list_rasters()]
+
+
+def test_offsets_are_sequential_identical_retries_are_idempotent_and_cancel_removes_file(api,isolated_store):
+    blob,_=tiff_bytes(10,10)
+    id=api.post('/v1/files/uploads',json={'filename':'a.tif','size':len(blob)}).json()['id']
+    url='/v1/files/uploads/'+id
+    part=blob[:32]
+    payload={'offset':0,'content_base64':base64.b64encode(part).decode()}
+    assert api.post(url+'/chunks',json=payload).json()['offset']==32
+    assert api.post(url+'/chunks',json=payload).json()['offset']==32
+    assert api.post(url+'/chunks',json={**payload,'content_base64':base64.b64encode(part[:-1]+b'x').decode()}).status_code==409
+    assert api.post(url+'/chunks',json={**payload,'offset':33}).status_code==409
+    assert api.post(url+'/finalize',json={}).status_code==409
+    assert api.delete(url).json()['cancelled'] is True
+    assert not large_rasters.upload_path(isolated_store,id).exists()
+    assert api.post(url+'/inspect').status_code==404
+    assert isolated_store.list_rasters()==[]
+
+
+@pytest.mark.parametrize('changes',[
+    {'filename':'../a.tif'}, {'filename':'a.vrt'}, {'size':large_rasters.MAX_UPLOAD_BYTES+1},
+    {'server_path':'/tmp/source.tif'}, {'sha256':'wrong'},
+])
+def test_upload_start_rejects_paths_formats_oversize_and_untrusted_envelopes(api,isolated_store,changes):
+    result=api.post('/v1/files/uploads',json={'filename':'a.tif','size':100,**changes})
+    assert result.status_code in (413,422)
+    assert isolated_store.list_rasters()==[]
+
+
+def test_checksum_mismatch_cannot_commit_resource(api,isolated_store):
+    blob,_=tiff_bytes(10,10)
+    id=upload(api,blob,sha256='0'*64)
+    response=api.post('/v1/files/uploads/'+id+'/finalize',json={})
+    assert response.status_code==422 and 'checksum' in response.json()['detail']
+    assert isolated_store.list_rasters()==[]
+    assert api.delete('/v1/files/uploads/'+id).status_code==200
+
+
+def test_missing_source_crs_requires_explicit_assignment_but_keeps_original_bytes(api,isolated_store):
+    blob,_=tiff_bytes(10,10,crs=None)
+    id=upload(api,blob)
+    url='/v1/files/uploads/'+id
+    assert api.post(url+'/inspect').json()['crs'] is None
+    assert api.post(url+'/finalize',json={}).status_code==422
+    result=api.post(url+'/finalize',json={'source_crs':'EPSG:32648'})
+    assert result.status_code==201,result.text
+    descriptor,handle=isolated_store.get_raster(result.json()['resource']['id'])
+    assert handle.path.read_bytes()==blob
+    with opened(handle) as ds:
+        assert ds.crs.to_epsg()==32648
+    assert preview(handle,descriptor).startswith(b'\x89PNG')
+
+
+def test_tiff_decoded_block_bomb_is_rejected_before_native_open(api,isolated_store,tmp_path,monkeypatch):
+    source=tmp_path/'bomb.tif'
+    with rasterio.open(source,'w',driver='GTiff',width=4096,height=4096,count=1,
+            dtype='uint16',crs='EPSG:4326',transform=from_origin(0,1,.001,.001),blockysize=4096,compress='deflate'):
+        pass
+    id=upload(api,source.read_bytes())
+    def forbidden(*args,**kwargs):pytest.fail('oversized TIFF block must fail before native open')
+    monkeypatch.setattr(large_rasters.rasterio,'open',forbidden)
+    response=api.post('/v1/files/uploads/'+id+'/inspect')
+    assert response.status_code==422 and 'block' in response.json()['detail']
+
+
+def test_upload_admission_limit_expired_staging_cleanup_and_signature(api,isolated_store,monkeypatch):
+    ids=[]
+    for _ in range(4):
+        result=api.post('/v1/files/uploads',json={'filename':'a.tif','size':100})
+        assert result.status_code==201
+        ids.append(result.json()['id'])
+    assert api.post('/v1/files/uploads',json={'filename':'a.tif','size':100}).status_code==429
+    bad=api.post('/v1/files/uploads/'+ids[0]+'/chunks',json={'offset':0,'content_base64':base64.b64encode(b'not TIFF').decode()})
+    assert bad.status_code==422 and 'TIFF' in bad.json()['detail']
+    with isolated_store._connect() as connection:
+        connection.execute('UPDATE file_uploads SET created_at=0')
+    next_upload=api.post('/v1/files/uploads',json={'filename':'a.tif','size':100})
+    assert next_upload.status_code==201
+    assert all(not large_rasters.upload_path(isolated_store,id).exists() for id in ids)
+
+
+def test_truncated_or_oversized_chunks_cannot_commit(api,isolated_store):
+    id=api.post('/v1/files/uploads',json={'filename':'a.tif','size':20}).json()['id']
+    url='/v1/files/uploads/'+id
+    assert api.post(url+'/chunks',json={'offset':0,'content_base64':'not-base64!'}).status_code==422
+    assert api.post(url+'/chunks',json={'offset':0,'content_base64':base64.b64encode(b'II*'+bytes([0])+b'x'*20).decode()}).status_code==413
+    chunk=b'II*'+bytes([0])+bytes(16)
+    assert api.post(url+'/chunks',json={'offset':0,'content_base64':base64.b64encode(chunk).decode()}).status_code==200
+    response=api.post(url+'/inspect')
+    assert response.status_code==422
+    assert isolated_store.list_rasters()==[]
+
+def test_ttl_snapshot_does_not_delete_a_session_refreshed_before_lock(api,isolated_store,monkeypatch):
+    from contextlib import contextmanager
+    import time
+    id=api.post('/v1/files/uploads',json={'filename':'a.tif','size':100}).json()['id']
+    with isolated_store._connect() as connection:
+        connection.execute('UPDATE file_uploads SET created_at=0 WHERE id=?',(id,))
+    actual_lock=large_rasters.session_lock
+    refreshed=False
+    @contextmanager
+    def lock_after_append(store,session_id):
+        nonlocal refreshed
+        if session_id==id and not refreshed:
+            # Model an append finishing between the expired-ID snapshot and
+            # acquisition of the cleanup lock.
+            with store._connect() as connection:
+                connection.execute('UPDATE file_uploads SET created_at=? WHERE id=?',(time.time(),id))
+            refreshed=True
+        with actual_lock(store,session_id):
+            yield
+    monkeypatch.setattr(large_rasters,'session_lock',lock_after_append)
+    result=api.post('/v1/files/uploads',json={'filename':'b.tif','size':100})
+    assert result.status_code==201,result.text
+    assert refreshed
+    assert large_rasters.required_session(isolated_store,id)['created_at']>0
+    assert large_rasters.upload_path(isolated_store,id).exists()
+
+
+def test_ttl_reaps_only_old_unregistered_parts(api,isolated_store):
+    import os,time
+    active=api.post('/v1/files/uploads',json={'filename':'a.tif','size':100}).json()['id']
+    active_path=large_rasters.upload_path(isolated_store,active)
+    old_orphan=large_rasters.upload_path(isolated_store,'a'*32);old_orphan.write_bytes(b'old orphan')
+    recent_orphan=large_rasters.upload_path(isolated_store,'b'*32);recent_orphan.write_bytes(b'recent orphan')
+    old=time.time()-large_rasters.UPLOAD_TTL-60
+    os.utime(old_orphan,(old,old))
+    # Old file mtime alone must never override a live registered session.
+    os.utime(active_path,(old,old))
+    result=api.post('/v1/files/uploads',json={'filename':'b.tif','size':100})
+    assert result.status_code==201,result.text
+    assert not old_orphan.exists()
+    assert recent_orphan.exists() and active_path.exists()
+    assert large_rasters.required_session(isolated_store,active)
+
+def metadata_tiff(entries):
+    import struct
+    header=b'II*'+bytes([0])+struct.pack('<I',8)
+    directory=struct.pack('<H',len(entries))+b''.join(struct.pack('<HHII',*entry) for entry in sorted(entries))+struct.pack('<I',0)
+    return header+directory
+
+
+@pytest.mark.parametrize('layout,message', [
+    ('huge_advertised_array','metadata limit'),
+    ('huge_block_layout','block count'),
+    ('table_outside_file','array exceeds file bounds'),
+    ('mismatched_count','offset/count tables'),
+    ('block_outside_file','compressed block'),
+])
+def test_malicious_tiff_block_tables_fail_before_gdal(api,isolated_store,monkeypatch,layout,message):
+    entries=[(256,4,1,1),(257,4,1,1),(258,3,1,8),(277,3,1,1),(278,4,1,1),(273,4,1,8),(279,4,1,1)]
+    if layout=='huge_advertised_array':
+        entries=[(tag,kind,4_294_967_295 if tag in (273,279) else length,4_294_967_295 if tag==257 else value) for tag,kind,length,value in entries]
+    elif layout=='huge_block_layout':
+        entries=[(tag,kind,length,4_294_967_295 if tag==257 else value) for tag,kind,length,value in entries]
+    elif layout=='table_outside_file':
+        entries=[(tag,kind,10 if tag in (273,279) else length,90 if tag in (273,279) else value) for tag,kind,length,value in entries]
+    elif layout=='mismatched_count':
+        entries=[(tag,kind,length,2 if tag==257 else value) for tag,kind,length,value in entries]
+    elif layout=='block_outside_file':
+        entries=[(tag,kind,length,1000 if tag==273 else value) for tag,kind,length,value in entries]
+    blob=metadata_tiff(entries)
+    if layout=='huge_advertised_array':
+        assert len(blob)==98
+    id=upload(api,blob)
+    def forbidden(*args,**kwargs):pytest.fail('hostile TIFF metadata must not reach GDAL')
+    monkeypatch.setattr(large_rasters.rasterio,'open',forbidden)
+    result=api.post('/v1/files/uploads/'+id+'/inspect')
+    assert result.status_code==422,result.text
+    assert message in result.json()['detail']
+
+@pytest.mark.parametrize('dtype,value',[('int64',2**53+1),('int64',-(2**53+1)),('uint64',2**53+1)])
+def test_managed_original_64bit_pixels_display_but_cannot_silently_lose_analysis_precision(api,isolated_store,dtype,value):
+    from app.raster_core import band_values
+    with MemoryFile() as mem:
+        with mem.open(driver='GTiff',width=1,height=1,count=1,dtype=dtype,
+                crs='EPSG:32648',transform=from_origin(500000,2500000,30,30)) as ds:
+            ds.write(np.array([[value]],dtype=dtype),1)
+        blob=mem.read()
+    id=upload(api,blob)
+    imported=api.post('/v1/files/uploads/'+id+'/finalize',json={})
+    assert imported.status_code==201,imported.text
+    descriptor,handle=isolated_store.get_raster(imported.json()['resource']['id'])
+    assert handle.path.read_bytes()==blob
+    assert 'may be approximate' in descriptor.provenance['band_statistics']
+    with opened(handle) as ds:
+        assert int(ds.read(1)[0,0])==value
+        with pytest.raises(ValueError,match='exact float64 analysis range'):
+            band_values(ds,1)
+    assert api.get('/v1/rasters/'+descriptor.id+'/preview.png').status_code==200

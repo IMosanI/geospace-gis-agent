@@ -343,7 +343,11 @@ def raster_info(id:str,store:Store=Depends(get_store)):
 
 @app.get('/v1/rasters/{id}/download.tif')
 def raster_download(id:str,store:Store=Depends(get_store)):
-    return Response(required_raster(store,id)[1],media_type='image/tiff',headers={'Content-Disposition':'attachment; filename="geospace-raster.tif"'})
+    from .large_rasters import ManagedRasterFile
+    from fastapi.responses import FileResponse
+    blob=required_raster(store,id)[1]
+    if isinstance(blob,ManagedRasterFile):return FileResponse(blob.path,media_type='image/tiff',filename='geospace-raster.tif')
+    return Response(blob,media_type='image/tiff',headers={'Content-Disposition':'attachment; filename="geospace-raster.tif"'})
 
 @app.get('/v1/rasters/{id}/preview.png')
 def preview_raster(id:str,band:int=Query(default=1,ge=1,le=16),store:Store=Depends(get_store)):

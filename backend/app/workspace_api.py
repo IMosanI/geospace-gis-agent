@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
 
 from .registry import ToolError
 from .store import Store, get_store
@@ -89,6 +90,12 @@ def delete_layer(project_id: str, layer_id: str, revision: int, repo: Repo):
 @router.get("/{project_id}/layers/{layer_id}/content")
 def content(project_id: str, layer_id: str, repo: Repo):
     return call(repo.layer_content, project_id, layer_id)
+
+
+@router.get("/{project_id}/layers/{layer_id}/preview.png")
+def layer_preview(project_id: str, layer_id: str, repo: Repo):
+    return Response(call(repo.layer_preview, project_id, layer_id), media_type="image/png",
+                    headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{project_id}/tasks", status_code=202)

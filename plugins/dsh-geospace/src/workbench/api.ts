@@ -1,5 +1,5 @@
 export type Ref = { kind: 'dataset' | 'raster' | 'artifact'; id: string; version: string };
-export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number } };
+export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number; raster?: any | null } };
 export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank'; crs: string } };
 export type Task = { id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string }; updated_at: string };
 export type Tool = { id: string; name: string; description: string; input_schema: any; output_kind: string };
@@ -14,6 +14,8 @@ export async function api(method: string, path: string, body?: unknown, signal?:
 }
 export async function download(path: string, name: string) {
   const result = await api('GET', path);
+  const layerPath=/^\/v1\/projects\/([A-Za-z0-9-]+)\/layers\/([A-Za-z0-9-]+)\/content$/.exec(path);
+  if(result.kind==='raster'&&result.download_url&&layerPath){const link=document.createElement('a');link.href='/api/geospace/download?project_id='+encodeURIComponent(layerPath[1])+'&layer_id='+encodeURIComponent(layerPath[2]);link.download=name.replace(/[.](json|geojson)$/i,'.tif');link.click();return;}
   let blob: Blob;
   if (result.encoding === 'base64') {
     const data = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));

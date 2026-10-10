@@ -47,3 +47,64 @@ async def inspect_file(request: Request):
 @router.post('/import', status_code=201)
 async def import_file(request: Request, store=Depends(get_store)):
     return await operation(request, file_resources.imported, store)
+
+
+# Each chunk remains bounded JSON for the DSH gateway; original TIFF bytes are
+# streamed to private managed files and never assembled as one base64 request.
+from . import large_rasters
+
+class UploadStart(StrictModel):
+    filename: str = Field(min_length=1, max_length=200)
+    size: int = Field(ge=8, le=large_rasters.MAX_UPLOAD_BYTES, strict=True)
+    sha256: str | None = Field(default=None, pattern='^[0-9a-f]{64}$')
+
+class UploadChunk(StrictModel):
+    offset: int = Field(ge=0, strict=True)
+    content_base64: str
+
+class UploadFinalize(StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    source_crs: str | None = Field(default=None, pattern='^EPSG:[0-9]{4,6}$')
+    override_source_crs: bool = False
+
+async def upload_payload(request, model, maximum=8192):
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>maximum:
+            raise HTTPException(413,'upload request exceeds its bounded chunk limit')
+        body.extend(chunk)
+    try:
+        return model.model_validate(json.loads(body))
+    except (ValueError,UnicodeDecodeError,ValidationError):
+        raise HTTPException(422,'invalid upload envelope') from None
+
+async def upload_operation(action,*args):
+    try:
+        return await run_in_threadpool(action,*args)
+    except ToolError as error:
+        raise HTTPException(error.status_code,str(error)) from error
+    except Exception:
+        raise HTTPException(422,'TIFF upload could not be processed; verify file, completeness and source CRS') from None
+
+@router.post('/uploads',status_code=201)
+async def upload_start(request:Request,store=Depends(get_store)):
+    envelope=await upload_payload(request,UploadStart)
+    return await upload_operation(large_rasters.start,store,envelope)
+
+@router.post('/uploads/{id}/chunks')
+async def upload_chunk(id:str,request:Request,store=Depends(get_store)):
+    envelope=await upload_payload(request,UploadChunk,6*1024*1024)
+    return await upload_operation(large_rasters.append,store,id,envelope)
+
+@router.post('/uploads/{id}/inspect')
+async def upload_inspect(id:str,store=Depends(get_store)):
+    return await upload_operation(large_rasters.inspect_upload,store,id)
+
+@router.post('/uploads/{id}/finalize',status_code=201)
+async def upload_finalize(id:str,request:Request,store=Depends(get_store)):
+    envelope=await upload_payload(request,UploadFinalize)
+    return await upload_operation(large_rasters.finalize,store,id,envelope)
+
+@router.delete('/uploads/{id}')
+async def upload_cancel(id:str,store=Depends(get_store)):
+    return await upload_operation(large_rasters.cancel,store,id)

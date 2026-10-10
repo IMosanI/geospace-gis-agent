@@ -118,8 +118,21 @@ class WorkspaceStore:
             raise ToolError("resource version mismatch", 409)
         return info
 
+    def validate_layer_style(self, resource, style):
+        if style.raster is None:
+            return
+        info = self.resource_info(resource)
+        if info["kind"] != "raster":
+            raise ToolError("raster display settings require a raster layer")
+        from .raster_display import validate_display
+        try:
+            validate_display(style.raster, info["descriptor"]["count"])
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+
     def add_layer(self, project_id, request):
         self.resource_info(request.resource)
+        self.validate_layer_style(request.resource, request.style)
         layer = LayerRecord(**request.model_dump(), id=str(uuid4()), project_id=project_id, created_at=now())
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -131,6 +144,8 @@ class WorkspaceStore:
         return project
 
     def save_drawing(self,project_id,request):
+        if request.style.raster is not None:
+            raise ToolError("raster display settings require a raster layer")
         from copy import deepcopy
         from .geometry import checked_collection
         fingerprint = version(request.model_dump(mode='json',exclude={'request_key'}))
@@ -202,6 +217,7 @@ class WorkspaceStore:
             else:
                 patch = request.model_dump(exclude_none=True, exclude={"revision"})
                 layer = LayerRecord.model_validate({**layer.model_dump(), **patch})
+                self.validate_layer_style(layer.resource, layer.style)
                 project.layers = [layer if l.id == layer_id else l for l in project.layers]
             self._save_project(c, project)
         return project
@@ -227,6 +243,8 @@ class WorkspaceStore:
             descriptor = info["descriptor"]
             rid = descriptor["id"]
             preview = info.get("preview", {"url": f"/v1/rasters/{rid}/preview.png", "bounds": descriptor["bounds"]})
+            if layer.style.raster is not None:
+                preview = {"url": f"/v1/projects/{project_id}/layers/{layer_id}/preview.png", "bounds": descriptor["bounds"]}
             return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"], "download_url": "/v1/rasters/" + rid + "/download.tif"}
         if layer.resource.kind == "dataset":
             body = self.store.get_dataset(layer.resource.id)[1]
@@ -235,6 +253,25 @@ class WorkspaceStore:
         if body["type"] == "Feature":
             body = {"type": "FeatureCollection", "features": [body]}
         return {"kind": "vector", "descriptor": info["descriptor"], "geojson": body}
+
+    def layer_preview(self, project_id, layer_id):
+        project = self.get_project(project_id)
+        layer = next((value for value in project.layers if value.id == layer_id), None)
+        if layer is None:
+            raise ToolError("layer not found in project", 404)
+        info = self.resource_info(layer.resource)
+        if info["kind"] != "raster":
+            raise ToolError("preview requires a raster layer")
+        if layer.style.raster is None:
+            raise ToolError("layer uses its original resource preview")
+        item = self.store.get_raster(info["descriptor"]["id"])
+        if item is None:
+            raise ToolError("raster not found", 404)
+        from .raster_display import render_preview
+        try:
+            return render_preview(item[1], item[0], layer.style.raster)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
 
     def _task(self, c, project_id, task_id):
         row = c.execute("SELECT record FROM gis_tasks WHERE id=? AND project_id=?", (task_id, project_id)).fetchone()

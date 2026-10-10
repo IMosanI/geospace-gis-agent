@@ -188,7 +188,7 @@ def test_oversized_compressed_tile_rejected_before_native_decode(monkeypatch, lo
     if location == "main":
         blob = header+tiff_directory(oversized)
     else:
-        parent = {256: 1, 257: 1, 277: 1, 258: 8}
+        parent = {256: 1, 257: 1, 277: 1, 258: 8, 273: 8, 279: 1}
         offset = 8+2+(len(parent)+(location=="subifd"))*12+4
         if location == "subifd":
             parent[330] = offset

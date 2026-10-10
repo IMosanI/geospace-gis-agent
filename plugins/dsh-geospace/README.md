@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.12.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.13.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -60,3 +60,13 @@ When a local port is occupied, launch the dedicated GIS service on a free loopba
 The workbench inherits the host font and appearance. Its surfaces, labels, borders, controls, hover states, status colors and radii use the official DSH --dsw-alias-* and --dsw-radius-* tokens, matching the installed Button, Input, MenuSurface and Modal primitives. No separate GIS dark palette is forced; the host controls light and dark modes. If tokens are unavailable, CSS system colors provide a neutral fallback. Layout sizes and resize behavior are maintained separately in the workbench layout stylesheet.
 
 0.1.12 import limits: uploaded file/components total 16 MiB; JSON envelope 24 MiB; normalized vector data 64 MiB (GEOSPACE_MAX_DATASET_BYTES can reduce this), with existing feature/geometry limits. Shapefile requires same-name SHP/SHX/DBF and available PRJ/CPG. Missing CRS, erroneous declared CRS and invalid topology are separate cases; correction and repair require explicit choices and preserve provenance.
+
+## 0.1.13 栅格显示、地图稳定性与大 TIFF
+
+栅格样式独立于矢量：单波段、RGB 波段组合、灰度/色带、最小最大/2–98%/手动拉伸、Gamma 和透明度；原成果预览保留原工具选定的波段。显示设置保存到工程，NoData透明，源像元不被显示拉伸修改。显示统计明确使用最多512×512采样。
+
+视图保存、平移缩放、透明度、显隐和图层排序复用现有地图源；仅资源/波段显示发生变化时准备并替换对应图层，失败保留旧预览并阻止错误PNG导出。比例尺在地图下方状态栏，与EPSG显示并列。
+
+TIFF现在走最高1GiB的4MiB分片上传，保留完整原文件、原尺寸和校准；其他普通文件/组件仍使用16MiB通路。上传有偏移与重试检查、校验值、取消和24小时闲置清理。大TIFF有界显示，不把预览替代定量分析；超过现有数组预算的算法仍需裁剪/分块。图层导出原TIFF走认证后的流式下载，不经过32MiB JSON二进制封装。
+
+1094后端、116插件检查与build/pack通过；89MB Landsat和432MB DEM真实分片API导入/预览及原文件/像元一致性通过。Desktop波段切换、地图拖动观感、比例尺与原文件下载落盘仍需用户安装后验收。

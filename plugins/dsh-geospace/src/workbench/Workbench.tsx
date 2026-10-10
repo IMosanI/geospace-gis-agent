@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Content, Layer, Project, Task, Tool } from './api';
 import { api, download, toolName, toolDescription } from './api';
 import { MapPane } from './MapPane';
+import {RasterStyleEditor} from './RasterStyleEditor';
+import {mayApplyProject} from './projectState.mjs';
 import { ToolDialog } from './ToolDialog';
 import { QgisCatalog } from './QgisCatalog';
 import { FileImportDialog } from './FileImportDialog';
@@ -19,6 +21,7 @@ import {loadPanelLayout,savePanelLayout,fitPanelLayout,PANEL_LIMITS,DEFAULT_PANE
 
 const states: Record<string, string> = { queued: '排队中', running: '计算中', cancelling: '正在取消', cancelled: '已取消', succeeded: '已完成', failed: '失败' };
 export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) => Promise<void> }) {
+  const [scaleTarget,setScaleTarget]=useState<HTMLSpanElement|null>(null);
   const [projects, setProjects] = useState<Project[]>([]), [project, setProject] = useState<Project | null>(null), [tools, setTools] = useState<Tool[]>([]);
   const [contents, setContents] = useState<Record<string, Content>>({}), [tasks, setTasks] = useState<Task[]>([]), [selected, setSelected] = useState(''), [fit, setFit] = useState<string | null>(null);
   const [windows, setWindows] = useState<string[]>([]), [search, setSearch] = useState(''), [toolbox, setToolbox] = useState(false), [identify, setIdentify] = useState<Record<string, any> | null>(null);
@@ -45,7 +48,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   const draftStyles = useRef<Record<string, Layer['style']>>({});
   const styleTimers = useRef<Record<string, any>>({}), styleQueue = useRef<Promise<void>>(Promise.resolve());
   const upload = useRef<HTMLInputElement>(null), current = useRef<Project | null>(null), cache = useRef<Record<string, Content>>({}), versions = useRef<Record<string, string>>({}), loadToken = useRef(0), requested = useRef(''), pending = useRef<Record<string, { token: number; promise: Promise<void> }>>({}), viewTimer = useRef<any>(null);
-  current.current = project;
+  if(project&&(!current.current||current.current.id!==project.id||current.current.revision<=project.revision))current.current=project;
   function failure(e: any) { setError(e?.message || 'GIS 服务暂时不可用'); }
   const refresh = useCallback(async (id: string) => {
     if (requested.current !== id) return;
@@ -54,13 +57,14 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     const operation = (async () => {
     try {
       const p: Project = await api('GET', '/v1/projects/' + id);
+      if(current.current?.id===id&&current.current.revision>p.revision)return;
       const next: Record<string, Content> = {}; const nextVersions: Record<string, string> = {};
       for (const layer of p.layers) {
-        nextVersions[layer.id] = layer.resource.version;
-        next[layer.id] = cache.current[layer.id] && versions.current[layer.id] === layer.resource.version ? cache.current[layer.id] : await api('GET', '/v1/projects/' + id + '/layers/' + layer.id + '/content');
+        nextVersions[layer.id] = layer.resource.version+'|'+JSON.stringify(layer.style.raster??null);
+        next[layer.id] = cache.current[layer.id] && versions.current[layer.id] === nextVersions[layer.id] ? cache.current[layer.id] : await api('GET', '/v1/projects/' + id + '/layers/' + layer.id + '/content');
       }
       const t = await api('GET', '/v1/projects/' + id + '/tasks');
-      if (token !== loadToken.current) return;
+      if (token !== loadToken.current || (current.current?.id===id&&current.current.revision>p.revision)) return;
       current.current = p;
       setProject(old => old?.id === p.id && old.revision === p.revision ? old : p);
       const changed = Object.keys(next).length !== Object.keys(cache.current).length || Object.keys(next).some(k => next[k] !== cache.current[k]);
@@ -113,7 +117,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     const area=definition.area,center=view.center;
     if(area&&(center[1]<area[1]||center[1]>area[3]||(area[0]<=area[2]?(center[0]<area[0]||center[0]>area[2]):(center[0]<area[0]&&center[0]>area[2]))))throw new Error('当前地图中心不在 '+crs+' 的适用区域，请先定位到该区域的数据，再切换坐标系');
     const saved=await api('PATCH','/v1/projects/'+p.id,{revision:p.revision,view:{...view,crs}});
-    if(requested.current===p.id){current.current=saved;setProject(saved);setError('');}
+    if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);setError('');}
   }
   async function addImported(result: any) {
     const p = current.current; if (!p) return;
@@ -136,9 +140,11 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
           const p = current.current;
           if (!p || p.id !== origin || requested.current !== origin || !p.layers.some(l => l.id === layer.id)) return;
           try {
+            const rasterChanged=JSON.stringify(p.layers.find(value=>value.id===layer.id)?.style.raster??null)!==JSON.stringify(style.raster??null);
             const saved = await api('PATCH', '/v1/projects/' + p.id + '/layers/' + layer.id, { revision: p.revision, style });
             if (requested.current === origin) {
-              current.current = saved; setProject(saved);
+              if(mayApplyProject(saved,requested.current,current.current)){current.current = saved;
+              if(rasterChanged){await refresh(origin);if(versions.current[layer.id]!==saved.layers.find((value:Layer)=>value.id===layer.id)?.resource.version+'|'+JSON.stringify(style.raster??null))await refresh(origin);}else setProject(saved);}else await refresh(origin);
               if (draftStyles.current[layer.id] === style) { delete draftStyles.current[layer.id]; setStyleDrafts({ ...draftStyles.current }); }
             }
             return;
@@ -165,14 +171,14 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     clearTimeout(viewTimer.current);
     viewTimer.current = setTimeout(async () => {
       const p = current.current; if (!p || p.id !== origin || requested.current !== origin) return;
-      try { const saved = await api('PATCH', '/v1/projects/' + p.id, { revision: p.revision, view: { ...p.view, center, zoom } }); if (current.current?.id === p.id) { current.current = saved; setProject(saved); } }
+      try { const saved = await api('PATCH', '/v1/projects/' + p.id, { revision: p.revision, view: { ...p.view, center, zoom } }); if (mayApplyProject(saved,requested.current,current.current)) { current.current = saved; setProject(saved); } }
       catch (e) { await refresh(p.id); }
     }, 500);
   }
   async function changeBasemap(basemap: 'osm'|'blank') {
     const p=current.current;if(!p)return;clearTimeout(viewTimer.current);
     const view=latestView.current?.projectId===p.id?{...p.view,center:latestView.current.center,zoom:latestView.current.zoom}:{...p.view};
-    try{const saved=await api('PATCH','/v1/projects/'+p.id,{revision:p.revision,view:{...view,basemap}});if(requested.current===p.id){current.current=saved;setProject(saved);}}catch(e){if(requested.current===p.id){failure(e);await refresh(p.id);}}
+    try{const saved=await api('PATCH','/v1/projects/'+p.id,{revision:p.revision,view:{...view,basemap}});if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);}}catch(e){if(requested.current===p.id){failure(e);await refresh(p.id);}}
   }
   async function exportCurrentMap() {
     const p=current.current,handler=mapExport.current;if(!p||!handler||exporting)return;
@@ -202,7 +208,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
         {selected === layer.id && <div className="gs-layer-actions"><button onClick={() => locate(layer.id)}>定位</button><button onClick={() => { setTab('style'); }}>样式</button><button onClick={() => setTable(true)}>属性</button><button onClick={() => void reorder(layer, -1)} disabled={!index}>↑</button><button onClick={() => void reorder(layer, 1)} disabled={index === project.layers.length - 1}>↓</button><button onClick={() => void remove(layer)}>移除</button></div>}
         <small>{contents[layer.id]?.kind === 'raster' ? '栅格' : '矢量'}{contents[layer.id]?.descriptor?.feature_count !== undefined ? ' · ' + contents[layer.id].descriptor.feature_count + ' 要素' : ''}</small>
       </div>)}<div className="gs-layer-footer"><button onClick={() => upload.current?.click()} disabled={!project}>＋ 添加数据</button></div></aside><PanelResize axis="horizontal" label="调整图层栏宽度" value={visibleLayout.leftWidth} min={PANEL_LIMITS.leftWidth.min} max={leftMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.leftWidth} onChange={value=>layoutValue('leftWidth',value)}/></>}</>
-      <section className="gs-center">{project ? <MapPane project={project} contents={contents} fit={fit} onView={saveView} onIdentify={setIdentify} onError={setError} onRegisterExport={registerMapExport} draft={drawingDraft} onDrawPoint={drawingOpen ? receiveDrawingPoint : undefined} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>添加数据、选择分析工具，或用自然语言描述地理任务。</p><button className="gs-primary" onClick={create} disabled={!ready}>新建工程</button></div>}
+      <section className="gs-center">{project ? <MapPane project={project} contents={contents} fit={fit} onView={saveView} onIdentify={setIdentify} onError={setError} onRegisterExport={registerMapExport} scaleTarget={scaleTarget} draft={drawingDraft} onDrawPoint={drawingOpen ? receiveDrawingPoint : undefined} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>添加数据、选择分析工具，或用自然语言描述地理任务。</p><button className="gs-primary" onClick={create} disabled={!ready}>新建工程</button></div>}
         {identify && <div className="gs-identify"><header>位置 / 要素属性<button onClick={() => setIdentify(null)}>×</button></header>{Object.entries(identify).map(([k, v]) => <div key={k}><span>{k}</span><b>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</b></div>)}</div>}
         {toolbox && <div className="gs-toolbox"><header>分析工具<button onClick={() => setToolbox(false)}>×</button></header><input aria-label="搜索GIS工具" placeholder="搜索名称或分析任务" value={search} onChange={e => setSearch(e.target.value)} /><p>{tools.length} 项已接入分析工具 · 更多算法见QGIS工具库</p><div>{tools.filter(t => (toolName(t) + toolDescription(t) + t.name + t.description + t.id).toLowerCase().includes(search.toLowerCase())).map(t => <button key={t.id} onClick={() => { if(t.id==='qgis.run')setQgisOpen(true);else if(t.id.startsWith('db.')){setDatabaseTaskId(undefined);setDatabaseOpen(true);}else setWindows(v => v.includes(t.id) ? v : [...v, t.id]); }}><strong>{toolName(t)}</strong><small>{toolDescription(t)}</small></button>)}</div></div>}
         {project && windows.map((id, index) => tools.find(t => t.id === id) ? <ToolDialog key={id} offset={index} initialLayerId={selected} defaultImplementation={preferred[id]} tool={tools.find(t => t.id === id)!} project={project} contents={contents} onClose={() => setWindows(v => v.filter(k => k !== id))} onAccepted={() => void refresh(project.id)} /> : null)}
@@ -211,12 +217,12 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
         {qgisOpen && <QgisCatalog onRun={setQgisAlgorithm} onClose={() => setQgisOpen(false)} onBuffer={() => { setPreferred(v => ({ ...v, 'vector.buffer': 'qgis' })); setWindows(v => v.includes('vector.buffer') ? v : [...v, 'vector.buffer']); setQgisOpen(false); }} />}
       </section>
       <>{visibleLayout.rightVisible&&<><PanelResize axis="horizontal" direction={-1} label="调整助手栏宽度" value={visibleLayout.rightWidth} min={PANEL_LIMITS.rightWidth.min} max={rightMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.rightWidth} onChange={value=>layoutValue('rightWidth',value)}/><aside className="gs-right" style={{width:visibleLayout.rightWidth}}><div className="gs-tabs"><button className={tab === 'assistant' ? 'active' : ''} onClick={() => setTab('assistant')}>GIS 助手</button><button className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>图层样式</button><button className="gs-panel-close" aria-label="隐藏GIS助手栏" onClick={()=>layoutValue('rightVisible',false)}>×</button></div>
-        {tab === 'assistant' ? <><p className="gs-muted">描述分析目标、数据和范围；助手使用 DSH 默认主模型，成果保存在当前工程。</p><textarea aria-label="地理任务" value={goal} onChange={e => setGoal(e.target.value)} placeholder="例如：对学校建立 1 千米缓冲区，并统计周边设施" /><button className="gs-primary" disabled={!project || !goal.trim() || asking} onClick={ask}>{asking ? '正在连接助手…' : '交给 GIS 助手'}</button><h2>任务记录</h2>{!tasks.length && <p className="gs-empty">分析任务与成果将保存在当前工程。</p>}{tasks.map(t => <article className="gs-task" key={t.id}><div><strong>{t.request.output_name || (tools.find(x => x.id === t.request.tool_id) ? toolName(tools.find(x => x.id === t.request.tool_id)!) : '') || 'GIS 分析'}</strong><span className={'gs-state ' + t.status}>{states[t.status] || t.status}</span></div>{t.error && <p className="gs-error">{t.error}</p>}<footer>{t.output_layer_id && <button onClick={() => { setSelected(t.output_layer_id!); locate(t.output_layer_id!); }}>查看结果</button>}{t.artifact_id && t.request.tool_id.startsWith('db.') && <button onClick={()=>{setDatabaseTaskId(t.id);setDatabaseOpen(true);}}>查看表格</button>}{t.artifact_id && ['map.thematic','map.raster'].includes(t.request.tool_id) && <button onClick={() => setMapPreview(t.artifact_id!)}>查看地图</button>}{t.artifact_id && <button onClick={() => download('/v1/artifacts/' + t.artifact_id, (t.request.output_name || 'GIS成果') + '.json').catch(failure)}>下载成果</button>}{['queued', 'running'].includes(t.status) && <button onClick={async () => { try { await api('POST', '/v1/projects/' + project!.id + '/tasks/' + t.id + '/cancel'); await refresh(project!.id); } catch (e) { failure(e); } }}>取消任务</button>}</footer></article>)}</> : active ? <div className="gs-style"><h2>{active.name}</h2><label>填充色<input type="color" value={displayStyle!.color} onChange={e => editStyle(active, { color: e.target.value })} /></label><label>边界色<input type="color" value={displayStyle!.outline} onChange={e => editStyle(active, { outline: e.target.value })} /></label><label>透明度<input type="range" min="0" max="1" step="0.05" value={displayStyle!.opacity} onChange={e => editStyle(active, { opacity: Number(e.target.value) })} /></label><label>线宽<input type="number" min="0" max="20" value={displayStyle!.width} onChange={e => editStyle(active, { width: Number(e.target.value) })} /></label></div> : <p className="gs-empty">先选择一个图层。</p>}
+        {tab === 'assistant' ? <><p className="gs-muted">描述分析目标、数据和范围；助手使用 DSH 默认主模型，成果保存在当前工程。</p><textarea aria-label="地理任务" value={goal} onChange={e => setGoal(e.target.value)} placeholder="例如：对学校建立 1 千米缓冲区，并统计周边设施" /><button className="gs-primary" disabled={!project || !goal.trim() || asking} onClick={ask}>{asking ? '正在连接助手…' : '交给 GIS 助手'}</button><h2>任务记录</h2>{!tasks.length && <p className="gs-empty">分析任务与成果将保存在当前工程。</p>}{tasks.map(t => <article className="gs-task" key={t.id}><div><strong>{t.request.output_name || (tools.find(x => x.id === t.request.tool_id) ? toolName(tools.find(x => x.id === t.request.tool_id)!) : '') || 'GIS 分析'}</strong><span className={'gs-state ' + t.status}>{states[t.status] || t.status}</span></div>{t.error && <p className="gs-error">{t.error}</p>}<footer>{t.output_layer_id && <button onClick={() => { setSelected(t.output_layer_id!); locate(t.output_layer_id!); }}>查看结果</button>}{t.artifact_id && t.request.tool_id.startsWith('db.') && <button onClick={()=>{setDatabaseTaskId(t.id);setDatabaseOpen(true);}}>查看表格</button>}{t.artifact_id && ['map.thematic','map.raster'].includes(t.request.tool_id) && <button onClick={() => setMapPreview(t.artifact_id!)}>查看地图</button>}{t.artifact_id && <button onClick={() => download('/v1/artifacts/' + t.artifact_id, (t.request.output_name || 'GIS成果') + '.json').catch(failure)}>下载成果</button>}{['queued', 'running'].includes(t.status) && <button onClick={async () => { try { await api('POST', '/v1/projects/' + project!.id + '/tasks/' + t.id + '/cancel'); await refresh(project!.id); } catch (e) { failure(e); } }}>取消任务</button>}</footer></article>)}</> : active ? <div className="gs-style"><h2>{active.name}</h2>{content?.kind==='raster'?<RasterStyleEditor descriptor={content.descriptor} value={displayStyle?.raster} opacity={displayStyle!.opacity} onChange={patch=>editStyle(active,patch)}/>:<><label>填充色<input type="color" value={displayStyle!.color} onChange={e => editStyle(active, { color: e.target.value })} /></label><label>边界色<input type="color" value={displayStyle!.outline} onChange={e => editStyle(active, { outline: e.target.value })} /></label><label>透明度<input type="range" min="0" max="1" step="0.05" value={displayStyle!.opacity} onChange={e => editStyle(active, { opacity: Number(e.target.value) })} /></label><label>线宽<input type="number" min="0" max="20" value={displayStyle!.width} onChange={e => editStyle(active, { width: Number(e.target.value) })} /></label></>}</div> : <p className="gs-empty">先选择一个图层。</p>}
       </aside></>}</>
     </div>
     {visibleLayout.tableVisible && active && <AttributeTable key={active.id} name={active.name} geojson={content?.geojson} kind={content?.kind||'vector'} onClose={()=>setTable(false)} height={visibleLayout.tableHeight} maxHeight={Math.min(640,viewportSize.height-120)} onHeightChange={value=>layoutValue('tableHeight',value)}/>}
     </div>
-    <footer className="gs-status"><span>{active ? active.name : '未选择图层'}</span><span>{tasks.filter(t => ['queued', 'running', 'cancelling'].includes(t.status)).length} 项活动任务</span><span>地图 {project?.view.crs||'EPSG:3857'} · 分析使用明确单位</span></footer>
+    <footer className="gs-status"><span>{active ? active.name : '未选择图层'}</span><span>{tasks.filter(t => ['queued', 'running', 'cancelling'].includes(t.status)).length} 项活动任务</span><span className="gs-map-scale" ref={setScaleTarget} aria-label="地图比例尺"/><span>地图 {project?.view.crs||'EPSG:3857'} · 分析使用明确单位</span></footer>
     <input ref={upload} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.qpj,.qix,.sbn,.sbx,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" hidden onChange={e => { setUploadFiles(Array.from(e.target.files||[])); e.target.value = ''; }} />
   {createOpen&&<ProjectDialog onCreate={createProject} onClose={()=>setCreateOpen(false)}/>}
   {crsOpen&&project&&<CrsDialog key={project.id} current={project.view.crs||'EPSG:3857'} onApply={changeCrs} onClose={()=>setCrsOpen(false)}/>}

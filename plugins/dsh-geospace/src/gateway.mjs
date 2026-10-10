@@ -10,18 +10,19 @@ const patterns = {
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/tables)?$'),
-    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/content$'),
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|preview[.]png)$'),
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
   ],
   POST: [
-    /^\/v1\/files\/(inspect|import)$/,
+    /^\/v1\/files\/(inspect|import|uploads)$/,
+    new RegExp('^/v1/files/uploads/' + id + '/(chunks|inspect|finalize)$'),
     /^\/v1\/datasets$/, /^\/v1\/projects$/,
     new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings)$'),
     new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/(reconnect|disconnect|table-info))?$'),
   ],
   PATCH: [new RegExp('^/v1/projects/' + id + '(/layers/' + id + ')?$')],
-  DELETE: [new RegExp('^/v1/projects/' + id + '/layers/' + id + '$')],
+  DELETE: [new RegExp('^/v1/projects/' + id + '/layers/' + id + '$'),new RegExp('^/v1/files/uploads/' + id + '$')],
 };
 
 export function validateCall(input) {
@@ -32,11 +33,11 @@ export function validateCall(input) {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('%') || path.includes(String.fromCharCode(92))) throw new Error('invalid GIS path');
   const url = new URL(path, 'http://gis.invalid');
   if (url.hash || !patterns[method]?.some(p => p.test(url.pathname))) throw new Error('GIS operation is not exposed');
-  const allowedQuery = url.pathname.endsWith('/events') ? ['after'] : method === 'DELETE' ? ['revision'] : url.pathname.endsWith('/preview.png') ? ['band'] : [];
+  const allowedQuery = url.pathname.endsWith('/events') ? ['after'] : method === 'DELETE' && url.pathname.startsWith('/v1/projects/') ? ['revision'] : url.pathname.startsWith('/v1/rasters/') && url.pathname.endsWith('/preview.png') ? ['band'] : [];
   for (const [key, value] of url.searchParams) {
     if (!allowedQuery.includes(key) || !/^\d{1,9}$/.test(value) || url.searchParams.getAll(key).length !== 1) throw new Error('invalid GIS query');
   }
-  if (method === 'DELETE' && !url.searchParams.has('revision')) throw new Error('revision is required');
+  if (method === 'DELETE' && url.pathname.startsWith('/v1/projects/') && !url.searchParams.has('revision')) throw new Error('revision is required');
   if (method === 'GET' || method === 'DELETE') {
     if (input.body !== undefined) throw new Error('this operation has no body');
   } else if (input.body !== undefined && (!input.body || typeof input.body !== 'object' || Array.isArray(input.body))) {
@@ -63,8 +64,11 @@ export function clientFor(value) {
     });
     const media = response.headers.get('content-type') || 'application/octet-stream';
     if (media.includes('json')) return { status: response.status, data: await response.json(), media_type: media };
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 32 * 1024 * 1024) throw new Error('GIS response exceeds 32 MiB');
+    const limit=32*1024*1024;
+    if(Number(response.headers.get('content-length'))>limit){await response.body?.cancel();throw new Error('GIS response exceeds 32 MiB; 原影像大于32MiB，请通过图层导出原文件');}
+    const reader=response.body?.getReader(),chunks=[];let size=0;
+    if(reader){try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>limit){await reader.cancel();throw new Error('GIS response exceeds 32 MiB');}chunks.push(Buffer.from(item.value));}}finally{reader.releaseLock();}}
+    const bytes=Buffer.concat(chunks,size);
     return { status: response.status, data: bytes.toString('base64'), encoding: 'base64', media_type: media };
   }
   async function data(input, signal) {
@@ -72,5 +76,10 @@ export function clientFor(value) {
     if (result.status >= 400) throw new Error('GIS ' + result.status + ': ' + JSON.stringify(result.data?.detail || 'request failed').slice(0, 500));
     return result.data;
   }
-  return { reply, data };
+  async function stream(input,signal){
+    const call=validateCall(input);
+    if(call.method!=='GET'||!/^\/v1\/rasters\/[A-Za-z0-9-]{1,128}\/download[.]tif$/.test(call.path))throw new Error('Only raster originals can use the GIS download stream');
+    return fetch(origin+call.path,{signal,redirect:'error'});
+  }
+  return { reply, data, stream };
 }

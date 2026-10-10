@@ -2,7 +2,7 @@
 import hashlib, math, struct, zlib
 from datetime import datetime,timezone
 from uuid import uuid4
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import numpy as np
 import rasterio
 from rasterio.io import MemoryFile
@@ -17,8 +17,8 @@ MAX_CELLS=4_194_304
 MAX_BANDS=16
 NODATA=float('nan')
 
-def checked_tiff_blocks(blob):
-    """Check every TIFF directory, including masks/overviews, before native decode."""
+def checked_tiff_blocks(blob, *, limit_pixels=True):
+    """Bound every TIFF directory and block table before any native GDAL open."""
     endian='<' if blob[:2]==b'II' else '>'
     big=blob[2:4] in (b'+\x00',b'\x00+')
     def unpack(code,offset):
@@ -28,6 +28,8 @@ def checked_tiff_blocks(blob):
     if big and (unpack('H',4)!=8 or unpack('H',6)!=0):raise ValueError('unsupported BigTIFF header')
     pending=[unpack('Q' if big else 'I',8 if big else 4)];seen=set()
     sizes={1:1,3:2,4:4,16:8,18:8};codes={1:'B',3:'H',4:'I',16:'Q',18:'Q'}
+    array_tags={273,279,324,325}
+    total_blocks=0
     while pending:
         offset=pending.pop()
         if not offset:continue
@@ -36,43 +38,94 @@ def checked_tiff_blocks(blob):
         count=unpack('Q' if big else 'H',offset)
         if count>4096:raise ValueError('too many TIFF directory entries')
         start=offset+(8 if big else 2);entry_size=20 if big else 12;inline=8 if big else 4
-        tags={}
+        if start+count*entry_size+(8 if big else 4)>len(blob):raise ValueError('invalid TIFF directory extent')
+        tags={};arrays={}
         for i in range(count):
             at=start+i*entry_size;tag=unpack('H',at);kind=unpack('H',at+2);length=unpack('Q' if big else 'I',at+4)
-            if tag not in (256,257,258,277,278,322,323,330):continue
-            if kind not in sizes or not 1<=length<=64 or tag not in (258,330) and length!=1 or tag in tags:raise ValueError('invalid or duplicate TIFF block metadata')
+            if tag not in (256,257,258,277,278,284,322,323,330) and tag not in array_tags:continue
+            if kind not in sizes or tag in tags or tag in arrays:raise ValueError('invalid or duplicate TIFF block metadata')
+            if tag in array_tags:
+                if kind not in (3,4,16,18) or not 1<=length<=1_000_000:raise ValueError('TIFF block table exceeds metadata limit')
+            elif not 1<=length<=64 or tag not in (258,330) and length!=1:
+                raise ValueError('invalid TIFF block metadata')
             value_at=at+(12 if big else 8)
             pointer=value_at if length*sizes[kind]<=inline else unpack('Q' if big else 'I',value_at)
-            values=[unpack(codes[kind],pointer+j*sizes[kind]) for j in range(length)]
-            tags[tag]=values
+            if pointer<0 or pointer+length*sizes[kind]>len(blob):raise ValueError('TIFF block metadata array exceeds file bounds')
+            if tag in array_tags:
+                arrays[tag]=(pointer,length,sizes[kind])
+            else:
+                tags[tag]=[unpack(codes[kind],pointer+j*sizes[kind]) for j in range(length)]
         width=tags.get(256,[0])[0];height=tags.get(257,[0])[0]
         samples=tags.get(277,[1])[0];bits=max(tags.get(258,[8]))
-        if not 1<=samples<=MAX_BANDS or bits not in (1,2,4,8,16,32,64) or not width or not height or width*height>MAX_PIXELS or width*height*samples>MAX_CELLS:raise ValueError('TIFF directory exceeds decoded pixel limits')
+        if not 1<=samples<=MAX_BANDS or bits not in (1,2,4,8,16,32,64) or not width or not height or width*height>4_294_967_296 or (limit_pixels and (width*height>MAX_PIXELS or width*height*samples>MAX_CELLS)):
+            raise ValueError('TIFF directory exceeds decoded pixel limits')
         block_width=tags.get(322,[width])[0];block_height=tags.get(323,[min(tags.get(278,[height])[0],height)])[0]
         if not block_width or not block_height or block_width*block_height>MAX_PIXELS or block_width*block_height*samples*((bits+7)//8)>16*1024*1024:
             raise ValueError('TIFF decoded block exceeds memory limit')
+        planar=tags.get(284,[1])[0]
+        if planar not in (1,2):raise ValueError('unsupported TIFF planar layout')
+        tiled=322 in tags or 323 in tags
+        if tiled and not (322 in tags and 323 in tags):raise ValueError('incomplete TIFF tile metadata')
+        blocks=((width+block_width-1)//block_width)*((height+block_height-1)//block_height)*(samples if planar==2 else 1)
+        total_blocks+=blocks
+        if total_blocks>1_000_000:raise ValueError('TIFF block count exceeds metadata limit')
+        offset_tag,count_tag=(324,325) if tiled else (273,279)
+        if set(arrays)!={offset_tag,count_tag} or any(arrays[tag][1]!=blocks for tag in (offset_tag,count_tag)):
+            raise ValueError('TIFF block offset/count tables must match the bounded image layout')
+        # Copy only small table slices. A whole million-entry Python list would
+        # make the safety check itself allocate tens of MiB.
+        for first in range(0,blocks,16384):
+            amount=min(16384,blocks-first)
+            values=[]
+            for tag in (offset_tag,count_tag):
+                pointer,length,itemsize=arrays[tag]
+                values.append(np.frombuffer(blob,dtype=endian+'u'+str(itemsize),count=amount,offset=pointer+first*itemsize).copy().astype('uint64'))
+            offsets,counts=values
+            if np.any(counts>len(blob)) or np.any(offsets>len(blob)) or np.any(offsets>len(blob)-counts) or np.any((offsets==0)!=(counts==0)) or np.any((offsets>0)&(offsets<(16 if big else 8))):
+                raise ValueError('TIFF compressed block offset/count exceeds file bounds')
         pending.extend(tags.get(330,[]))
         pending.append(unpack('Q' if big else 'I',start+count*entry_size))
 
 @contextmanager
-def opened(blob):
-    if len(blob)>MAX_RASTER_BYTES or blob[:4] not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
-        raise ValueError('only bounded GeoTIFF bytes are accepted')
-    checked_tiff_blocks(blob)
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO'):
-        with MemoryFile(blob) as mem:
-            with mem.open(driver='GTiff') as ds:
-                if ds.driver!='GTiff' or ds.crs is None: raise ValueError('a georeferenced GeoTIFF with CRS is required')
-                if not 1<=ds.count<=MAX_BANDS or ds.width*ds.height>MAX_PIXELS or ds.width*ds.height*ds.count>MAX_CELLS:
-                    raise ValueError('raster exceeds decoded pixel/band limits')
-                if any(np.dtype(t).kind not in 'uif' for t in ds.dtypes): raise ValueError('only real numeric raster bands are supported')
-                if not all(math.isfinite(x) for x in tuple(ds.transform)[:6]) or ds.transform.a*ds.transform.e-ds.transform.b*ds.transform.d==0:
-                    raise ValueError('invalid geotransform')
+def opened(blob, *, allow_large=False):
+    from .large_rasters import ManagedRasterFile, checked_managed_tiff
+    managed = isinstance(blob, ManagedRasterFile)
+    if managed:
+        checked_managed_tiff(blob.path)
+    else:
+        if len(blob)>MAX_RASTER_BYTES or blob[:4] not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
+            raise ValueError('only bounded GeoTIFF bytes are accepted')
+        checked_tiff_blocks(blob)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
+        with ExitStack() as stack:
+            if managed:
+                ds = stack.enter_context(rasterio.open(blob.path, driver='GTiff'))
+            else:
+                mem = stack.enter_context(MemoryFile(blob))
+                ds = stack.enter_context(mem.open(driver='GTiff'))
+            effective_crs = blob.effective_crs if managed else ds.crs
+            if ds.driver!='GTiff' or effective_crs is None: raise ValueError('a georeferenced GeoTIFF with CRS is required')
+            if not allow_large and (ds.width*ds.height>MAX_PIXELS or ds.width*ds.height*ds.count>MAX_CELLS or (managed and blob.byte_size>MAX_RASTER_BYTES)):
+                raise ValueError('full-resolution raster analysis exceeds the bounded array budget; crop or split the original raster before analysis')
+            if not 1<=ds.count<=MAX_BANDS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes): raise ValueError('only supported real numeric raster bands are accepted')
+            if not all(math.isfinite(x) for x in tuple(ds.transform)[:6]) or ds.transform.a*ds.transform.e-ds.transform.b*ds.transform.d==0:
+                raise ValueError('invalid geotransform')
+            if managed and (ds.crs is None or CRS.from_user_input(ds.crs) != CRS.from_user_input(blob.effective_crs)):
+                class EffectiveDataset:
+                    crs = CRS.from_user_input(blob.effective_crs)
+                    def __getattr__(self, name): return getattr(ds, name)
+                yield EffectiveDataset()
+            else:
                 yield ds
 
 def band_values(ds,index,scale=None,offset=None):
     if not 1<=index<=ds.count: raise ValueError('band index exceeds source band count')
-    raw=ds.read(index,masked=True).astype('float64')
+    source=ds.read(index,masked=True)
+    if source.dtype.kind in 'ui' and source.dtype.itemsize==8:
+        selected=source.compressed()
+        if np.any(selected>2**53-1) or (source.dtype.kind=='i' and np.any(selected<-(2**53-1))):
+            raise ValueError('64-bit integer pixels exceed exact float64 analysis range')
+    raw=source.astype('float64')
     valid=~np.ma.getmaskarray(raw) & np.isfinite(raw.data)
     scale=ds.scales[index-1] if scale is None else scale
     offset=ds.offsets[index-1] if offset is None else offset
@@ -87,6 +140,14 @@ def stats(values,valid):
             'maximum':float(selected.max()) if selected.size else None,'mean':float(selected.mean()) if selected.size else None}
 
 def describe(blob,name,role='generic',provenance=None):
+    from .large_rasters import ManagedRasterFile, describe_path
+    if isinstance(blob, ManagedRasterFile):
+        from types import SimpleNamespace
+        digest=hashlib.sha256()
+        with blob.path.open('rb') as stream:
+            while chunk:=stream.read(4*1024*1024): digest.update(chunk)
+        descriptor=describe_path(blob.path, blob.path.name, SimpleNamespace(name=name,source_crs=blob.effective_crs,override_source_crs=True),digest.hexdigest())
+        return descriptor.model_copy(update={'role':role,'provenance':{**descriptor.provenance,**(provenance or {})}})
     if not name.strip() or len(name)>200: raise ValueError('raster name must have 1..200 characters')
     with opened(blob) as ds:
         bounds=transform_bounds(ds.crs,'EPSG:4326',*ds.bounds,densify_pts=21)
@@ -147,14 +208,19 @@ def png(rgba):
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
 
 def preview(blob,descriptor,band=1):
-    with opened(blob) as ds:
-        values,valid=band_values(ds,band)
+    with opened(blob, allow_large=True) as ds:
+        if not 1 <= band <= ds.count: raise ValueError('band index exceeds source band count')
+        sample_width=min(512,ds.width);sample_height=min(512,ds.height)
+        raw=ds.read(band,out_shape=(sample_height,sample_width),masked=True,resampling=Resampling.nearest).astype('float64')
+        values=raw.data*ds.scales[band-1]+ds.offsets[band-1]
+        valid=~np.ma.getmaskarray(raw)&np.isfinite(values)
+        source_transform=ds.transform*ds.transform.scale(ds.width/sample_width,ds.height/sample_height)
         bounds=transform_bounds('EPSG:4326','EPSG:3857',*descriptor.bounds)
         ratio=(bounds[2]-bounds[0])/(bounds[3]-bounds[1])
         width=max(1,round(512*min(1,ratio)));height=max(1,round(512*min(1,1/ratio)))
         transform=from_bounds(*bounds,width,height)
         warped=np.full((height,width),NODATA,dtype='float64')
-        reproject(np.where(valid,values,NODATA),warped,src_transform=ds.transform,src_crs=ds.crs,src_nodata=NODATA,
+        reproject(np.where(valid,values,NODATA),warped,src_transform=source_transform,src_crs=descriptor.crs,src_nodata=NODATA,
                   dst_transform=transform,dst_crs='EPSG:3857',dst_nodata=NODATA,resampling=Resampling.nearest)
         ok=np.isfinite(warped)
         minimum,maximum=(-1,1) if descriptor.role in ('ndvi','ndwi','ndbi') else (0,1) if descriptor.role=='mask' else (descriptor.bands[band-1].minimum or 0,descriptor.bands[band-1].maximum or 1)

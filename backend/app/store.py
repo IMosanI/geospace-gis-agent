@@ -16,6 +16,8 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript("""
+                CREATE TABLE IF NOT EXISTS file_uploads (id TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL, received INTEGER NOT NULL, created_at REAL NOT NULL, expected_sha256 TEXT, result TEXT);
+                CREATE TABLE IF NOT EXISTS managed_rasters (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS raster_datasets (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, blob BLOB NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -85,16 +87,54 @@ class Store:
         with self._connect() as connection:
             connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
 
+    def save_managed_raster(self, descriptor, staged_path, upload_id, result_json):
+        import os
+        root = self.path.parent / 'rasters'
+        root.mkdir(exist_ok=True)
+        if staged_path.resolve().parent != (self.path.parent / 'uploads').resolve():
+            raise ValueError('invalid staged raster path')
+        from uuid import UUID
+        UUID(descriptor.id)
+        target = root / (descriptor.id + '.tif')
+        if target.exists():
+            raise ValueError('managed raster already exists')
+        # Hard-link within the same managed filesystem: staging remains recoverable
+        # until the descriptor/session transaction commits, without a second copy.
+        os.link(staged_path, target)
+        os.utime(target, None)
+        try:
+            with self._connect() as connection:
+                connection.execute('INSERT INTO managed_rasters VALUES (?,?,?)', (descriptor.id, descriptor.model_dump_json(), descriptor.created_at.isoformat()))
+                connection.execute('UPDATE file_uploads SET result=? WHERE id=?', (result_json, upload_id))
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        staged_path.unlink(missing_ok=True)
+
     def get_raster(self, id):
         from .resource_models import RasterDescriptor
         with self._connect() as connection:
             row=connection.execute("SELECT descriptor,blob FROM raster_datasets WHERE id=?",(id,)).fetchone()
-        return (RasterDescriptor.model_validate_json(row[0]),row[1]) if row else None
+        if row:
+            return RasterDescriptor.model_validate_json(row[0]), row[1]
+        from .large_rasters import ManagedRasterFile
+        with self._connect() as connection:
+            managed = connection.execute('SELECT descriptor FROM managed_rasters WHERE id=?', (id,)).fetchone()
+        if managed is None:
+            return None
+        descriptor = RasterDescriptor.model_validate_json(managed[0])
+        from uuid import UUID
+        UUID(descriptor.id)
+        root = (self.path.parent / 'rasters').resolve()
+        path = root / (descriptor.id + '.tif')
+        if path.resolve().parent != root or not path.is_file():
+            raise ValueError('managed raster file is unavailable')
+        return descriptor, ManagedRasterFile(path, descriptor.byte_size, descriptor.crs)
 
     def list_rasters(self):
         from .resource_models import RasterDescriptor
         with self._connect() as connection:
-            rows=connection.execute("SELECT descriptor FROM raster_datasets ORDER BY created_at DESC,id LIMIT 100").fetchall()
+            rows=connection.execute("SELECT descriptor,id,created_at FROM raster_datasets UNION ALL SELECT descriptor,id,created_at FROM managed_rasters ORDER BY created_at DESC,id LIMIT 100").fetchall()
         return [RasterDescriptor.model_validate_json(row[0]) for row in rows]
 
     def save_plan(self,record):

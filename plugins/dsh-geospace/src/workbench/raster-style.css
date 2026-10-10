@@ -1,0 +1,6 @@
+.gs-raster-style label{display:flex;flex-direction:column;gap:6px;margin:12px 0;font-size:12px}
+.gs-raster-style select,.gs-raster-style input{width:100%;min-width:0}
+.gs-raster-style .gs-muted{font-size:12px;line-height:1.65}
+.gs-raster-range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.gs-raster-range label{margin:0}
+.gs-raster-range button{grid-column:1/-1}
