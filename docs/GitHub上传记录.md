@@ -113,4 +113,10 @@ PostGIS提交5c598d0已推送，CI37906832974三job成功。新增全量虚拟�
 
 0.1.13交付独立栅格显示、比例尺状态栏、地图源保持、最高1GiB TIFF分片/原图托管与流式下载。1094后端、116插件、73原Web及build/pack通过；真实89MB/432MB样本与独立安全复查Go。用户自行安装并进行Desktop视觉/下载验收，未改模型或用户配置。实现提交与远端CI结果依实际补记。
 
-- 实现提交 `f822a3e` 已推送；[CI 38023175711](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38023175711) 当前运行中，不计作已通过。前一提交 `fea16d2` 的 [CI 37929328634](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37929328634) 三项检查成功。
+- 实现提交 `f822a3e` 已推送；[CI 38023175711](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38023175711) backend/frontend/dsh-plugin 三项已成功。前一提交 `fea16d2` 的 [CI 37929328634](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37929328634) 三项检查成功。
+
+## 2026-10-10 C3世界循环、CRS目录与三维地图
+
+0.1.14完成二维世界副本/规范XY、分类本地EPSG选择、独立球面渲染器与12类拖动窗口，保持29逻辑工具/9模块。1121后端、141插件、73原Web、两前端build/pack通过；Windows Chrome离线真实Globe/4326/3857混合矢量栅格、点位拾取、7张PNG和反复切换清理通过。GIS服务更新，Windows原生健康200与14工程恢复。用户自行安装，未改DSH配置或模型。
+
+实现提交 `8d7bc51` 已推送；[CI 38026797792](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38026797792) backend/frontend/dsh-plugin 三项成功。安装包与独立浏览器证据已保存在Windows交付目录；DSH桌面实际视觉/鼠标仍待用户整体验收。
