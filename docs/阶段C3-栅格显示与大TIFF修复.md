@@ -40,4 +40,4 @@ OpenLayers ScaleLine使用外置HTMLElement目标，挂在地图下方状态栏�
 
 待用户核对波段/RGB切换与颜色、连续平移缩放、要素窗/比例尺位置、大TIFF上传/显示及原文件下载落盘；Desktop端到端视觉尚未记为通过。大影像定量分块分析、主LLM与其余GIS47项迁移保持后续范围，C3整体不提前完成。
 
-- 实现提交  已推送；[CI 38023175711](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38023175711) 当前运行中，不计作已通过。前一提交  的 [CI 37929328634](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37929328634) 三项检查成功。
+- 实现提交 `f822a3e` 已推送；[CI 38023175711](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38023175711) 当前运行中，不计作已通过。前一提交 `fea16d2` 的 [CI 37929328634](https://github.com/IMosanI/geospace-gis-agent/actions/runs/37929328634) 三项检查成功。
