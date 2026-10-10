@@ -120,3 +120,5 @@ PostGIS提交5c598d0已推送，CI37906832974三job成功。新增全量虚拟�
 0.1.14完成二维世界副本/规范XY、分类本地EPSG选择、独立球面渲染器与12类拖动窗口，保持29逻辑工具/9模块。1121后端、141插件、73原Web、两前端build/pack通过；Windows Chrome离线真实Globe/4326/3857混合矢量栅格、点位拾取、7张PNG和反复切换清理通过。GIS服务更新，Windows原生健康200与14工程恢复。用户自行安装，未改DSH配置或模型。
 
 实现提交 `8d7bc51` 已推送；[CI 38026797792](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38026797792) backend/frontend/dsh-plugin 三项成功。安装包与独立浏览器证据已保存在Windows交付目录；DSH桌面实际视觉/鼠标仍待用户整体验收。
+
+2026-10-10：GIS 工作台原生助手对话实现 655d9fa、客户端依赖补充 ec72cb4 已推送；Project checks 38061082332 和 38061763383 的 backend / frontend / dsh-plugin 三作业均成功。0.1.15 安装包 823019 字节，SHA256 bd4414fe28450d062b6f80388f6ce7e14173e809035c520361d9e0e7a91a83e0。保留实际 Desktop 原生流式对话、审批和自然语言 GIS 联动由用户安装后验收，不冒称已实机通过。
