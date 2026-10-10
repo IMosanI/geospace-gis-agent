@@ -1,5 +1,5 @@
 // Uses only the public Session Controller contract; no private conversation imports.
-export async function submitGisPrompt(ctx, { savedId, cwd, text, signal, remember, bind }) {
+export async function submitGisPrompt(ctx, { savedId, cwd, text, signal, remember, bind, navigate = false }) {
   signal?.throwIfAborted();
   await ctx.sessions.refresh();
   const catalog = ctx.sessions.list.getSnapshot();
@@ -16,7 +16,8 @@ export async function submitGisPrompt(ctx, { savedId, cwd, text, signal, remembe
       submission.abandon();
       throw error;
     }
-    // Keep the GIS panel visible until submission is accepted, so errors remain visible.
-    ctx.uiWorkspace.openSession(id);
+    // Navigation is an explicit caller choice; workbench submission stays in place.
+    if(navigate)ctx.uiWorkspace.openSession(id);
   });
+  return id;
 }

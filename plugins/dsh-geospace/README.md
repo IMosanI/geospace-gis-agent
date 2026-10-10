@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.14.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.15.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -21,7 +21,7 @@
 
     GEOSPACE_STATE_DIR=/path/to/gis-state PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8768
 
-DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格文件，打开分析工具，提交任务。完成的空间成果成为图层；关闭工具窗或停止观察不会取消任务。点击“GIS助手”提交至宿主原生会话。主模型在DSH中独立配置；Jev不参与必需主流程。不要把密钥写入本插件、前端或Git。
+DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格文件，打开分析工具，提交任务。完成的空间成果成为图层；关闭工具窗或停止观察不会取消任务。在右侧“GIS助手”直接使用宿主原生会话，不自动跳转页面。主模型在DSH中独立配置；Jev不参与必需主流程。不要把密钥写入本插件、前端或Git。
 
 ## 当前接口
 
@@ -82,3 +82,13 @@ TIFF现在走最高1GiB的4MiB分片上传，保留完整原文件、原尺寸�
 窗口共用拖动控制器：工具、QGIS目录/运行、制图、导入、数据库、绘制、地图预览、新建工程、坐标系、分析工具箱及要素信息可拖标题移动；方向键/Shift可移动，关闭/取消清理捕获，面板或视口缩小时保留窗口在可见区域。
 
 1121后端检查（1106全量非数据库项＋15真实PostGIS）、141插件检查、73原Web检查和两前端build通过；独立本机Chrome离线实测Globe/WebGL2、4326/3857世界副本、矢量＋栅格、点位拾取、PNG与反复切换清理通过。此证据不代替DSH真实视觉与鼠标验收。更新后必须完全退出DSH（包括托盘）再打开，Host白名单与客户端才会同时载入新版。用户模型/配置未改。
+
+## 0.1.15 工作台内 GIS 对话
+
+右侧助手复用DSH公开conversation.content Factory的embedded variant，显式SessionProvider绑定当前GIS工程的会话。原生Chat/Composer负责流式内容、工具卡片、排队/插话/停止、审批和追问；普通发送保持地图工作台，只有“完整会话”按钮主动打开原会话。使用已有DSH模型配置，没有新增模型SDK或复制密钥。
+
+每工程记住默认会话ID，恢复前核对存续/归档/子会话和工作目录，避免串到其它工程或普通聊天。快速切换共用在途创建，关闭本地载入会释放引用；切到图层样式或隐藏右侧栏仍保持对话挂载。GIS任务/成果折叠区继续定位、下载和取消。停止Agent与取消已提交的GIS后台Task是两个独立操作，Task仍可在成果区取消。
+
+Host在每次模型请求组装时刷新该Agent的工程metadata；普通会话不额外取数，宿主抑制runtime context时不恢复它。数据源内容/像元和数据库密码仍不进入该上下文。会话scope或工程变更导致刷新不安全时明确失败，不能拿旧快照继续推理。
+
+157插件自动检查、公开DSH SlotCore真实注册契约与build/pack通过；测试覆盖范围是会话归属、竞态/引用清理、工作台不跳转/隐藏不卸载、scoped embedded Factory调用、metadata刷新与失败。真实DSH Desktop视觉、流式内容/审批/追问交互、用户默认模型自然语言任务闭环待安装后验收；未调用用户模型或改变配置。更新后完全退出DSH（包括托盘）再打开。

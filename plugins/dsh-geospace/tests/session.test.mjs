@@ -19,12 +19,12 @@ function fixture(receipt = { ok: true }) {
     remember: id => calls.push(['remember', id]), bind: async id => calls.push(['bind', id]) };
   return { ctx, args, calls };
 }
-test('public session submission refreshes catalog, binds project and navigates after acceptance', async () => {
+test('public session submission refreshes catalog, binds project and stays in place after acceptance', async () => {
   const f = fixture(); await submitGisPrompt(f.ctx, f.args);
   assert.equal(f.calls[0], 'refresh'); assert.ok(!f.calls.some(v => v[0] === 'create'));
   const prompt = f.calls.find(v => v[0] === 'prompt');
   assert.deepEqual(prompt[1], [{ type: 'text', text: f.args.text }]);
-  assert.equal(prompt[4], 'request'); assert.deepEqual(f.calls.at(-1), ['open', 'existing']);
+  assert.equal(prompt[4], 'request'); assert.equal(f.calls.some(v=>v[0]==='open'),false);
 });
 test('deleted remembered session is replaced in isolated GIS workspace', async () => {
   const f = fixture(); f.args.savedId = 'deleted'; await submitGisPrompt(f.ctx, f.args);
@@ -41,3 +41,5 @@ test('aborted submission does not create or bind a session', async () => {
   const f = fixture(); const abort = new AbortController(); abort.abort(); f.args.signal = abort.signal;
   await assert.rejects(submitGisPrompt(f.ctx, f.args)); assert.equal(f.calls.length, 0);
 });
+
+test('opening the full conversation is an explicit action after acceptance',async()=>{const f=fixture();await submitGisPrompt(f.ctx,{...f.args,navigate:true});assert.deepEqual(f.calls.at(-1),['open','existing']);});

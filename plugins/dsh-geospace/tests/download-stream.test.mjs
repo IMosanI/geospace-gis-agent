@@ -13,7 +13,7 @@ test('authenticated download validates project layer then forwards TIFF as a str
   response.writeHead(404);response.end();
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
- const routes=[];apply({tools:{register(){}},connection:{fetch:{register:r=>routes.push(r)}},systemPrompt:{context(){},section(){}},sessionController:{}},{backendUrl:origin});
+ const routes=[];apply({on(){},tools:{register(){}},connection:{fetch:{register:r=>routes.push(r)}},systemPrompt:{context(){},section(){}},sessionController:{}},{backendUrl:origin});
  const route=routes.find(r=>r.path==='/api/geospace/download');
  try{
   const result=await route.fetch(new Request('http://dsh.test/api/geospace/download?project_id=p&layer_id=l'));
