@@ -6,14 +6,14 @@
 
 - DSH：@deepseek-ai/dsh 0.2.0-rc.2（已实际安装和启动）
 - Cordis 4.0.4、Schemastery 3.18.4、dsh-tools 0.2.0-rc.2
-- Node.js 24；共享宿主React；OpenLayers 10.11.0 + Proj4 2.20.9，支持真实二维EPSG地图显示
+- Node.js 24；共享宿主React；OpenLayers 10.11.0 + Proj4 2.20.9（二维EPSG）+ MapLibre GL 6.11.2（三维地球）
 - GIS服务：Python 3.12及仓库backend/requirements-dev.txt
 
 ## 构建和本地安装
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.13.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.14.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -70,3 +70,15 @@ The workbench inherits the host font and appearance. Its surfaces, labels, borde
 TIFF现在走最高1GiB的4MiB分片上传，保留完整原文件、原尺寸和校准；其他普通文件/组件仍使用16MiB通路。上传有偏移与重试检查、校验值、取消和24小时闲置清理。大TIFF有界显示，不把预览替代定量分析；超过现有数组预算的算法仍需裁剪/分块。图层导出原TIFF走认证后的流式下载，不经过32MiB JSON二进制封装。
 
 1094后端、116插件检查与build/pack通过；89MB Landsat和432MB DEM真实分片API导入/预览及原文件/像元一致性通过。Desktop波段切换、地图拖动观感、比例尺与原文件下载落盘仍需用户安装后验收。
+
+## 0.1.14 世界循环、坐标系选择与三维地球
+
+世界副本共用规范位置：经纬度、投影XY与绘制输入始终转换到同一主世界；二维矢量wrapX，栅格先重投影至当前CRS再绘制相交世界副本。拖动结束后才归一视图中心，连续跨日期线不打断惯性。区域投影不套用全球循环，适用区和分析单位保持明确。
+
+坐标系窗口提供地理/投影两类本地EPSG目录、名称/编码搜索、分页、单位、地理基准和适用范围；额外网格、非度角度单位及浏览器不支持的投影方法显示不可选。主世界的坐标信息与WGS84经纬度分别显示，不重新标记源数据。
+
+顶部“视图”可切换二维地图/三维地球，支持旋转倾斜、按窗口大小显示全球、正北俯视。三维与二维共用工程图层、栅格样式、拾取、绘制和PNG导出，camera持久化；三维显示WGS84，返回二维通常保留原CRS。若三维位置超出原二维CRS适用区，明确提示并退回WGS84二维地图。当前三维为球面底图与现有空间图层，未接入DEM地形、倾斜摄影或三维建筑服务。
+
+窗口共用拖动控制器：工具、QGIS目录/运行、制图、导入、数据库、绘制、地图预览、新建工程、坐标系、分析工具箱及要素信息可拖标题移动；方向键/Shift可移动，关闭/取消清理捕获，面板或视口缩小时保留窗口在可见区域。
+
+1121后端检查（1106全量非数据库项＋15真实PostGIS）、141插件检查、73原Web检查和两前端build通过；独立本机Chrome离线实测Globe/WebGL2、4326/3857世界副本、矢量＋栅格、点位拾取、PNG与反复切换清理通过。此证据不代替DSH真实视觉与鼠标验收。更新后必须完全退出DSH（包括托盘）再打开，Host白名单与客户端才会同时载入新版。用户模型/配置未改。

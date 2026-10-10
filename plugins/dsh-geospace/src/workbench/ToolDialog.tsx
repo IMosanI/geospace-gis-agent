@@ -1,3 +1,4 @@
+import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useRef, useState } from 'react';
 import type { Content, Project, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
@@ -18,14 +19,15 @@ const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段',
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
 function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation = 'python' }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const schema = tool.input_schema;
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
   const [implementation, setImplementation] = useState(defaultImplementation), [implementations, setImplementations] = useState<any[]>([]);
   useEffect(() => { setImplementation(defaultImplementation); }, [defaultImplementation]);
   useEffect(() => { const abort = new AbortController(); api('GET', '/v1/implementations', undefined, abort.signal).then(v => setImplementations(v.implementations.filter((i: any) => i.tool_id === tool.id))).catch(() => {}); return () => abort.abort(); }, [tool.id]);
-  const [position, setPosition] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
-  const drag = useRef<any>(null);
+  const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
+
   const fields = Object.entries(schema.properties || {}).filter(([key]) => !['coordinate', 'geometry'].includes(key) && !(key === 'dataset_id' && schema.properties.source));
   const options = project.layers.map(l => ({ ...l, kind: contents[l.id]?.kind || (l.resource.kind === 'raster' ? 'raster' : 'vector') }));
   function compatible(node: any) {
@@ -101,8 +103,8 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   }
-  return <section className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y }}>
-    <header onPointerDown={event => { if ((event.target as HTMLElement).closest('button,input')) return; drag.current = { x: event.clientX - position.x, y: event.clientY - position.y }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (drag.current) setPosition({ x: Math.max(0, event.clientX - drag.current.x), y: Math.max(0, event.clientY - drag.current.y) }); }} onPointerUp={() => { drag.current = null; }}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
+  return <section ref={floatingRef} className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y }}>
+    <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
     <p className="gs-description">{toolDescription(tool)}</p>
     <div className="gs-tool-fields">
       {implementations.length > 1 && <label><span>执行引擎</span><select value={implementation} onChange={e => setImplementation(e.target.value)}>{implementations.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.id === 'python' ? 'Python GIS' : 'QGIS Processing'}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}

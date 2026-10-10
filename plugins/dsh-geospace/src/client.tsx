@@ -2,6 +2,8 @@ import React from 'react';
 import { Workbench } from './workbench/Workbench';
 import type { Project } from './workbench/api';
 import mapCss from 'ol/ol.css';
+import globeCss from 'maplibre-gl/dist/maplibre-gl.css';
+import floatingCss from './workbench/floatingWindow.css';
 import layoutCss from './workbench/layout.css';
 import css from './workbench/styles.css';
 import { submitGisPrompt } from './session.mjs';
@@ -9,7 +11,7 @@ import { submitGisPrompt } from './session.mjs';
 export const inject = ['slots', 'sessions', 'conversation', 'uiWorkspace', 'uiSession'];
 export function apply(ctx: any) {
   const abort = new AbortController();
-  ctx.effect(() => { const style = document.createElement('style'); style.dataset.geospace = 'true'; style.textContent = mapCss + css + layoutCss; document.head.appendChild(style); return () => { abort.abort(); style.remove(); }; });
+  ctx.effect(() => { const style = document.createElement('style'); style.dataset.geospace = 'true'; style.textContent = mapCss + globeCss + css + layoutCss + floatingCss; document.head.appendChild(style); return () => { abort.abort(); style.remove(); }; });
   async function ask(project: Project, text: string) {
     const workspaceReply = await fetch('/api/geospace/context', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project_id: project.id }), signal: abort.signal });
     const workspace = await workspaceReply.json();

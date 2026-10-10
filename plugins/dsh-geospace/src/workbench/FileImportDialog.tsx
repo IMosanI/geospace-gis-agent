@@ -1,7 +1,9 @@
+import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { importEnvelope, uploadTiff } from './file-import';
 export function FileImportDialog({ file, files: selectedFiles, onClose, onImported }: { file?: File; files?: File[]; onClose: () => void; onImported: (result: any) => Promise<void> }) {
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const files = selectedFiles || (file ? [file] : []);
   const primary = files.find(f => /[.]shp$/i.test(f.name)) || files[0];
   const [progress, setProgress] = useState(0);
@@ -45,8 +47,8 @@ export function FileImportDialog({ file, files: selectedFiles, onClose, onImport
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
-  return <section className="gs-tool gs-import" role="dialog" aria-label="添加GIS文件">
-    <header><span>添加 GIS 文件</span><button onClick={onClose} aria-label="关闭数据导入">×</button></header>
+  return <section ref={floatingRef} className="gs-tool gs-import" role="dialog" aria-label="添加GIS文件">
+    <header {...headerProps}><span>添加 GIS 文件</span><button onClick={onClose} aria-label="关闭数据导入">×</button></header>
     <p className="gs-description">{files.map(f => f.name).join('、')} · {(files.reduce((sum, f) => sum + f.size, 0) / 1024).toFixed(1)} KiB</p>
     <div className="gs-tool-fields"><label><span>图层名称</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
       {!info && !error && <p className="gs-muted">正在上传和识别文件… {progress > 0 ? progress + '%' : ''}</p>}

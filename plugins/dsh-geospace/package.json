@@ -1,6 +1,6 @@
 {
   "name": "@geospace/dsh-gis",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Modular GIS workbench and typed tool gateway for DeepSeek Harness",
   "type": "module",
   "license": "MIT",
@@ -41,6 +41,7 @@
     "@deepseek-ai/schemastery": "3.18.4"
   },
   "dependencies": {
+    "maplibre-gl": "6.11.2",
     "ol": "10.11.0",
     "proj4": "2.20.9"
   },

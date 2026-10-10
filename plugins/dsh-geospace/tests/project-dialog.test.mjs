@@ -19,6 +19,8 @@ test('project creation opens a native dialog with selected default name and neve
   const view = await openProject(t);
   assert.ok(view.dialog() instanceof view.window.HTMLDialogElement);
   assert.equal(view.dialog().open, true);
+  const header = view.dialog().querySelector(".gs-panel-header");
+  assert.ok(header.classList.contains("gs-floating-header"));
   assert.equal(view.modalCalls.length, 1);
   assert.equal(view.input().value, '新建 GIS 工程');
   assert.equal(view.input().selectionStart, 0);

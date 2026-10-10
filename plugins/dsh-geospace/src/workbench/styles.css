@@ -88,3 +88,10 @@
 .gs-workbench .ol-scale-line-inner { border-color:var(--gs-secondary); color:var(--gs-secondary); font-size:11px; }
 .gs-workbench .gs-project-dialog { width:min(420px,calc(100% - 32px)); max-height:calc(100% - 48px); padding:0; overflow:auto; background:var(--gs-raised); color:var(--gs-text); border:1px solid var(--gs-line); border-radius:var(--gs-panel-radius); box-shadow:var(--dsw-elevation-prominent,0 8px 24px rgb(0 0 0 / 12%)); font:inherit; }
 .gs-project-dialog::backdrop { background:var(--dsw-alias-bg-mask-1,rgb(0 0 0 / 35%)); backdrop-filter:var(--dsw-mask-blur,blur(2px)); }
+
+.gs-scene-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:calc(100% - 80px);padding:6px 8px;border:1px solid var(--gs-line);border-radius:var(--gs-radius);background:var(--gs-surface);font-size:12px;color:var(--gs-muted)}
+.gs-scene-tools small{font-size:11px}.gs-globe .maplibregl-ctrl-group{border:1px solid var(--gs-line);border-radius:var(--gs-radius);box-shadow:none;background:var(--gs-surface)}
+.gs-globe .maplibregl-ctrl-group button{background:var(--gs-surface)}.gs-globe .maplibregl-ctrl-group button:hover{background:var(--gs-hover)}
+.gs-globe .maplibregl-ctrl-group button+button{border-top-color:var(--gs-line)}.gs-globe .maplibregl-ctrl-attrib{font-size:10px}
+.gs-map-scale .maplibregl-ctrl-scale{margin:0!important;padding:0 5px;border:1px solid var(--gs-muted);border-top:0;color:var(--gs-muted);font-size:10px;line-height:16px;box-sizing:border-box;background:transparent;max-width:100px;white-space:nowrap}
+.gs-identify h3{margin:8px 0 3px;color:var(--gs-muted);font-size:11px;font-weight:500}

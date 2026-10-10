@@ -28,6 +28,9 @@ class MapView(StrictModel):
     zoom: float = Field(default=9, ge=0, le=24, strict=True)
     basemap: Literal["blank", "osm"] = "osm"
     crs: str = "EPSG:3857"
+    mode: Literal["2d", "3d"] = "2d"
+    bearing: float = Field(default=0, ge=-180, le=180, allow_inf_nan=False, strict=True)
+    pitch: float = Field(default=0, ge=0, le=85, allow_inf_nan=False, strict=True)
 
     @field_validator("crs")
     @classmethod

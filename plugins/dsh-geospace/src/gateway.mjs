@@ -2,7 +2,7 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
   GET: [
-    /^\/health$/, /^\/v1\/crs\/EPSG:[0-9]{4,6}$/, /^\/v1\/(tools|modules|datasets|rasters|resources|providers|implementations)$/,
+    /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
     new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
@@ -30,11 +30,17 @@ export function validateCall(input) {
   if (Object.keys(input).some(k => !['method', 'path', 'body'].includes(k))) throw new Error('unknown request property');
   const method = input.method || 'GET';
   const path = input.path;
-  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('%') || path.includes(String.fromCharCode(92))) throw new Error('invalid GIS path');
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.split('?')[0].includes('%') || path.includes(String.fromCharCode(92))) throw new Error('invalid GIS path');
   const url = new URL(path, 'http://gis.invalid');
   if (url.hash || !patterns[method]?.some(p => p.test(url.pathname))) throw new Error('GIS operation is not exposed');
   const allowedQuery = url.pathname.endsWith('/events') ? ['after'] : method === 'DELETE' && url.pathname.startsWith('/v1/projects/') ? ['revision'] : url.pathname.startsWith('/v1/rasters/') && url.pathname.endsWith('/preview.png') ? ['band'] : [];
+  const catalog=method==='GET'&&url.pathname==='/v1/crs/catalog';
   for (const [key, value] of url.searchParams) {
+    if(catalog){
+      if(!['kind','search','limit','offset'].includes(key)||url.searchParams.getAll(key).length!==1)throw new Error('invalid CRS catalog query');
+      if(key==='kind'&&!['geographic','projected'].includes(value)||key==='search'&&(value.length>200||/[\x00-\x1f\x7f]/.test(value))||['limit','offset'].includes(key)&&(!/^\d{1,9}$/.test(value)||key==='limit'&&(Number(value)<1||Number(value)>100)))throw new Error('invalid CRS catalog query');
+      continue;
+    }
     if (!allowedQuery.includes(key) || !/^\d{1,9}$/.test(value) || url.searchParams.getAll(key).length !== 1) throw new Error('invalid GIS query');
   }
   if (method === 'DELETE' && url.pathname.startsWith('/v1/projects/') && !url.searchParams.has('revision')) throw new Error('revision is required');

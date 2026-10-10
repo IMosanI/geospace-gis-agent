@@ -39,3 +39,16 @@ test('layer previews and bounded TIFF upload operations are exposed without arbi
  assert.equal(validateCall({method:'DELETE',path:'/v1/files/uploads/ab12'}).method,'DELETE');
  for(const path of ['/v1/files/uploads/ab12?revision=1','/v1/projects/a/layers/b/preview.png?band=3','/v1/files/uploads/ab12/file','/v1/files/uploads/../../credentials'])assert.throws(()=>validateCall({method:path.includes('uploads')?'DELETE':'GET',path}));
 });
+
+test('CRS catalog forwards encoded Chinese search and bounded category pagination',()=>{
+ for(const path of ['/v1/crs/catalog','/v1/crs/catalog?kind=geographic&limit=1&offset=0','/v1/crs/catalog?kind=projected&limit=100&offset=999999999','/v1/crs/catalog?kind=projected&search='+encodeURIComponent('中国 CGCS2000 / 高斯 克吕格')+'&limit=40&offset=80','/v1/crs/catalog?search=EPSG%3A4490']){
+  assert.equal(validateCall({path}).path,path);
+ }
+});
+
+test('CRS catalog rejects invalid categories, pagination, duplicate and unsafe query values',()=>{
+ const queries=['kind=vertical','kind=Projected','limit=0','limit=101','limit=-1','limit=1.5','limit=1e2','offset=-1','offset=1.1','offset=1000000000','offset=','kind=geographic&kind=projected','search=a&search=b','limit=20&limit=40','offset=0&offset=40','token=secret','search=%00','search=%1F','search=%7F','search='+encodeURIComponent('中'.repeat(201))];
+ for(const query of queries) assert.throws(()=>validateCall({path:'/v1/crs/catalog?'+query}),query);
+ assert.throws(()=>validateCall({method:'POST',path:'/v1/crs/catalog',body:{}}));
+ assert.throws(()=>validateCall({path:'/v1/crs/EPSG:4326?kind=geographic'}));
+});

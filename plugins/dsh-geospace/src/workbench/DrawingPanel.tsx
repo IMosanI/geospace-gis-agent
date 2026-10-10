@@ -1,3 +1,4 @@
+import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { api } from './api';
 import { drawingCollection, drawingPayloadError, drawingPreview, drawingReducer, drawingSubmission, finishError, initialDrawing } from './drawing.mjs';
@@ -6,6 +7,7 @@ type DrawingClick = (coordinates: [number, number]) => void;
 type Props = { projectId: string; onRegisterHandler: (handler: DrawingClick | null) => void; onPreview: (collection: any | null) => void; onSaved: (receipt: any) => void | Promise<void>; onClose: () => void };
 
 export function DrawingPanel({ projectId, onRegisterHandler, onPreview, onSaved, onClose }: Props) {
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const [state, dispatch] = useReducer(drawingReducer, undefined, initialDrawing);
   const [name, setName] = useState('绘制图层'), [featureName, setFeatureName] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const callbacks = useRef({ onRegisterHandler, onPreview, onSaved, onClose }), featureNameRef = useRef(featureName);
@@ -34,8 +36,8 @@ export function DrawingPanel({ projectId, onRegisterHandler, onPreview, onSaved,
     } catch (e: any) { if (alive.current && !controller.signal.aborted) setError(e.message || '保存绘制图层失败，请重试'); }
     finally { busyRef.current = false; if (alive.current) setBusy(false); }
   }
-  return <section className="gs-tool gs-drawing" role="dialog" aria-label="绘制地图要素" style={{ left: 20, top: 60 }}>
-    <header><span>绘制地图要素</span><button onClick={onClose} aria-label="关闭绘制窗口">×</button></header>
+  return <section ref={floatingRef} className="gs-tool gs-drawing" role="dialog" aria-label="绘制地图要素" style={{ left: 20, top: 60 }}>
+    <header {...headerProps}><span>绘制地图要素</span><button onClick={onClose} aria-label="关闭绘制窗口">×</button></header>
     <p className="gs-description">点击地图添加点或线、面的顶点。图形保留在本地草稿中，保存后成为工程图层。</p>
     <div className="gs-tool-fields">
       <label><span>图层名称</span><input maxLength={200} value={name} disabled={busy} onChange={event => { setName(event.target.value); setError(''); }} /></label>

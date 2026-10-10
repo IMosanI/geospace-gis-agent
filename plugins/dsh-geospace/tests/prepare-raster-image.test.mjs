@@ -19,6 +19,20 @@ function source(image) {
 }
 const extent = [0, 0, 100, 100];
 
+test('target reprojection parameters reach the source and return its ready image wrapper', async () => {
+  const image = new ProbeImage(), input = source(image), abort = new AbortController();
+  const projection = getProjection('EPSG:4326'), targetExtent = [-10, -5, 10, 5];
+  let resolved = false;
+  const pending = prepareRasterImage(input, targetExtent, abort.signal, { projection, resolution: 0.025, pixelRatio: 2 }).then(value => { resolved = true; return value; });
+  assert.deepEqual(input.calls, [[targetExtent, 0.025, 2, projection]]);
+  await Promise.resolve(); assert.equal(resolved, false);
+  image.change(ImageState.LOADED);
+  assert.equal(await pending, image);
+  assert.equal(image.getState(), ImageState.LOADED);
+  assert.equal(image.listeners.size, 0);
+  assert.equal(getEventListeners(abort.signal, 'abort').length, 0);
+});
+
 test('raster preparation loads the native image wrapper and waits for actual LOADED state', async () => {
   const image = new ProbeImage(), input = source(image), abort = new AbortController(); let ready = false;
   const pending = prepareRasterImage(input, extent, abort.signal).then(() => { ready = true; });

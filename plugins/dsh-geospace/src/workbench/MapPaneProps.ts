@@ -1,0 +1,2 @@
+import type {Content,Project} from './api';
+export type MapPaneProps={scaleTarget?:HTMLElement|null;project:Project;contents:Record<string,Content>;fit:string|null;onView:(center:[number,number],zoom:number,camera?:{bearing:number;pitch:number})=>void;onIdentify:(value:Record<string,any>)=>void;onError:(message:string)=>void;draft?:any;onDrawPoint?:(point:[number,number])=>void;onRegisterExport?:(handler:(()=>Promise<Blob>)|null)=>void};

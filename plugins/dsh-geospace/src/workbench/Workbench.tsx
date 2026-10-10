@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Content, Layer, Project, Task, Tool } from './api';
 import { api, download, toolName, toolDescription } from './api';
 import { MapPane } from './MapPane';
+import {FeatureInfo} from './FeatureInfo';
+import {ToolboxWindow} from './ToolboxWindow';
 import {RasterStyleEditor} from './RasterStyleEditor';
 import {mayApplyProject} from './projectState.mjs';
 import { ToolDialog } from './ToolDialog';
@@ -21,6 +23,7 @@ import {loadPanelLayout,savePanelLayout,fitPanelLayout,PANEL_LIMITS,DEFAULT_PANE
 
 const states: Record<string, string> = { queued: '排队中', running: '计算中', cancelling: '正在取消', cancelled: '已取消', succeeded: '已完成', failed: '失败' };
 export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) => Promise<void> }) {
+  const switchingView=useRef(false),[modeChanging,setModeChanging]=useState(false);
   const [scaleTarget,setScaleTarget]=useState<HTMLSpanElement|null>(null);
   const [projects, setProjects] = useState<Project[]>([]), [project, setProject] = useState<Project | null>(null), [tools, setTools] = useState<Tool[]>([]);
   const [contents, setContents] = useState<Record<string, Content>>({}), [tasks, setTasks] = useState<Task[]>([]), [selected, setSelected] = useState(''), [fit, setFit] = useState<string | null>(null);
@@ -112,7 +115,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   }
   async function changeCrs(crs:string){
     const p=current.current;if(!p)return;clearTimeout(viewTimer.current);
-    const view=latestView.current?.projectId===p.id?{...p.view,center:latestView.current.center,zoom:latestView.current.zoom}:{...p.view};
+    const {projectId:_,...camera}=latestView.current?.projectId===p.id?latestView.current:{};const view={...p.view,...camera};
     const definition=await api('GET','/v1/crs/'+crs);
     const area=definition.area,center=view.center;
     if(area&&(center[1]<area[1]||center[1]>area[3]||(area[0]<=area[2]?(center[0]<area[0]||center[0]>area[2]):(center[0]<area[0]&&center[0]>area[2]))))throw new Error('当前地图中心不在 '+crs+' 的适用区域，请先定位到该区域的数据，再切换坐标系');
@@ -165,20 +168,38 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     try { await api('PATCH', '/v1/projects/' + p.id, { revision: p.revision, layer_order: order }); await refresh(p.id); }
     catch (e) { failure(e); }
   }
-  function saveView(center: [number, number], zoom: number) {
+  function saveView(center: [number, number], zoom: number, camera?:{bearing:number;pitch:number}) {
+    if(switchingView.current)return;
     const origin = current.current?.id;
-    latestView.current={projectId:origin,center,zoom};
+    latestView.current={projectId:origin,center,zoom,...camera};
     clearTimeout(viewTimer.current);
     viewTimer.current = setTimeout(async () => {
       const p = current.current; if (!p || p.id !== origin || requested.current !== origin) return;
-      try { const saved = await api('PATCH', '/v1/projects/' + p.id, { revision: p.revision, view: { ...p.view, center, zoom } }); if (mayApplyProject(saved,requested.current,current.current)) { current.current = saved; setProject(saved); } }
+      try { const saved = await api('PATCH', '/v1/projects/' + p.id, { revision: p.revision, view: { ...p.view, center, zoom, ...camera } }); if (mayApplyProject(saved,requested.current,current.current)) { current.current = saved; setProject(saved); } }
       catch (e) { await refresh(p.id); }
     }, 500);
   }
   async function changeBasemap(basemap: 'osm'|'blank') {
     const p=current.current;if(!p)return;clearTimeout(viewTimer.current);
-    const view=latestView.current?.projectId===p.id?{...p.view,center:latestView.current.center,zoom:latestView.current.zoom}:{...p.view};
+    const {projectId:_,...camera}=latestView.current?.projectId===p.id?latestView.current:{};const view={...p.view,...camera};
     try{const saved=await api('PATCH','/v1/projects/'+p.id,{revision:p.revision,view:{...view,basemap}});if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);}}catch(e){if(requested.current===p.id){failure(e);await refresh(p.id);}}
+  }
+  async function changeMode(mode:'2d'|'3d') {
+    const p=current.current;if(!p||switchingView.current||p.view.mode===mode)return;
+    switchingView.current=true;setModeChanging(true);clearTimeout(viewTimer.current);setFit(null);setIdentify(null);exportEpoch.current++;setExporting(false);
+    const {projectId:_,...camera}=latestView.current?.projectId===p.id?latestView.current:{};const view={...p.view,...camera,mode};
+    try{
+      let notice='';
+      if(mode==='2d'){
+        const definition=await api('GET','/v1/crs/'+view.crs),area=definition.area,center=view.center;
+        if(area&&(center[1]<area[1]||center[1]>area[3]||(area[0]<=area[2]?(center[0]<area[0]||center[0]>area[2]):(center[0]<area[0]&&center[0]>area[2])))){
+          notice='当前位置超出 '+view.crs+' 的适用区域，已使用 WGS84 二维地图。可以定位数据后重新选择投影。';view.crs='EPSG:4326';
+        }
+      }
+      if(requested.current!==p.id)return;
+      const saved=await api('PATCH','/v1/projects/'+p.id,{revision:current.current?.revision??p.revision,view});
+      if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);latestView.current={projectId:p.id,center:saved.view.center,zoom:saved.view.zoom,bearing:saved.view.bearing,pitch:saved.view.pitch};setError(notice);}
+    }catch(e){if(requested.current===p.id){failure(e);await refresh(p.id);}}finally{switchingView.current=false;setModeChanging(false);}
   }
   async function exportCurrentMap() {
     const p=current.current,handler=mapExport.current;if(!p||!handler||exporting)return;
@@ -199,8 +220,8 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
   const leftMaximum=Math.max(PANEL_LIMITS.leftWidth.min,Math.min(PANEL_LIMITS.leftWidth.max,viewportSize.width-240-(visibleLayout.rightVisible?visibleLayout.rightWidth+8:0)-8));
   const rightMaximum=Math.max(PANEL_LIMITS.rightWidth.min,Math.min(PANEL_LIMITS.rightWidth.max,viewportSize.width-240-(visibleLayout.leftVisible?visibleLayout.leftWidth+8:0)-8));
   return <main className="gs-workbench">
-    <header className="gs-top"><div className="gs-brand"><strong>◎</strong><span>GIS 工作台</span></div><nav aria-label="GIS工作台菜单"><WorkbenchMenu label="工程"><button onClick={create} disabled={!ready}>新建工程</button></WorkbenchMenu><WorkbenchMenu label="数据"><button onClick={()=>upload.current?.click()} disabled={!project}>添加矢量 / 栅格文件</button><button onClick={()=>{setDatabaseTaskId(undefined);setDatabaseOpen(true);}} disabled={!project}>PostGIS 数据库</button><button onClick={()=>setDrawingOpen(true)} disabled={!project}>绘制点 / 线 / 面</button><hr/><button onClick={()=>active&&download('/v1/projects/'+project!.id+'/layers/'+active.id+'/content',active.name+'.json').catch(failure)} disabled={!active}>导出当前图层</button></WorkbenchMenu><WorkbenchMenu label="分析"><button onClick={()=>setToolbox(v=>!v)} disabled={!project}>常用分析工具</button><button onClick={()=>setQgisOpen(v=>!v)} disabled={!project}>QGIS 工具库</button><hr/><button onClick={()=>setTable(v=>!v)} disabled={!active}>查看属性表</button></WorkbenchMenu><WorkbenchMenu label="视图"><button onClick={()=>layoutValue('leftVisible',!layout.leftVisible)}>{layout.leftVisible?'隐藏图层栏':'显示图层栏'}</button><button onClick={()=>layoutValue('rightVisible',!layout.rightVisible)}>{layout.rightVisible?'隐藏助手栏':'显示助手栏'}</button><button disabled={!active} onClick={()=>setTable(!table)}>{table?'隐藏属性表':'显示属性表'}</button><hr/><button onClick={()=>setCrsOpen(true)} disabled={!project}>地图显示坐标系</button><button onClick={()=>setLayout({...DEFAULT_PANEL_LAYOUT})}>恢复默认布局</button></WorkbenchMenu><WorkbenchMenu label="制图"><button onClick={()=>{const id=content?.kind==='raster'?'map.raster':'map.thematic';setWindows(v=>v.includes(id)?v:[...v,id]);}} disabled={!active}>制作专题地图</button><button onClick={exportCurrentMap} disabled={!project||exporting}>{exporting?'正在导出…':'导出当前视图 PNG'}</button></WorkbenchMenu></nav><span className={'gs-connection ' + (ready ? 'online' : '')}>{ready ? 'GIS 服务在线' : connecting?'正在连接 GIS 服务…':'GIS 服务未连接'}</span>{!ready&&!connecting&&<button onClick={()=>setConnectionRetry(v=>v+1)}>重新连接</button>}</header>
-    <div className="gs-projectbar"><select aria-label="选择GIS工程" value={project?.id || ''} onChange={e => { void choose(e.target.value); }}><option value="">选择工程</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{project&&<label>底图 <select aria-label="选择底图" value={project.view.basemap} onChange={e=>changeBasemap(e.target.value as 'osm'|'blank')}><option value="osm">OpenStreetMap</option><option value="blank">空白底图</option></select></label>}{project&&<button onClick={()=>setCrsOpen(true)} aria-label="地图显示坐标系">{project.view.crs||'EPSG:3857'}</button>}<button className="gs-panel-toggle" aria-label="切换图层栏" aria-pressed={visibleLayout.leftVisible} onClick={()=>layoutValue('leftVisible',!visibleLayout.leftVisible)}>图层</button><button className="gs-panel-toggle" aria-label="切换GIS助手栏" aria-pressed={visibleLayout.rightVisible} onClick={()=>layoutValue('rightVisible',!visibleLayout.rightVisible)}>助手</button><span>{project ? project.layers.length + ' 个图层 · 自动保存工程' : '创建工程，然后添加空间数据'}</span></div>
+    <header className="gs-top"><div className="gs-brand"><strong>◎</strong><span>GIS 工作台</span></div><nav aria-label="GIS工作台菜单"><WorkbenchMenu label="工程"><button onClick={create} disabled={!ready}>新建工程</button></WorkbenchMenu><WorkbenchMenu label="数据"><button onClick={()=>upload.current?.click()} disabled={!project}>添加矢量 / 栅格文件</button><button onClick={()=>{setDatabaseTaskId(undefined);setDatabaseOpen(true);}} disabled={!project}>PostGIS 数据库</button><button onClick={()=>setDrawingOpen(true)} disabled={!project}>绘制点 / 线 / 面</button><hr/><button onClick={()=>active&&download('/v1/projects/'+project!.id+'/layers/'+active.id+'/content',active.name+'.json').catch(failure)} disabled={!active}>导出当前图层</button></WorkbenchMenu><WorkbenchMenu label="分析"><button onClick={()=>setToolbox(v=>!v)} disabled={!project}>常用分析工具</button><button onClick={()=>setQgisOpen(v=>!v)} disabled={!project}>QGIS 工具库</button><hr/><button onClick={()=>setTable(v=>!v)} disabled={!active}>查看属性表</button></WorkbenchMenu><WorkbenchMenu label="视图"><button onClick={()=>layoutValue('leftVisible',!layout.leftVisible)}>{layout.leftVisible?'隐藏图层栏':'显示图层栏'}</button><button onClick={()=>layoutValue('rightVisible',!layout.rightVisible)}>{layout.rightVisible?'隐藏助手栏':'显示助手栏'}</button><button disabled={!active} onClick={()=>setTable(!table)}>{table?'隐藏属性表':'显示属性表'}</button><hr/><button onClick={()=>changeMode('2d')} disabled={!project||modeChanging}>二维地图</button><button onClick={()=>changeMode('3d')} disabled={!project||modeChanging}>三维地球</button><button onClick={()=>setCrsOpen(true)} disabled={!project||project.view.mode==='3d'}>二维地图坐标系</button><button onClick={()=>setLayout({...DEFAULT_PANEL_LAYOUT})}>恢复默认布局</button></WorkbenchMenu><WorkbenchMenu label="制图"><button onClick={()=>{const id=content?.kind==='raster'?'map.raster':'map.thematic';setWindows(v=>v.includes(id)?v:[...v,id]);}} disabled={!active}>制作专题地图</button><button onClick={exportCurrentMap} disabled={!project||exporting}>{exporting?'正在导出…':'导出当前视图 PNG'}</button></WorkbenchMenu></nav><span className={'gs-connection ' + (ready ? 'online' : '')}>{ready ? 'GIS 服务在线' : connecting?'正在连接 GIS 服务…':'GIS 服务未连接'}</span>{!ready&&!connecting&&<button onClick={()=>setConnectionRetry(v=>v+1)}>重新连接</button>}</header>
+    <div className="gs-projectbar"><select aria-label="选择GIS工程" value={project?.id || ''} onChange={e => { void choose(e.target.value); }}><option value="">选择工程</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{project&&<label>底图 <select aria-label="选择底图" value={project.view.basemap} onChange={e=>changeBasemap(e.target.value as 'osm'|'blank')}><option value="osm">OpenStreetMap</option><option value="blank">空白底图</option></select></label>}{project&&<><label>视图 <select aria-label="选择二维或三维地图" disabled={modeChanging} value={project.view.mode||'2d'} onChange={e=>changeMode(e.target.value as '2d'|'3d')}><option value="2d">二维地图</option><option value="3d">三维地球</option></select></label><button onClick={()=>setCrsOpen(true)} disabled={project.view.mode==='3d'} aria-label="地图显示坐标系">{project.view.mode==='3d'?'WGS84 · 三维地球':project.view.crs||'EPSG:3857'}</button></>}<button className="gs-panel-toggle" aria-label="切换图层栏" aria-pressed={visibleLayout.leftVisible} onClick={()=>layoutValue('leftVisible',!visibleLayout.leftVisible)}>图层</button><button className="gs-panel-toggle" aria-label="切换GIS助手栏" aria-pressed={visibleLayout.rightVisible} onClick={()=>layoutValue('rightVisible',!visibleLayout.rightVisible)}>助手</button><span>{project ? project.layers.length + ' 个图层 · 自动保存工程' : '创建工程，然后添加空间数据'}</span></div>
     {error && <div className="gs-banner" role="alert"><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
     <div className="gs-viewport" ref={viewport}><div className="gs-body">
       <>{visibleLayout.leftVisible&&<><aside className="gs-layers" style={{width:visibleLayout.leftWidth}}><div className="gs-panel-header"><h2>图层</h2><button className="gs-panel-close" aria-label="隐藏图层栏" onClick={()=>layoutValue('leftVisible',false)}>×</button></div>{!project?.layers.length && <p className="gs-empty">添加矢量或栅格数据，选择工具开始分析。</p>}{project?.layers.map((layer, index) => <div className={'gs-layer ' + (selected === layer.id ? 'selected' : '')} key={layer.id}>
@@ -209,8 +230,8 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
         <small>{contents[layer.id]?.kind === 'raster' ? '栅格' : '矢量'}{contents[layer.id]?.descriptor?.feature_count !== undefined ? ' · ' + contents[layer.id].descriptor.feature_count + ' 要素' : ''}</small>
       </div>)}<div className="gs-layer-footer"><button onClick={() => upload.current?.click()} disabled={!project}>＋ 添加数据</button></div></aside><PanelResize axis="horizontal" label="调整图层栏宽度" value={visibleLayout.leftWidth} min={PANEL_LIMITS.leftWidth.min} max={leftMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.leftWidth} onChange={value=>layoutValue('leftWidth',value)}/></>}</>
       <section className="gs-center">{project ? <MapPane project={project} contents={contents} fit={fit} onView={saveView} onIdentify={setIdentify} onError={setError} onRegisterExport={registerMapExport} scaleTarget={scaleTarget} draft={drawingDraft} onDrawPoint={drawingOpen ? receiveDrawingPoint : undefined} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>添加数据、选择分析工具，或用自然语言描述地理任务。</p><button className="gs-primary" onClick={create} disabled={!ready}>新建工程</button></div>}
-        {identify && <div className="gs-identify"><header>位置 / 要素属性<button onClick={() => setIdentify(null)}>×</button></header>{Object.entries(identify).map(([k, v]) => <div key={k}><span>{k}</span><b>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</b></div>)}</div>}
-        {toolbox && <div className="gs-toolbox"><header>分析工具<button onClick={() => setToolbox(false)}>×</button></header><input aria-label="搜索GIS工具" placeholder="搜索名称或分析任务" value={search} onChange={e => setSearch(e.target.value)} /><p>{tools.length} 项已接入分析工具 · 更多算法见QGIS工具库</p><div>{tools.filter(t => (toolName(t) + toolDescription(t) + t.name + t.description + t.id).toLowerCase().includes(search.toLowerCase())).map(t => <button key={t.id} onClick={() => { if(t.id==='qgis.run')setQgisOpen(true);else if(t.id.startsWith('db.')){setDatabaseTaskId(undefined);setDatabaseOpen(true);}else setWindows(v => v.includes(t.id) ? v : [...v, t.id]); }}><strong>{toolName(t)}</strong><small>{toolDescription(t)}</small></button>)}</div></div>}
+        {identify&&<FeatureInfo value={identify} onClose={()=>setIdentify(null)}/>}
+        {toolbox&&<ToolboxWindow tools={tools} search={search} onSearch={setSearch} onClose={()=>setToolbox(false)} onRun={tool=>{if(tool.id==='qgis.run')setQgisOpen(true);else if(tool.id.startsWith('db.')){setDatabaseTaskId(undefined);setDatabaseOpen(true);}else setWindows(values=>values.includes(tool.id)?values:[...values,tool.id]);}}/>}
         {project && windows.map((id, index) => tools.find(t => t.id === id) ? <ToolDialog key={id} offset={index} initialLayerId={selected} defaultImplementation={preferred[id]} tool={tools.find(t => t.id === id)!} project={project} contents={contents} onClose={() => setWindows(v => v.filter(k => k !== id))} onAccepted={() => void refresh(project.id)} /> : null)}
         {drawingOpen && project && <DrawingPanel projectId={project.id} onClose={() => { setDrawingOpen(false); setDrawingDraft(null); drawingHandler.current=null; }} onRegisterHandler={registerDrawing} onPreview={setDrawingDraft} onSaved={async receipt => { await refresh(receipt.project_id); if (requested.current === receipt.project_id) { setSelected(receipt.layer_id); locate(receipt.layer_id); } }} />}
         {uploadFiles.length > 0 && project && <FileImportDialog key={project.id + uploadFiles.map(file=>file.name).join(',')} files={uploadFiles} onClose={() => setUploadFiles([])} onImported={addImported} />}
@@ -222,7 +243,7 @@ export function Workbench({ onAsk }: { onAsk: (project: Project, text: string) =
     </div>
     {visibleLayout.tableVisible && active && <AttributeTable key={active.id} name={active.name} geojson={content?.geojson} kind={content?.kind||'vector'} onClose={()=>setTable(false)} height={visibleLayout.tableHeight} maxHeight={Math.min(640,viewportSize.height-120)} onHeightChange={value=>layoutValue('tableHeight',value)}/>}
     </div>
-    <footer className="gs-status"><span>{active ? active.name : '未选择图层'}</span><span>{tasks.filter(t => ['queued', 'running', 'cancelling'].includes(t.status)).length} 项活动任务</span><span className="gs-map-scale" ref={setScaleTarget} aria-label="地图比例尺"/><span>地图 {project?.view.crs||'EPSG:3857'} · 分析使用明确单位</span></footer>
+    <footer className="gs-status"><span>{active ? active.name : '未选择图层'}</span><span>{tasks.filter(t => ['queued', 'running', 'cancelling'].includes(t.status)).length} 项活动任务</span><span className="gs-map-scale" ref={setScaleTarget} aria-label="地图比例尺"/><span>{project?.view.mode==='3d'?'三维地球 EPSG:4326':('二维地图 '+(project?.view.crs||'EPSG:3857'))} · 分析使用明确单位</span></footer>
     <input ref={upload} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.qpj,.qix,.sbn,.sbx,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" hidden onChange={e => { setUploadFiles(Array.from(e.target.files||[])); e.target.value = ''; }} />
   {createOpen&&<ProjectDialog onCreate={createProject} onClose={()=>setCreateOpen(false)}/>}
   {crsOpen&&project&&<CrsDialog key={project.id} current={project.view.crs||'EPSG:3857'} onApply={changeCrs} onClose={()=>setCrsOpen(false)}/>}

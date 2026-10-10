@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { useFloatingWindow } from "./useFloatingWindow";
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 const algorithmNames:Record<string,string>={'native:buffer':'缓冲区','native:centroids':'要素质心','native:pointonsurface':'面内代表点','native:dissolve':'溶解融合','native:clip':'区域裁剪','native:intersection':'相交分析','native:difference':'擦除分析','native:union':'联合分析','native:mergevectorlayers':'合并图层','native:multiparttosingleparts':'多部件拆分','native:convexhull':'凸包','native:boundingboxes':'外包矩形','native:voronoipolygons':'泰森多边形','native:reprojectlayer':'矢量重投影','native:extractbyattribute':'按属性筛选','native:fixgeometries':'几何修复','native:slope':'DEM坡度','native:aspect':'DEM坡向','native:hillshade':'山体阴影'};
 export function QgisCatalog({ onClose, onBuffer, onRun }: { onClose: () => void; onBuffer: () => void; onRun: (id:string) => void }) {
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const [catalog, setCatalog] = useState<any>(null), [search, setSearch] = useState(''), [selected, setSelected] = useState(''), [help, setHelp] = useState<any>(null), [error, setError] = useState('');
   useEffect(() => {
     const abort = new AbortController(); api('GET', '/v1/providers/qgis/algorithms', undefined, abort.signal).then(setCatalog).catch(e => { if (!abort.signal.aborted) setError(e.message); });
@@ -14,8 +16,8 @@ export function QgisCatalog({ onClose, onBuffer, onRun }: { onClose: () => void;
   }, [selected]);
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const items = (catalog?.algorithms || []).filter((a: any) => words.every(w => (a.id + ' ' + (algorithmNames[a.id]||'') + ' ' + a.name + ' ' + a.group).toLowerCase().includes(w)));
-  return <section className="gs-qgis" role="dialog" aria-label="QGIS工具库">
-    <header><span>QGIS 工具库</span><button onClick={onClose} aria-label="关闭QGIS工具库">×</button></header>
+  return <section ref={floatingRef} className="gs-qgis" role="dialog" aria-label="QGIS工具库">
+    <header {...headerProps}><span>QGIS 工具库</span><button onClick={onClose} aria-label="关闭QGIS工具库">×</button></header>
     <p>{catalog ? 'QGIS ' + catalog.version + ' · ' + catalog.count + ' 项本机算法' : '正在读取本机工具环境…'}</p>
     {error && <p className="gs-error" role="alert">{error}</p>}
     <div className="gs-qgis-body"><aside><input value={search} onChange={e => setSearch(e.target.value)} aria-label="搜索QGIS算法" placeholder="搜索名称、分类或算法编号" /><div>{items.map((a: any) => <button className={selected === a.id ? 'active' : ''} key={a.id} onClick={() => setSelected(a.id)}><strong>{algorithmNames[a.id] || a.name}</strong><small>{a.group}</small></button>)}</div></aside><article>

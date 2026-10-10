@@ -1,3 +1,4 @@
+import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Content, Project, Tool } from './api';
 import { api, toolDescription, toolName } from './api';
@@ -34,10 +35,11 @@ const groups = [{ id: 'basic', title: '基本信息', open: true }, { id: 'theme
 type Props = { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void };
 
 export function CartographyDialog({ tool, project, contents, offset, initialLayerId, defaultImplementation = 'python', onClose, onAccepted }: Props) {
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const schema = tool.input_schema, id = useId();
   const [values, setValues] = useState<Record<string, any>>({}), [drafts, setDrafts] = useState<Record<string, string>>({}), [name, setName] = useState(toolName(tool) + '结果');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [implementation, setImplementation] = useState(defaultImplementation), [implementations, setImplementations] = useState<any[]>([]);
-  const [position, setPosition] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 }), drag = useRef<any>(null);
+  const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
   const fields = Object.entries(schema.properties || {});
   function layersFor(key: string) {
     let node = resolveInput(schema, schema.properties[key]);
@@ -99,8 +101,8 @@ export function CartographyDialog({ tool, project, contents, offset, initialLaye
     catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   }
-  return <section className="gs-tool gs-cartography" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y }}>
-    <header onPointerDown={event => { if ((event.target as HTMLElement).closest('button,input')) return; drag.current = { x: event.clientX - position.x, y: event.clientY - position.y }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (drag.current) setPosition({ x: Math.max(0, event.clientX - drag.current.x), y: Math.max(0, event.clientY - drag.current.y) }); }} onPointerUp={() => { drag.current = null; }}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭制图窗口">×</button></header>
+  return <section ref={floatingRef} className="gs-tool gs-cartography" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y }}>
+    <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭制图窗口">×</button></header>
     <p className="gs-description">{toolDescription(tool)}</p><div className="gs-tool-fields">
       {implementations.length > 1 && <label><span>执行引擎</span><select value={implementation} disabled={busy} onChange={event => setImplementation(event.target.value)}>{implementations.map(item => <option key={item.id} value={item.id} disabled={!item.available}>{item.id === 'python' ? 'Python GIS' : 'QGIS Processing'}{item.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {groups.map(group => <details className="gs-map-group" key={group.id} open={group.open}><summary>{group.title}</summary>{group.id === 'basic' && <div className="gs-map-field"><label><span>工程中的结果名称</span><input value={name} maxLength={200} disabled={busy} onChange={event => setName(event.target.value)} /></label></div>}{fields.filter(([key]) => cartographyGroup(key) === group.id).map(([key, raw]) => renderField(key, raw))}</details>)}
