@@ -40,4 +40,6 @@
 
 交付：E:/geospace/releases/geospace-dsh-gis-0.1.15.tgz。完全退出DSH和托盘后重新打开，以同时载入Host和Client新实现。GIS服务沿用18768、原工程与图层持久状态保留。
 
-安装包检查：822988 字节；SHA256 a82f5e418528939a60b4da836e894cadf946c3ce460d0e9c49f79b754113530b。
+安装包检查：823019 字节；SHA256 bd4414fe28450d062b6f80388f6ce7e14173e809035c520361d9e0e7a91a83e0。
+
+客户端依赖明确包含原生Chat、Approval和User Questions模块，避免未先打开常规对话时依赖隐式加载。已对照当前发布包模块元数据核对，没有跨插件值导入。
