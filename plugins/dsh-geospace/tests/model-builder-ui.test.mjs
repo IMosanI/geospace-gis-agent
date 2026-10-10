@@ -5,12 +5,12 @@ const ModelBuilder=await compileComponent(new URL('../src/workbench/modelBuilder
 const project={id:'p',layers:[{id:'layer',name:'Points',resource:{kind:'dataset',id:'d',version:'v'}}]};
 const contents={layer:{kind:'vector',descriptor:{}}};
 const tool={id:'vector.buffer',name:'Buffer',description:'Buffer',output_type:'vector',ports:[{name:'source',kind:'vector',required:false}],input_schema:{properties:{source:{type:'object'},distance:{type:'number',exclusiveMinimum:0},unit:{type:'string',enum:['m','km'],default:'m'}},required:['distance']}};
-function setup(v,t,{graph,saved,saveResult}={}){
+function setup(v,t,{graph,saved,saveResult,validation}={}){
  const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:v.window.sessionStorage});t.after(()=>{if(old)Object.defineProperty(globalThis,'sessionStorage',old);else delete globalThis.sessionStorage;});
  v.window.confirm=()=>true;const calls=[];
  if(graph)sessionStorage.setItem('geospace-model-draft-p',JSON.stringify({graph,saved}));
  globalThis.fetch=async(_url,options)=>{const c=JSON.parse(options.body);calls.push(c);let data;
-  if(c.path==='/v1/model-tools')data={tools:[tool]};else if(c.method==='POST'&&c.path.endsWith('/models/validate'))data={valid:true,issues:[]};else if(['POST','PATCH'].includes(c.method)&&/\/models(?:\/m)?$/.test(c.path)){data=saveResult?await saveResult.promise:{id:'m',revision:1,graph:c.body.graph};}else if(c.method==='POST'&&c.path.endsWith('/model-runs'))data={id:'r',status:'queued',graph:saved?.graph||graph,steps:[],outputs:[]};else if(c.path.endsWith('/models'))data={models:[]};else if(c.path.endsWith('/model-runs'))data={runs:[]};else throw new Error('Unexpected '+c.path);
+  if(c.path==='/v1/model-tools')data={tools:[tool]};else if(c.method==='POST'&&c.path.endsWith('/models/validate'))data=validation||{valid:true,issues:[]};else if(['POST','PATCH'].includes(c.method)&&/\/models(?:\/m)?$/.test(c.path)){data=saveResult?await saveResult.promise:{id:'m',revision:1,graph:c.body.graph};}else if(c.method==='POST'&&c.path.endsWith('/model-runs'))data={id:'r',status:'queued',graph:saved?.graph||graph,steps:[],outputs:[]};else if(c.path.endsWith('/models'))data={models:[]};else if(c.path.endsWith('/model-runs'))data={runs:[]};else throw new Error('Unexpected '+c.path);
   return {ok:true,json:async()=>({status:200,data})};
  };return calls;
 }
@@ -57,4 +57,12 @@ test('starting a new model while saving does not reuse the old saved identity',a
  await act(async()=>pending.resolve({id:'m',revision:1,graph}));
  await v.click(button(v,'新建'));
  const state=JSON.parse(sessionStorage.getItem('geospace-model-draft-p'));assert.equal(state.saved,null);assert.equal(state.graph.nodes.length,0);
+});
+test('run checks actual tool parameters and locates invalid nodes without submitting work',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft();delete graph.nodes[1].parameters.distance;
+ const saved={id:'m',revision:1,graph};const calls=setup(v,t,{graph,saved,validation:{valid:false,issues:[{node_id:'buffer',message:'参数 distance：请填写缓冲距离'}]}});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));await v.click(button(v,'▶ 运行'));
+ assert.equal(calls.filter(c=>c.method==='POST'&&c.path.endsWith('/model-runs')).length,0);
+ assert.ok(v.container.querySelector('.gs-model-node.tool.selected'));
+ assert.ok(v.container.textContent.includes('请填写缓冲距离'));
 });

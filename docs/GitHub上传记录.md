@@ -122,3 +122,5 @@ PostGIS提交5c598d0已推送，CI37906832974三job成功。新增全量虚拟�
 实现提交 `8d7bc51` 已推送；[CI 38026797792](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38026797792) backend/frontend/dsh-plugin 三项成功。安装包与独立浏览器证据已保存在Windows交付目录；DSH桌面实际视觉/鼠标仍待用户整体验收。
 
 2026-10-10：GIS 工作台原生助手对话实现 655d9fa、客户端依赖补充 ec72cb4 已推送；Project checks 38061082332 和 38061763383 的 backend / frontend / dsh-plugin 三作业均成功。0.1.15 安装包 823019 字节，SHA256 bd4414fe28450d062b6f80388f6ce7e14173e809035c520361d9e0e7a91a83e0。保留实际 Desktop 原生流式对话、审批和自然语言 GIS 联动由用户安装后验收，不冒称已实机通过。
+
+2026-10-10 模型构建器实现4c07ab8已上传；[CI 38064293658](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38064293658) backend/frontend/dsh-plugin成功，1141后端含真实PostGIS、172插件、73原Web及构建通过。0.1.16首版接入23个核心工具；运行按钮自动预检查补充纳入下一提交，当前安装包839880字节，SHA256 c5407a02ace50ea628cf2fb161f498d03848fe1e5817a5e295cf4bfcffefa1e6。
