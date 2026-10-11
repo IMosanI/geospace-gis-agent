@@ -38,6 +38,8 @@ class WorkspaceStore:
         with store._connect() as c:
             c.executescript("""
                 CREATE TABLE IF NOT EXISTS gis_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gis_project_sources(project_id TEXT NOT NULL,source_id TEXT NOT NULL,PRIMARY KEY(project_id,source_id));
+                CREATE TABLE IF NOT EXISTS gis_source_imports(project_id TEXT NOT NULL,request_key TEXT NOT NULL,request_hash TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(project_id,request_key));
                 CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_tasks (
                     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES gis_projects(id),
