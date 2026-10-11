@@ -95,3 +95,13 @@
 .gs-globe .maplibregl-ctrl-group button+button{border-top-color:var(--gs-line)}.gs-globe .maplibregl-ctrl-attrib{font-size:10px}
 .gs-map-scale .maplibregl-ctrl-scale{margin:0!important;padding:0 5px;border:1px solid var(--gs-muted);border-top:0;color:var(--gs-muted);font-size:10px;line-height:16px;box-sizing:border-box;background:transparent;max-width:100px;white-space:nowrap}
 .gs-identify h3{margin:8px 0 3px;color:var(--gs-muted);font-size:11px;font-weight:500}
+
+.gs-service-diagnostics{min-height:0;max-height:min(620px,calc(100% - 24px));width:520px;max-width:calc(100% - 24px)}
+.gs-service-diagnostics .gs-tool-fields{overflow:auto;display:flex;flex-direction:column;gap:12px}
+.gs-service-diagnostics label{display:flex;flex-direction:column;gap:6px}.gs-service-diagnostics input{width:100%}
+.gs-service-diagnostics dl{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:6px 12px;margin:0;font-size:12px}
+.gs-service-diagnostics dt{color:var(--gs-secondary)}.gs-service-diagnostics dd{margin:0;overflow-wrap:anywhere}
+.gs-service-check{display:flex;flex-direction:column;gap:4px;border-bottom:1px solid var(--gs-line);padding-bottom:8px}
+.gs-service-check span,.gs-service-diagnostics details{font-size:12px;color:var(--gs-secondary)}
+
+.gs-service-check span.gs-error{color:var(--gs-error);padding:0}

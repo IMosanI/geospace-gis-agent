@@ -1,0 +1,93 @@
+{
+  "date": "2026-10-11",
+  "service_version": "0.5.0",
+  "plugin_version": "0.1.17",
+  "validation_kind": "synthetic HTTP and compiled SDK tools; not actual Desktop/default model",
+  "local_backend_full": {
+    "passed": 1160,
+    "skipped": 15,
+    "new_port_regression": "13 focused controller/system tests passed after full run"
+  },
+  "plugin_passed": 185,
+  "legacy_web_passed": 73,
+  "search": {
+    "缓冲": [
+      "vector.buffer"
+    ],
+    "坡度": [
+      "terrain.slope"
+    ],
+    "遥感": [
+      "raster.describe",
+      "raster.ndvi",
+      "raster.threshold",
+      "raster.clip",
+      "raster.stats",
+      "raster.points",
+      "raster.reproject",
+      "raster.index"
+    ],
+    "请筛选学校并缓冲一公里": [
+      "vector.buffer",
+      "vector.query"
+    ],
+    "烘焙曲奇": []
+  },
+  "task": {
+    "status": "succeeded",
+    "layer_count": 2,
+    "output_layer_created": true
+  },
+  "restart_cycles": [
+    {
+      "stop": "stop_requested",
+      "start": "started",
+      "project_count": 1,
+      "layer_count": 2
+    },
+    {
+      "stop": "stop_requested",
+      "start": "started",
+      "project_count": 1,
+      "layer_count": 2
+    }
+  ],
+  "controller_no_duplicate": true,
+  "test_service_stop": "stop_requested",
+  "compiled_host": {
+    "status": "ready",
+    "service_version": "0.5.0",
+    "tool_ids": [
+      "vector.buffer"
+    ],
+    "host_route": "ready"
+  },
+  "original_service_restored": {
+    "origin": "http://127.0.0.1:18768",
+    "ready": true,
+    "service_version": "0.5.0",
+    "project_count_before": 14,
+    "project_count_after": 14
+  },
+  "limits": [
+    "Native Windows/macOS service lifecycle untested",
+    "Mobile and actual Desktop/default model unverified",
+    "QGIS found is not execution validation",
+    "No paid model calls or DSH configuration edits"
+  ],
+  "packaged_host": {
+    "state": "ready",
+    "plugin_version": "0.1.17",
+    "service_version": "0.5.0",
+    "search_tool": "terrain.slope",
+    "registered_tools": 10,
+    "registered_routes": 4
+  },
+  "package": {
+    "filename": "geospace-dsh-gis-0.1.17.tgz",
+    "bytes": 842899,
+    "sha256": "dff5b809099008dec05305bcad5847cad83f575342bb45ebfb4e7ff0d689fd6b",
+    "file_count": 5,
+    "plugin_version": "0.1.17"
+  }
+}

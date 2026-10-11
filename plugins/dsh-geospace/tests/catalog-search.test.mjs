@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {apply} from '../src/host.mjs';
 import {validateCall} from '../src/gateway.mjs';
-import {compileComponent, domHarness, React, act} from './helpers/react-dom.mjs';
+import {compileComponent, domHarness, React, act, deferred} from './helpers/react-dom.mjs';
 const ToolboxWindow = await compileComponent(new URL('../src/workbench/ToolboxWindow.tsx',import.meta.url),'ToolboxWindow');
 const extension = {id:'extension.zonal',name:'Zonal statistics',description:'Stats',input_schema:{},localizations:{'zh-CN':{name:'分区统计',description:'真实模块说明',aliases:['分区汇总']}}};
 
@@ -40,4 +40,19 @@ test('toolbox cleans cancelled search and explicitly retains local metadata sear
  await act(async()=>new Promise(resolve=>setTimeout(resolve,220)));
  assert.ok(v.container.textContent.includes('服务检索暂不可用'));assert.ok(v.container.textContent.includes('分区统计'));
  await v.render(null);assert.equal(requests[0].signal.aborted,true);
+});
+
+
+test('late result from a replaced query cannot overwrite the current tool matches',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const pending=deferred();
+ const next={...extension,id:'extension.next',localizations:{'zh-CN':{name:'下一工具',description:'Next',aliases:['下一工具']}}};
+ globalThis.fetch=async(_url,request)=>{const query=JSON.parse(request.body).body.query;return query==='旧查询'?pending.promise:{ok:true,json:async()=>({status:200,data:{tools:[{id:next.id}]}})};};
+ const props={tools:[extension,next],onSearch(){},onRun(){},onClose(){}};
+ await v.render(React.createElement(ToolboxWindow,{...props,search:'旧查询'}));
+ await act(async()=>new Promise(resolve=>setTimeout(resolve,220)));
+ await v.render(React.createElement(ToolboxWindow,{...props,search:'新查询'}));
+ await act(async()=>new Promise(resolve=>setTimeout(resolve,220)));
+ assert.ok(v.container.textContent.includes('下一工具'));
+ await act(async()=>pending.resolve({ok:true,json:async()=>({status:200,data:{tools:[{id:extension.id}]}})}));
+ assert.ok(v.container.textContent.includes('下一工具'));assert.ok(!v.container.textContent.includes('真实模块说明'));
 });

@@ -2,7 +2,7 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
   GET: [
-    /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
+    /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
     new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
@@ -92,5 +92,5 @@ export function clientFor(value) {
     if(call.method!=='GET'||!/^\/v1\/rasters\/[A-Za-z0-9-]{1,128}\/download[.]tif$/.test(call.path))throw new Error('Only raster originals can use the GIS download stream');
     return fetch(origin+call.path,{signal,redirect:'error'});
   }
-  return { reply, data, stream };
+  return { origin, reply, data, stream };
 }

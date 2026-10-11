@@ -5,12 +5,15 @@ export type Task = { id: string; status: string; artifact_id?: string; output_la
 export type Tool = { id: string; name: string; description: string; input_schema: any; output_kind: string; localizations?: Record<string, { name: string; description: string; aliases: string[] }> };
 export type Content = { kind: 'vector' | 'raster'; descriptor: any; geojson?: any; preview_url?: string; bounds?: number[] };
 import { mapDownloadName } from './toolForm.mjs';
+import { withDeadline } from './requestDeadline.mjs';
 
-export async function api(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
-  const response = await fetch('/api/geospace/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, path, ...(body === undefined ? {} : { body }) }), signal });
+export async function api(method: string, path: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number): Promise<any> {
+  return withDeadline(async (activeSignal: AbortSignal | undefined) => {
+  const response = await fetch('/api/geospace/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, path, ...(body === undefined ? {} : { body }) }), signal: activeSignal });
   const reply = await response.json();
   if (!response.ok || reply.status >= 400) throw new Error(typeof reply.error === 'string' ? reply.error : typeof reply.data?.detail === 'string' ? reply.data.detail : 'GIS 请求失败，请检查服务与参数');
   return reply.encoding === 'base64' ? reply : reply.data;
+  }, signal, timeoutMs);
 }
 export async function download(path: string, name: string) {
   const result = await api('GET', path);

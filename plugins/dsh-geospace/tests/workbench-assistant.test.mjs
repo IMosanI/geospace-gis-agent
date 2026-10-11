@@ -8,7 +8,7 @@ test('assistant remains mounted while changing tabs, hiding panels and project v
  globalThis.ResizeObserver=class{observe(){}disconnect(){}};t.after(()=>{if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;});
  Object.defineProperty(v.window.HTMLElement.prototype,'clientWidth',{get:()=>1000});Object.defineProperty(v.window.HTMLElement.prototype,'clientHeight',{get:()=>600});
  const project={id:'p',name:'GIS',revision:1,layers:[],view:{center:[100,30],zoom:9,basemap:'blank',crs:'EPSG:4326',mode:'2d'}};
- globalThis.fetch=async(_url,options)=>{const call=JSON.parse(options.body);const data=call.path==='/health'?{}:call.path==='/v1/projects'?{projects:[project]}:call.path==='/v1/tools'?{tools:[]}:call.path.endsWith('/tasks')?{tasks:[]}:project;return {ok:true,json:async()=>({media_type:'application/json',data})};};
+ globalThis.fetch=async(_url,options)=>{if(_url==='/api/geospace/status')return {ok:true,status:200,json:async()=>({state:'ready',message:'connected'})};const call=JSON.parse(options.body);const data=call.path==='/health'?{}:call.path==='/v1/projects'?{projects:[project]}:call.path==='/v1/tools'?{tools:[]}:call.path.endsWith('/tasks')?{tasks:[]}:project;return {ok:true,json:async()=>({media_type:'application/json',data})};};
  let mounts=0,unmounts=0;
  function Assistant(){React.useEffect(()=>{mounts++;return()=>{unmounts++;};},[]);return React.createElement('div',{'data-test-chat':true},'preserved chat');}
  const renderAssistant=()=>React.createElement(Assistant);
