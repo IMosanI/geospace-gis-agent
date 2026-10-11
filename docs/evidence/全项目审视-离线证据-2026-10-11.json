@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-10-11",
+  "baseline_commit": "297a32fb9da95dadadea3e961b24baad3b8c332c",
+  "captured_at": "2026-10-11T03:51:16.367289+00:00",
+  "scope": "read-only code audit, offline fake-key transports, public docs; no real model requests; no user config or production-state writes",
+  "backend_python_modules_inspected": 68,
+  "host_sdk_imports_in_backend": [],
+  "registered_tool_count": 29,
+  "offline_jev_response_probes": {
+    "low_confidence": {
+      "accepted": true,
+      "choice": "vector.buffer",
+      "confidence": 0.02
+    },
+    "boolean_numeric_fields": {
+      "accepted": true,
+      "choice": "vector.buffer",
+      "confidence": 1
+    }
+  },
+  "offline_dsh_search_probes": {
+    "search_缓冲": [],
+    "search_buffer": [
+      "vector.buffer"
+    ],
+    "search_坡度": [],
+    "search_slope": [
+      "terrain.slope",
+      "terrain.aspect"
+    ],
+    "search_遥感": []
+  },
+  "offline_gateway_path_probes": {
+    "/v1/source-adapters": "GIS operation is not exposed",
+    "/v1/sources": "GIS operation is not exposed",
+    "/v1/resources/stac/search": "GIS operation is not exposed",
+    "/v1/decisions/tool": "GIS operation is not exposed",
+    "/v1/model-tools": "allowed"
+  },
+  "runtime_probe": {
+    "origin": "http://127.0.0.1:18768",
+    "http": [
+      {
+        "path": "/health",
+        "reachable": false,
+        "error_type": "TimeoutError"
+      },
+      {
+        "path": "/v1/tools",
+        "reachable": false,
+        "error_type": "TimeoutError"
+      },
+      {
+        "path": "/v1/modules",
+        "reachable": false,
+        "error_type": "TimeoutError"
+      },
+      {
+        "path": "/v1/model-tools",
+        "reachable": false,
+        "error_type": "TimeoutError"
+      },
+      {
+        "path": "/v1/implementations",
+        "reachable": false,
+        "error_type": "TimeoutError"
+      },
+      {
+        "path": "/v1/providers/qgis/algorithms",
+        "reachable": false,
+        "error_type": "TimeoutError"
+      }
+    ],
+    "previous_pid_23813_exists": false,
+    "sqlite_journal_mode_readonly": "delete",
+    "caveat": "Only the previously used audit service was probed. This does not identify the current Desktop configured service or diagnose why the old process ended."
+  },
+  "pwa": {
+    "legacy_web_shell_manifest": true,
+    "legacy_service_worker_api_cache": false,
+    "dsh_plugin_own_manifest": false,
+    "real_phone_verified": false
+  },
+  "prior_ci": {
+    "run_id": 38064722459,
+    "backend_passed": 1141,
+    "plugin_passed": 173,
+    "legacy_web_passed": 73,
+    "new_audit_ci": false
+  },
+  "requirements": [
+    {
+      "id": "CCB-GIS-001",
+      "title": "多格式矢量加载",
+      "audit_status": "partial",
+      "note": "多格式及直接Shapefile组件已实现；一次一数据集，组件合计16MiB；独立多数据集批量导入及全参数/实机等价仍待验收",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-002",
+      "title": "栅格加载",
+      "audit_status": "partial",
+      "note": "TIFF最高1GiB托管，RGB/波段/色带；其他文件16MiB，外部VRT拒绝；大数据定量分析受数组预算约束",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-003",
+      "title": "多图层管理",
+      "audit_status": "implemented_basis",
+      "note": "工程图层添加/选中/显隐/排序/定位/移除及稳定资源同步；实机验收待确认",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-004",
+      "title": "底图与地图",
+      "audit_status": "partial",
+      "note": "空白/OSM、坐标/投影目录和二维三维已实现；高德未实现，手机实机待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-005",
+      "title": "要素识别",
+      "audit_status": "implemented_basis",
+      "note": "地图要素识别与独立信息区域已有；多引擎实机交互待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-006",
+      "title": "属性表",
+      "audit_status": "implemented_basis",
+      "note": "动态列、稳定排序与虚拟滚动已有；大数据端到端性能待测",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-007",
+      "title": "矢量样式",
+      "audit_status": "partial",
+      "note": "实时图层单色/边界/透明度已有；制图工具支持分级，未等同于工作台字段驱动样式和实时图例",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-008",
+      "title": "栅格与WMS样式",
+      "audit_status": "partial",
+      "note": "独立栅格波段/RGB/拉伸/色带/Gamma已有；WMS图层/样式尚未接入",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-009",
+      "title": "点线面绘制",
+      "audit_status": "implemented_basis",
+      "note": "点线面绘制及几何校验已有；真实触屏待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-010",
+      "title": "绘制操作",
+      "audit_status": "partial",
+      "note": "停止/撤销/取消/清空/原子保存和图层导出已有；剪贴板及逐项旧操作一致性未验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-011",
+      "title": "工程保存与打开",
+      "audit_status": "partial",
+      "note": "服务端工程/图层/样式/视图持久化已有；完整可移植工程文件、缺源恢复与WMS尚未闭环",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-012",
+      "title": "地图PNG导出",
+      "audit_status": "implemented_basis",
+      "note": "等待渲染稳定后Canvas PNG导出已有；实际Desktop文件落盘待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-013",
+      "title": "PostGIS图形入口",
+      "audit_status": "implemented_basis",
+      "note": "PostGIS连接/重连/表目录/元数据/查询/导入已有真实服务测试；UI完整实机待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-014",
+      "title": "GeoServer图形入口",
+      "audit_status": "missing",
+      "note": "GeoServer连接/图层目录/WMS图形入口尚未实现",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-GIS-015",
+      "title": "工作台操作",
+      "audit_status": "partial",
+      "note": "DSH菜单/图层/样式/绘制/数据库/助手及可调面板已有；GeoServer与手机操作仍缺",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-001",
+      "title": "db_connect",
+      "audit_status": "implemented_basis",
+      "note": "工程数据库连接API；凭据不进入任务JSON，重启后重连",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-002",
+      "title": "db_status",
+      "audit_status": "implemented_basis",
+      "note": "db.status",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-003",
+      "title": "db_list_tables",
+      "audit_status": "implemented_basis",
+      "note": "db.tables",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-004",
+      "title": "db_table_info",
+      "audit_status": "implemented_basis",
+      "note": "db.table_info",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-005",
+      "title": "db_query",
+      "audit_status": "partial",
+      "note": "db.query提供受限只读SELECT；旧接口任意SQL不可等同，需逐项核对有界GIS查询需求",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-006",
+      "title": "db_export_layer",
+      "audit_status": "partial",
+      "note": "db.export可筛选/转换并入图；旧output任意路径被受控产物替代，落盘等价待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-007",
+      "title": "geoserver_connect",
+      "audit_status": "missing",
+      "note": "尚无GeoServer provider",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-008",
+      "title": "geoserver_list_workspaces",
+      "audit_status": "missing",
+      "note": "尚无GeoServer工作区列表",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-009",
+      "title": "geoserver_create_workspace",
+      "audit_status": "missing",
+      "note": "尚无GeoServer工作区创建",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-010",
+      "title": "geoserver_publish_postgis",
+      "audit_status": "missing",
+      "note": "尚无PostGIS发布到GeoServer",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-011",
+      "title": "geoserver_publish_shapefile",
+      "audit_status": "missing",
+      "note": "尚无Shapefile发布到GeoServer",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-012",
+      "title": "geoserver_list_layers",
+      "audit_status": "missing",
+      "note": "尚无GeoServer图层列表",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-013",
+      "title": "geoserver_layer_wms_url",
+      "audit_status": "missing",
+      "note": "尚无GeoServer WMS地址与图层接入",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-014",
+      "title": "geoserver_delete_layer",
+      "audit_status": "missing",
+      "note": "尚无GeoServer图层删除与确认链路",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-015",
+      "title": "make_thematic_map",
+      "audit_status": "partial",
+      "note": "map.thematic提供主要分级/布局/投影/多格式能力；完整参数语义与旧地图结果等价待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-016",
+      "title": "make_raster_map",
+      "audit_status": "partial",
+      "note": "map.raster提供单波段/RGB/拉伸/投影/阴影/布局；完整参数等价待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-017",
+      "title": "describe_layer",
+      "audit_status": "implemented_basis",
+      "note": "data.describe及工程上下文元数据",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-018",
+      "title": "map_capabilities",
+      "audit_status": "implemented_basis",
+      "note": "map.capabilities返回实际制图支持项",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-019",
+      "title": "preview_vector",
+      "audit_status": "partial",
+      "note": "矢量图层内容/地图预览已有；不是接收任意宿主路径的旧preview_vector",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-020",
+      "title": "preview_raster",
+      "audit_status": "partial",
+      "note": "栅格预览/波段样式已有；路径输入改为受控ResourceRef",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-021",
+      "title": "run_python",
+      "audit_status": "missing",
+      "note": "任意Python执行尚未实现；可信处理工具不等于旧run_python，需明确功能与隔离方案后实现",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-022",
+      "title": "python_env_info",
+      "audit_status": "missing",
+      "note": "统一Python环境/依赖诊断接口尚未实现",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-023",
+      "title": "qgis_list_algorithms",
+      "audit_status": "implemented_basis",
+      "note": "已安装QGIS目录/筛选已有；358为历史实测目录数，不是全部算法验证数",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-024",
+      "title": "qgis_algorithm_help",
+      "audit_status": "implemented_basis",
+      "note": "真实算法帮助与参数执行契约已有",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-025",
+      "title": "qgis_run",
+      "audit_status": "partial",
+      "note": "qgis.run及代表算法已实际执行；参数种类受限，动态端口未进入模型画板，跨OS取消未验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-026",
+      "title": "rs_raster_info",
+      "audit_status": "implemented_basis",
+      "note": "raster.describe及真实导入元数据",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-027",
+      "title": "rs_band_stats",
+      "audit_status": "implemented_basis",
+      "note": "raster.stats；大文件须满足分析预算或先裁剪/分块",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-028",
+      "title": "rs_spectral_index",
+      "audit_status": "implemented_basis",
+      "note": "raster.index/ndvi，显式波段与掩膜；研究样本效果待验",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-029",
+      "title": "dem_info",
+      "audit_status": "implemented_basis",
+      "note": "terrain.describe，显式高程单位与网格",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-030",
+      "title": "dem_hillshade",
+      "audit_status": "implemented_basis",
+      "note": "terrain.hillshade；单位/NoData/多光源契约已有",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-031",
+      "title": "dem_slope",
+      "audit_status": "implemented_basis",
+      "note": "terrain.slope；米制水平导数与输出单位契约已有",
+      "parity_acceptance": "not_declared_complete"
+    },
+    {
+      "id": "CCB-TOOL-032",
+      "title": "dem_aspect",
+      "audit_status": "implemented_basis",
+      "note": "terrain.aspect；方向和平地约定已有",
+      "parity_acceptance": "not_declared_complete"
+    }
+  ]
+}
