@@ -89,5 +89,21 @@
     "sha256": "dff5b809099008dec05305bcad5847cad83f575342bb45ebfb4e7ff0d689fd6b",
     "file_count": 5,
     "plugin_version": "0.1.17"
+  },
+  "remote_ci": {
+    "run_id": 38114617400,
+    "source_commit": "f503e49abec457d24e0a27eb03ee5cc350cdf193",
+    "conclusion": "success",
+    "backend_passed": 1176,
+    "plugin_passed": 185,
+    "legacy_web_passed": 73,
+    "includes_real_postgis": true,
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38114617400"
+  },
+  "requirements_delta": {
+    "CCB-TOOL-022": {
+      "state": "partial",
+      "evidence": "system/status和doctor提供Python/依赖环境信息；旧接口完整语义与平台等价未验收"
+    }
   }
 }
