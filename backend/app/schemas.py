@@ -119,6 +119,12 @@ class GeoModuleSpec(StrictModel):
     tool_ids: list[str]
 
 
+class ToolLocalization(StrictModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(max_length=2000)
+    aliases: list[Annotated[str, Field(min_length=2, max_length=120)]] = Field(default_factory=list, max_length=32)
+
+
 class GeoToolSpec(StrictModel):
     id: str
     name: str
@@ -128,6 +134,7 @@ class GeoToolSpec(StrictModel):
     version: str
     output_kind: str
     module_id: str | None = None
+    localizations: dict[str, ToolLocalization] = Field(default_factory=dict, max_length=16)
 
 
 class RunRequest(StrictModel):

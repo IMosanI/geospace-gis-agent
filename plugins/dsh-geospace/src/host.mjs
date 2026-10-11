@@ -83,15 +83,14 @@ export function apply(ctx, config = {}) {
   });
   tool('gis_tools', 'Discover available GIS tools by Chinese/English name, or inspect one exact input schema. Directory entries are real installed core tools; do not invent algorithms.',
     { search: text('Search words; omit for compact catalog.', false), tool_id: text('Exact tool ID to inspect.', false) }, async (a, signal) => {
-      const { tools } = await api.data({ path: '/v1/tools' }, signal);
       if (a.tool_id) {
+        const { tools } = await api.data({ path: '/v1/tools' }, signal);
         const found = tools.find(t => t.id === a.tool_id);
         if (!found) throw new Error('GIS tool is unavailable');
         const { implementations } = await api.data({ path: '/v1/implementations' }, signal);
         return { ...found, implementations: implementations.filter(i => i.tool_id === found.id) };
       }
-      const words = (a.search || '').toLowerCase().split(/\s+/).filter(Boolean);
-      return { tools: tools.filter(t => words.every(w => (t.id + ' ' + t.name + ' ' + t.description).toLowerCase().includes(w))).slice(0, 30).map(({ input_schema, ...t }) => t) };
+      return api.data({ method: 'POST', path: '/v1/tools/search', body: { query: a.search || '', limit: 30 } }, signal);
     });
   tool('gis_qgis_tools', 'Discover installed QGIS Processing algorithms or read exact parameters. Inspect geospace_execution in algorithm help. If supported, call gis_run tool_id qgis.run implementation qgis with its exact resource bindings and parameters. Parameter readiness is not proof that every catalog entry has been experimentally validated. Native:buffer also has a dedicated vector.buffer metric implementation.',
     { search: text('Filter installed name/id/group.', false), algorithm_id: text('Exact installed algorithm ID to inspect.', false) }, async (a, signal) => {
