@@ -126,3 +126,10 @@ PostGIS提交5c598d0已推送，CI37906832974三job成功。新增全量虚拟�
 2026-10-10 模型构建器实现4c07ab8已上传；[CI 38064293658](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38064293658) backend/frontend/dsh-plugin成功，1141后端含真实PostGIS、172插件、73原Web及构建通过。0.1.16首版接入23个核心工具；运行按钮自动预检查补充纳入下一提交，当前安装包839880字节，SHA256 c5407a02ace50ea628cf2fb161f498d03848fe1e5817a5e295cf4bfcffefa1e6。
 
 2026-10-10：补充提交 a60e783 已推送；[CI 38064722459](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38064722459) backend/frontend/dsh-plugin 三作业成功，后端1141（含真实PostGIS）、插件173、原Web73及构建全部通过。安装包与已核对构建文件字节一致。Desktop原生对话、默认模型与真实研究数据仍由用户自行安装后验收。
+
+
+## 2026-10-12 B1较大组合交付
+
+- 数据层提交0c5e34f；DSH/元数据集成提交e433ad56010dcaf913672c764111acbe68345cce已上传main。
+- [Project checks 38234825145](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38234825145)：backend/frontend/dsh-plugin全部success；backend实际配置PostGIS服务。
+- 0.1.18包850650字节，SHA256 8e8b6b1e98addc0279ade0947665c41088e5685157f5c8d8d24727ec4764ea7a。独立DSH Web实际附件/引用/OGC与失效恢复证据见B1回执；无模型密钥，不计真实主模型任务成功。

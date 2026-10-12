@@ -1,0 +1,104 @@
+{
+  "date": "2026-10-12",
+  "stage": "B1",
+  "implementation_commits": [
+    "0c5e34f",
+    "e433ad56010dcaf913672c764111acbe68345cce"
+  ],
+  "versions": {
+    "plugin": "0.1.18",
+    "gis_service": "0.6.0",
+    "dsh": "0.2.0-rc.2",
+    "protocol": 1
+  },
+  "package": {
+    "filename": "geospace-dsh-gis-0.1.18.tgz",
+    "size": 850650,
+    "sha256": "8e8b6b1e98addc0279ade0947665c41088e5685157f5c8d8d24727ec4764ea7a"
+  },
+  "checks": {
+    "backend_full_before_metadata_optimization": {
+      "passed": 1171,
+      "skipped_real_postgis": 15
+    },
+    "backend_metadata_targeted": {
+      "passed": 49
+    },
+    "plugin": {
+      "passed": 196
+    },
+    "legacy_web": {
+      "passed": 73
+    },
+    "builds": "passed",
+    "packed_file_count": 5
+  },
+  "ci": {
+    "run_id": 38234825145,
+    "head": "e433ad56010dcaf913672c764111acbe68345cce",
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38234825145",
+    "jobs": [
+      {
+        "name": "backend",
+        "conclusion": "success"
+      },
+      {
+        "name": "frontend",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin",
+        "conclusion": "success"
+      }
+    ],
+    "backend_includes_configured_postgis_service": true
+  },
+  "browser": {
+    "actual_dsh_web": true,
+    "private_test_profile": ".state/dsh-web-b1",
+    "web_port": 18770,
+    "gis_port": 18769,
+    "ogc_endpoint": "https://demo.pygeoapi.io/stable",
+    "ogc_import_feature_count": 5,
+    "native_file_mention_and_chip": "passed",
+    "markdown_attachment_bytes": 160,
+    "native_prompt_admission": "passed",
+    "friendly_gis_chat_label": "passed",
+    "stale_reference_after_reload": "blocked_with_draft_preserved_and_persistent_error",
+    "session_turns_after_stale_attempts": 2,
+    "second_project_session_isolation": "passed",
+    "local_geojson_import_feature_count": 1,
+    "final_preview_prompt": "draft_not_sent",
+    "model_inference": "not_verified_missing_credential",
+    "desktop_profile_changed": false
+  },
+  "service_preservation": {
+    "original_port": 18768,
+    "original_project_count": 14,
+    "ready": true,
+    "version": "0.6.0"
+  },
+  "remaining": [
+    "actual Desktop file picker/path bridge",
+    "five real main-model GIS task types",
+    "host-neutral GISClient and portable resources",
+    "STAC pixel preparation",
+    "Jev ablation",
+    "mobile device",
+    "complete CCB GIS 47 parity"
+  ],
+  "screenshots": [
+    {
+      "path": "E:/geospace/releases/evidence/B1/dsh-web-files-and-layer-reference.png",
+      "sha256": "89689a6ab3af68925ffe423339556eb7a1d85395e175d2182a4424a034d3d394"
+    },
+    {
+      "path": "E:/geospace/releases/evidence/B1/dsh-web-stale-reference.png",
+      "sha256": "ad9ae6d22a82132e2a13b1c991f7cc3106cc50e27a9e8c426cde7f84fee8e22d"
+    },
+    {
+      "path": "E:/geospace/releases/evidence/B1/dsh-web-final-workbench.png",
+      "sha256": "3dc78f85347b7187734fae2fea330c0baa3ac90aa6270483ca363bf25f968fe4"
+    }
+  ]
+}
