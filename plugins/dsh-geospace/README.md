@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.16.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.18.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -25,7 +25,7 @@ DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格�
 
 ## 当前接口
 
-主Agent注册gis_projects、gis_context、gis_tools、gis_qgis_tools、gis_model、gis_run、gis_task、gis_import_geojson、gis_result。工具目录和参数取自GIS服务；gis_run提交持久Task并短时观察，长任务用gis_task继续查看。自然语言内容与工程元数据分别提交；上下文绑定实际Agent实例，不把全工程数据混入提示。
+主Agent注册gis_status、gis_projects、gis_context、gis_source、gis_tools、gis_qgis_tools、gis_model、gis_run、gis_task、gis_import_geojson、gis_result。工具目录和参数取自GIS服务；gis_run提交持久Task并短时观察，长任务用gis_task继续查看。自然语言内容与工程元数据分别提交；上下文绑定实际Agent实例，不把全工程数据混入提示。
 
 客户端通过DSH认证后的精确路由/api/geospace/request访问允许的GIS操作，不占用宿主通用RPC拦截器。浏览器预览、矢量属性、结果导出与地图状态使用共同Project/Layer/Resource/Task协议。
 
@@ -112,3 +112,13 @@ Host在每次模型请求组装时刷新该Agent的工程metadata；普通会话
 “工程 → GIS 服务检查”显示地址、GIS/插件版本、存储/依赖和可选引擎。Host新增gis_status只读工具；检查有明确超时，旧服务、协议缺失、登录失效与未重启插件会给提示，服务未就绪时禁止初始化写操作。需要GIS服务0.5.0 / 协议1，旧/错误地址不默认为可用。
 
 本机服务入口为scripts/gis_service.py：doctor/start/serve/status/stop，明确port/state-dir，受管理启动核对实例并避免重复，停止只操作匹配的实例。tgz仍仅包含插件，不包含Python/QGIS；详见仓库docs/本地GIS服务运行与诊断.md。服务/插件必须同时更新，用户默认模型与DSH配置不由此包改写。
+
+## 0.1.18 工程数据入口与原生文件引用
+
+工作台“数据 → 在线要素服务”支持 OGC API Features、ArcGIS FeatureServer 和在线 GeoJSON。连接按工程保存；完整查询快照、来源及图层一次提交，重复请求去重。查询范围为 WGS84 西、南、东、北；超过要素上限拒绝导入，请缩小范围。服务继续使用公共 HTTPS 主机策略，不接受任意内网地址或 URL 凭据。
+
+GIS 助手现在显式加载 DSH 原生文件、附件、上传展示和 @ 引用模块。输入 @ 检索工作目录文件；输入框“＋ → 文件”选择本地文件，Web 上传至独立 Host，Desktop 使用其原生路径桥接。普通附件不会自动成为 GIS 图层；空间文件仍通过“添加矢量 / 栅格文件”导入。
+
+“引用工程数据”提供当前工程的图层和分析成果，发送前校验所属工程及资源版本。聊天中显示简洁引用名称，资源 ID、版本、字段、波段和来源放入绑定会话的模型上下文。重启恢复草稿通过公开的原生引用事件和编辑修订守卫，不覆盖后续输入；失效引用保留草稿并提示重新选择。大栅格的工程上下文只读取描述信息，不加载像元 BLOB。
+
+组合版本：DSH 插件 0.1.18 / GIS 服务 0.6.0。安装后完全退出 DSH（包括托盘）再打开。独立 DSH Web 验收使用另一个 DSH_HOME 和 GIS 状态目录；实际 Desktop 模型配置、密钥和用户 profile 未改。主模型五类任务实证、STAC 像元链、跨机器重绑定、Jev 消融及手机实机仍是后续工作。

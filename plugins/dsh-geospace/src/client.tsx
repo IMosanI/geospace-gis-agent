@@ -9,13 +9,17 @@ import css from './workbench/styles.css';
 import {registerAssistantSlots} from './assistantSlots.mjs';
 import {GisAssistant,ScopedGisConversation} from './workbench/GisAssistant';
 import modelBuilderCss from './workbench/modelBuilder/modelBuilder.css';
+import {createProjectReferenceSource,createReferenceFeedback,openProjectReferences,restoreGisDraftReferences} from './projectReferences.mjs';
 import assistantCss from './workbench/assistant.css';
 
-export const inject = ['slots', 'sessions', 'conversation', 'uiWorkspace', 'uiSession', 'uiConversation'];
+export const inject = ['slots', 'sessions', 'conversation', 'uiWorkspace', 'uiSession', 'uiConversation', 'inputTriggers'];
 export function apply(ctx: any) {
   const abort = new AbortController();
+  const feedback=createReferenceFeedback();
+  const restoreDraftReferences=(id:string,input:any,signal:AbortSignal)=>restoreGisDraftReferences(ctx,id,input,signal);
+  ctx.effect(()=>{const dispose=ctx.inputTriggers.registerSource(createProjectReferenceSource(undefined,feedback));return ()=>{dispose();feedback.clear();};},'geospace: project references');
   ctx.effect(() => { const style = document.createElement('style'); style.dataset.geospace = 'true'; style.textContent = mapCss + globeCss + css + layoutCss + floatingCss + assistantCss + modelBuilderCss; document.head.appendChild(style); return () => { abort.abort(); style.remove(); }; });
-  function Panel({SessionProvider,renderSlot}:any) {return <Workbench renderAssistant={project=><GisAssistant ctx={ctx} project={project} SessionProvider={SessionProvider} renderSlot={renderSlot} signal={abort.signal}/>}/>;}
+  function Panel({SessionProvider,renderSlot}:any) {return <Workbench renderAssistant={project=><GisAssistant ctx={ctx} project={project} SessionProvider={SessionProvider} renderSlot={renderSlot} signal={abort.signal} onReference={(id:string,actions:any)=>openProjectReferences(ctx,id,actions)} subscribeReferenceError={feedback.subscribe} restoreDraftReferences={restoreDraftReferences}/>}/>;}
   function Icon({ size }: any) { return <span style={{ fontSize: size || 16, fontWeight: 700 }}>◎</span>; }
   registerAssistantSlots(ctx,Panel,ScopedGisConversation,Icon);
 }

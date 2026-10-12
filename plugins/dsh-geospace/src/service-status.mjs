@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 export const PLUGIN_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-const requiredFeatures = ['projects', 'persistent_tasks', 'model_builder', 'tool_search', 'system_status'];
+const requiredFeatures = ['projects', 'persistent_tasks', 'model_builder', 'tool_search', 'system_status', 'project_sources', 'project_references'];
 
 export async function probeService(api, signal, {timeoutMs = 5000} = {}) {
   if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');

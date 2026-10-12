@@ -134,6 +134,9 @@ def test_raster_reference_preserves_band_semantics_without_reading_pixels(setup,
     assert ref['metadata']['bands'][1]['name'] == 'nir'
     assert ref['metadata']['provenance']['filename'] == 'synthetic.tif'
     assert len(result.content) < 5000
+    context = client.get(f'/v1/projects/{first}/context')
+    assert context.status_code == 200, context.text
+    assert context.json()['layers'][0]['descriptor']['count'] == 2
 
 
 def test_task_result_reference_resolves_only_completed_owned_identity(setup, isolated_store):

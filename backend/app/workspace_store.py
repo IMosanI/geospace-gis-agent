@@ -84,8 +84,18 @@ class WorkspaceStore:
         with self.store._connect() as c:
             return self._project(c, project_id)
 
-    def resource_info(self, ref):
-        if ref.kind == "dataset":
+    def resource_info(self, ref, *, metadata_only=False):
+        if metadata_only and ref.kind in ('dataset', 'raster'):
+            from .schemas import DatasetDescriptor
+            from .resource_models import RasterDescriptor
+            table, model, kind = ('datasets', DatasetDescriptor, 'vector') if ref.kind == 'dataset' else ('raster_datasets', RasterDescriptor, 'raster')
+            with self.store._connect() as connection:
+                row = connection.execute(f'SELECT descriptor FROM {table} WHERE id=?', (ref.id,)).fetchone()
+            if row is None:
+                raise ToolError('reference resource is unavailable', 404)
+            descriptor = model.model_validate_json(row[0])
+            info = {'kind': kind, 'descriptor': descriptor.model_dump(mode='json'), 'version': descriptor.version}
+        elif ref.kind == "dataset":
             item = self.store.get_dataset(ref.id)
             if not item:
                 raise ToolError("dataset not found", 404)
@@ -228,7 +238,7 @@ class WorkspaceStore:
         project = self.get_project(project_id)
         result = project.model_dump(mode="json")
         for layer in result["layers"]:
-            info = self.resource_info(ResourceRef.model_validate(layer["resource"]))
+            info = self.resource_info(ResourceRef.model_validate(layer["resource"]), metadata_only=True)
             layer.update(kind=info["kind"], descriptor=info["descriptor"])
         from .database.storage import list_connections
         from .database.manager import manager_for

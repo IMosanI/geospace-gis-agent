@@ -2,6 +2,7 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
   GET: [
+    /^\/v1\/source-adapters$/,
     /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
@@ -9,6 +10,7 @@ const patterns = {
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
+    new RegExp('^/v1/projects/' + id + '/(sources|references)$'),
     new RegExp('^/v1/projects/' + id + '/models(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/tables)?$'),
@@ -16,6 +18,8 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
   ],
   POST: [
+    new RegExp('^/v1/projects/' + id + '/sources(/' + id + '/import)?$'),
+    new RegExp('^/v1/projects/' + id + '/references/resolve$'),
     /^\/v1\/tools\/search$/,
     /^\/v1\/files\/(inspect|import|uploads)$/,
     new RegExp('^/v1/files/uploads/' + id + '/(chunks|inspect|finalize)$'),

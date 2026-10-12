@@ -4,7 +4,7 @@ import {probeService, PLUGIN_VERSION} from '../src/service-status.mjs';
 import {validateCall} from '../src/gateway.mjs';
 import {serviceStatus} from '../src/workbench/serviceConnection.mjs';
 import {withDeadline} from '../src/workbench/requestDeadline.mjs';
-const good = {service:'geospace-gis',service_version:'0.5.0',protocol_version:1,features:['projects','persistent_tasks','model_builder','tool_search','system_status'],ready:true,checks:{qgis:{status:'optional_missing'}}};
+const good = {service:'geospace-gis',service_version:'0.6.0',protocol_version:1,features:['projects','persistent_tasks','model_builder','tool_search','system_status','project_sources','project_references'],ready:true,checks:{qgis:{status:'optional_missing'}}};
 const api = (reply) => ({origin:'http://127.0.0.1:18768',reply});
 
 test('diagnostics reports versions and optional engines without blocking usable core',async()=>{

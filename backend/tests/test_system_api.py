@@ -12,8 +12,8 @@ def test_service_identity_capabilities_and_optional_engines(monkeypatch):
     assert r.status_code==200
     data=r.json()
     assert data['service']=='geospace-gis' and data['protocol_version']==1 and data['ready']
-    assert app.version==data['service_version']=='0.5.0'
-    assert {'tool_search','persistent_tasks','model_builder'} <= set(data['features'])
+    assert app.version==data['service_version']=='0.6.0'
+    assert {'tool_search','persistent_tasks','model_builder','project_sources','project_references'} <= set(data['features'])
     assert data['catalog']['tool_count']==len(client.get('/v1/tools').json()['tools'])
     assert data['checks']['storage']['readable']
     assert data['checks']['qgis']['status']=='optional_missing'

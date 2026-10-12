@@ -1,5 +1,4 @@
 """Compact, version checked project references; independent of the Agent host."""
-import json
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -21,22 +20,8 @@ class ReferenceSelection(StrictModel):
 def layer_reference(repo, project_id, layer):
     # Dataset/raster catalog reads need no feature geometry or image BLOB.
     ref = layer.resource
-    table, column = ('datasets', 'descriptor') if ref.kind == 'dataset' else ('raster_datasets', 'descriptor')
-    if ref.kind == 'artifact':
-        info = repo.resource_info(ref)
-        descriptor = info['descriptor']
-        kind = info['kind']
-    else:
-        with repo.store._connect() as connection:
-            row = connection.execute(f'SELECT {column} FROM {table} WHERE id=?', (ref.id,)).fetchone()
-        if row is None:
-            from .registry import ToolError
-            raise ToolError('reference resource is unavailable', 404)
-        descriptor = json.loads(row[0])
-        if descriptor['version'] != ref.version:
-            from .registry import ToolError
-            raise ToolError('reference resource version changed; select it again', 409)
-        kind = 'vector' if ref.kind == 'dataset' else 'raster'
+    info = repo.resource_info(ref, metadata_only=True)
+    descriptor, kind = info['descriptor'], info['kind']
     metadata = {key: descriptor[key] for key in ('crs', 'original_crs', 'source_crs', 'feature_count', 'geometry_types', 'bbox', 'bounds', 'width', 'height', 'count', 'dtype', 'nodata', 'byte_size', 'role') if key in descriptor}
     if kind == 'vector':
         metadata['crs'] = 'EPSG:4326'  # Canonical vector storage contract.

@@ -105,3 +105,11 @@
 .gs-service-check span,.gs-service-diagnostics details{font-size:12px;color:var(--gs-secondary)}
 
 .gs-service-check span.gs-error{color:var(--gs-error);padding:0}
+
+.gs-online-dialog{width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 40px);padding:0 16px 16px}
+.gs-online-body{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding-top:12px}
+.gs-online-body form{display:flex;flex-direction:column;gap:10px;min-width:0}
+.gs-online-body label{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.gs-online-body h3{margin:0 0 2px;font-size:13px}
+.gs-online-endpoint{font-size:11px;color:var(--gs-muted);overflow-wrap:anywhere;margin:0}
+@media(max-width:700px){.gs-online-body{grid-template-columns:1fr}}

@@ -8,3 +8,6 @@
 .gs-assistant-tasks{flex-shrink:0;border-top:1px solid var(--gs-line);margin:0 -14px;padding:0 14px;font-size:12px}
 .gs-assistant-tasks>summary{cursor:pointer;padding:9px 0;color:var(--gs-secondary)}.gs-task-list{max-height:180px;overflow:auto}.gs-assistant-tasks .gs-task:last-child{border-bottom:0}
 .gs-right-conversation>.gs-style{flex:1;min-height:0;overflow:auto;padding-top:14px}
+
+.gs-reference-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 8px;border-bottom:1px solid var(--gs-border)}
+.gs-reference-toolbar span{font-size:11px;line-height:1.5;color:var(--gs-muted)}
