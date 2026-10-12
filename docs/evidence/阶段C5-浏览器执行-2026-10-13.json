@@ -1,0 +1,328 @@
+{
+  "date": "2026-10-13",
+  "scope": "synthetic browser vector engine; not thesis field observations",
+  "plugin_version": "0.1.19",
+  "service_version": "0.7.0",
+  "golden_fixture_sha256": "d9bb3d92db6dfa3adad66631369f091da41b8fb8196f967e7a4e39e1a12cb0fe",
+  "comparison": [
+    {
+      "case": "six geometry types individual",
+      "tool_id": "vector.buffer",
+      "feature_count": 6,
+      "hausdorff_distance": 2.779987160176866e-09,
+      "distance_unit": "m",
+      "relative_area_error": 3.008897758994518e-13
+    },
+    {
+      "case": "overlapping buffers dissolved",
+      "tool_id": "vector.buffer",
+      "feature_count": 1,
+      "hausdorff_distance": 2.779987160176866e-09,
+      "distance_unit": "m",
+      "relative_area_error": 2.3453649192938502e-14
+    },
+    {
+      "case": "legal empty buffer",
+      "tool_id": "vector.buffer",
+      "feature_count": 0,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "southern UTM",
+      "tool_id": "vector.buffer",
+      "feature_count": 1,
+      "hausdorff_distance": 1.9131203216436313e-09,
+      "distance_unit": "m",
+      "relative_area_error": 7.695946574853056e-14
+    },
+    {
+      "case": "UTM near northern limit",
+      "tool_id": "vector.buffer",
+      "feature_count": 1,
+      "hausdorff_distance": 1.8852454075475277e-09,
+      "distance_unit": "m",
+      "relative_area_error": 1.2294260751806076e-12
+    },
+    {
+      "case": "polygon with hole",
+      "tool_id": "vector.buffer",
+      "feature_count": 1,
+      "hausdorff_distance": 2.6604148750254977e-09,
+      "distance_unit": "m",
+      "relative_area_error": 3.084517465602775e-13
+    },
+    {
+      "case": "string casefold",
+      "tool_id": "vector.query",
+      "feature_count": 2,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "greek casefold",
+      "tool_id": "vector.query",
+      "feature_count": 1,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "number equality",
+      "tool_id": "vector.query",
+      "feature_count": 1,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "boolean equality",
+      "tool_id": "vector.query",
+      "feature_count": 1,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "null equality",
+      "tool_id": "vector.query",
+      "feature_count": 1,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "nested typed equality",
+      "tool_id": "vector.query",
+      "feature_count": 1,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "numeric comparison",
+      "tool_id": "vector.query",
+      "feature_count": 2,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "bbox includes boundary",
+      "tool_id": "vector.query",
+      "feature_count": 3,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "bbox no match",
+      "tool_id": "vector.query",
+      "feature_count": 0,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "full query",
+      "tool_id": "vector.query",
+      "feature_count": 5,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "mixed clip",
+      "tool_id": "vector.intersection",
+      "feature_count": 5,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "empty input",
+      "tool_id": "vector.intersection",
+      "feature_count": 0,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "empty mask",
+      "tool_id": "vector.intersection",
+      "feature_count": 0,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "touching polygon boundary",
+      "tool_id": "vector.intersection",
+      "feature_count": 1,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    },
+    {
+      "case": "point in polygon hole",
+      "tool_id": "vector.intersection",
+      "feature_count": 0,
+      "hausdorff_distance": 0,
+      "distance_unit": "degree",
+      "relative_area_error": 0
+    }
+  ],
+  "browser_operations": [
+    {
+      "tool_id": "vector.intersection",
+      "status": "succeeded",
+      "output_name": "C5 浏览器区域裁剪",
+      "feature_count": 1,
+      "execution": {
+        "implementation_id": "browser-jsts",
+        "engine_version": "1.0.0",
+        "location": "browser",
+        "validation": "client_computed_structurally_validated",
+        "tool_version": "2.0.0",
+        "sources": [
+          {
+            "kind": "dataset",
+            "id": "0f5b8eea-cab6-468c-b02f-a9eac89f1d3b",
+            "version": "sha256:d0b06ed1dbce58626a10963fb0674cb8f012d38152938ed21676319161017f84",
+            "origin": {
+              "kind": "uploaded_file",
+              "filename": "synthetic-school.geojson",
+              "source_sha256": "4a8bd901f4086c6f8b932b89caeba23ea72d20712568c849f9f05c5326c0a0b5",
+              "driver": "GeoJSON",
+              "layer": "input",
+              "source_crs": "EPSG:4326",
+              "output_crs": "EPSG:4326",
+              "encoding": "UTF-8"
+            },
+            "resource_version": "sha256:d0b06ed1dbce58626a10963fb0674cb8f012d38152938ed21676319161017f84",
+            "layer_id": "1f0d67ef-27fa-4cb3-9e32-884bbd457bfb"
+          },
+          {
+            "kind": "artifact",
+            "id": "0027bf24-0bf5-4b7e-8e40-285a2b5c339f",
+            "version": "sha256:c5bbf27619bafd63a3e79b04a440a143cd25fa87e1295c34f1811919cf74074e",
+            "resource_version": "c5bbf27619bafd63a3e79b04a440a143cd25fa87e1295c34f1811919cf74074e",
+            "layer_id": "4ae0c25b-243d-4fc0-a10b-6af955e51850"
+          }
+        ]
+      }
+    },
+    {
+      "tool_id": "vector.query",
+      "status": "succeeded",
+      "output_name": "C5 浏览器学校查询",
+      "feature_count": 1,
+      "execution": {
+        "implementation_id": "browser-jsts",
+        "engine_version": "1.0.0",
+        "location": "browser",
+        "validation": "client_computed_structurally_validated",
+        "tool_version": "2.0.0",
+        "sources": [
+          {
+            "kind": "dataset",
+            "id": "0f5b8eea-cab6-468c-b02f-a9eac89f1d3b",
+            "version": "sha256:d0b06ed1dbce58626a10963fb0674cb8f012d38152938ed21676319161017f84",
+            "origin": {
+              "kind": "uploaded_file",
+              "filename": "synthetic-school.geojson",
+              "source_sha256": "4a8bd901f4086c6f8b932b89caeba23ea72d20712568c849f9f05c5326c0a0b5",
+              "driver": "GeoJSON",
+              "layer": "input",
+              "source_crs": "EPSG:4326",
+              "output_crs": "EPSG:4326",
+              "encoding": "UTF-8"
+            },
+            "resource_version": "sha256:d0b06ed1dbce58626a10963fb0674cb8f012d38152938ed21676319161017f84",
+            "layer_id": "1f0d67ef-27fa-4cb3-9e32-884bbd457bfb"
+          }
+        ]
+      }
+    },
+    {
+      "tool_id": "vector.buffer",
+      "status": "succeeded",
+      "output_name": "C5 浏览器 500米缓冲",
+      "feature_count": 1,
+      "execution": {
+        "implementation_id": "browser-jsts",
+        "engine_version": "1.0.0",
+        "location": "browser",
+        "validation": "client_computed_structurally_validated",
+        "tool_version": "2.0.0",
+        "sources": [
+          {
+            "kind": "dataset",
+            "id": "0f5b8eea-cab6-468c-b02f-a9eac89f1d3b",
+            "version": "sha256:d0b06ed1dbce58626a10963fb0674cb8f012d38152938ed21676319161017f84",
+            "origin": {
+              "kind": "uploaded_file",
+              "filename": "synthetic-school.geojson",
+              "source_sha256": "4a8bd901f4086c6f8b932b89caeba23ea72d20712568c849f9f05c5326c0a0b5",
+              "driver": "GeoJSON",
+              "layer": "input",
+              "source_crs": "EPSG:4326",
+              "output_crs": "EPSG:4326",
+              "encoding": "UTF-8"
+            },
+            "resource_version": "sha256:d0b06ed1dbce58626a10963fb0674cb8f012d38152938ed21676319161017f84",
+            "layer_id": "1f0d67ef-27fa-4cb3-9e32-884bbd457bfb"
+          }
+        ]
+      }
+    }
+  ],
+  "qgis_status": {
+    "status": "optional_missing",
+    "execution_verified": false,
+    "message": "未配置 QGIS；可继续使用内置分析工具。"
+  },
+  "backend_stopped_calculation": {
+    "observed": true,
+    "tool": "vector.buffer",
+    "distance_m": 500,
+    "result_features": 1,
+    "save_failed_retained_result": true,
+    "save_after_restart_succeeded": true
+  },
+  "browser_download": {
+    "name": "C5 浏览器 500米缓冲.geojson",
+    "bytes": 12846,
+    "sha256": "bba685d7945c6c9824af0d847cf90a7782b1a4591b20c8f65d86a603c80d804c",
+    "features": 1
+  },
+  "pending": [
+    "WASM catalogue",
+    "browser raster",
+    "native assistant/model browser dispatch",
+    "offline project storage",
+    "remote authenticated deployment",
+    "mobile real device"
+  ],
+  "started_date": "2026-10-12",
+  "validation": {
+    "backend_passed": 1191,
+    "postgis_skipped": 15,
+    "plugin_passed": 234,
+    "legacy_web_passed": 73,
+    "builds_passed": [
+      "dsh-plugin",
+      "legacy-web"
+    ],
+    "original_service_project_count": 14,
+    "original_service_active_tasks_at_restart": 0
+  },
+  "installer": {
+    "filename": "geospace-dsh-gis-0.1.19.tgz",
+    "bytes": 976962,
+    "sha256": "dea0d3843e4ca41d48401719184618637566dd70c055c125f02509eadb953ae6",
+    "verified_members": 6
+  }
+}

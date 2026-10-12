@@ -18,6 +18,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
   ],
   POST: [
+    new RegExp('^/v1/projects/' + id + '/browser-results$'),
     new RegExp('^/v1/projects/' + id + '/sources(/' + id + '/import)?$'),
     new RegExp('^/v1/projects/' + id + '/references/resolve$'),
     /^\/v1\/tools\/search$/,

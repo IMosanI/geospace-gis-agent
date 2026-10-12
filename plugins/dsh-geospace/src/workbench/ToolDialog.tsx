@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Content, Project, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
 import { CartographyDialog } from './CartographyDialog';
+import { BrowserAnalysis } from './BrowserAnalysis';
+import { browserContract, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { formKind, initialScalarValue, parseIntegerList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from './toolForm.mjs';
 
 const labels: Record<string, string> = {
@@ -18,21 +20,23 @@ const optionLabels: Record<string, string> = { m: '米', km: '千米', mm: '毫�
 const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段', 'B：红光波段'], NDWI: ['A：绿光波段', 'B：近红外波段'], NDBI: ['A：短波红外波段', 'B：近红外波段'] };
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
-function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation = 'python' }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
+function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const schema = tool.input_schema;
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
-  const [implementation, setImplementation] = useState(defaultImplementation), [implementations, setImplementations] = useState<any[]>([]);
-  useEffect(() => { setImplementation(defaultImplementation); }, [defaultImplementation]);
+  const initialEngine = defaultImplementation || (supportsBrowser(tool) ? browserContract.id : 'python');
+  const [implementation, setImplementation] = useState(initialEngine), [implementations, setImplementations] = useState<any[]>([{ id: 'python', available: true }]);
+  useEffect(() => { setImplementation(initialEngine); }, [initialEngine]);
   useEffect(() => { const abort = new AbortController(); api('GET', '/v1/implementations', undefined, abort.signal).then(v => setImplementations(v.implementations.filter((i: any) => i.tool_id === tool.id))).catch(() => {}); return () => abort.abort(); }, [tool.id]);
   const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
 
   const fields = Object.entries(schema.properties || {}).filter(([key]) => !['coordinate', 'geometry'].includes(key) && !(key === 'dataset_id' && schema.properties.source));
   const options = project.layers.map(l => ({ ...l, kind: contents[l.id]?.kind || (l.resource.kind === 'raster' ? 'raster' : 'vector') }));
-  function compatible(node: any) {
+  function compatible(node: any, key?: string) {
     const kinds = node.properties?.kind?.enum || [node.properties?.kind?.const];
-    return options.filter(l => kinds.includes(l.resource.kind) && (kinds.includes('raster') ? l.kind === 'raster' : l.kind === 'vector'));
+    return options.filter(l => kinds.includes(l.resource.kind) && (kinds.includes('raster') ? l.kind === 'raster' : l.kind === 'vector') &&
+      (tool.id !== 'vector.intersection' || key !== 'right' || contents[l.id]?.descriptor?.geometry_types?.every((kind: string) => ['Polygon', 'MultiPolygon'].includes(kind))));
   }
   function sourceContent(input: Record<string, any>) {
     const layer = options.find(l => input.source ? l.resource.kind === input.source.kind && l.resource.id === input.source.id : l.resource.kind === 'dataset' && l.resource.id === input.dataset_id);
@@ -46,7 +50,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     for (const [key, raw] of fields) {
       const node = resolveInput(schema, raw), kind = formKind(key, node, tool.id);
       if (kind === 'reference' || key === 'dataset_id') {
-        const list = key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : compatible(node);
+        const list = key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : compatible(node, key);
         const layer = preferredLayer(list, initialLayerId);
         if (layer) initial[key] = key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id };
       } else if (kind !== 'unsupported') {
@@ -72,7 +76,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       const next = { ...v }; delete next.value; return next;
     });
   }, [tool.id, values.field, queryField?.type]);
-  const availableReferences = Object.fromEntries(fields.filter(([key, raw]) => formKind(key, resolveInput(schema, raw), tool.id) === 'reference').map(([key, raw]) => [key, compatible(resolveInput(schema, raw)).map(layer => layer.resource)]));
+  const availableReferences = Object.fromEntries(fields.filter(([key, raw]) => formKind(key, resolveInput(schema, raw), tool.id) === 'reference').map(([key, raw]) => [key, compatible(resolveInput(schema, raw), key).map(layer => layer.resource)]));
   const sourceValid = values.source ? availableReferences.source?.some(ref => ref.kind === values.source.kind && ref.id === values.source.id) : !values.dataset_id || options.some(layer => layer.resource.kind === 'dataset' && layer.resource.id === values.dataset_id);
   useEffect(() => {
     if (sourceValid !== false) return;
@@ -80,6 +84,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   }, [tool.id, values.source?.kind, values.source?.id, values.dataset_id, sourceValid]);
   const listError = Object.entries(listDrafts).map(([key, draft]) => parseIntegerList(draft, resolveInput(schema, schema.properties[key]).maxItems).error).find(Boolean);
   const validation = listError || validateForm(schema, values, tool.id, queryFields, availableReferences);
+  const engines = engineOptions(tool, implementations);
   function change(key: string, value: any, keepEmpty = false) {
     setValues(v => {
       let next = { ...v };
@@ -103,11 +108,11 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   }
-  return <section ref={floatingRef} className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y }}>
+  return <section ref={floatingRef} className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
     <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
     <p className="gs-description">{toolDescription(tool)}</p>
-    <div className="gs-tool-fields">
-      {implementations.length > 1 && <label><span>执行引擎</span><select value={implementation} onChange={e => setImplementation(e.target.value)}>{implementations.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.id === 'python' ? 'Python GIS' : 'QGIS Processing'}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
+    <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
+      {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => setImplementation(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {fields.map(([key, raw]) => {
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
         const label = tool.id === 'raster.index' && ['band_a', 'band_b'].includes(key) ? spectralLabels[values.index]?.[key === 'band_a' ? 0 : 1] || labels[key] : labels[key] || node.title || key;
@@ -123,14 +128,14 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         if (kind === 'unsupported') return <div key={key} className="gs-muted">{label}：{required ? '此必填参数面板待完善，请通过 GIS 助手调用' : '使用默认设置'}</div>;
         if (key === 'elevation_unit') return <React.Fragment key={key}><label><span>{label} *</span><select value={values[key] ?? ''} onChange={e => change(key, e.target.value || undefined)}><option value="">请选择高程单位</option>{node.enum.map((value: string) => <option key={value} value={value}>{optionLabels[value] || value}</option>)}</select></label><div className="gs-muted">源波段声明单位：{selectedContent?.descriptor?.bands?.find((band: any) => band.index === (values.band || 1))?.unit || '未声明，请核对数据来源'}</div></React.Fragment>;
         const reference = kind === 'reference';
-        const choices = reference ? compatible(node) : key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : [];
+        const choices = reference ? compatible(node, key) : key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : [];
         return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">默认</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabels[String(v)] || String(v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? 'text' : 'number'} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}</label>;
       })}
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
-    </div>
+    </fieldset>
     {validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}
     {error && <p className="gs-error" role="alert">{error}</p>}
-    <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>
+    {implementation === browserContract.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBusy} onAccepted={onAccepted}/> : <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>}
   </section>;
 }
 

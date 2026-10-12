@@ -1,4 +1,8 @@
 import test from 'node:test';
+test('browser result publication exposes only the exact project route', () => {
+  assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p/browser-results', body: {} }).path, '/v1/projects/p/browser-results');
+  for (const path of ['/v1/browser-results', '/v1/projects/p/browser-results/extra']) assert.throws(() => validateCall({ method: 'POST', path, body: {} }), /not exposed/);
+});
 import assert from 'node:assert/strict';
 import { backendOrigin, validateCall } from '../src/gateway.mjs';
 

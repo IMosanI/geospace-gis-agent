@@ -1,0 +1,165 @@
+"""Publish bounded client-computed GIS results without dispatching a GIS worker."""
+import json
+import sqlite3
+from copy import deepcopy
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import Field, field_validator
+
+from .data import value_type
+from .geometry import checked_collection, regional_crs, _coordinates
+from .registry import ToolError, get_registration, resolve_source
+from .schemas import DataRef, RunRecord, StrictModel
+from .workspace_api import Repo, call
+from .workspace_models import Identifier, LayerRecord, ResourceRef, TaskCreate, TaskRecord
+from .workspace_store import canonical, now, version
+
+CONTRACT = json.loads(Path(__file__).with_name('browser_vector_contract.json').read_text())
+router = APIRouter(prefix='/v1/projects', tags=['Browser GIS results'])
+
+
+class SourceBinding(StrictModel):
+    layer_id: Identifier
+    resource: ResourceRef
+
+
+class BrowserResult(StrictModel):
+    request: TaskCreate
+    tool_version: Identifier
+    engine_version: Identifier
+    sources: dict[str, SourceBinding] = Field(min_length=1, max_length=2)
+    geojson: dict
+
+    @field_validator('geojson')
+    @classmethod
+    def finite(cls, value):
+        from .json_values import validate_web_json_numbers
+        validate_web_json_numbers(value)
+        return value
+
+
+def bounded(collection, budget, *, output=False):
+    limit = CONTRACT['limits']
+    if collection.get('type') != 'FeatureCollection' or not isinstance(collection.get('features'), list):
+        raise ToolError('browser result requires a complete FeatureCollection')
+    if len(collection['features']) > limit['features']:
+        raise ToolError('browser feature budget exceeded', 413)
+    if len(canonical(collection).encode()) > limit['output_bytes' if output else 'input_bytes']:
+        raise ToolError('browser GeoJSON exceeds 8 MiB', 413)
+    for feature in collection['features']:
+        if not isinstance(feature, dict) or not isinstance(feature.get('geometry'), dict):
+            raise ToolError('browser result contains invalid features')
+        for _ in _coordinates(feature['geometry'].get('coordinates')):
+            budget[0] += 1
+            if budget[0] > limit['vertices']:
+                raise ToolError('browser vertex budget exceeded', 413)
+
+
+def publish(repo, project_id, payload):
+    request = payload.request
+    registration = get_registration(request.tool_id)
+    if (request.implementation_id != CONTRACT['id'] or payload.engine_version != CONTRACT['version'] or
+            CONTRACT['tools'].get(request.tool_id) != payload.tool_version or
+            registration is None or registration.spec.version != payload.tool_version):
+        raise ToolError('browser engine or tool contract is unsupported', 409)
+    data = registration.model.model_validate(request.input)
+    slots = ('left', 'right') if request.tool_id == 'vector.intersection' else ('source',)
+    refs = {slot: getattr(data, slot, None) for slot in slots}
+    if request.tool_id == 'vector.query' and refs['source'] is None:
+        refs['source'] = DataRef(kind='dataset', id=data.dataset_id)
+    if set(payload.sources) != set(slots) or any(ref is None for ref in refs.values()):
+        raise ToolError('browser tools require exact source layer bindings')
+    fingerprint = version(payload.model_dump(mode='json'))
+    with repo.store._connect() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        project = repo._project(connection, project_id)
+        previous = connection.execute('SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?',
+                                      (project_id, request.request_key)).fetchone()
+        if previous:
+            if previous[0] != fingerprint:
+                raise ToolError('request_key already belongs to different input', 409)
+            return TaskRecord.model_validate_json(previous[1])
+        if len(project.layers) >= 100:
+            raise ToolError('project supports at most 100 layers', 413)
+        sources, bodies, descriptors = [], {}, {}
+        budget = [0]
+        for slot, ref in refs.items():
+            binding = payload.sources[slot]
+            layer = next((layer for layer in project.layers if layer.id == binding.layer_id), None)
+            if layer is None:
+                raise ToolError('browser source layer is not in this project', 409)
+            if layer.resource != binding.resource or (ref.kind, ref.id) != (layer.resource.kind, layer.resource.id):
+                raise ToolError('browser source layer or resource version changed', 409)
+            repo.resource_info(binding.resource, metadata_only=True)
+            descriptor, body, origin = resolve_source(repo.store, ref)
+            bounded(body, budget)
+            sources.append({**origin, 'resource_version': binding.resource.version, 'layer_id': layer.id})
+            bodies[slot], descriptors[slot] = body, descriptor
+        if len(canonical(bodies).encode()) > CONTRACT['limits']['input_bytes']:
+            raise ToolError('browser total input exceeds 8 MiB', 413)
+        if request.tool_id == 'vector.buffer':
+            regional_crs(bodies['source'], data.distance * (1000 if data.unit == 'km' else 1))
+        elif request.tool_id == 'vector.intersection':
+            if any(f['geometry']['type'] not in ('Polygon', 'MultiPolygon') for f in bodies['right']['features']):
+                raise ToolError('right reference must contain polygon masks')
+            if any(len(p) != 2 for body in bodies.values() for f in body['features'] for p in _coordinates(f['geometry']['coordinates'])):
+                raise ToolError('browser intersection requires 2D inputs; use the GIS service for altitude preservation')
+        elif data.field is not None:
+            values = [f['properties'][data.field] for f in bodies['source']['features'] if f['properties'] and data.field in f['properties']]
+            if not values:
+                raise ToolError('unknown field in browser query')
+            required = 'number' if data.operator in ('gte', 'lte') else 'string' if data.operator == 'contains' else None
+            if required and not any(value_type(value) == required for value in values):
+                raise ToolError('query operator is incompatible with the source field')
+        artifact = deepcopy(payload.geojson)
+        bounded(artifact, [0], output=True)
+        try:
+            artifact = checked_collection(artifact)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        if request.tool_id == 'vector.buffer' and any(f['geometry']['type'] not in ('Polygon', 'MultiPolygon') for f in artifact['features']):
+            raise ToolError('browser buffer must produce polygon geometries')
+        metadata = artifact.setdefault('metadata', {})
+        if not isinstance(metadata, dict):
+            raise ToolError('browser result metadata must be an object')
+        metadata['execution'] = {'implementation_id': CONTRACT['id'], 'engine_version': CONTRACT['version'],
+                                 'location': 'browser', 'validation': CONTRACT['publication'],
+                                 'tool_version': registration.spec.version, 'sources': sources}
+        artifact_id, run_id, task_id = str(uuid4()), str(uuid4()), str(uuid4())
+        record = RunRecord(id=run_id, status='succeeded', tool_id=request.tool_id, tool_version=registration.spec.version,
+                           implementation_id=CONTRACT['id'], artifact_id=artifact_id, created_at=now(),
+                           context=request.context, prompt=request.prompt, input=request.input, sources=sources)
+        layer = LayerRecord(id=str(uuid4()), project_id=project.id,
+                            name=request.output_name or registration.spec.name,
+                            resource=ResourceRef(kind='artifact', id=artifact_id, version=version(artifact)), created_at=now())
+        task = TaskRecord(id=task_id, project_id=project.id, request=request, status='succeeded',
+                          created_at=now(), updated_at=now(), attempt=1, run_id=run_id,
+                          artifact_id=artifact_id, output_layer_id=layer.id)
+        repo.store._save_run_in(connection, record, artifact, registration.spec.output_media_type)
+        connection.execute('INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)',
+                           (task.id, project.id, request.request_key, fingerprint, task.status, task.model_dump_json()))
+        project.layers.append(layer)
+        repo._save_project(connection, project)
+        repo._save_task(connection, task, 'browser result structurally validated and published; not server-recomputed')
+    return task
+
+
+@router.post('/{project_id}/browser-results', status_code=201)
+async def browser_result(project_id: str, request: Request, repo: Repo):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 9 * 1024 * 1024:
+            raise HTTPException(413, 'browser publication exceeds 9 MiB')
+        body.extend(chunk)
+    try:
+        payload = BrowserResult.model_validate(json.loads(body))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        raise HTTPException(422, 'invalid browser result request') from None
+    try:
+        return await run_in_threadpool(call, publish, repo, project_id, payload)
+    except sqlite3.Error:
+        raise HTTPException(503, 'GIS resource storage unavailable') from None
+

@@ -7,7 +7,14 @@ import { fileURLToPath } from 'node:url';
 export { React, act };
 
 export async function compileComponent(entry, name, plugins = []) {
-  const result = await build({ entryPoints: [fileURLToPath(entry)], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'node22', jsx: 'automatic', external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'], loader: { '.css': 'text' }, plugins });
+  const browserWorker = { name: 'browser-worker-bundle', setup(b) {
+    b.onResolve({ filter: /^geospace-browser-worker$/ }, () => ({ path: 'worker', namespace: 'browser-worker' }));
+    b.onLoad({ filter: /.*/, namespace: 'browser-worker' }, async () => {
+      const worker = await build({ entryPoints: [fileURLToPath(new URL('../../src/processing/worker.mjs', import.meta.url))], bundle: true, write: false, minify: true, format: 'iife', platform: 'browser', target: 'es2022' });
+      return { contents: 'export default ' + JSON.stringify(worker.outputFiles[0].text), loader: 'js' };
+    });
+  } };
+  const result = await build({ entryPoints: [fileURLToPath(entry)], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'node22', jsx: 'automatic', external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'], loader: { '.css': 'text' }, plugins: [...plugins, browserWorker] });
   const module = { exports: {} };
   new Function('require', 'module', 'exports', result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
   return module.exports[name];

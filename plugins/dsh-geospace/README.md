@@ -1,6 +1,6 @@
 # GeoSpace GIS for DeepSeek Harness
 
-一个可安装的组合插件：GIS地图工作台、工程上下文、主Agent工具和受控服务代理。GIS计算、工程与持久任务位于独立FastAPI服务，插件不实现另一套Agent循环。
+一个可安装的组合插件：GIS地图工作台、工程上下文、主Agent工具和受控服务代理。GIS工具由浏览器或独立FastAPI服务执行，工程与持久任务统一保存到GIS服务；插件复用DSH原生Agent循环。
 
 ## 固定验证版本
 
@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.18.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.19.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -112,6 +112,16 @@ Host在每次模型请求组装时刷新该Agent的工程metadata；普通会话
 “工程 → GIS 服务检查”显示地址、GIS/插件版本、存储/依赖和可选引擎。Host新增gis_status只读工具；检查有明确超时，旧服务、协议缺失、登录失效与未重启插件会给提示，服务未就绪时禁止初始化写操作。需要GIS服务0.5.0 / 协议1，旧/错误地址不默认为可用。
 
 本机服务入口为scripts/gis_service.py：doctor/start/serve/status/stop，明确port/state-dir，受管理启动核对实例并避免重复，停止只操作匹配的实例。tgz仍仅包含插件，不包含Python/QGIS；详见仓库docs/本地GIS服务运行与诊断.md。服务/插件必须同时更新，用户默认模型与DSH配置不由此包改写。
+
+## 0.1.19 浏览器 GIS 计算
+
+“分析 → 常用分析工具”中的缓冲区、空间与属性查询、区域裁剪默认选择“浏览器 · 无需 QGIS”，也可切换 GIS 服务；缓冲保留 QGIS 服务选项。浏览器使用随包发布的 JSTS 2.12.1 / Proj4 2.20.9 Worker，不在运行时从 CDN 下载引擎。
+
+先“运行分析”，查看要素数量和计算坐标系，可直接下载完整 GeoJSON；“保存到工程”将成果加入图层和任务记录。保存失败不丢计算结果，重试去重。取消计算或关闭窗口会终止 Worker；刷新会丢失尚未保存的临时结果，已保存成果可重新打开。算出结果不代表已保存。
+
+本轮限输入总计 8 MiB、输出 8 MiB、10,000要素、100,000顶点，缓冲最多1,000来源、100 km和单UTM分带/半球，计算最多30秒。区域裁剪只接受面掩膜；浏览器相交仅处理二维坐标，含高程数据请选择GIS服务。保存依赖GIS **0.7.0**，需要插件更新后完全退出DSH（包括托盘）再打开，使Host网关加载新接口。
+
+已在独立DSH Web验证三工具及后端停止时的缓存数据计算/下载、恢复保存。工具协议共用现有版本；成果标记client_computed_structurally_validated，服务校验工程归属/资源版本/结构/拓扑，未在服务重算。主Agent与模型构建器仍由服务端执行；WASM工具库、浏览器栅格和纯离线工程后续推进。开源依赖声明见THIRD_PARTY_NOTICES.md。
 
 ## 0.1.18 工程数据入口与原生文件引用
 

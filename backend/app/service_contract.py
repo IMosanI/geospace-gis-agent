@@ -1,5 +1,5 @@
 """Versioned service identity; independent of any client or Agent host."""
 SERVICE_NAME = 'geospace-gis'
-SERVICE_VERSION = '0.6.0'
+SERVICE_VERSION = '0.7.0'
 PROTOCOL_VERSION = 1
-FEATURES = ('projects', 'persistent_tasks', 'model_builder', 'tool_search', 'system_status', 'project_sources', 'project_references')
+FEATURES = ('projects', 'persistent_tasks', 'model_builder', 'tool_search', 'system_status', 'project_sources', 'project_references', 'browser_results')

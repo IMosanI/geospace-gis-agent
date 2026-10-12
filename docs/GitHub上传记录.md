@@ -133,3 +133,8 @@ PostGIS提交5c598d0已推送，CI37906832974三job成功。新增全量虚拟�
 - 数据层提交0c5e34f；DSH/元数据集成提交e433ad56010dcaf913672c764111acbe68345cce已上传main。
 - [Project checks 38234825145](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38234825145)：backend/frontend/dsh-plugin全部success；backend实际配置PostGIS服务。
 - 0.1.18包850650字节，SHA256 8e8b6b1e98addc0279ade0947665c41088e5685157f5c8d8d24727ec4764ea7a。独立DSH Web实际附件/引用/OGC与失效恢复证据见B1回执；无模型密钥，不计真实主模型任务成功。
+
+
+## 2026-10-13 C5浏览器执行
+
+方案提交c4d294d；首批三逻辑工具新增浏览器实现，组合DSH0.1.19/GIS0.7.0。1191后端通过/15本机真实库跳过、234插件、73旧Web及两构建通过；独立DSH Web无QGIS的三工具、停服务计算/下载、恢复保存和刷新通过。原18768/14工程保留；Desktop由用户自行安装，模型和profile未改。安装包976962字节，SHA256 dea0d3843e4ca41d48401719184618637566dd70c055c125f02509eadb953ae6。实现提交和远端CI在收尾补记。
