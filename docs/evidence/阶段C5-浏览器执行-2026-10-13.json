@@ -353,5 +353,21 @@
         "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115/job/115137507526"
       }
     ]
+  },
+  "runtime_recovery": {
+    "date": "2026-10-13",
+    "reason": "WSL restarted; prior background processes absent",
+    "kernel": "6.18.54.1-microsoft-standard-WSL2",
+    "gis_service_ready": true,
+    "windows_loopback_verified": true,
+    "original_project_count": 14,
+    "independent_project_count": 2,
+    "restored_services": [
+      18768,
+      18769,
+      18770
+    ],
+    "browser_saved_tasks_restored": 3,
+    "browser_compute_after_recovery": true
   }
 }

@@ -44,3 +44,5 @@ WASM 工具库、浏览器栅格、动态 QGIS 模型节点、服务容器、远
 安装包：E:/geospace/releases/geospace-dsh-gis-0.1.19.tgz，976962字节，SHA256 dea0d3843e4ca41d48401719184618637566dd70c055c125f02509eadb953ae6。发布包六个文件与最终工作区构建/清单/说明逐字节一致。
 
 方案提交c4d294d、实现提交db7aa92909a2247ae777b0824f7b42ad4328a6de已推送。[CI 38349207115](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115)的backend/frontend/dsh-plugin三作业全部成功，后端流水线使用真实PostGIS服务；不将本机15项跳过冒称本机真实库验收。
+
+收尾运行恢复（2026-10-13）：观察到WSL重启、旧后台PID消失，恢复18768原服务、18769独立GIS与18770独立DSH Web。Windows侧直接HTTP确认0.7.0/ready；14个原工程、2个独立工程、3个已保存浏览器任务恢复，页面重新计算1要素。用户Desktop配置未改。
