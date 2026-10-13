@@ -324,5 +324,34 @@
     "bytes": 976962,
     "sha256": "dea0d3843e4ca41d48401719184618637566dd70c055c125f02509eadb953ae6",
     "verified_members": 6
+  },
+  "commits": {
+    "plan": "c4d294d",
+    "implementation": "db7aa92909a2247ae777b0824f7b42ad4328a6de"
+  },
+  "ci": {
+    "run_id": 38349207115,
+    "head_sha": "db7aa92909a2247ae777b0824f7b42ad4328a6de",
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115",
+    "jobs": [
+      {
+        "name": "backend",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115/job/115137507369"
+      },
+      {
+        "name": "dsh-plugin",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115/job/115137507523"
+      },
+      {
+        "name": "frontend",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115/job/115137507526"
+      }
+    ]
   }
 }

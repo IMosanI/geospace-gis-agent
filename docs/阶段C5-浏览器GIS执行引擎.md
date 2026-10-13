@@ -42,3 +42,5 @@ WASM 工具库、浏览器栅格、动态 QGIS 模型节点、服务容器、远
 证据：[C5回执](evidence/阶段C5-浏览器执行-2026-10-13.json)。Windows截图与下载核对记录在E:/geospace/releases/evidence/C5。保存成果的服务端校验没有重算分析；默认模型和模型构建器尚未采用浏览器Worker调度。WASM目录和栅格算法作为下一独立阶段，未标记完成。
 
 安装包：E:/geospace/releases/geospace-dsh-gis-0.1.19.tgz，976962字节，SHA256 dea0d3843e4ca41d48401719184618637566dd70c055c125f02509eadb953ae6。发布包六个文件与最终工作区构建/清单/说明逐字节一致。
+
+方案提交c4d294d、实现提交db7aa92909a2247ae777b0824f7b42ad4328a6de已推送。[CI 38349207115](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38349207115)的backend/frontend/dsh-plugin三作业全部成功，后端流水线使用真实PostGIS服务；不将本机15项跳过冒称本机真实库验收。
