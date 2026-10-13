@@ -4,7 +4,7 @@ import type { Content, Project, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
 import { CartographyDialog } from './CartographyDialog';
 import { BrowserAnalysis } from './BrowserAnalysis';
-import { browserContract, engineOptions, supportsBrowser } from '../processing/contract.mjs';
+import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { formKind, initialScalarValue, parseIntegerList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from './toolForm.mjs';
 
 const labels: Record<string, string> = {
@@ -25,7 +25,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   const schema = tool.input_schema;
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
-  const initialEngine = defaultImplementation || (supportsBrowser(tool) ? browserContract.id : 'python');
+  const initialEngine = defaultImplementation || contractFor(tool)?.id || 'python';
   const [implementation, setImplementation] = useState(initialEngine), [implementations, setImplementations] = useState<any[]>([{ id: 'python', available: true }]);
   useEffect(() => { setImplementation(initialEngine); }, [initialEngine]);
   useEffect(() => { const abort = new AbortController(); api('GET', '/v1/implementations', undefined, abort.signal).then(v => setImplementations(v.implementations.filter((i: any) => i.tool_id === tool.id))).catch(() => {}); return () => abort.abort(); }, [tool.id]);
@@ -36,7 +36,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   function compatible(node: any, key?: string) {
     const kinds = node.properties?.kind?.enum || [node.properties?.kind?.const];
     return options.filter(l => kinds.includes(l.resource.kind) && (kinds.includes('raster') ? l.kind === 'raster' : l.kind === 'vector') &&
-      (tool.id !== 'vector.intersection' || key !== 'right' || contents[l.id]?.descriptor?.geometry_types?.every((kind: string) => ['Polygon', 'MultiPolygon'].includes(kind))));
+      (!((tool.id === 'vector.intersection' && key === 'right') || ['vector.difference','vector.dissolve'].includes(tool.id)) || contents[l.id]?.descriptor?.geometry_types?.every((kind: string) => ['Polygon', 'MultiPolygon'].includes(kind))));
   }
   function sourceContent(input: Record<string, any>) {
     const layer = options.find(l => input.source ? l.resource.kind === input.source.kind && l.resource.id === input.source.id : l.resource.kind === 'dataset' && l.resource.id === input.dataset_id);
@@ -135,7 +135,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     </fieldset>
     {validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}
     {error && <p className="gs-error" role="alert">{error}</p>}
-    {implementation === browserContract.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBusy} onAccepted={onAccepted}/> : <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>}
+    {implementation === contractFor(tool)?.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBusy} onAccepted={onAccepted}/> : <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>}
   </section>;
 }
 

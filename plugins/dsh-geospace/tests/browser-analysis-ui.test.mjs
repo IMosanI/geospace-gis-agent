@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileComponent, domHarness, React, act } from './helpers/react-dom.mjs';
 import { executeVector } from '../src/processing/vector.mjs';
-const stub = { name: 'worker-for-ui', setup(build) { build.onResolve({ filter: /^geospace-browser-worker$/ }, () => ({ path: 'worker', namespace: 'test-worker' })); build.onLoad({ filter: /.*/, namespace: 'test-worker' }, () => ({ contents: 'export default "test worker"', loader: 'js' })); } };
+const stub = { name: 'worker-for-ui', setup(build) { build.onResolve({ filter: /^geospace-(browser|wasm)-worker$/ }, () => ({ path: 'worker', namespace: 'test-worker' })); build.onLoad({ filter: /.*/, namespace: 'test-worker' }, () => ({ contents: 'export default "test worker"', loader: 'js' })); } };
 const Component = await compileComponent(new URL('../src/workbench/BrowserAnalysis.tsx', import.meta.url), 'BrowserAnalysis', [stub]);
 const tool = { id: 'vector.query', version: '2.0.0' }, input = { source: { kind: 'dataset', id: 'd' } };
 const project = { id: 'p', layers: [{ id: 'l', resource: { kind: 'dataset', id: 'd', version: 'v' } }] };

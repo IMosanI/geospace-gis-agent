@@ -22,7 +22,7 @@ function jsonSafe(value, depth = 0) {
   else if (value && typeof value === 'object') Object.values(value).forEach(item => jsonSafe(item, depth + 1));
   else if (value !== null && !['number', 'string', 'boolean'].includes(typeof value)) fail('输入必须是完整 JSON 数据');
 }
-function coordinates(value, visit) {
+export function coordinates(value, visit) {
   if (!Array.isArray(value) || !value.length) fail('几何坐标不能为空');
   if (typeof value[0] === 'number') visit(value);
   else value.forEach(item => coordinates(item, visit));
@@ -161,7 +161,7 @@ function intersection(left, right) {
   return { type: 'FeatureCollection', features, metadata: { source_count: left.features.length, mask_count: right.features.length, matched_count: features.length, mask_dissolved: true } };
 }
 export function executeVector({ tool_id, tool_version, input, collections }) {
-  if (contract.tools[tool_id] !== tool_version) fail('浏览器引擎不支持此工具版本');
+  if (!['vector.buffer','vector.query','vector.intersection'].includes(tool_id) || contract.tools[tool_id] !== tool_version) fail('浏览器引擎不支持此工具版本');
   jsonSafe(input);
   const slots = tool_id === 'vector.intersection' ? ['left', 'right'] : ['source'];
   if (Object.keys(collections || {}).some(k => !slots.includes(k)) || slots.some(k => !Object.hasOwn(collections || {}, k))) fail('缺少或多余的输入图层');

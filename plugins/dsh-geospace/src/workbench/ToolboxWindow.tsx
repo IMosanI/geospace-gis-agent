@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {useFloatingWindow} from './useFloatingWindow';
 import {api, toolName, toolDescription} from './api';
 import type {Tool} from './api';
+import {supportsBrowser} from '../processing/contract.mjs';
 
 export function ToolboxWindow({tools, search, onSearch, onRun, onClose}: {tools: Tool[]; search: string; onSearch: (value: string) => void; onRun: (tool: Tool) => void; onClose: () => void}) {
   const element = useRef<HTMLDivElement>(null), header = useFloatingWindow(element);
@@ -22,5 +23,5 @@ export function ToolboxWindow({tools, search, onSearch, onRun, onClose}: {tools:
   }, [search]);
   const localQuery = search.trim().normalize('NFKC').toLowerCase();
   const visible = matches === null ? tools.filter(tool => !localQuery || [toolName(tool), toolDescription(tool), tool.name, tool.description, tool.id, ...Object.values(tool.localizations || {}).flatMap(locale => locale.aliases)].join(' ').normalize('NFKC').toLowerCase().includes(localQuery)) : matches.map(id => tools.find(tool => tool.id === id)).filter((tool): tool is Tool => Boolean(tool));
-  return <div ref={element} className="gs-toolbox"><header {...header}>分析工具<button onClick={onClose} aria-label="关闭分析工具">×</button></header><input aria-label="搜索GIS工具" placeholder="搜索名称或分析任务，如缓冲、坡度、遥感" maxLength={500} value={search} onChange={e => onSearch(e.target.value)}/><p>{tools.length} 项已接入分析工具 · 更多算法见 QGIS 工具库</p>{busy && <p role="status">正在检索工具…</p>}{error && <p role="status">{error}</p>}<div>{visible.map(tool => <button key={tool.id} onClick={() => onRun(tool)}><strong>{toolName(tool)}</strong><small>{toolDescription(tool)}</small></button>)}{!busy && !visible.length && <p className="gs-empty">未找到匹配工具，请换用分析名称或打开 QGIS 工具库。</p>}</div></div>;
+  return <div ref={element} className="gs-toolbox"><header {...header}>分析工具<button onClick={onClose} aria-label="关闭分析工具">×</button></header><input aria-label="搜索GIS工具" placeholder="搜索名称或分析任务，如缓冲、坡度、遥感" maxLength={500} value={search} onChange={e => onSearch(e.target.value)}/><p>{tools.length} 项已接入 · {tools.filter(supportsBrowser).length} 项可在浏览器计算 · 更多算法见 QGIS 工具库</p>{busy && <p role="status">正在检索工具…</p>}{error && <p role="status">{error}</p>}<div>{visible.map(tool => <button key={tool.id} onClick={() => onRun(tool)}><strong>{toolName(tool)}</strong><small>{toolDescription(tool)}</small>{supportsBrowser(tool)&&<small>可在浏览器计算 · 无需 QGIS</small>}</button>)}{!busy && !visible.length && <p className="gs-empty">未找到匹配工具，请换用分析名称或打开 QGIS 工具库。</p>}</div></div>;
 }

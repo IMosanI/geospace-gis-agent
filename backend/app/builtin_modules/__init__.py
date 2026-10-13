@@ -1,12 +1,13 @@
 """Explicit trusted built-in loader, with stable legacy catalog order."""
 from .vector import definitions as vector_definitions, module_definition as vector_module
 from .catalog import definitions as catalog_definitions, module_definition as catalog_module
+from .vector_operations import definitions as operation_definitions, module_definition as operation_module
 
 
 def definitions():
     vector = vector_definitions()
     catalog = catalog_definitions()
-    return [vector[0], catalog[0], *vector[1:]]
+    return [vector[0], catalog[0], *vector[1:], *operation_definitions()]
 
 
 def module_definitions():
@@ -18,4 +19,4 @@ def module_definitions():
     from ..qgis_processing import module_definition as qgis_module
     from ..database import module_definition as database_module
     from .localization import localize_definition
-    return [localize_definition(value) for value in [database_module(), vector_module(), catalog_module(), *raster_modules(), map_module(), terrain_module(), spectral_module(), qgis_module()]]
+    return [localize_definition(value) for value in [database_module(), vector_module(), catalog_module(), operation_module(), *raster_modules(), map_module(), terrain_module(), spectral_module(), qgis_module()]]

@@ -18,6 +18,7 @@ from .workspace_models import Identifier, LayerRecord, ResourceRef, TaskCreate, 
 from .workspace_store import canonical, now, version
 
 CONTRACT = json.loads(Path(__file__).with_name('browser_vector_contract.json').read_text())
+CONTRACTS = {value['id']: value for value in [CONTRACT, json.loads(Path(__file__).with_name('browser_wasm_contract.json').read_text())]}
 router = APIRouter(prefix='/v1/projects', tags=['Browser GIS results'])
 
 
@@ -41,8 +42,8 @@ class BrowserResult(StrictModel):
         return value
 
 
-def bounded(collection, budget, *, output=False):
-    limit = CONTRACT['limits']
+def bounded(collection, budget, *, output=False, contract=CONTRACT):
+    limit = contract['limits']
     if collection.get('type') != 'FeatureCollection' or not isinstance(collection.get('features'), list):
         raise ToolError('browser result requires a complete FeatureCollection')
     if len(collection['features']) > limit['features']:
@@ -61,12 +62,13 @@ def bounded(collection, budget, *, output=False):
 def publish(repo, project_id, payload):
     request = payload.request
     registration = get_registration(request.tool_id)
-    if (request.implementation_id != CONTRACT['id'] or payload.engine_version != CONTRACT['version'] or
-            CONTRACT['tools'].get(request.tool_id) != payload.tool_version or
+    contract = CONTRACTS.get(request.implementation_id)
+    if (contract is None or payload.engine_version != contract['version'] or
+            contract['tools'].get(request.tool_id) != payload.tool_version or
             registration is None or registration.spec.version != payload.tool_version):
         raise ToolError('browser engine or tool contract is unsupported', 409)
     data = registration.model.model_validate(request.input)
-    slots = ('left', 'right') if request.tool_id == 'vector.intersection' else ('source',)
+    slots = registration.reference_slots
     refs = {slot: getattr(data, slot, None) for slot in slots}
     if request.tool_id == 'vector.query' and refs['source'] is None:
         refs['source'] = DataRef(kind='dataset', id=data.dataset_id)
@@ -95,10 +97,10 @@ def publish(repo, project_id, payload):
                 raise ToolError('browser source layer or resource version changed', 409)
             repo.resource_info(binding.resource, metadata_only=True)
             descriptor, body, origin = resolve_source(repo.store, ref)
-            bounded(body, budget)
+            bounded(body, budget, contract=contract)
             sources.append({**origin, 'resource_version': binding.resource.version, 'layer_id': layer.id})
             bodies[slot], descriptors[slot] = body, descriptor
-        if len(canonical(bodies).encode()) > CONTRACT['limits']['input_bytes']:
+        if len(canonical(bodies).encode()) > contract['limits']['input_bytes']:
             raise ToolError('browser total input exceeds 8 MiB', 413)
         if request.tool_id == 'vector.buffer':
             regional_crs(bodies['source'], data.distance * (1000 if data.unit == 'km' else 1))
@@ -107,30 +109,57 @@ def publish(repo, project_id, payload):
                 raise ToolError('right reference must contain polygon masks')
             if any(len(p) != 2 for body in bodies.values() for f in body['features'] for p in _coordinates(f['geometry']['coordinates'])):
                 raise ToolError('browser intersection requires 2D inputs; use the GIS service for altitude preservation')
-        elif data.field is not None:
+        elif request.tool_id == 'vector.query' and data.field is not None:
             values = [f['properties'][data.field] for f in bodies['source']['features'] if f['properties'] and data.field in f['properties']]
             if not values:
                 raise ToolError('unknown field in browser query')
             required = 'number' if data.operator in ('gte', 'lte') else 'string' if data.operator == 'contains' else None
             if required and not any(value_type(value) == required for value in values):
                 raise ToolError('query operator is incompatible with the source field')
+        if request.tool_id in ('vector.centroid', 'vector.convex_hull', 'vector.envelope', 'vector.explode', 'vector.dissolve', 'vector.difference'):
+            from .registry import SourceState
+            try:
+                registration.preflight(data, {slot: SourceState(descriptors[slot], body) for slot, body in bodies.items()})
+            except ValueError as error:
+                raise ToolError(str(error)) from error
         artifact = deepcopy(payload.geojson)
-        bounded(artifact, [0], output=True)
+        bounded(artifact, [0], output=True, contract=contract)
         try:
             artifact = checked_collection(artifact)
         except ValueError as error:
             raise ToolError(str(error)) from error
         if request.tool_id == 'vector.buffer' and any(f['geometry']['type'] not in ('Polygon', 'MultiPolygon') for f in artifact['features']):
             raise ToolError('browser buffer must produce polygon geometries')
+        if request.tool_id.startswith('vector.') and payload.tool_version == '1.0.0':
+            from .builtin_modules.vector_operations import validate_source
+            try:
+                validate_source(artifact, request.tool_id in ('vector.dissolve', 'vector.difference', 'vector.convex_hull', 'vector.envelope'))
+            except ValueError as error:
+                raise ToolError(str(error)) from error
+            allowed = {'Point'} if request.tool_id == 'vector.centroid' else {'Polygon'} if request.tool_id in ('vector.convex_hull', 'vector.envelope') else {'Point', 'LineString', 'Polygon'} if request.tool_id == 'vector.explode' else {'Polygon', 'MultiPolygon'}
+            if any(f['geometry']['type'] not in allowed for f in artifact['features']):
+                raise ToolError('browser output geometry violates the tool contract')
+            count, source_features = len(artifact['features']), bodies['source']['features']
+            expected = len(source_features)
+            if request.tool_id in ('vector.convex_hull', 'vector.envelope', 'vector.dissolve'):
+                expected = int(bool(source_features))
+            elif request.tool_id == 'vector.explode':
+                expected = sum(len(f['geometry']['coordinates']) if f['geometry']['type'].startswith('Multi') else 1 for f in source_features)
+            if (request.tool_id == 'vector.difference' and count > expected or
+                    request.tool_id != 'vector.difference' and count != expected):
+                raise ToolError('browser output feature count violates the tool contract')
         metadata = artifact.setdefault('metadata', {})
         if not isinstance(metadata, dict):
             raise ToolError('browser result metadata must be an object')
-        metadata['execution'] = {'implementation_id': CONTRACT['id'], 'engine_version': CONTRACT['version'],
-                                 'location': 'browser', 'validation': CONTRACT['publication'],
+        metadata['execution'] = {'implementation_id': contract['id'], 'engine_version': contract['version'],
+                                 'location': 'browser', 'validation': contract['publication'],
                                  'tool_version': registration.spec.version, 'sources': sources}
+        metadata['execution']['libraries'] = contract['libraries']
+        if 'asset' in contract:
+            metadata['execution']['engine_asset_sha256'] = contract['asset']['sha256']
         artifact_id, run_id, task_id = str(uuid4()), str(uuid4()), str(uuid4())
         record = RunRecord(id=run_id, status='succeeded', tool_id=request.tool_id, tool_version=registration.spec.version,
-                           implementation_id=CONTRACT['id'], artifact_id=artifact_id, created_at=now(),
+                           implementation_id=contract['id'], artifact_id=artifact_id, created_at=now(),
                            context=request.context, prompt=request.prompt, input=request.input, sources=sources)
         layer = LayerRecord(id=str(uuid4()), project_id=project.id,
                             name=request.output_name or registration.spec.name,

@@ -34,7 +34,7 @@ def test_recall_remote_sensing_multiple_steps_and_unknown_requests():
 
 def test_empty_query_bounds_stable_order_and_catalog_version():
     specs = list_tools()
-    full = search_tools(specs, ToolSearchInput(query='   '))
+    full = search_tools(specs, ToolSearchInput(query='   ', limit=100))
     assert [t['id'] for t in full['tools']] == [t.id for t in specs]
     bounded = search_tools(specs, ToolSearchInput(query='遥感', limit=2))
     assert bounded['matching_count'] > 2 and bounded['truncated']

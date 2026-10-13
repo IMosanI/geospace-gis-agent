@@ -1,7 +1,7 @@
-import { browserContract, supportsBrowser } from './contract.mjs';
+import { contractFor, sourceSlots, supportsBrowser } from './contract.mjs';
 export function prepareBrowserJob(tool, input, project, contents, name, requestKey) {
   if (!supportsBrowser(tool)) throw new Error('浏览器不支持此工具版本');
-  const slots = tool.id === 'vector.intersection' ? ['left', 'right'] : ['source'];
+  const engine = contractFor(tool), slots = sourceSlots(tool);
   const sources = {}, collections = {};
   for (const slot of slots) {
     const ref = input[slot] || (slot === 'source' && input.dataset_id ? { kind: 'dataset', id: input.dataset_id } : null);
@@ -14,12 +14,12 @@ export function prepareBrowserJob(tool, input, project, contents, name, requestK
   return {
     project_id: project.id,
     computation: structuredClone({ tool_id: tool.id, tool_version: tool.version, input, collections }),
-    publication: { request: { request_key: requestKey, tool_id: tool.id, implementation_id: browserContract.id, input: structuredClone(input), output_name: name.trim() },
-      tool_version: tool.version, engine_version: browserContract.version, sources },
+    publication: { request: { request_key: requestKey, tool_id: tool.id, implementation_id: engine.id, input: structuredClone(input), output_name: name.trim() },
+      tool_version: tool.version, engine_version: engine.version, sources },
   };
 }
 export function draftIdentity(tool, input, project, name) {
-  const refs = tool.id === 'vector.intersection' ? [input.left, input.right] : [input.source || { kind: 'dataset', id: input.dataset_id }];
+  const refs = sourceSlots(tool).map(slot => input[slot] || (slot === 'source' ? {kind:'dataset',id:input.dataset_id} : null));
   return JSON.stringify([tool.id, tool.version, input, project.id, name, project.layers.filter(layer => refs.some(ref => ref?.kind === layer.resource.kind && ref?.id === layer.resource.id)).map(layer => [layer.id, layer.resource])]);
 }
 export function downloadBrowserResult(result, name) {

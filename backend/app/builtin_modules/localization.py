@@ -4,6 +4,12 @@ from ..schemas import ToolLocalization
 
 # Input/output semantics stay in each provider; these are names and retrieval hints.
 LOCALIZATIONS = {
+    'vector.centroid': {'name': '要素质心', 'description': '逐要素计算二维平面质心，保留属性与标识。', 'aliases': ['质心', '中心点', 'centroid']},
+    'vector.convex_hull': {'name': '全局凸包', 'description': '为整个集合生成凸包多边形，需要非共线坐标。', 'aliases': ['凸包', 'convex hull']},
+    'vector.envelope': {'name': '全局外包矩形', 'description': '为整个集合生成沿坐标轴的外包矩形，需要正宽高。', 'aliases': ['外包矩形', '包络', '边界框', 'envelope', 'bbox']},
+    'vector.explode': {'name': '多部件拆分', 'description': '拆分多部件要素，保留属性、标识与多边形孔洞。', 'aliases': ['拆分', '多部件', '单部件', 'explode']},
+    'vector.dissolve': {'name': '多边形融合', 'description': '融合整个多边形集合，保留孔洞并清空属性。', 'aliases': ['融合', '合并', 'dissolve', 'union']},
+    'vector.difference': {'name': '多边形差集', 'description': '逐要素扣除融合后的掩膜区域，保留属性与标识。', 'aliases': ['差集', '擦除', 'difference', 'erase']},
     'db.status': {'name': '数据库连接状态', 'description': '查看当前工程连接是否需要重新启用。', 'aliases': ['数据库', '连接状态', 'postgis', 'database status']},
     'db.tables': {'name': '浏览空间表', 'description': '查看 PostGIS 空间表及几何类型和坐标系。', 'aliases': ['数据库', '空间表', '表目录', 'postgis', 'tables']},
     'db.table_info': {'name': '空间表信息', 'description': '查看字段、主键、行数和空间范围。', 'aliases': ['数据库', '空间表信息', '表字段', 'srid', 'postgis', 'table metadata']},

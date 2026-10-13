@@ -1,0 +1,276 @@
+{
+  "date": "2026-10-13",
+  "scope": "fixed synthetic cases and isolated DSH Web; not thesis observations",
+  "plugin_version": "0.1.20",
+  "service_version": "0.8.0",
+  "fixture_sha256": "bababd6ed450ef334ddba8843c16a89ba1fb883328d62c2644ec3ac75d096f1f",
+  "comparison": [
+    {
+      "case": "centroid_empty",
+      "tool_id": "vector.centroid",
+      "engine": "browser-jsts",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "convex_hull_empty",
+      "tool_id": "vector.convex_hull",
+      "engine": "browser-geolibre",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "envelope_empty",
+      "tool_id": "vector.envelope",
+      "engine": "browser-geolibre",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "explode_empty",
+      "tool_id": "vector.explode",
+      "engine": "browser-geolibre",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "dissolve_empty",
+      "tool_id": "vector.dissolve",
+      "engine": "browser-jsts",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "difference_empty",
+      "tool_id": "vector.difference",
+      "engine": "browser-jsts",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "centroid_holes_multipart",
+      "tool_id": "vector.centroid",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "centroid_points_lines",
+      "tool_id": "vector.centroid",
+      "engine": "browser-jsts",
+      "feature_count": 4,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "explode_holes_multipart",
+      "tool_id": "vector.explode",
+      "engine": "browser-geolibre",
+      "feature_count": 2,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "explode_points_lines",
+      "tool_id": "vector.explode",
+      "engine": "browser-geolibre",
+      "feature_count": 7,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "convex_hull_global_points",
+      "tool_id": "vector.convex_hull",
+      "engine": "browser-geolibre",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "convex_hull_holes_multipart",
+      "tool_id": "vector.convex_hull",
+      "engine": "browser-geolibre",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "envelope_global_points",
+      "tool_id": "vector.envelope",
+      "engine": "browser-geolibre",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "envelope_holes_multipart",
+      "tool_id": "vector.envelope",
+      "engine": "browser-geolibre",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "dissolve_holes_multipart",
+      "tool_id": "vector.dissolve",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "dissolve_overlapping_polygons",
+      "tool_id": "vector.dissolve",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "difference_overlapping_masks",
+      "tool_id": "vector.difference",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "difference_cover_all",
+      "tool_id": "vector.difference",
+      "engine": "browser-jsts",
+      "feature_count": 0,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "difference_empty_mask",
+      "tool_id": "vector.difference",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "difference_hole_mask",
+      "tool_id": "vector.difference",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    },
+    {
+      "case": "difference_creates_hole",
+      "tool_id": "vector.difference",
+      "engine": "browser-jsts",
+      "feature_count": 1,
+      "hausdorff_distance_degrees": 0.0,
+      "absolute_area_error_square_degrees": 0.0
+    }
+  ],
+  "isolated_web": {
+    "origin": "http://127.0.0.1:18770",
+    "gis_origin": "http://127.0.0.1:18769",
+    "qgis_available": {
+      "status": "optional_missing",
+      "execution_verified": false,
+      "message": "未配置 QGIS；可继续使用内置分析工具。"
+    },
+    "project_id": "5e72332a-10b6-4f32-b7e2-85036d2ca2e9",
+    "layer_count": 11,
+    "saved_operations": [
+      {
+        "name": "C6 WASM全局凸包",
+        "layer_id": "c232370b-bac0-4aec-bff0-187768cfc4a1",
+        "artifact_id": "1b3b4209-5280-4998-881a-2a7852bfe080",
+        "operation": "convex_hull",
+        "engine": "browser-geolibre",
+        "feature_count": 1,
+        "engine_asset_sha256": "7f39ace7fd3a76a83da366d0fca1a866bb7708070d6fbdb61411f9c2a2f84d63"
+      },
+      {
+        "name": "C6 WASM外包矩形",
+        "layer_id": "eb580302-c2f0-4198-a1a1-3105cde56dea",
+        "artifact_id": "c5fbaf0e-f727-4b2d-bf67-4e9de2c3f754",
+        "operation": "envelope",
+        "engine": "browser-geolibre",
+        "feature_count": 1,
+        "engine_asset_sha256": "7f39ace7fd3a76a83da366d0fca1a866bb7708070d6fbdb61411f9c2a2f84d63"
+      },
+      {
+        "name": "C6 WASM带孔多部件拆分",
+        "layer_id": "eebdf6a2-5702-41c0-8e6a-86a34542c165",
+        "artifact_id": "f140f2c3-c76f-4e23-b23b-71d0ec919228",
+        "operation": "explode",
+        "engine": "browser-geolibre",
+        "feature_count": 2,
+        "engine_asset_sha256": "7f39ace7fd3a76a83da366d0fca1a866bb7708070d6fbdb61411f9c2a2f84d63"
+      },
+      {
+        "name": "C6 浏览器要素质心",
+        "layer_id": "7acd57ed-eebf-464b-822e-ec674545fb34",
+        "artifact_id": "d1635eda-5a84-4ae4-959b-a52166101408",
+        "operation": "centroid",
+        "engine": "browser-jsts",
+        "feature_count": 2,
+        "engine_asset_sha256": null
+      },
+      {
+        "name": "C6 浏览器带孔融合",
+        "layer_id": "61aef4da-568d-46f7-8397-0ecbdcd75483",
+        "artifact_id": "ee9482de-c209-4534-aacd-3de2c2563e47",
+        "operation": "dissolve",
+        "engine": "browser-jsts",
+        "feature_count": 1,
+        "engine_asset_sha256": null
+      },
+      {
+        "name": "C6 浏览器多边形差集",
+        "layer_id": "d6c129c5-883c-4315-97a8-8848eacecae7",
+        "artifact_id": "654df704-3861-402c-b5ce-f2c1d8178639",
+        "operation": "difference",
+        "engine": "browser-jsts",
+        "feature_count": 1,
+        "engine_asset_sha256": null
+      }
+    ],
+    "download": {
+      "file": "C6 WASM带孔多部件拆分.geojson",
+      "bytes": 2516,
+      "hole_preserved": true,
+      "properties_preserved": true
+    },
+    "degenerate_hull": "rejected visibly without output",
+    "cancel_loading": "DOM/Worker tests; real small-data run completed before cancellation could be clicked"
+  },
+  "package": {
+    "file": "E:/geospace/releases/geospace-dsh-gis-0.1.20.tgz",
+    "bytes": 9135648,
+    "sha256": "29fb3b81902feaa104324ff89f56946a496f8e6bd5a3b186fb6a3c10bfc8779f",
+    "members_byte_verified": 7,
+    "wasm_bytes": 23802299,
+    "unpacked_host_route_status": 200
+  },
+  "tests": {
+    "backend_distinct_passed": 1250,
+    "backend_local_live_postgis_skipped": 15,
+    "backend_full_run_before_version_assertion_fix": {
+      "passed": 1249,
+      "failed_old_version_assertion": 1
+    },
+    "diagnostics_after_version_assertion_fix": 4,
+    "publication_targeted_passed": 52,
+    "plugin_passed": 262,
+    "legacy_web_passed": 73,
+    "builds": [
+      "DSH plugin",
+      "legacy Web"
+    ]
+  }
+}

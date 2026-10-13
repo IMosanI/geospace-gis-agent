@@ -1,0 +1,11 @@
+{
+  "id": "browser-geolibre", "version": "1.0.0", "location": "browser",
+  "libraries": {"geolibre-wasm": "1.5.9"},
+  "tools": {"vector.convex_hull": "1.0.0", "vector.envelope": "1.0.0", "vector.explode": "1.0.0"},
+  "slots": {"vector.convex_hull": ["source"], "vector.envelope": ["source"], "vector.explode": ["source"]},
+  "native_tools": {"vector.convex_hull": "minimum_convex_hull", "vector.envelope": "minimum_bounding_envelope", "vector.explode": "multipart_to_singlepart"},
+  "asset": {"file": "geolibre-cli-1.5.9.wasm", "route": "/api/geospace/engine", "bytes": 23802299, "sha256": "7f39ace7fd3a76a83da366d0fca1a866bb7708070d6fbdb61411f9c2a2f84d63"},
+  "limits": {"input_bytes": 8388608, "output_bytes": 8388608, "features": 10000, "vertices": 100000, "timeout_ms": 30000},
+  "crs_policy": "2D WGS84 planar input/output; global positive-area hull/envelope, topology-preserving explode",
+  "publication": "client_computed_structurally_validated"
+}
