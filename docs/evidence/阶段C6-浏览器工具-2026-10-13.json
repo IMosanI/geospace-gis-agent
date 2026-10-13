@@ -272,5 +272,28 @@
       "DSH plugin",
       "legacy Web"
     ]
-  }
+  },
+  "implementation_commit": "cc2e27c7a3e42b9c3ab335e336aff0f0fc4ea324",
+  "ci": {
+    "run_id": 38418648986,
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38418648986",
+    "jobs": {
+      "backend": "success",
+      "frontend": "success",
+      "dsh-plugin": "success"
+    },
+    "backend_full_passed": 1265,
+    "backend_skipped": 0,
+    "real_postgis": "enabled and tested"
+  },
+  "original_service": {
+    "origin": "http://127.0.0.1:18768",
+    "version": "0.8.0",
+    "ready": true,
+    "project_ids_preserved": 14,
+    "tool_count": 35,
+    "module_count": 10,
+    "windows_loopback_verified": true
+  },
+  "screenshot": "E:/geospace/releases/evidence/C6/dsh-web-browser-tools.png"
 }

@@ -142,4 +142,4 @@ PostGIS提交5c598d0已推送，CI37906832974三job成功。新增全量虚拟�
 
 ## 2026-10-13 C6浏览器矢量扩展
 
-方案提交eb6d4f9。实现新增六项逻辑工具及按需打包WASM引擎，目录35项/10模块，浏览器9项；DSH0.1.20/GIS0.8.0。21个真实引擎对照、六工具独立Web保存/复用/下载及孔洞保持通过。安装包9135648字节，SHA-256 29fb3b81902feaa104324ff89f56946a496f8e6bd5a3b186fb6a3c10bfc8779f；7成员与构建逐字节核对，解包Host路由验证通过。实现提交及CI结果将在推送后补记。
+方案提交eb6d4f9。实现新增六项逻辑工具及按需打包WASM引擎，目录35项/10模块，浏览器9项；DSH0.1.20/GIS0.8.0。21个真实引擎对照、六工具独立Web保存/复用/下载及孔洞保持通过。安装包9135648字节，SHA-256 29fb3b81902feaa104324ff89f56946a496f8e6bd5a3b186fb6a3c10bfc8779f；7成员与构建逐字节核对，解包Host路由验证通过。实现提交cc2e27c7a3e42b9c3ab335e336aff0f0fc4ea324已推送；[CI 38418648986](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38418648986) backend/frontend/dsh-plugin全部success，后端1265通过、0跳过（真实PostGIS启用）。原18768升级0.8.0，14工程ID保留，Windows loopback验证通过。
