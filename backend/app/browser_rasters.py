@@ -59,16 +59,14 @@ def registration_for(payload):
     return registration, data
 
 
-def bound_source(connection, repo, project_id, payload, data):
+def bound_source(connection, repo, project_id, payload, data, *, lease=None):
     project = repo._project(connection, project_id)
     binding = payload.sources['source']
-    layer = next((layer for layer in project.layers if layer.id == binding.layer_id), None)
-    if (layer is None or layer.resource != binding.resource or
-            (data.source.kind, data.source.id) != (layer.resource.kind, layer.resource.id)):
-        raise ToolError('browser raster source or version changed', 409)
-    repo.resource_info(binding.resource, metadata_only=True)
+    from .browser_tasks import bind_source, leased
+    task=leased(connection,repo,project_id,lease[0],lease[1]) if lease else None
+    bind_source(connection,repo,project,binding,data.source,task=task)
     descriptor, blob, origin = resolve_raster(repo.store, data.source)
-    return project, descriptor, blob, {**origin, 'resource_version': binding.resource.version, 'layer_id': layer.id}
+    return project, descriptor, blob, {**origin, 'resource_version': binding.resource.version, 'layer_id': binding.layer_id}
 
 
 def grid_for(descriptor):
@@ -95,10 +93,10 @@ def semantics(data, descriptor, tool_id):
             'calibrated_once': True, 'calibration': {'a_scale': a.scale, 'a_offset': a.offset, 'b_scale': b.scale, 'b_offset': b.offset}}
 
 
-def prepare(repo, project_id, payload):
+def prepare(repo, project_id, payload, *, lease=None):
     registration, data = registration_for(payload)
     with repo.store._connect() as connection:
-        _, descriptor, blob, _ = bound_source(connection, repo, project_id, payload, data)
+        _, descriptor, blob, _ = bound_source(connection, repo, project_id, payload, data, lease=lease)
     grid = grid_for(descriptor)
     try:
         registration.preflight(data, {'source': SourceState(descriptor)})
@@ -143,7 +141,7 @@ def single_ifd(blob):
         raise ToolError('invalid browser TIFF directory') from None
 
 
-def publish(repo, project_id, payload):
+def publish(repo, project_id, payload, *, lease=None):
     registration, data = registration_for(payload)
     fingerprint = version(payload.model_dump(mode='json'))
     try:
@@ -155,13 +153,18 @@ def publish(repo, project_id, payload):
     with repo.store._connect() as connection:
         connection.execute('BEGIN IMMEDIATE')
         project = repo._project(connection, project_id)
+        from .browser_tasks import guard_publication
+        if lease:
+            committed=guard_publication(connection,repo,project_id,payload,lease,fingerprint)
+            if committed:return committed
         previous = connection.execute('SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?', (project_id, payload.request.request_key)).fetchone()
-        if previous:
+        if previous and not lease:
             if previous[0] != fingerprint:
                 raise ToolError('request_key already belongs to different input', 409)
             return TaskRecord.model_validate_json(previous[1])
-        project, source, _, origin = bound_source(connection, repo, project_id, payload, data)
-        if len(project.layers) >= 100:
+        project, source, _, origin = bound_source(connection, repo, project_id, payload, data, lease=lease)
+        leased_task=repo._task(connection,project_id,lease[0]) if lease else None
+        if (leased_task is None or leased_task.publish_layer) and len(project.layers) >= 100:
             raise ToolError('project supports at most 100 layers', 413)
         grid = grid_for(source)
         try:
@@ -200,7 +203,7 @@ def publish(repo, project_id, payload):
             artifact = {'type': 'RasterResult', 'raster': descriptor.model_dump(mode='json'), 'metadata': metadata,
                         'preview': {'url': '/v1/rasters/' + descriptor.id + '/preview.png?band=1', 'bounds': list(descriptor.bounds)},
                         'download_url': '/v1/rasters/' + descriptor.id + '/download.tif'}
-            return save_browser_output(connection, repo, project, payload, registration, CONTRACT, fingerprint, artifact, [origin], raster=(descriptor, blob))
+            return save_browser_output(connection, repo, project, payload, registration, CONTRACT, fingerprint, artifact, [origin], raster=(descriptor, blob), lease=lease)
         except RasterioError:
             raise ToolError('invalid browser GeoTIFF output') from None
         except ValueError as error:

@@ -1,7 +1,7 @@
 export type Ref = { kind: 'dataset' | 'raster' | 'artifact'; id: string; version: string };
 export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number; raster?: any | null } };
 export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank'; crs: string; mode: '2d' | '3d'; bearing: number; pitch: number } };
-export type Task = { id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string }; updated_at: string };
+export type Task = { execution?:any;model_run_id?:string|null; id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string;input?:any }; updated_at: string };
 export type Tool = { id: string; version: string; name: string; description: string; input_schema: any; output_kind: string; localizations?: Record<string, { name: string; description: string; aliases: string[] }> };
 export type Content = { kind: 'vector' | 'raster'; descriptor: any; geojson?: any; preview_url?: string; bounds?: number[] };
 import { mapDownloadName } from './toolForm.mjs';
@@ -13,7 +13,7 @@ export async function api(method: string, path: string, body?: unknown, signal?:
   const reply = await response.json();
   if (!response.ok || reply.status >= 400) {
     const message = typeof reply.error === 'string' ? reply.error : typeof reply.data?.detail === 'string' ? reply.data.detail : 'GIS 请求失败，请检查服务与参数';
-    throw new Error(/^(fetch failed|Failed to fetch)$/i.test(message) ? 'GIS 服务暂时不可用，请检查服务连接后重试。' : message);
+    throw Object.assign(new Error(/^(fetch failed|Failed to fetch)$/i.test(message) ? 'GIS 服务暂时不可用，请检查服务连接后重试。' : message),{status:reply.status>=400?reply.status:response.status});
   }
   return reply.encoding === 'base64' ? reply : reply.data;
   }, signal, timeoutMs);

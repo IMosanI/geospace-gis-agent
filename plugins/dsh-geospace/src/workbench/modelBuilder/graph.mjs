@@ -1,3 +1,6 @@
+import {browserContracts, contractFor} from '../../processing/contract.mjs';
+export const modelBrowserEngine = tool => tool && typeof tool.version === 'string' ? contractFor(tool) : undefined;
+const validImplementation = node => node.implementation_id == null || node.implementation_id === '' || node.implementation_id === 'python' || browserContracts.some(engine => engine.id === node.implementation_id && Object.hasOwn(engine.tools, node.tool_id));
 const limit = 256 * 1024;
 const identifier = value => typeof value === "string" && /^[A-Za-z0-9-]{1,48}$/.test(value);
 const kinds = new Set(["input", "tool", "output"]);
@@ -77,6 +80,7 @@ export function graphIssues(graph, catalog = [], layerKinds = {}) {
     if (node.kind === "input" && !node.layer_id) report(node, "请选择输入图层");
     if (node.kind === "input" && node.layer_id && !layerKind(node.layer_id)) report(node, "输入图层类型未知或图层不存在");
     if (node.kind === "tool" && !tools.has(node.tool_id)) report(node, "未知工具");
+    if (node.kind === "tool" && (!validImplementation(node) || node.implementation_id && node.implementation_id !== 'python' && modelBrowserEngine(tools.get(node.tool_id))?.id !== node.implementation_id)) report(node, "此工具版本不支持所选执行位置");
     const ports = node.kind === "output" ? [{ name: "source", required: true }] : node.kind === "tool" ? tools.get(node.tool_id)?.ports || [] : [];
     for (const port of ports) {
       const value = node.parameters?.[port.name];
@@ -107,8 +111,10 @@ export function importGraph(source) {
   if (!plain(graph) || !own(graph, ["version", "name", "nodes", "edges"]) || graph.version !== 1 || !text(graph.name) || !graph.name.trim() || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges) || graph.nodes.length > 64 || graph.edges.length > 128) fail("模型结构或大小无效");
   const ids = new Set(), edgeIds = new Set();
   for (const node of graph.nodes) {
-    const allowed = ["id", "kind", "label", "position", ...(node?.kind === "input" ? ["layer_id"] : node?.kind === "tool" ? ["tool_id", "parameters"] : [])];
+    const allowed = ["id", "kind", "label", "position", ...(node?.kind === "input" ? ["layer_id"] : node?.kind === "tool" ? ["tool_id", "parameters", "implementation_id"] : [])];
     if (!plain(node) || !own(node, allowed) || !identifier(node.id) || ids.has(node.id) || !kinds.has(node.kind) || typeof node.label !== "string" || node.label.length > 200 || (node.layer_id !== undefined && node.layer_id !== null && !text(node.layer_id)) || (node.tool_id !== undefined && !text(node.tool_id)) || (node.parameters !== undefined && (!plain(node.parameters) || !safeJson(node.parameters)))) fail("节点结构无效");
+    if (node.kind === "tool" && !validImplementation(node)) fail("节点执行位置无效");
+    if (node.kind === "tool" && (node.implementation_id === "" || node.implementation_id === null)) delete node.implementation_id;
     if (node.position === undefined) node.position = { x: 0, y: 0 };
     if (!plain(node.position) || !own(node.position, ["x", "y"]) || !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y) || node.position.x < 0 || node.position.y < 0 || node.position.x > 20000 || node.position.y > 20000) fail("节点位置无效");
     ids.add(node.id);

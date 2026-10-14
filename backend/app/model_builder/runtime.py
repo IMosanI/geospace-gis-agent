@@ -73,7 +73,7 @@ def advance_run(models,c,run):
             if step.task_id:
                 task=repo._task(c,run.project_id,step.task_id)
                 if task.status=='succeeded' and task.artifact_id:allowed.add(('artifact',task.artifact_id))
-        task=repo._create_task_in(c,run.project_id,TaskCreate(request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name),model_run_id=run.id,model_artifacts=allowed)
+        task=repo._create_task_in(c,run.project_id,TaskCreate(request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name,implementation_id=node.implementation_id),model_run_id=run.id,model_artifacts=allowed)
         selected.task_id=task.id;selected.status=task.status;return
     upstream=next(edge.source for edge in run.graph.edges if edge.target==node.id and edge.target_port=='source')
     source=nodes[upstream];entry={'node_id':node.id,'name':node.label or run.graph.name}

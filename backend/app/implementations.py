@@ -32,4 +32,7 @@ def list_implementations():
                    "location": "gis-service", "input_form": "source_layer", "algorithm_id": "native:buffer",
                    "crs_policy": "regional_utm", "segments_per_quadrant": 32})
     if any(t.id=='qgis.run' for t in list_tools()):result.append({'id':'qgis','tool_id':'qgis.run','available':executable() is not None,'location':'gis-service','input_form':'installed_parameter_contract'})
+    from .browser_tasks import CONTRACTS
+    for engine in CONTRACTS:
+        result.extend({'id':engine['id'],'tool_id':tool_id,'available':True,'version':tool_version,'location':'browser','engine_version':engine['version'],'requires_workbench':True,'input_form':'project_resources'} for tool_id,tool_version in engine['tools'].items())
     return result

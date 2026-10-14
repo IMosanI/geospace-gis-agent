@@ -67,6 +67,7 @@ class TaskRunner:
                             self._terminate(process)
                             self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exceeded execution timeout")
                             del active[task_id]
+                    self.repository.recover_leases()
                     from .model_builder.runtime import advance_models
                     advance_models(self.models)
                     while len(active) < self.concurrency and not self._stop.is_set():

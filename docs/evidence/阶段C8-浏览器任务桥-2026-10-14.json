@@ -1,0 +1,152 @@
+{
+  "date": "2026-10-14",
+  "plugin_version": "0.1.22",
+  "service_version": "0.10.0",
+  "core_tools": 35,
+  "browser_tools": 11,
+  "tests": {
+    "backend_passed": 1333,
+    "backend_postgis": "real local database",
+    "browser_bridge_targeted_after_final_clear_error": 20,
+    "plugin_passed": 300
+  },
+  "browser": {
+    "project_id": "5e72332a-10b6-4f32-b7e2-85036d2ca2e9",
+    "project_layers": 25,
+    "model_runs": [
+      {
+        "id": "6f7aa10a-6943-457d-adf0-d74d159da66a",
+        "name": "C8 混合执行模型",
+        "status": "succeeded",
+        "outputs": [
+          {
+            "node_id": "output",
+            "name": "C8 混合模型最终成果",
+            "task_id": "f7f74d40-7476-4422-910c-004107b4f65c",
+            "artifact_id": "3c68f2f1-5597-48ad-951f-a655e76e6e9d",
+            "kind": "vector",
+            "layer_id": "9356002d-0390-4d7c-b855-36d0f52094fb"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "b96fc905-6fbf-46fb-b63c-ee25d0ceafc8",
+            "tool_id": "vector.centroid",
+            "implementation": "browser-jsts",
+            "location": "browser",
+            "source_layer_ids": [
+              "4ae0c25b-243d-4fc0-a10b-6af955e51850"
+            ],
+            "intermediate_not_published": true
+          },
+          {
+            "id": "1ecf3bed-a4e8-4969-9978-c823d1575698",
+            "tool_id": "vector.buffer",
+            "implementation": "python",
+            "location": "gis-service",
+            "source_layer_ids": [],
+            "intermediate_not_published": true
+          },
+          {
+            "id": "f7f74d40-7476-4422-910c-004107b4f65c",
+            "tool_id": "vector.envelope",
+            "implementation": "browser-geolibre",
+            "location": "browser",
+            "source_layer_ids": [
+              null
+            ],
+            "intermediate_not_published": true
+          }
+        ]
+      },
+      {
+        "id": "cb2aa6fc-7eab-41bc-a106-33e672390323",
+        "name": "C8 栅格中间成果模型",
+        "status": "succeeded",
+        "outputs": [
+          {
+            "node_id": "output",
+            "name": "C8 栅格模型最终成果",
+            "task_id": "517a971b-9817-45d2-96b6-d74aa1a456a0",
+            "artifact_id": "fcf369bc-3d65-4d4d-99d1-0716db9fd0b1",
+            "kind": "raster",
+            "layer_id": "77a0e540-df7d-4745-b952-736f3e1c4e45"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "aee7e1b9-0018-4c6c-bf55-98ee80e5bd08",
+            "tool_id": "insar.normalize",
+            "implementation": "browser-raster",
+            "location": "browser",
+            "source_layer_ids": [
+              "ab7370ef-186d-4d2e-9f00-e42a06801d18"
+            ],
+            "intermediate_not_published": true
+          },
+          {
+            "id": "517a971b-9817-45d2-96b6-d74aa1a456a0",
+            "tool_id": "insar.normalize",
+            "implementation": "browser-raster",
+            "location": "browser",
+            "source_layer_ids": [
+              null
+            ],
+            "intermediate_not_published": true
+          }
+        ],
+        "verified_raster": {
+          "pixels": [
+            -3.0,
+            3.0,
+            null,
+            -1.0,
+            -41.0,
+            59.0
+          ],
+          "unit": "mm/year",
+          "valid_count": 5
+        }
+      }
+    ],
+    "host_tool_submissions": [
+      {
+        "id": "0b73dcdf-dd9c-4e0a-90a8-15a55286e046",
+        "output_name": "C8 助手工具提交外包矩形",
+        "initial_status": "queued",
+        "workbench_confirmation": true
+      },
+      {
+        "id": "1a60a9ee-8b2d-4f47-b5e6-64508578e4d8",
+        "output_name": "C8 助手工具提交NDVI",
+        "initial_status": "queued",
+        "workbench_confirmation": true
+      }
+    ],
+    "fallback": {
+      "task_id_preserved": true,
+      "id": "39cfb8af-010a-40bf-98ff-3c12eaaa8f37",
+      "browser_budget_exceeded_then_queued": true,
+      "explicit_switch_to_service": true,
+      "status": "succeeded",
+      "implementation": "python",
+      "source_pixels": 262656
+    }
+  },
+  "natural_language_llm_tested": false,
+  "desktop_installation_tested": false,
+  "physical_mobile_tested": false,
+  "original_service": {
+    "port": 18768,
+    "version": "0.10.0",
+    "project_ids_preserved": true,
+    "project_count": 14,
+    "windows_loopback_ready": true
+  },
+  "package": {
+    "file": "E:/geospace/releases/geospace-dsh-gis-0.1.22.tgz",
+    "bytes": 9146973,
+    "sha256": "b3c11ca824de6545e4c4466dfb7f2b647aca20a0a40ae205d73639dc7fe58f11",
+    "members_byte_verified": 7
+  }
+}

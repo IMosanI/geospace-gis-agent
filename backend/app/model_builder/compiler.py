@@ -48,6 +48,10 @@ def compile_model(repo, project_id, graph):
             reg = get_registration(node.tool_id)
             if reg is None or reg.provider == 'postgis' or node.tool_id == 'qgis.run':
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
+            from ..browser_tasks import engine_for
+            engine=engine_for(node.tool_id,node.implementation_id)
+            if engine is None and node.implementation_id not in (None,'python'):
+                raise GraphError('模型工具执行实现不可用',node.id)
             types[node.id] = output_type(reg.spec.output_kind)
             versions[node.id] = reg.spec.version
             for slot in reg.reference_slots:

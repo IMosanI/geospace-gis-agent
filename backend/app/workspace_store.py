@@ -51,6 +51,7 @@ class WorkspaceStore:
                     project_id TEXT NOT NULL REFERENCES gis_projects(id), request_key TEXT NOT NULL,
                     request_hash TEXT NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(project_id,request_key)
                 );
+                CREATE TABLE IF NOT EXISTS gis_browser_receipts(task_id TEXT PRIMARY KEY REFERENCES gis_tasks(id),lease_token TEXT NOT NULL,fingerprint TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS gis_tasks_queue ON gis_tasks(status,project_id);
                 CREATE TABLE IF NOT EXISTS gis_task_events (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -324,7 +325,10 @@ class WorkspaceStore:
             raise ToolError("unknown tool_id", 404)
         data = registration.model.model_validate(request.input)
         from .implementations import choose
-        choose(request.tool_id, request.implementation_id, registration.handler, data)
+        from .browser_tasks import freeze_execution
+        execution = freeze_execution(self, c, project, request, data, registration, model_artifacts=model_artifacts)
+        if execution is None:
+            choose(request.tool_id, request.implementation_id, registration.handler, data)
         # Layer/resource membership is explicit, never inferred from another project.
         allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
         allowed.update(model_artifacts)
@@ -336,7 +340,7 @@ class WorkspaceStore:
         dataset_id = getattr(data, "dataset_id", None)
         if dataset_id is not None and ("dataset", dataset_id) not in allowed:
             raise ToolError("input dataset must belong to this project", 422)
-        task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=model_run_id is None)
+        task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=model_run_id is None, execution=execution)
         c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
         self._save_task(c, task, "accepted")
         return task
@@ -366,7 +370,7 @@ class WorkspaceStore:
                 self._save_task(c, task, "user requested cancellation")
         return task
 
-    def claim_task(self, lease_seconds=30):
+    def recover_leases(self):
         current = now().timestamp()
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -374,8 +378,14 @@ class WorkspaceStore:
             for row in stale:
                 task = TaskRecord.model_validate_json(row[0])
                 task.status = "cancelled" if task.status == "cancelling" else "queued"
-                self._save_task(c, task, "expired worker lease; retrying validated GIS computation" if task.status == "queued" else "cancelled after interrupted worker")
-            row = c.execute("SELECT record FROM gis_tasks WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
+                self._save_task(c, task, "expired execution lease; retrying validated GIS computation" if task.status == "queued" else "cancelled after interrupted worker")
+
+    def claim_task(self, lease_seconds=30):
+        self.recover_leases()
+        current = now().timestamp()
+        with self.store._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT record FROM gis_tasks WHERE status='queued' AND COALESCE(json_extract(record,'$.execution.location'),'gis-service')!='browser' ORDER BY rowid LIMIT 1").fetchone()
             if row is None:
                 return None
             task = TaskRecord.model_validate_json(row[0])
@@ -424,6 +434,11 @@ class TaskOutputStore(Store):
             if record.status=='succeeded' and artifact.get('type')=='MapLayout':
                 project=self.repository._project(c,self.project_id)
                 artifact.setdefault('metadata',{}).update(project_id=project.id,project_name=project.name,task_id=self.task_id)
+            if task.execution:
+                from .browser_tasks import validate_task_sources
+                validate_task_sources(c,self.repository,task)
+                if task.execution.get('fallback_from'):
+                    artifact.setdefault('metadata',{})['execution']={**task.execution,'validation':'service_recomputed'}
             self._save_run_in(c, record, artifact, media_type, raster=raster, assets=assets)
             task.run_id, task.artifact_id, task.error = record.id, record.artifact_id, record.error
             task.status = record.status

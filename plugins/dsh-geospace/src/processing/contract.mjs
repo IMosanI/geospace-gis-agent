@@ -5,13 +5,13 @@ export const browserContract = contract;
 export const wasmContract = wasm;
 export const rasterContract = raster;
 export const browserContracts = [contract, wasm, raster];
-export function contractFor(tool) { return browserContracts.find(engine => engine.tools[tool?.id] === tool?.version); }
+export function contractFor(tool) { return typeof tool?.version === 'string' ? browserContracts.find(engine => engine.tools[tool?.id] === tool?.version) : undefined; }
 export function sourceSlots(tool) { return browserContracts.find(engine => Object.hasOwn(engine.tools, tool.id))?.slots[tool.id] || []; }
 export function supportsBrowser(tool) {
   return Boolean(contractFor(tool));
 }
 export function engineOptions(tool, serviceImplementations = []) {
-  const options = serviceImplementations.map(item => ({ ...item, label: item.id === 'python' ? 'GIS 服务' : item.id === 'qgis' ? 'QGIS 服务' : item.id }));
+  const options = serviceImplementations.filter(item=>item.location!=='browser').map(item => ({ ...item, label: item.id === 'python' ? 'GIS 服务' : item.id === 'qgis' ? 'QGIS 服务' : item.id }));
   const engine = contractFor(tool);
   if (engine) options.unshift({ id: engine.id, available: true, label: engine.id === wasm.id ? '浏览器 · WASM' : '浏览器 · 无需 QGIS', location: 'browser' });
   return options;

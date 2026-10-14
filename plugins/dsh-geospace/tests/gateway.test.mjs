@@ -63,3 +63,10 @@ test('raster input and publication expose only exact bounded project POST routes
   for(const call of [{path},{method:'POST',path:path+'/extra',body:{}},{method:'POST',path:path+'?revision=1',body:{}}])assert.throws(()=>validateCall(call));
  }
 });
+
+test('browser bridge forwards only exact task POST actions',()=>{
+ for(const action of ['claim','input','heartbeat','release','result','fallback']){
+  const path='/v1/projects/p/tasks/t/browser/'+action;assert.equal(validateCall({method:'POST',path,body:{}}).path,path);
+  for(const call of [{path},{method:'POST',path:path+'/extra',body:{}},{method:'POST',path:path+'?token=x',body:{}}])assert.throws(()=>validateCall(call));
+ }
+});

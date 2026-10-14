@@ -23,7 +23,7 @@ router = APIRouter(prefix='/v1/projects', tags=['Browser GIS results'])
 
 
 class SourceBinding(StrictModel):
-    layer_id: Identifier
+    layer_id: Identifier | None = None
     resource: ResourceRef
 
 
@@ -59,7 +59,7 @@ def bounded(collection, budget, *, output=False, contract=CONTRACT):
                 raise ToolError('browser vertex budget exceeded', 413)
 
 
-def publish(repo, project_id, payload):
+def publish(repo, project_id, payload, *, lease=None):
     request = payload.request
     registration = get_registration(request.tool_id)
     contract = CONTRACTS.get(request.implementation_id)
@@ -78,27 +78,27 @@ def publish(repo, project_id, payload):
     with repo.store._connect() as connection:
         connection.execute('BEGIN IMMEDIATE')
         project = repo._project(connection, project_id)
+        from .browser_tasks import guard_publication, bind_source
+        if lease:
+            committed=guard_publication(connection,repo,project_id,payload,lease,fingerprint)
+            if committed:return committed
         previous = connection.execute('SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?',
                                       (project_id, request.request_key)).fetchone()
-        if previous:
+        if previous and not lease:
             if previous[0] != fingerprint:
                 raise ToolError('request_key already belongs to different input', 409)
             return TaskRecord.model_validate_json(previous[1])
-        if len(project.layers) >= 100:
+        leased_task=repo._task(connection,project_id,lease[0]) if lease else None
+        if (leased_task is None or leased_task.publish_layer) and len(project.layers) >= 100:
             raise ToolError('project supports at most 100 layers', 413)
         sources, bodies, descriptors = [], {}, {}
         budget = [0]
         for slot, ref in refs.items():
             binding = payload.sources[slot]
-            layer = next((layer for layer in project.layers if layer.id == binding.layer_id), None)
-            if layer is None:
-                raise ToolError('browser source layer is not in this project', 409)
-            if layer.resource != binding.resource or (ref.kind, ref.id) != (layer.resource.kind, layer.resource.id):
-                raise ToolError('browser source layer or resource version changed', 409)
-            repo.resource_info(binding.resource, metadata_only=True)
+            bind_source(connection,repo,project,binding,ref,task=leased_task)
             descriptor, body, origin = resolve_source(repo.store, ref)
             bounded(body, budget, contract=contract)
-            sources.append({**origin, 'resource_version': binding.resource.version, 'layer_id': layer.id})
+            sources.append({**origin, 'resource_version': binding.resource.version, 'layer_id': binding.layer_id})
             bodies[slot], descriptors[slot] = body, descriptor
         if len(canonical(bodies).encode()) > contract['limits']['input_bytes']:
             raise ToolError('browser total input exceeds 8 MiB', 413)
@@ -148,11 +148,11 @@ def publish(repo, project_id, payload):
             if (request.tool_id == 'vector.difference' and count > expected or
                     request.tool_id != 'vector.difference' and count != expected):
                 raise ToolError('browser output feature count violates the tool contract')
-        task = save_browser_output(connection, repo, project, payload, registration, contract, fingerprint, artifact, sources)
+        task = save_browser_output(connection, repo, project, payload, registration, contract, fingerprint, artifact, sources, lease=lease)
     return task
 
 
-def save_browser_output(connection, repo, project, payload, registration, contract, fingerprint, artifact, sources, *, raster=None):
+def save_browser_output(connection, repo, project, payload, registration, contract, fingerprint, artifact, sources, *, raster=None, lease=None):
     request = payload.request
     metadata = artifact.setdefault('metadata', {})
     if not isinstance(metadata, dict):
@@ -170,14 +170,23 @@ def save_browser_output(connection, repo, project, payload, registration, contra
     layer = LayerRecord(id=str(uuid4()), project_id=project.id,
                         name=request.output_name or registration.spec.name,
                         resource=ResourceRef(kind='artifact', id=artifact_id, version=version(artifact)), created_at=now())
-    task = TaskRecord(id=task_id, project_id=project.id, request=request, status='succeeded',
-                      created_at=now(), updated_at=now(), attempt=1, run_id=run_id,
-                      artifact_id=artifact_id, output_layer_id=layer.id)
+    if lease:
+        task=repo._task(connection,project.id,lease[0])
+        task.status='succeeded';task.run_id=run_id;task.artifact_id=artifact_id;task.error=None
+        task.output_layer_id=layer.id if task.publish_layer else None
+    else:
+        task = TaskRecord(id=task_id, project_id=project.id, request=request, status='succeeded',
+                          created_at=now(), updated_at=now(), attempt=1, run_id=run_id,
+                          artifact_id=artifact_id, output_layer_id=layer.id)
     repo.store._save_run_in(connection, record, artifact, registration.spec.output_media_type, raster=raster)
-    connection.execute('INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)',
-                       (task.id, project.id, request.request_key, fingerprint, task.status, task.model_dump_json()))
-    project.layers.append(layer)
-    repo._save_project(connection, project)
+    if lease:
+        connection.execute('INSERT INTO gis_browser_receipts VALUES (?,?,?)',(task.id,lease[1],fingerprint))
+    else:
+        connection.execute('INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)',
+                           (task.id, project.id, request.request_key, fingerprint, task.status, task.model_dump_json()))
+    if task.publish_layer:
+        project.layers.append(layer)
+        repo._save_project(connection, project)
     repo._save_task(connection, task, 'browser result structurally validated and published; not server-recomputed')
     return task
 

@@ -128,8 +128,10 @@ def test_source_style_changes_do_not_invalidate_immutable_data_version(setup):
     assert client.post(f'/v1/projects/{project.id}/browser-results', json=payload).status_code == 201
 
 
-def test_browser_engine_not_accepted_by_service_worker_entry(setup):
+def test_browser_task_is_accepted_but_service_worker_cannot_claim_it(setup):
     repo, project, payload, client = setup
     response = client.post(f'/v1/projects/{project.id}/tasks', json=payload['request'])
-    assert response.status_code == 422
-    assert counts(repo) == (0, 0, 0, 0)
+    assert response.status_code == 202
+    assert response.json()["execution"]["location"] == "browser"
+    assert repo.claim_task() is None
+    assert counts(repo) == (1, 0, 0, 1)

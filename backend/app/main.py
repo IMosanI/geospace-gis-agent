@@ -399,3 +399,6 @@ def create_plan(request:PlanRequest,store:Store=Depends(get_store)):
 @app.get('/v1/plans')
 def plans(store:Store=Depends(get_store)):
     return {'plans':store.list_plans()}
+
+from .browser_tasks import router as browser_tasks_router
+app.include_router(browser_tasks_router)

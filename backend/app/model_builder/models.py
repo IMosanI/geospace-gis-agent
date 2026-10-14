@@ -22,6 +22,7 @@ class InputNode(NodeBase):
     layer_id: str | None = Field(default=None, max_length=128)
 
 class ToolNode(NodeBase):
+    implementation_id: str | None = Field(default=None, max_length=128)
     kind: Literal['tool']
     tool_id: str = Field(min_length=1, max_length=128)
     parameters: dict[str, Any] = Field(default_factory=dict)
