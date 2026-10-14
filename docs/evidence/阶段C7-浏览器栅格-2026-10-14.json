@@ -920,5 +920,15 @@
     "verdict": "Go",
     "blockers": 0,
     "scope": "read-only C7 raster contracts, lifecycle, budgets and publication"
+  },
+  "ci": {
+    "run_id": 38515436347,
+    "head_sha": "f72c272e58e0091e913edfbf239542dd69f4b7ba",
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38515436347",
+    "jobs": {
+      "backend": "success",
+      "frontend": "success",
+      "dsh-plugin": "success"
+    }
   }
 }
