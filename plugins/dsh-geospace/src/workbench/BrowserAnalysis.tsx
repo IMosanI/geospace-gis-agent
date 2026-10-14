@@ -7,8 +7,9 @@ import { executeInWorker } from '../processing/executor.mjs';
 import { executeWasmInWorker } from '../processing/wasm-executor.mjs';
 import { prepareBrowserJob, draftIdentity, downloadBrowserResult } from '../processing/job.mjs';
 import { api, type Tool, type Project, type Content } from './api';
+import { RasterBrowserAnalysis } from './RasterBrowserAnalysis';
 
-export function BrowserAnalysis({ tool, input, project, contents, name, validation, onBusy, onAccepted }: {
+function VectorBrowserAnalysis({ tool, input, project, contents, name, validation, onBusy, onAccepted }: {
   tool: Tool; input: Record<string, any>; project: Project; contents: Record<string, Content>; name: string; validation: string;
   onBusy: (busy: boolean) => void; onAccepted: () => void;
 }) {
@@ -66,4 +67,7 @@ export function BrowserAnalysis({ tool, input, project, contents, name, validati
       {['loading','calculating'].includes(phase) ? <button onClick={() => operation.current?.abort()}>取消计算</button> : <button className="gs-primary" onClick={calculate} disabled={Boolean(validation) || !name.trim() || phase === 'saving'}>{completed ? '重新计算' : '运行分析'}</button>}
     </footer>
   </div>;
+}
+export function BrowserAnalysis(props: React.ComponentProps<typeof VectorBrowserAnalysis>) {
+  return contractFor(props.tool)?.kind === 'raster' ? <RasterBrowserAnalysis {...props}/> : <VectorBrowserAnalysis {...props}/>;
 }

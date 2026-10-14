@@ -1,0 +1,1349 @@
+{
+  "schema_version": "1.0.0",
+  "cases": [
+    {
+      "name": "ndvi",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000001"
+          },
+          "index": "NDVI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000001",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "version": "sha256:9cdcaba2cd2e459e178cc877c55872a22618e1bf063c2e94f1648e8f170664fa"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAIEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAABBA",
+            "valid_base64": "AQEBAQAB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAgQAAAAAAAAAAAAAAAAAAACEAAAAAAAADwPwAAAAAAAABA",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.6000000238418579,
+          -0.6000000238418579,
+          null,
+          0.0,
+          null,
+          0.3333333432674408
+        ],
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 0,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -0.6,
+          "maximum": 0.6,
+          "mean": 0.08333333333333333
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "ndwi",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000002"
+          },
+          "index": "NDWI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000002",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000002",
+            "version": "sha256:9cdcaba2cd2e459e178cc877c55872a22618e1bf063c2e94f1648e8f170664fa"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAIEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAABBA",
+            "valid_base64": "AQEBAQAB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAgQAAAAAAAAAAAAAAAAAAACEAAAAAAAADwPwAAAAAAAABA",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDWI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "green",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.6000000238418579,
+          -0.6000000238418579,
+          null,
+          0.0,
+          null,
+          0.3333333432674408
+        ],
+        "metadata": {
+          "index": "NDWI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "green",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 0,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -0.6,
+          "maximum": 0.6,
+          "mean": 0.08333333333333333
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "ndbi",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000003"
+          },
+          "index": "NDBI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000003",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "version": "sha256:9cdcaba2cd2e459e178cc877c55872a22618e1bf063c2e94f1648e8f170664fa"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAIEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAABBA",
+            "valid_base64": "AQEBAQAB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAgQAAAAAAAAAAAAAAAAAAACEAAAAAAAADwPwAAAAAAAABA",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDBI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "SWIR",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.6000000238418579,
+          -0.6000000238418579,
+          null,
+          0.0,
+          null,
+          0.3333333432674408
+        ],
+        "metadata": {
+          "index": "NDBI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "SWIR",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 0,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -0.6,
+          "maximum": 0.6,
+          "mean": 0.08333333333333333
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "negative_mask",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000004"
+          },
+          "index": "NDVI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000004",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000004",
+            "version": "sha256:9a24ca445ae93375c71071391b6f58195126660d891305532c6e151dfae60a25"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAAwAAAAAAAAADAAAAAAAAA8D8AAAAAAAAAAAAAAAAAABRA",
+            "valid_base64": "AQEBAQEB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAA8L8AAAAAAADwPwAAAAAAAPC/AAAAAAAA8L8AAAAAAAAAAAAAAAAAAPA/",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          0.6666666865348816
+        ],
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 4,
+          "clipped_count": 0,
+          "excluded_count": 5,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 1,
+          "minimum": 0.6666666666666666,
+          "maximum": 0.6666666666666666,
+          "mean": 0.6666666666666666
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "negative_allow_clipped",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "index": "NDVI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "allow_clipped"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000005",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "version": "sha256:9a24ca445ae93375c71071391b6f58195126660d891305532c6e151dfae60a25"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAAwAAAAAAAAADAAAAAAAAA8D8AAAAAAAAAAAAAAAAAABRA",
+            "valid_base64": "AQEBAQEB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAA8L8AAAAAAADwPwAAAAAAAPC/AAAAAAAA8L8AAAAAAAAAAAAAAAAAAPA/",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "allow_clipped",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          1.0,
+          1.0,
+          0.3333333432674408,
+          null,
+          null,
+          0.6666666865348816
+        ],
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "allow_clipped",
+          "negative_pixel_count": 4,
+          "clipped_count": 2,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": 0.3333333333333333,
+          "maximum": 1.0,
+          "mean": 0.75
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "calibrated_once",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000006"
+          },
+          "index": "NDVI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000006",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000006",
+            "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "ZmZmZmZm/j+amZmZmZm5vwAAAAAAAAAAAAAAAAAAAACamZmZmZm5P5uZmZmZmck/",
+            "valid_base64": "AQEAAQEB"
+          },
+          {
+            "index": 2,
+            "values_base64": "zczMzMzM9D8AAAAAAADgP2ZmZmZmZuY/zszMzMzM7D+amZmZmZnxP83MzMzMzPQ/",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 0.1,
+            "a_offset": -0.1,
+            "b_scale": 0.2,
+            "b_offset": 0.3
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.1875,
+          null,
+          null,
+          -1.0,
+          -0.8333333134651184,
+          -0.7333333492279053
+        ],
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 1,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 0.1,
+            "a_offset": -0.1,
+            "b_scale": 0.2,
+            "b_offset": 0.3
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -1.0,
+          "maximum": 0.18749999999999994,
+          "mean": -0.5947916666666666
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "internal_mask",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000007"
+          },
+          "index": "NDVI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000007",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "version": "sha256:a280b21fdea4b79ab2bf233f4243ac094e6d1b7259fb4faf4dcf693570383dda"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAIEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAgIfDwAAAAAAAAAAA",
+            "valid_base64": "AQABAQEA"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAADwPwAAAAAAAAAA",
+            "valid_base64": "AQABAQEA"
+          }
+        ],
+        "semantics": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.6000000238418579,
+          null,
+          null,
+          0.0,
+          null,
+          null
+        ],
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 1,
+          "clipped_count": 0,
+          "excluded_count": 4,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 2,
+          "minimum": 0.0,
+          "maximum": 0.6,
+          "mean": 0.3
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "all_nodata",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000008"
+          },
+          "index": "NDVI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000008",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000008",
+            "version": "sha256:3a124d274a9349a518fd0eeb5e8d26c93feae445ff16f57bb5c834b22315d585"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "valid_base64": "AAAAAAAA"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "valid_base64": "AAAAAAAA"
+          }
+        ],
+        "semantics": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 0,
+          "clipped_count": 0,
+          "excluded_count": 6,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 0,
+          "minimum": null,
+          "maximum": null,
+          "mean": null
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "projected_3857",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000009"
+          },
+          "index": "NDBI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000009",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000009",
+            "version": "sha256:6c2b461760247c11ce55e541669a7d6fc0007ecd09f58249ac46b14d64578ccd"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:3857",
+          "epsg": 3857,
+          "projected": true,
+          "transform": [
+            30.0,
+            0.0,
+            420000.0,
+            0.0,
+            -30.0,
+            2600000.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAIEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAABBA",
+            "valid_base64": "AQEBAQAB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAgQAAAAAAAAAAAAAAAAAAACEAAAAAAAADwPwAAAAAAAABA",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "NDBI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "SWIR",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.6000000238418579,
+          -0.6000000238418579,
+          null,
+          0.0,
+          null,
+          0.3333333432674408
+        ],
+        "metadata": {
+          "index": "NDBI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "SWIR",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 0,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -0.6,
+          "maximum": 0.6,
+          "mean": 0.08333333333333333
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:3857",
+          "epsg": 3857,
+          "projected": true,
+          "transform": [
+            30.0,
+            0.0,
+            420000.0,
+            0.0,
+            -30.0,
+            2600000.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "velocity_m_away",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "insar.normalize",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000010"
+          },
+          "band": 1,
+          "quantity": "velocity",
+          "unit": "m/year",
+          "positive_direction": "away",
+          "reference": "synthetic stable reference"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000010",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000010",
+            "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "+n5qvHSTaD/6fmq8dJNovwAAAAAAAAAA/Knx0k1iUD/LoUW28/2kP2iR7Xw/Na6/",
+            "valid_base64": "AQEAAQEB"
+          }
+        ],
+        "semantics": {
+          "quantity": "velocity",
+          "input_unit": "m/year",
+          "output_unit": "mm/year",
+          "component": "LOS",
+          "input_positive_direction": "away",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+        }
+      },
+      "expected": {
+        "values": [
+          -3.0,
+          3.0,
+          null,
+          -1.0,
+          -41.0,
+          59.0
+        ],
+        "metadata": {
+          "quantity": "velocity",
+          "input_unit": "m/year",
+          "output_unit": "mm/year",
+          "component": "LOS",
+          "input_positive_direction": "away",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "displacement_mm_toward",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "insar.normalize",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000011"
+          },
+          "band": 1,
+          "quantity": "displacement",
+          "unit": "mm",
+          "positive_direction": "toward",
+          "reference": "synthetic stable reference"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000011",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000011",
+            "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "+n5qvHSTaD/6fmq8dJNovwAAAAAAAAAA/Knx0k1iUD/LoUW28/2kP2iR7Xw/Na6/",
+            "valid_base64": "AQEAAQEB"
+          }
+        ],
+        "semantics": {
+          "quantity": "displacement",
+          "input_unit": "mm",
+          "output_unit": "mm",
+          "component": "LOS",
+          "input_positive_direction": "toward",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+        }
+      },
+      "expected": {
+        "values": [
+          0.003000000026077032,
+          -0.003000000026077032,
+          null,
+          0.0010000000474974513,
+          0.04100000113248825,
+          -0.05900000035762787
+        ],
+        "metadata": {
+          "quantity": "displacement",
+          "input_unit": "mm",
+          "output_unit": "mm",
+          "component": "LOS",
+          "input_positive_direction": "toward",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "displacement_m_away",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "insar.normalize",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000012"
+          },
+          "band": 1,
+          "quantity": "displacement",
+          "unit": "m",
+          "positive_direction": "away",
+          "reference": "synthetic stable reference"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000012",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000012",
+            "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "+n5qvHSTaD/6fmq8dJNovwAAAAAAAAAA/Knx0k1iUD/LoUW28/2kP2iR7Xw/Na6/",
+            "valid_base64": "AQEAAQEB"
+          }
+        ],
+        "semantics": {
+          "quantity": "displacement",
+          "input_unit": "m",
+          "output_unit": "mm",
+          "component": "LOS",
+          "input_positive_direction": "away",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+        }
+      },
+      "expected": {
+        "values": [
+          -3.0,
+          3.0,
+          null,
+          -1.0,
+          -41.0,
+          59.0
+        ],
+        "metadata": {
+          "quantity": "displacement",
+          "input_unit": "m",
+          "output_unit": "mm",
+          "component": "LOS",
+          "input_positive_direction": "away",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    }
+  ]
+}

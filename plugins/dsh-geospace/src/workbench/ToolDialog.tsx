@@ -5,6 +5,7 @@ import { api, toolName, toolDescription } from './api';
 import { CartographyDialog } from './CartographyDialog';
 import { BrowserAnalysis } from './BrowserAnalysis';
 import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
+import { rasterParameterError, browserRasterSourceError } from '../processing/raster-job.mjs';
 import { formKind, initialScalarValue, parseIntegerList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from './toolForm.mjs';
 
 const labels: Record<string, string> = {
@@ -55,7 +56,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         if (layer) initial[key] = key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id };
       } else if (kind !== 'unsupported') {
         const value = initialScalarValue(key, raw, node, schema.required?.includes(key));
-        if (value !== undefined) initial[key] = value;
+        if (value !== undefined && !(tool.id.startsWith('insar.') && ['unit','quantity','positive_direction'].includes(key))) initial[key] = value;
       }
     }
     if (tool.id === 'vector.buffer') { initial.distance = 1000; initial.unit = 'm'; }
@@ -83,7 +84,8 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     setValues(v => { const next = tool.id === 'vector.query' ? queryFieldValues(v, undefined) : { ...v }; delete next.source; delete next.dataset_id; if (tool.id === 'raster.clip') delete next.bbox; return next; });
   }, [tool.id, values.source?.kind, values.source?.id, values.dataset_id, sourceValid]);
   const listError = Object.entries(listDrafts).map(([key, draft]) => parseIntegerList(draft, resolveInput(schema, schema.properties[key]).maxItems).error).find(Boolean);
-  const validation = listError || validateForm(schema, values, tool.id, queryFields, availableReferences);
+  const rasterEngine = contractFor(tool)?.kind === 'raster';
+  const validation = listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const engines = engineOptions(tool, implementations);
   function change(key: string, value: any, keepEmpty = false) {
     setValues(v => {
@@ -129,7 +131,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         if (key === 'elevation_unit') return <React.Fragment key={key}><label><span>{label} *</span><select value={values[key] ?? ''} onChange={e => change(key, e.target.value || undefined)}><option value="">请选择高程单位</option>{node.enum.map((value: string) => <option key={value} value={value}>{optionLabels[value] || value}</option>)}</select></label><div className="gs-muted">源波段声明单位：{selectedContent?.descriptor?.bands?.find((band: any) => band.index === (values.band || 1))?.unit || '未声明，请核对数据来源'}</div></React.Fragment>;
         const reference = kind === 'reference';
         const choices = reference ? compatible(node, key) : key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : [];
-        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">默认</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabels[String(v)] || String(v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? 'text' : 'number'} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}</label>;
+        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabels[String(v)] || String(v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? 'text' : 'number'} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}</label>;
       })}
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
     </fieldset>

@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.20.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.21.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -143,3 +143,8 @@ WASM二进制随插件打包，首次使用通过DSH已认证连接加载约24 M
 安装本包后需GIS服务0.8.0，完全退出DSH（包括托盘）再打开，以加载Host内置引擎资源接口。已有C5工程与三工具协议兼容。保存仍需GIS服务；暂存成果先计算、可下载，再显式保存。主助手与模型暂时在GIS服务执行，浏览器栅格和纯离线工程尚未接入。
 
 上游清单1065项不等于本项目已开放工具数。针对质心、退化凸包和孔洞融合的语义差异，只开放上述已核对映射。构建会检查二进制大小与SHA-256，许可证见THIRD_PARTY_NOTICES.md。开发核对可执行node scripts/probe-operations.mjs，输出21组固定合成输入的真实浏览器引擎结果。
+
+
+## 0.1.21 浏览器栅格分析
+
+统一目录35项，浏览器可执行11项。归一化光谱指数支持NDVI/NDWI/NDBI的明确波段选择；InSAR规范化要求明确形变量类型、单位、参考基准和LOS方向。读取完整分辨率真实波段、原始有效掩膜与一次标定后的有界像元，浏览器Worker计算并输出可直接下载的Float32 GeoTIFF。首次读取和保存需要GIS服务0.9.0，已加载的同版本输入可复用，不需要QGIS。最多262,144像元、2个选中波段、标准北向EPSG网格；超限可裁剪或切换GIS服务。保存按源版本和网格校验，并原子记录成果、任务、来源。主助手与模型仍在GIS服务执行，纯离线工程尚未接入。安装后完全退出DSH（包括托盘）再打开。

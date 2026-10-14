@@ -41,6 +41,8 @@ app.include_router(project_sources_router)
 app.include_router(project_references_router)
 from .browser_results import router as browser_results_router
 app.include_router(browser_results_router)
+from .browser_rasters import router as browser_rasters_router
+app.include_router(browser_rasters_router)
 from .catalog_api import router as catalog_router
 app.include_router(catalog_router)
 from .system_api import router as system_router

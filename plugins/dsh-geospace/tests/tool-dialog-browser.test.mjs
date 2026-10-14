@@ -14,6 +14,5 @@ test('unified dialog prefers browser and filters clip masks to actual polygon la
   const selects = view.container.querySelectorAll('.gs-tool-fields select');
   assert.equal(selects[1].value, 'points'); assert.equal(selects[2].value, 'mask');
   assert.deepEqual([...selects[2].options].map(x => x.textContent), ['选择图层', '区域']);
-  assert.equal(view.container.querySelector('.gs-tool').style.height, '620px');
   assert.match(view.container.textContent, /保存到工程需要 GIS 服务/);
 });

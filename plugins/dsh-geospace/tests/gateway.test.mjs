@@ -56,3 +56,10 @@ test('CRS catalog rejects invalid categories, pagination, duplicate and unsafe q
  assert.throws(()=>validateCall({method:'POST',path:'/v1/crs/catalog',body:{}}));
  assert.throws(()=>validateCall({path:'/v1/crs/EPSG:4326?kind=geographic'}));
 });
+
+test('raster input and publication expose only exact bounded project POST routes',()=>{
+ for(const suffix of ['input','results']){
+  const path='/v1/projects/p/browser-raster-'+suffix;assert.equal(validateCall({method:'POST',path,body:{}}).path,path);
+  for(const call of [{path},{method:'POST',path:path+'/extra',body:{}},{method:'POST',path:path+'?revision=1',body:{}}])assert.throws(()=>validateCall(call));
+ }
+});

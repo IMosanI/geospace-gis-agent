@@ -148,31 +148,37 @@ def publish(repo, project_id, payload):
             if (request.tool_id == 'vector.difference' and count > expected or
                     request.tool_id != 'vector.difference' and count != expected):
                 raise ToolError('browser output feature count violates the tool contract')
-        metadata = artifact.setdefault('metadata', {})
-        if not isinstance(metadata, dict):
-            raise ToolError('browser result metadata must be an object')
-        metadata['execution'] = {'implementation_id': contract['id'], 'engine_version': contract['version'],
-                                 'location': 'browser', 'validation': contract['publication'],
-                                 'tool_version': registration.spec.version, 'sources': sources}
-        metadata['execution']['libraries'] = contract['libraries']
-        if 'asset' in contract:
-            metadata['execution']['engine_asset_sha256'] = contract['asset']['sha256']
-        artifact_id, run_id, task_id = str(uuid4()), str(uuid4()), str(uuid4())
-        record = RunRecord(id=run_id, status='succeeded', tool_id=request.tool_id, tool_version=registration.spec.version,
-                           implementation_id=contract['id'], artifact_id=artifact_id, created_at=now(),
-                           context=request.context, prompt=request.prompt, input=request.input, sources=sources)
-        layer = LayerRecord(id=str(uuid4()), project_id=project.id,
-                            name=request.output_name or registration.spec.name,
-                            resource=ResourceRef(kind='artifact', id=artifact_id, version=version(artifact)), created_at=now())
-        task = TaskRecord(id=task_id, project_id=project.id, request=request, status='succeeded',
-                          created_at=now(), updated_at=now(), attempt=1, run_id=run_id,
-                          artifact_id=artifact_id, output_layer_id=layer.id)
-        repo.store._save_run_in(connection, record, artifact, registration.spec.output_media_type)
-        connection.execute('INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)',
-                           (task.id, project.id, request.request_key, fingerprint, task.status, task.model_dump_json()))
-        project.layers.append(layer)
-        repo._save_project(connection, project)
-        repo._save_task(connection, task, 'browser result structurally validated and published; not server-recomputed')
+        task = save_browser_output(connection, repo, project, payload, registration, contract, fingerprint, artifact, sources)
+    return task
+
+
+def save_browser_output(connection, repo, project, payload, registration, contract, fingerprint, artifact, sources, *, raster=None):
+    request = payload.request
+    metadata = artifact.setdefault('metadata', {})
+    if not isinstance(metadata, dict):
+        raise ToolError('browser result metadata must be an object')
+    metadata['execution'] = {'implementation_id': contract['id'], 'engine_version': contract['version'],
+                             'location': 'browser', 'validation': contract['publication'],
+                             'tool_version': registration.spec.version, 'sources': sources}
+    metadata['execution']['libraries'] = contract['libraries']
+    if 'asset' in contract:
+        metadata['execution']['engine_asset_sha256'] = contract['asset']['sha256']
+    artifact_id, run_id, task_id = str(uuid4()), str(uuid4()), str(uuid4())
+    record = RunRecord(id=run_id, status='succeeded', tool_id=request.tool_id, tool_version=registration.spec.version,
+                       implementation_id=contract['id'], artifact_id=artifact_id, created_at=now(),
+                       context=request.context, prompt=request.prompt, input=request.input, sources=sources)
+    layer = LayerRecord(id=str(uuid4()), project_id=project.id,
+                        name=request.output_name or registration.spec.name,
+                        resource=ResourceRef(kind='artifact', id=artifact_id, version=version(artifact)), created_at=now())
+    task = TaskRecord(id=task_id, project_id=project.id, request=request, status='succeeded',
+                      created_at=now(), updated_at=now(), attempt=1, run_id=run_id,
+                      artifact_id=artifact_id, output_layer_id=layer.id)
+    repo.store._save_run_in(connection, record, artifact, registration.spec.output_media_type, raster=raster)
+    connection.execute('INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)',
+                       (task.id, project.id, request.request_key, fingerprint, task.status, task.model_dump_json()))
+    project.layers.append(layer)
+    repo._save_project(connection, project)
+    repo._save_task(connection, task, 'browser result structurally validated and published; not server-recomputed')
     return task
 
 

@@ -90,7 +90,10 @@ class WorkspaceStore:
             from .resource_models import RasterDescriptor
             table, model, kind = ('datasets', DatasetDescriptor, 'vector') if ref.kind == 'dataset' else ('raster_datasets', RasterDescriptor, 'raster')
             with self.store._connect() as connection:
-                row = connection.execute(f'SELECT descriptor FROM {table} WHERE id=?', (ref.id,)).fetchone()
+                if ref.kind == 'raster':
+                    row = connection.execute('SELECT descriptor FROM raster_datasets WHERE id=? UNION ALL SELECT descriptor FROM managed_rasters WHERE id=?', (ref.id, ref.id)).fetchone()
+                else:
+                    row = connection.execute(f'SELECT descriptor FROM {table} WHERE id=?', (ref.id,)).fetchone()
             if row is None:
                 raise ToolError('reference resource is unavailable', 404)
             descriptor = model.model_validate_json(row[0])

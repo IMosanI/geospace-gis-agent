@@ -1,6 +1,8 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
 
+**2026-10-14 DSH 0.1.21 / GIS 0.9.0：** 浏览器执行扩展到归一化光谱指数（NDVI/NDWI/NDBI）和InSAR LOS单位/方向规范化，共11项。完整分辨率波段、有界像元、原始掩膜与一次标定；Float32 GeoTIFF下载和原子工程保存。12组真实Python/Rasterio对照及独立DSH Web计算、断服复用/下载、恢复保存、成果复用通过；1313后端含真实PostGIS、287插件、73旧Web与构建通过。安装包E:/geospace/releases/geospace-dsh-gis-0.1.21.tgz，由用户自行安装，完全退出DSH后重开。[C7实施与验收](docs/阶段C7-浏览器栅格分析.md)。
+
 **2026-10-13 DSH 0.1.20 / GIS 0.8.0：** 新增质心、全局凸包、外包矩形、多部件拆分、融合和差集，统一目录35项、浏览器可执行9项。固定版本GeoLibre WASM随插件打包，按需校验加载；独立DSH Web完成六工具保存、成果复用、孔洞与属性保持及下载。主助手和模型复用新增六项服务端实现。安装包见E:/geospace/releases/geospace-dsh-gis-0.1.20.tgz，安装后完全退出DSH再重开。[C6实施与验收](docs/阶段C6-浏览器工具扩展.md)。
 
 **2026-10-07范围更新：** 按用户最新澄清，只继承CCB的GIS核心：15个GIS功能组＋32个工具接口共47项；OpenCode通用编程工作区退出兼容门禁，Pi废案继续排除。主模型GIS对话与必要配置保留，Jev辅助。DSH插件套件为优先技术验证路线，已接入本机Desktop，实际视觉/主LLM继续验收；GIS资源与任务核心保持独立。详见[GIS基线](docs/CCB功能基线与迁移验收清单.md)、[DSH路线](docs/DSH插件路线与GIS核心范围.md)、[创新方案](docs/CCB整合架构与毕业设计创新方案.md)。

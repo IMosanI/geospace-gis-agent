@@ -1,8 +1,10 @@
 import contract from '../../../../backend/app/browser_vector_contract.json' with { type: 'json' };
 import wasm from '../../../../backend/app/browser_wasm_contract.json' with { type: 'json' };
+import raster from '../../../../backend/app/browser_raster_contract.json' with { type: 'json' };
 export const browserContract = contract;
 export const wasmContract = wasm;
-export const browserContracts = [contract, wasm];
+export const rasterContract = raster;
+export const browserContracts = [contract, wasm, raster];
 export function contractFor(tool) { return browserContracts.find(engine => engine.tools[tool?.id] === tool?.version); }
 export function sourceSlots(tool) { return browserContracts.find(engine => Object.hasOwn(engine.tools, tool.id))?.slots[tool.id] || []; }
 export function supportsBrowser(tool) {

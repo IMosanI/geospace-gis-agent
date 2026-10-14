@@ -1,0 +1,10 @@
+{
+  "id": "browser-raster", "version": "1.0.0", "location": "browser", "kind": "raster",
+  "libraries": {"geotiff": "3.0.5"},
+  "tools": {"raster.index": "1.0.0", "insar.normalize": "1.0.0"},
+  "slots": {"raster.index": ["source"], "insar.normalize": ["source"]},
+  "limits": {"pixels": 262144, "dimension": 65535, "bands": 2, "input_bytes": 8388608, "output_bytes": 2097152, "publication_bytes": 4194304, "timeout_ms": 30000},
+  "data_format": "calibrated Float64 little-endian bands plus UInt8 validity masks, base64; invalid values zeroed",
+  "grid_policy": "full-resolution north-up positive-x negative-y EPSG grid, no resampling; GeoTIFF output Float32 with NaN nodata and unit scale/offset",
+  "publication": "client_computed_structurally_validated"
+}

@@ -1,0 +1,924 @@
+{
+  "date": "2026-10-14",
+  "plugin_version": "0.1.21",
+  "service_version": "0.9.0",
+  "protocol_version": 1,
+  "core_tools": 35,
+  "browser_tools": 11,
+  "tests": {
+    "backend_passed": 1313,
+    "backend_skipped": 0,
+    "plugin_passed": 287,
+    "legacy_web_passed": 73
+  },
+  "scientific_goldens": 12,
+  "browser": {
+    "project_id": "5e72332a-10b6-4f32-b7e2-85036d2ca2e9",
+    "layers": 19,
+    "tasks": 15,
+    "c7_tasks": [
+      {
+        "id": "f5f2efa6-5d76-49f1-b0d8-0ea186341b9e",
+        "output_name": "C7 浏览器NDVI一次标定",
+        "tool_id": "raster.index",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e"
+          },
+          "index": "NDVI",
+          "negative_reflectance": "mask",
+          "band_a": 1,
+          "band_b": 2
+        },
+        "artifact_id": "aa37f64d-e3d0-476e-b372-0126cdbcc88c",
+        "metadata": {
+          "index": "NDVI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "NIR",
+          "band_b_role": "red",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 1,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 0.1,
+            "a_offset": -0.1,
+            "b_scale": 0.2,
+            "b_offset": 0.3
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -1,
+          "maximum": 0.18749999999999994,
+          "mean": -0.5947916666666666,
+          "execution": {
+            "implementation_id": "browser-raster",
+            "engine_version": "1.0.0",
+            "location": "browser",
+            "validation": "client_computed_structurally_validated",
+            "tool_version": "1.0.0",
+            "sources": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "libraries": {
+              "geotiff": "3.0.5"
+            }
+          }
+        },
+        "raster": {
+          "id": "5b41fdeb-4126-4b55-9f6b-f541c9084cb7",
+          "name": "C7 浏览器NDVI一次标定",
+          "version": "sha256:2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+          "created_at": "2026-10-14T05:01:35.111593Z",
+          "width": 3,
+          "height": 2,
+          "count": 1,
+          "crs": "EPSG:4326",
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ],
+          "bounds": [
+            113.0,
+            23.98,
+            113.03,
+            24.0
+          ],
+          "byte_size": 1024,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float32",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 1.0,
+              "offset": 0.0,
+              "unit": null,
+              "valid_count": 4,
+              "minimum": -1.0,
+              "maximum": 0.1875,
+              "mean": -0.5947916656732559
+            }
+          ],
+          "role": "ndvi",
+          "provenance": {
+            "parents": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "operation": {
+              "index": "NDVI",
+              "formula": "(A-B)/(A+B)",
+              "band_a": 1,
+              "band_b": 2,
+              "band_a_role": "NIR",
+              "band_b_role": "red",
+              "negative_reflectance": "mask",
+              "negative_pixel_count": 1,
+              "clipped_count": 0,
+              "excluded_count": 2,
+              "calibrated_once": true,
+              "calibration": {
+                "a_scale": 0.1,
+                "a_offset": -0.1,
+                "b_scale": 0.2,
+                "b_offset": 0.3
+              },
+              "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+              "valid_count": 4,
+              "minimum": -1,
+              "maximum": 0.18749999999999994,
+              "mean": -0.5947916666666666
+            }
+          }
+        }
+      },
+      {
+        "id": "53c32d11-5a9b-4722-b725-209cbb3df711",
+        "output_name": "C7 浏览器NDWI一次标定",
+        "tool_id": "raster.index",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e"
+          },
+          "index": "NDWI",
+          "negative_reflectance": "mask",
+          "band_a": 1,
+          "band_b": 2
+        },
+        "artifact_id": "4886980c-48a3-4f84-96c1-e2f86d6d9a86",
+        "metadata": {
+          "index": "NDWI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "green",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 1,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 0.1,
+            "a_offset": -0.1,
+            "b_scale": 0.2,
+            "b_offset": 0.3
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -1,
+          "maximum": 0.18749999999999994,
+          "mean": -0.5947916666666666,
+          "execution": {
+            "implementation_id": "browser-raster",
+            "engine_version": "1.0.0",
+            "location": "browser",
+            "validation": "client_computed_structurally_validated",
+            "tool_version": "1.0.0",
+            "sources": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "libraries": {
+              "geotiff": "3.0.5"
+            }
+          }
+        },
+        "raster": {
+          "id": "b5d45392-3832-423c-90f9-9c3724ddd02a",
+          "name": "C7 浏览器NDWI一次标定",
+          "version": "sha256:2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+          "created_at": "2026-10-14T05:01:47.851611Z",
+          "width": 3,
+          "height": 2,
+          "count": 1,
+          "crs": "EPSG:4326",
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ],
+          "bounds": [
+            113.0,
+            23.98,
+            113.03,
+            24.0
+          ],
+          "byte_size": 1024,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float32",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 1.0,
+              "offset": 0.0,
+              "unit": null,
+              "valid_count": 4,
+              "minimum": -1.0,
+              "maximum": 0.1875,
+              "mean": -0.5947916656732559
+            }
+          ],
+          "role": "ndwi",
+          "provenance": {
+            "parents": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "operation": {
+              "index": "NDWI",
+              "formula": "(A-B)/(A+B)",
+              "band_a": 1,
+              "band_b": 2,
+              "band_a_role": "green",
+              "band_b_role": "NIR",
+              "negative_reflectance": "mask",
+              "negative_pixel_count": 1,
+              "clipped_count": 0,
+              "excluded_count": 2,
+              "calibrated_once": true,
+              "calibration": {
+                "a_scale": 0.1,
+                "a_offset": -0.1,
+                "b_scale": 0.2,
+                "b_offset": 0.3
+              },
+              "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+              "valid_count": 4,
+              "minimum": -1,
+              "maximum": 0.18749999999999994,
+              "mean": -0.5947916666666666
+            }
+          }
+        }
+      },
+      {
+        "id": "c60dfbce-507e-4b2a-883b-e6f530a6b8e2",
+        "output_name": "C7 浏览器NDWI断服重算",
+        "tool_id": "raster.index",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e"
+          },
+          "index": "NDWI",
+          "negative_reflectance": "mask",
+          "band_a": 1,
+          "band_b": 2
+        },
+        "artifact_id": "12af7bf0-0907-4cdc-8755-c9f635611113",
+        "metadata": {
+          "index": "NDWI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "green",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 1,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 0.1,
+            "a_offset": -0.1,
+            "b_scale": 0.2,
+            "b_offset": 0.3
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -1,
+          "maximum": 0.18749999999999994,
+          "mean": -0.5947916666666666,
+          "execution": {
+            "implementation_id": "browser-raster",
+            "engine_version": "1.0.0",
+            "location": "browser",
+            "validation": "client_computed_structurally_validated",
+            "tool_version": "1.0.0",
+            "sources": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "libraries": {
+              "geotiff": "3.0.5"
+            }
+          }
+        },
+        "raster": {
+          "id": "c608fcf9-c8ab-42e9-b57d-13af95450f70",
+          "name": "C7 浏览器NDWI断服重算",
+          "version": "sha256:2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+          "created_at": "2026-10-14T05:02:19.958310Z",
+          "width": 3,
+          "height": 2,
+          "count": 1,
+          "crs": "EPSG:4326",
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ],
+          "bounds": [
+            113.0,
+            23.98,
+            113.03,
+            24.0
+          ],
+          "byte_size": 1024,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float32",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 1.0,
+              "offset": 0.0,
+              "unit": null,
+              "valid_count": 4,
+              "minimum": -1.0,
+              "maximum": 0.1875,
+              "mean": -0.5947916656732559
+            }
+          ],
+          "role": "ndwi",
+          "provenance": {
+            "parents": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "operation": {
+              "index": "NDWI",
+              "formula": "(A-B)/(A+B)",
+              "band_a": 1,
+              "band_b": 2,
+              "band_a_role": "green",
+              "band_b_role": "NIR",
+              "negative_reflectance": "mask",
+              "negative_pixel_count": 1,
+              "clipped_count": 0,
+              "excluded_count": 2,
+              "calibrated_once": true,
+              "calibration": {
+                "a_scale": 0.1,
+                "a_offset": -0.1,
+                "b_scale": 0.2,
+                "b_offset": 0.3
+              },
+              "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+              "valid_count": 4,
+              "minimum": -1,
+              "maximum": 0.18749999999999994,
+              "mean": -0.5947916666666666
+            }
+          }
+        }
+      },
+      {
+        "id": "a1d1c045-4005-4477-827d-792ed30a6633",
+        "output_name": "C7 浏览器NDBI一次标定",
+        "tool_id": "raster.index",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e"
+          },
+          "index": "NDBI",
+          "negative_reflectance": "mask",
+          "band_a": 1,
+          "band_b": 2
+        },
+        "artifact_id": "f690bc4e-4390-4f62-9f1e-85afce9ed2ad",
+        "metadata": {
+          "index": "NDBI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "SWIR",
+          "band_b_role": "NIR",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 1,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 0.1,
+            "a_offset": -0.1,
+            "b_scale": 0.2,
+            "b_offset": 0.3
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -1,
+          "maximum": 0.18749999999999994,
+          "mean": -0.5947916666666666,
+          "execution": {
+            "implementation_id": "browser-raster",
+            "engine_version": "1.0.0",
+            "location": "browser",
+            "validation": "client_computed_structurally_validated",
+            "tool_version": "1.0.0",
+            "sources": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "libraries": {
+              "geotiff": "3.0.5"
+            }
+          }
+        },
+        "raster": {
+          "id": "db3ed6c1-b6f0-4f8e-8dec-6054cec4df31",
+          "name": "C7 浏览器NDBI一次标定",
+          "version": "sha256:2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+          "created_at": "2026-10-14T05:02:21.933390Z",
+          "width": 3,
+          "height": 2,
+          "count": 1,
+          "crs": "EPSG:4326",
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ],
+          "bounds": [
+            113.0,
+            23.98,
+            113.03,
+            24.0
+          ],
+          "byte_size": 1024,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float32",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 1.0,
+              "offset": 0.0,
+              "unit": null,
+              "valid_count": 4,
+              "minimum": -1.0,
+              "maximum": 0.1875,
+              "mean": -0.5947916656732559
+            }
+          ],
+          "role": "ndbi",
+          "provenance": {
+            "parents": [
+              {
+                "kind": "raster",
+                "id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "raster_id": "e8eeb07d-6481-4d2f-bf84-0725024bcc8e",
+                "resource_version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542",
+                "layer_id": "fd47ffa3-1307-4668-b2c8-ce01fa21642f"
+              }
+            ],
+            "operation": {
+              "index": "NDBI",
+              "formula": "(A-B)/(A+B)",
+              "band_a": 1,
+              "band_b": 2,
+              "band_a_role": "SWIR",
+              "band_b_role": "NIR",
+              "negative_reflectance": "mask",
+              "negative_pixel_count": 1,
+              "clipped_count": 0,
+              "excluded_count": 2,
+              "calibrated_once": true,
+              "calibration": {
+                "a_scale": 0.1,
+                "a_offset": -0.1,
+                "b_scale": 0.2,
+                "b_offset": 0.3
+              },
+              "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+              "valid_count": 4,
+              "minimum": -1,
+              "maximum": 0.18749999999999994,
+              "mean": -0.5947916666666666
+            }
+          }
+        }
+      },
+      {
+        "id": "27239668-c638-41de-afe5-40ffc6a216a3",
+        "output_name": "C7 浏览器LOS速率规范化",
+        "tool_id": "insar.normalize",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "429937ca-545a-49e4-8da7-7d36042a09a7"
+          },
+          "band": 1,
+          "quantity": "velocity",
+          "unit": "m/year",
+          "positive_direction": "away",
+          "reference": "synthetic stable reference"
+        },
+        "artifact_id": "e60f2364-d2f6-4d7c-8c53-ea1d1c9aebc9",
+        "metadata": {
+          "quantity": "velocity",
+          "input_unit": "m/year",
+          "output_unit": "mm/year",
+          "component": "LOS",
+          "input_positive_direction": "away",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred",
+          "execution": {
+            "implementation_id": "browser-raster",
+            "engine_version": "1.0.0",
+            "location": "browser",
+            "validation": "client_computed_structurally_validated",
+            "tool_version": "1.0.0",
+            "sources": [
+              {
+                "kind": "raster",
+                "id": "429937ca-545a-49e4-8da7-7d36042a09a7",
+                "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b",
+                "raster_id": "429937ca-545a-49e4-8da7-7d36042a09a7",
+                "resource_version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b",
+                "layer_id": "ab7370ef-186d-4d2e-9f00-e42a06801d18"
+              }
+            ],
+            "libraries": {
+              "geotiff": "3.0.5"
+            }
+          }
+        },
+        "raster": {
+          "id": "baf67031-7a42-4e5f-8764-1860e7fd77b1",
+          "name": "C7 浏览器LOS速率规范化",
+          "version": "sha256:08a7e7c8d117c74775587e6a9f623149d6a70f3a1eab9721c1cdc05fa059c363",
+          "created_at": "2026-10-14T05:04:43.047336Z",
+          "width": 3,
+          "height": 2,
+          "count": 1,
+          "crs": "EPSG:4326",
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ],
+          "bounds": [
+            113.0,
+            23.98,
+            113.03,
+            24.0
+          ],
+          "byte_size": 1024,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float32",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 1.0,
+              "offset": 0.0,
+              "unit": "mm/year",
+              "valid_count": 5,
+              "minimum": -41.0,
+              "maximum": 59.0,
+              "mean": 3.4
+            }
+          ],
+          "role": "insar",
+          "provenance": {
+            "parents": [
+              {
+                "kind": "raster",
+                "id": "429937ca-545a-49e4-8da7-7d36042a09a7",
+                "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b",
+                "raster_id": "429937ca-545a-49e4-8da7-7d36042a09a7",
+                "resource_version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b",
+                "layer_id": "ab7370ef-186d-4d2e-9f00-e42a06801d18"
+              }
+            ],
+            "operation": {
+              "quantity": "velocity",
+              "input_unit": "m/year",
+              "output_unit": "mm/year",
+              "component": "LOS",
+              "input_positive_direction": "away",
+              "output_positive_direction": "toward",
+              "reference": "synthetic stable reference",
+              "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+            }
+          }
+        }
+      },
+      {
+        "id": "7aa0924d-0bc8-48a9-ab6c-e52faa06e72c",
+        "output_name": "C7 浏览器LOS成果复用",
+        "tool_id": "insar.normalize",
+        "input": {
+          "source": {
+            "kind": "artifact",
+            "id": "e60f2364-d2f6-4d7c-8c53-ea1d1c9aebc9"
+          },
+          "band": 1,
+          "quantity": "velocity",
+          "unit": "mm/year",
+          "positive_direction": "toward",
+          "reference": "synthetic stable reference"
+        },
+        "artifact_id": "8801432e-b695-453a-b387-22508e26d91e",
+        "metadata": {
+          "quantity": "velocity",
+          "input_unit": "mm/year",
+          "output_unit": "mm/year",
+          "component": "LOS",
+          "input_positive_direction": "toward",
+          "output_positive_direction": "toward",
+          "reference": "synthetic stable reference",
+          "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred",
+          "execution": {
+            "implementation_id": "browser-raster",
+            "engine_version": "1.0.0",
+            "location": "browser",
+            "validation": "client_computed_structurally_validated",
+            "tool_version": "1.0.0",
+            "sources": [
+              {
+                "kind": "artifact",
+                "id": "e60f2364-d2f6-4d7c-8c53-ea1d1c9aebc9",
+                "version": "sha256:08a7e7c8d117c74775587e6a9f623149d6a70f3a1eab9721c1cdc05fa059c363",
+                "raster_id": "baf67031-7a42-4e5f-8764-1860e7fd77b1",
+                "resource_version": "b45bb35517fa2c09b88b13c3e5611690a4efe81ad8029bc45e986c3e731276eb",
+                "layer_id": "e5677710-6cf2-458e-80b2-affaf3ac8fdc"
+              }
+            ],
+            "libraries": {
+              "geotiff": "3.0.5"
+            }
+          }
+        },
+        "raster": {
+          "id": "42ac82ab-660f-4a38-a98c-fc9ff35aa6d7",
+          "name": "C7 浏览器LOS成果复用",
+          "version": "sha256:08a7e7c8d117c74775587e6a9f623149d6a70f3a1eab9721c1cdc05fa059c363",
+          "created_at": "2026-10-14T05:05:52.378351Z",
+          "width": 3,
+          "height": 2,
+          "count": 1,
+          "crs": "EPSG:4326",
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ],
+          "bounds": [
+            113.0,
+            23.98,
+            113.03,
+            24.0
+          ],
+          "byte_size": 1024,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float32",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 1.0,
+              "offset": 0.0,
+              "unit": "mm/year",
+              "valid_count": 5,
+              "minimum": -41.0,
+              "maximum": 59.0,
+              "mean": 3.4
+            }
+          ],
+          "role": "insar",
+          "provenance": {
+            "parents": [
+              {
+                "kind": "artifact",
+                "id": "e60f2364-d2f6-4d7c-8c53-ea1d1c9aebc9",
+                "version": "sha256:08a7e7c8d117c74775587e6a9f623149d6a70f3a1eab9721c1cdc05fa059c363",
+                "raster_id": "baf67031-7a42-4e5f-8764-1860e7fd77b1",
+                "resource_version": "b45bb35517fa2c09b88b13c3e5611690a4efe81ad8029bc45e986c3e731276eb",
+                "layer_id": "e5677710-6cf2-458e-80b2-affaf3ac8fdc"
+              }
+            ],
+            "operation": {
+              "quantity": "velocity",
+              "input_unit": "mm/year",
+              "output_unit": "mm/year",
+              "component": "LOS",
+              "input_positive_direction": "toward",
+              "output_positive_direction": "toward",
+              "reference": "synthetic stable reference",
+              "interpretation": "relative line-of-sight change; vertical uplift/subsidence is not inferred"
+            }
+          }
+        }
+      }
+    ],
+    "service_missing_qgis": true,
+    "loaded_input_recomputed_without_gis": true,
+    "offline_download_verified": true,
+    "restored_save_verified": true,
+    "artifact_reuse_verified": true,
+    "downloads": [
+      {
+        "name": "C7 浏览器NDVI一次标定 (1).tif",
+        "bytes": 1024,
+        "sha256": "2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+        "pixels": [
+          0.1875,
+          null,
+          null,
+          -1.0,
+          -0.8333333134651184,
+          -0.7333333492279053
+        ],
+        "epsg": 4326,
+        "unit": null,
+        "valid_count": 4,
+        "calibration": [
+          1,
+          0
+        ]
+      },
+      {
+        "name": "C7 浏览器NDWI断服重算.tif",
+        "bytes": 1024,
+        "sha256": "2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+        "pixels": [
+          0.1875,
+          null,
+          null,
+          -1.0,
+          -0.8333333134651184,
+          -0.7333333492279053
+        ],
+        "epsg": 4326,
+        "unit": null,
+        "valid_count": 4,
+        "calibration": [
+          1,
+          0
+        ]
+      },
+      {
+        "name": "C7 浏览器NDBI一次标定.tif",
+        "bytes": 1024,
+        "sha256": "2aaf90f03cd72ac1cb103fa7b3231b7d64864133ca425f5a7eaae8cf237fceed",
+        "pixels": [
+          0.1875,
+          null,
+          null,
+          -1.0,
+          -0.8333333134651184,
+          -0.7333333492279053
+        ],
+        "epsg": 4326,
+        "unit": null,
+        "valid_count": 4,
+        "calibration": [
+          1,
+          0
+        ]
+      },
+      {
+        "name": "C7 浏览器LOS速率规范化.tif",
+        "bytes": 1024,
+        "sha256": "08a7e7c8d117c74775587e6a9f623149d6a70f3a1eab9721c1cdc05fa059c363",
+        "pixels": [
+          -3.0,
+          3.0,
+          null,
+          -1.0,
+          -41.0,
+          59.0
+        ],
+        "epsg": 4326,
+        "unit": "mm/year",
+        "valid_count": 5,
+        "calibration": [
+          1,
+          0
+        ]
+      }
+    ]
+  },
+  "original_service": {
+    "port": 18768,
+    "version": "0.9.0",
+    "ready": true,
+    "project_ids_preserved": true,
+    "project_count": 14,
+    "windows_loopback_ready": true
+  },
+  "limits": {
+    "pixels": 262144,
+    "dimension": 65535,
+    "bands": 2,
+    "input_bytes": 8388608,
+    "output_bytes": 2097152,
+    "publication_bytes": 4194304,
+    "timeout_ms": 30000
+  },
+  "limitations": [
+    "first input read and saving need GIS service",
+    "north-up EPSG full-resolution grids only",
+    "main Agent and model execution remain service-side",
+    "Desktop and physical mobile not tested in this stage"
+  ],
+  "package": {
+    "file": "/mnt/e/geospace/releases/geospace-dsh-gis-0.1.21.tgz",
+    "bytes": 9143864,
+    "sha256": "96ecd28a82b07e2f66f3f69efe273e06034cf0e486eed479abb995ffa6bd1315",
+    "members_byte_verified": 7,
+    "wasm_bytes": 23802299,
+    "packed_host": {
+      "wasm_status": 200,
+      "wasm_sha_verified": true,
+      "raster_input_status": 200,
+      "tool_id": "insar.normalize"
+    }
+  },
+  "review": {
+    "verdict": "Go",
+    "blockers": 0,
+    "scope": "read-only C7 raster contracts, lifecycle, budgets and publication"
+  }
+}
