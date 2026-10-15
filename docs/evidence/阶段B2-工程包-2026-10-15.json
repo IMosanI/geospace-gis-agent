@@ -89,5 +89,20 @@
     "bytes": 9155094,
     "sha256": "fc523cf0ba925a412cb03398ecdb69c9f31314d7823b845a4da23075cff58161",
     "verified_members": 7
+  },
+  "implementation_commit": "1582d800b7878dc354db6720ca4ddaee266c4570",
+  "ci": {
+    "run_id": 38720824936,
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38720824936",
+    "conclusion": "success",
+    "jobs": [
+      "backend",
+      "frontend",
+      "dsh-plugin"
+    ],
+    "backend_passed": 1354,
+    "backend_skipped": 0,
+    "plugin_passed": 311,
+    "legacy_web_passed": 73
   }
 }
