@@ -113,7 +113,7 @@ def start(args):
         runtime = live.get('runtime', {})
         if runtime.get('instance_id') != record['instance_id'] or runtime.get('pid') != record['pid']:
             raise ControlError('端口已有GIS服务，但不属于所选启动记录；请检查数据目录或使用其它端口。')
-        return {'state':'already_running', 'origin':origin, 'service_version':live.get('service_version'),
+        return {'state':'already_running', 'origin':origin, 'pid':runtime['pid'], 'service_version':live.get('service_version'),
             'ready':live.get('ready'), 'note':'未启动第二个进程，也未替换已有服务记录。'}
     family = socket.AF_INET6 if args.host == '::1' else socket.AF_INET
     with socket.socket(family, socket.SOCK_STREAM) as sock:

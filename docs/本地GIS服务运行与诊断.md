@@ -1,12 +1,20 @@
 # 本地 GIS 服务运行与诊断
 
-适用于GIS服务0.5.0＋DSH插件0.1.17。源码与虚拟环境位于WSL的 /home/mosan/geospace；E:/geospace是文档与发布包镜像。推荐Python 3.12（CI），本机Python 3.14也已通过回归。Node构建继续沿用现有锁文件和DSH 0.2.0-rc.2公开SDK。
+适用于GIS服务0.10.0＋DSH插件0.1.22。源码与虚拟环境位于WSL的 /home/mosan/geospace；E:/geospace是文档与发布包镜像。推荐Python 3.12（CI），本机Python 3.14也已通过回归。Node构建继续沿用现有锁文件和DSH 0.2.0-rc.2公开SDK。
 
 ## 当前本机使用
 
 本轮已恢复 http://127.0.0.1:18768，保留原来的14个工程及资源目录。更新后，在“工程 → GIS 服务检查”查看实际加载的插件/服务版本、地址、环境与错误。新版插件需要完全退出DSH，包括托盘，再打开。
 
 GIS服务与DSH插件是两个进程/交付物：只安装tgz不会安装Python/QGIS。当前宿主地址仍使用原配置，不修改默认模型、密钥或DSH配置；若显示8768而实际服务为18768，应在DSH既有插件配置中核对backendUrl，或用GEOSPACE_BACKEND_URL显式覆盖该宿主进程。地址仅允许本机回环HTTP；当前版本不是远端多用户部署。
+
+## Windows Desktop 双击启动（当前开发机）
+
+双击 `E:\geospace\启动GIS服务.cmd`，等待数秒，在工作台点“重新连接”，无需重装插件或重新启动DSH。该文件对应仓库的 `scripts/start_desktop_gis.cmd`，显式调用Ubuntu里的 `scripts/gis_service_wsl.sh`，沿用18768端口、原来的 `.state/c1-api-evidence` 工程目录及本机QGIS路径。
+
+WSL被关闭或Windows重启后，原Linux服务会退出；仅重启DSH、点击“重新连接”都不会启动Python服务。后台Linux进程也不能保证WSL一直运行。新入口先使用原控制器检查并启动服务，再让WSL客户端等待该服务进程退出，避免启动命令结束后失去WSL运行会话。已有同目录服务时复用同一PID，不覆盖工程；原来的status/stop命令继续可用，停止服务后等待程序自动退出。
+
+本机已验证：Windows访问18768返回GIS0.10.0、ready=true，14工程保留；独立18771端口完成首次启动、重复启动复用PID、停止后两个等待程序均正常退出；控制器10项定向检查通过。没有修改Desktop配置、安装计划任务或注册开机自启。换电脑需按实际WSL发行版、源码目录、工程目录与QGIS位置调整启动文件。
 
 ## Linux/WSL 启动
 
@@ -30,7 +38,7 @@ python3.12 -m venv .venv
 .venv/bin/python scripts/gis_service.py start
 ```
 
-排查启动日志时可用serve前台运行，便于查看退出原因。start在POSIX后台创建独立会话，Windows分支使用隐藏进程；本轮实际验证的是Linux/WSL，原生Windows/macOS尚未实机验收。主机重启、WSL关闭会停止Linux服务，目前没有安装自启动任务或更改系统服务。若WSL环境会随终端退出结束，使用serve保持前台运行；不要把start当作开机自启动保证。
+排查启动日志时可用serve前台运行，便于查看退出原因。start在POSIX后台创建独立会话，Windows分支使用隐藏进程；本轮实际验证的是Linux/WSL，原生Windows/macOS尚未实机验收。主机重启、WSL关闭会停止Linux服务，目前没有安装自启动任务或更改系统服务。从Windows启动WSL服务优先使用上面的双击入口，或在保持打开的终端中使用serve；不要把单次start当作开机自启动保证。
 
 ## 停止与恢复
 

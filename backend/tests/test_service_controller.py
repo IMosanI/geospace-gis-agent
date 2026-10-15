@@ -62,6 +62,19 @@ def test_start_rejects_other_state_before_launching(tmp_path,monkeypatch):
     with pytest.raises(controller.ControlError):controller.start(args)
 
 
+def test_start_existing_owned_service_returns_pid_for_wsl_keepalive(tmp_path,monkeypatch):
+    args=config(tmp_path);receipt=controller.receipt_path(args);receipt.parent.mkdir(parents=True)
+    instance=str(uuid4());record={'service':'geospace-gis','pid':12345,'instance_id':instance,'origin':'http://127.0.0.1:18768'}
+    receipt.write_text(json.dumps(record))
+    monkeypatch.setattr(controller,'ensure_environment',lambda _args:None)
+    monkeypatch.setattr(controller,'direct_json',lambda *args,**kwargs:{'runtime':{'pid':12345,'instance_id':instance},'ready':True,'service_version':'0.10.0'})
+    def unexpected(*args,**kwargs):raise AssertionError('must not launch a duplicate service')
+    monkeypatch.setattr(controller.subprocess,'Popen',unexpected)
+    result=controller.start(args)
+    assert result['state']=='already_running' and result['pid']==12345
+    assert json.loads(receipt.read_text())==record
+
+
 def test_active_port_is_not_reused_or_terminated(tmp_path,monkeypatch):
     import socket
     args=config(tmp_path)
