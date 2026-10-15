@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Map as GlobeMap,NavigationControl,ScaleControl,setWorkerUrl} from 'maplibre-gl';
+import {Map as GlobeMap,ScaleControl,setWorkerUrl} from 'maplibre-gl';
 import workerSource from 'geospace-globe-worker';
 import type {Content} from './api';
 import type {MapPaneProps} from './MapPaneProps';
@@ -8,6 +8,7 @@ import {MapSyncGate,createFitController} from './mapState.mjs';
 import {StableMapLayers} from './stableMapLayers.mjs';
 import {mapPng} from './mapExport.mjs';
 import {globeStyle,globeCamera,projectCamera,rasterCorners,vectorSpecs,canonicalLongitude} from './globeLayers.mjs';
+import {GlobeNavigationControl} from './globeNavigation.mjs';
 let workerUrl:string|undefined,workerUsers=0;
 function acquireWorker(){if(!workerUrl)workerUrl=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));setWorkerUrl(workerUrl);workerUsers++;return ()=>{if(--workerUsers===0&&workerUrl){URL.revokeObjectURL(workerUrl);workerUrl=undefined;}};}
 const draftStyle={color:'#3b82f6',outline:'#3b82f6',width:2,opacity:0.55};
@@ -40,11 +41,11 @@ export function GlobeMapPane(props:MapPaneProps){
   let instance:GlobeMap|undefined,resize:ResizeObserver|undefined,scaleControl:ScaleControl|undefined;
   try{
    instance=new GlobeMap({container:element.current,style:globeStyle(props.project.view.basemap) as any,...globeCamera(props.project.view),minZoom:-1,maxZoom:23,maxPitch:85,canvasContextAttributes:{preserveDrawingBuffer:true},attributionControl:{compact:true}});map.current=instance;const owned=instance;
-   instance.addControl(new NavigationControl({visualizePitch:true}), 'top-right');
+   const navigation=new GlobeNavigationControl();instance.addControl(navigation, 'top-right');
    scaleControl=new ScaleControl({unit:'metric',maxWidth:90});const scaleElement=scaleControl.onAdd(instance);(current.current.scaleTarget||document.createElement('span')).appendChild(scaleElement);scale.current={control:scaleControl,element:scaleElement};
    stable.current=new StableMapLayers({create:createLayer,update:updateLayer,attach:(value:any)=>{owned.addSource(value.id,value.source);for(const spec of value.specs)owned.addLayer({...spec,layout:{visibility:value.item.visible?'visible':'none'}},'gs-draft-fill');},detach:(value:any)=>{for(const spec of value.specs)if(owned.getLayer(spec.id))owned.removeLayer(spec.id);},dispose:(value:any)=>{if(owned.getSource(value.id))owned.removeSource(value.id);if(value.url)URL.revokeObjectURL(value.url);},onError:(message:string)=>{if(map.current===owned&&!abort.signal.aborted)current.current.onError(message);}});
    current.current.onRegisterExport?.(async()=>{const epoch=await gate.wait({signal:abort.signal});if(map.current!==owned)throw new Error('地图已切换');const blob=await mapPng(owned,{signal:abort.signal});if(epoch!==gate.epoch)throw new Error('地图图层正在更新，请重试');return blob;});
-   instance.once('style.load',()=>{if(abort.signal.aborted||map.current!==owned)return;owned.addSource('gs-draft',{type:'geojson',data:empty as any});for(const spec of vectorSpecs('gs-draft',draftStyle))owned.addLayer(spec as any);scope.current.ready=true;setReady(true);syncDraft();requestSync();gate.markReady();});
+   instance.once('style.load',()=>{if(abort.signal.aborted||map.current!==owned)return;owned.addSource('gs-draft',{type:'geojson',data:empty as any});for(const spec of vectorSpecs('gs-draft',draftStyle))owned.addLayer(spec as any);scope.current.ready=true;navigation.setReady(true);setReady(true);syncDraft();requestSync();gate.markReady();});
    instance.on('moveend',()=>{if(abort.signal.aborted)return;const camera=projectCamera(owned);current.current.onView(camera.center,camera.zoom,{bearing:camera.bearing,pitch:camera.pitch});});
    instance.on('click',event=>{const position:[number,number]=[canonicalLongitude(event.lngLat.lng),event.lngLat.lat];if(current.current.onDrawPoint){current.current.onDrawPoint(position);return;}const ids=Array.from(stable.current?.records.values() as Iterable<any>||[]).flatMap(record=>record.value.specs.map((spec:any)=>spec.id));const feature=ids.length?owned.queryRenderedFeatures(event.point,{layers:ids})[0]:undefined;current.current.onIdentify({__gsPosition:{地图坐标系:'EPSG:4326',坐标类型:'地理坐标系',单位:'度','WGS84 经度':+position[0].toFixed(6),'WGS84 纬度':+position[1].toFixed(6)},...(feature?{__gsProperties:feature.properties}:{})});});
    let tileErrorReported=false;instance.on('error',event=>{if(abort.signal.aborted||tileErrorReported)return;tileErrorReported=true;current.current.onError('三维地图资源载入失败：'+(event.error?.message||'请检查网络或切换空白底图'));});
@@ -56,5 +57,5 @@ export function GlobeMapPane(props:MapPaneProps){
  useEffect(()=>{if(props.scaleTarget&&scale.current)props.scaleTarget.appendChild(scale.current.element);},[props.scaleTarget]);
  useEffect(()=>{fitCurrent();},[props.fit,props.contents,ready]);
  useEffect(()=>{syncDraft();},[props.draft,props.onDrawPoint,ready]);
- return <><div className="gs-map gs-globe" ref={element} aria-label="三维 GIS 地球"/><div className="gs-scene-tools"><span>三维地球 · WGS84</span><button disabled={!ready} onClick={()=>{const instance=map.current;if(!instance)return;const container=instance.getContainer(),size=Math.min(container.clientWidth,container.clientHeight);instance.flyTo({zoom:Math.max(-1,Math.min(3,Math.log2(Math.max(80,size-60)/(512/Math.PI)))),bearing:0,pitch:0});}}>全球视图</button><button disabled={!ready} onClick={()=>map.current?.easeTo({bearing:0,pitch:0})}>正北俯视</button><small>右键拖动旋转 / 倾斜</small></div></>;
+ return <div className="gs-map gs-globe" ref={element} aria-label="三维 GIS 地球"/>;
 }

@@ -6,13 +6,18 @@ import {compileComponent,domHarness,React,act,deferred} from "./helpers/react-do
 let instances=[],observers=[];
 class MockMap extends EventEmitter{
  constructor(options){super();this.options=options;this.sources=new Map();this.layers=new Map();this.canvas=document.createElement("canvas");this.doubleClickZoom={disable:()=>this.draw=true,enable:()=>this.draw=false};instances.push(this);}
- addControl(){} addSource(id,source){this.sources.set(id,{...source,setData(data){this.data=data;}});}
+ addControl(control,position){(this.controls||=[]).push(control);this.controlPosition=position;this.options.container.appendChild(control.onAdd(this));} addSource(id,source){this.sources.set(id,{...source,setData(data){this.data=data;}});}
  getSource(id){return this.sources.get(id);}removeSource(id){this.sources.delete(id);}
  addLayer(layer){this.layers.set(layer.id,layer);}getLayer(id){return this.layers.get(id);}removeLayer(id){this.layers.delete(id);}
  setLayoutProperty(id,key,value){this.layers.get(id).layout[key]=value;}setPaintProperty(id,key,value){this.layers.get(id).paint[key]=value;}
  moveLayer(){} getCanvas(){return this.canvas;}getCenter(){return {lng:190,lat:25};}getZoom(){return 4;}getBearing(){return 190;}getPitch(){return 20;}
  queryRenderedFeatures(){return [{properties:{name:"Feature"}}];} fitBounds(bounds){this.fitted=bounds;}
- resize(){this.resized=true;}remove(){this.removed=true;this.removeAllListeners();}flyTo(){}easeTo(){}
+ getContainer(){return this.options.container;}
+ resize(){this.resized=true;}remove(){this.removed=true;for(const control of this.controls||[])control.onRemove();this.removeAllListeners();}flyTo(options){this.flown=options;}easeTo(){}
+}
+class MockNavigation{
+ onAdd(){this.element=document.createElement('div');this.element.className='maplibregl-ctrl maplibregl-ctrl-group';for(const name of ['zoom-in','zoom-out','compass']){const button=document.createElement('button');button.className='maplibregl-ctrl-'+name;button.innerHTML='<span class="maplibregl-ctrl-icon"></span>';this.element.appendChild(button);}return this.element;}
+ onRemove(){this.element.remove();}
 }
 class MockScale{
  onAdd(map){this.map=map;this.element=document.createElement("span");this.element.textContent="scale";map.on("move",this.listener=()=>{});return this.element;}
@@ -20,9 +25,9 @@ class MockScale{
 }
 const plugin={name:"mock-globe-sdk",setup(build){
  build.onResolve({filter:/^(maplibre-gl|geospace-globe-worker)$/},args=>({path:args.path,namespace:"test-globe"}));
- build.onLoad({filter:/.*/,namespace:"test-globe"},args=>({contents:args.path==="geospace-globe-worker"?"export default "+JSON.stringify("worker"):"export const Map=globalThis.__globeSDK.Map, ScaleControl=globalThis.__globeSDK.Scale, NavigationControl=class {}, setWorkerUrl=()=>{};",loader:"js"}));
+ build.onLoad({filter:/.*/,namespace:"test-globe"},args=>({contents:args.path==="geospace-globe-worker"?"export default "+JSON.stringify("worker"):"export const Map=globalThis.__globeSDK.Map, ScaleControl=globalThis.__globeSDK.Scale, NavigationControl=globalThis.__globeSDK.Navigation, setWorkerUrl=()=>{};",loader:"js"}));
 }};
-globalThis.__globeSDK={Map:MockMap,Scale:MockScale};
+globalThis.__globeSDK={Map:MockMap,Scale:MockScale,Navigation:MockNavigation};
 const GlobeMapPane=await compileComponent(new URL("../src/workbench/GlobeMapPane.tsx",import.meta.url),"GlobeMapPane",[plugin]);
 delete globalThis.__globeSDK;
 const layer={id:"layer",name:"Layer",visible:true,resource:{kind:"dataset",id:"data",version:"1"},style:{color:"#ff0000",outline:"#000000",opacity:.5,width:2}};
@@ -38,10 +43,12 @@ async function setup(t){
 }
 test("globe waits for style readiness, shares vector resources and drawing, persists canonical camera and releases controls",async t=>{
  const v=await setup(t);await v.render(React.createElement(GlobeMapPane,v.props));const map=instances[0];
- assert.equal(map.options.zoom,4);assert.equal(map.sources.size,0);assert.equal(v.container.querySelector("button").disabled,true);
+ const globeButton=v.container.querySelector('button[aria-label="全球视图"]'),group=globeButton.parentElement;
+ assert.equal(map.options.zoom,4);assert.equal(map.sources.size,0);assert.equal(globeButton.disabled,true);
+ assert.equal(map.controlPosition,'top-right');assert.equal(group.querySelectorAll('button').length,4);assert.equal(group.querySelectorAll('button[aria-label="正北俯视"]').length,1);assert.equal(group.querySelectorAll('svg').length,4);
  assert.equal(v.scale.textContent,"scale");assert.equal(typeof v.exports.at(-1),"function");
  await act(async()=>{map.emit("style.load");await Promise.resolve();});
- assert.equal(v.container.querySelector("button").disabled,false);
+ assert.equal(globeButton.disabled,false);globeButton.click();assert.equal(map.flown.bearing,0);assert.equal(map.flown.pitch,0);assert.ok(map.flown.zoom>=-1&&map.flown.zoom<=3);
  assert.equal([...map.sources.values()].find(s=>s.type==="geojson"&&s.data===geojson)?.data,geojson);
  assert.deepEqual(map.fitted,[[100,20],[110,40]]);
  const sourceId=[...map.sources.keys()].find(id=>id!=="gs-draft"),originalSource=map.getSource(sourceId);

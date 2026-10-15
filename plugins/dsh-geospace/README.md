@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.22.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.23.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -153,3 +153,8 @@ WASM二进制随插件打包，首次使用通过DSH已认证连接加载约24 M
 ## 0.1.22 助手与模型的浏览器执行
 
 11项浏览器工具接入统一持久任务。助手选择浏览器实现后，在工作台上方的待执行任务中确认运行；也可取消或显式改用GIS服务。模型节点可选择执行位置，运行模型后当前工作台接续浏览器步骤，支持与服务节点混合、复用中间成果，仅输出节点加入地图。工作台关闭后保留未完成任务，重新打开可继续；同一任务采用租约和幂等提交，不重复发布。超预算输入可在原任务上切换到GIS服务。需要GIS服务0.10.0；安装后完全退出DSH（包括托盘）再打开。
+
+
+## 0.1.23 三维导航收纳
+
+移除地图左上角的三维说明横条。全球视图改为地球图标，与放大、缩小和正北俯视指南针共用右上角导航栏；悬停查看操作说明，坐标系信息保留在底部状态栏。图标使用DSH主题文字色，支持键盘焦点和中文无障碍名称。GIS服务继续使用0.10.0。
