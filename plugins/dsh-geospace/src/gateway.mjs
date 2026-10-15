@@ -10,7 +10,7 @@ const patterns = {
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
-    new RegExp('^/v1/projects/' + id + '/(sources|references)$'),
+    new RegExp('^/v1/projects/' + id + '/(sources|references|resource-status)$'),
     new RegExp('^/v1/projects/' + id + '/models(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/tables)?$'),
@@ -18,6 +18,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
   ],
   POST: [
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/rebind$'),
     new RegExp('^/v1/projects/' + id + '/browser-raster-(input|results)$'), new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/browser/(claim|input|heartbeat|release|fallback|result)$'),
     new RegExp('^/v1/projects/' + id + '/browser-results$'),
     new RegExp('^/v1/projects/' + id + '/sources(/' + id + '/import)?$'),

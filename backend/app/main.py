@@ -39,6 +39,8 @@ from .project_package_api import router as project_package_router
 app.include_router(project_package_router)
 from .project_sources import router as project_sources_router
 from .project_references import router as project_references_router
+from .layer_resource_api import router as layer_resource_router
+app.include_router(layer_resource_router)
 app.include_router(project_sources_router)
 app.include_router(project_references_router)
 from .browser_results import router as browser_results_router

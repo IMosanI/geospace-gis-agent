@@ -2,4 +2,4 @@
 SERVICE_NAME = 'geospace-gis'
 SERVICE_VERSION = '0.11.0'
 PROTOCOL_VERSION = 1
-FEATURES = ('projects', 'persistent_tasks', 'model_builder', 'tool_search', 'system_status', 'project_sources', 'project_references', 'browser_results', 'browser_rasters', 'browser_tasks', 'project_packages')
+FEATURES = ('projects', 'persistent_tasks', 'model_builder', 'tool_search', 'system_status', 'project_sources', 'project_references', 'browser_results', 'browser_rasters', 'browser_tasks', 'project_packages', 'layer_resource_rebind')

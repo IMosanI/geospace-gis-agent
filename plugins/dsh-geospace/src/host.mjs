@@ -60,7 +60,7 @@ export function apply(ctx, config = {}) {
     if(bindings.get(scope)?.projectId!==binding.projectId)throw new Error('GIS工程会话绑定已变化，请重试');
     const references=[...(binding.references?.values()||[])].map(entry=>{
       const ref=entry.reference;
-      if(ref.type==='layer'&&!latest.layers.some(layer=>layer.id===ref.id&&layer.resource?.version===ref.version))return {key:entry.key,status:'removed_or_changed',name:ref.name};
+      if(ref.type==='layer'&&!latest.layers.some(layer=>layer.id===ref.id&&(layer.reference_version??layer.resource?.version)===ref.version&&(!layer.availability||layer.availability==='ready')))return {key:entry.key,status:'removed_or_changed',name:ref.name};
       return {...entry,status:'verified_at_submission'};
     });
     const text=JSON.stringify({kind:'gis_project_context',...latest,...(references.length?{conversation_references:references}:{})});

@@ -107,7 +107,10 @@ class WorkspaceStore:
             descriptor, _ = item
             info = {"kind": "vector", "descriptor": descriptor.model_dump(mode="json"), "version": descriptor.version}
         elif ref.kind == "raster":
-            item = self.store.get_raster(ref.id)
+            try:
+                item = self.store.get_raster(ref.id)
+            except ValueError:
+                raise ToolError("managed raster file is unavailable", 404) from None
             if not item:
                 raise ToolError("raster not found", 404)
             descriptor, _ = item
@@ -242,9 +245,17 @@ class WorkspaceStore:
     def project_context(self, project_id):
         project = self.get_project(project_id)
         result = project.model_dump(mode="json")
-        for layer in result["layers"]:
-            info = self.resource_info(ResourceRef.model_validate(layer["resource"]), metadata_only=True)
-            layer.update(kind=info["kind"], descriptor=info["descriptor"])
+        from .layer_resources import availability
+        from .project_references import layer_reference_version
+        for layer, record in zip(result["layers"], project.layers):
+            status = availability(self, record)
+            layer.update(availability=status['status'], kind=status['kind'])
+            layer['reference_version'] = layer_reference_version(record)
+            if status['status'] == 'ready':
+                info = self.resource_info(record.resource, metadata_only=True)
+                layer['descriptor'] = info['descriptor']
+            else:
+                layer['source_error'] = status['reason']
         from .database.storage import list_connections
         from .database.manager import manager_for
         result["connections"]=[{**item,"connected":manager_for(self.store).connected(item["id"])} for item in list_connections(self.store,project_id)]

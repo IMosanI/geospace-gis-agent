@@ -7,6 +7,7 @@ from .schemas import StrictModel
 from .workspace_api import Repo, call
 from .workspace_models import Identifier
 from .workspace_store import version
+from .layer_resources import availability, require_available
 
 router = APIRouter(prefix='/v1/projects', tags=['Project references'])
 
@@ -17,9 +18,15 @@ class ReferenceSelection(StrictModel):
     version: Identifier
 
 
+def layer_reference_version(layer):
+    return (version({'resource': layer.resource.model_dump(mode='json'), 'source_revision': layer.source_revision})
+            if layer.source_revision else layer.resource.version)
+
+
 def layer_reference(repo, project_id, layer):
     # Dataset/raster catalog reads need no feature geometry or image BLOB.
     ref = layer.resource
+    require_available(repo, layer)
     info = repo.resource_info(ref, metadata_only=True)
     descriptor, kind = info['descriptor'], info['kind']
     metadata = {key: descriptor[key] for key in ('crs', 'original_crs', 'source_crs', 'feature_count', 'geometry_types', 'bbox', 'bounds', 'width', 'height', 'count', 'dtype', 'nodata', 'byte_size', 'role') if key in descriptor}
@@ -34,7 +41,7 @@ def layer_reference(repo, project_id, layer):
     source = descriptor.get('source')
     if source:
         metadata['source'] = {key: source[key] for key in ('kind', 'source_id', 'collection_id', 'query_bbox', 'feature_count', 'page_count', 'complete', 'fetched_at') if key in source}
-    return {'project_id': project_id, 'type': 'layer', 'id': layer.id, 'version': ref.version,
+    return {'project_id': project_id, 'type': 'layer', 'id': layer.id, 'version': layer_reference_version(layer),
             'name': layer.name, 'kind': kind, 'resource': ref.model_dump(mode='json'), 'metadata': metadata}
 
 
@@ -49,7 +56,13 @@ def task_reference(project_id, task):
 @router.get('/{project_id}/references')
 def references(project_id: str, repo: Repo):
     project = call(repo.get_project, project_id)
-    layers = [call(layer_reference, repo, project_id, layer) for layer in project.layers]
+    layers, unavailable = [], []
+    for layer in project.layers:
+        status = call(availability, repo, layer)
+        if status['status'] == 'ready':
+            layers.append(call(layer_reference, repo, project_id, layer))
+        else:
+            unavailable.append({'id': layer.id, 'name': layer.name, **status})
     # Limit completed task references, even for projects with long histories.
     with repo.store._connect() as connection:
         rows = connection.execute("SELECT record FROM gis_tasks WHERE project_id=? AND status='succeeded' ORDER BY rowid DESC LIMIT 101", (project_id,)).fetchall()
@@ -57,7 +70,7 @@ def references(project_id: str, repo: Repo):
     tasks = [TaskRecord.model_validate_json(row[0]) for row in rows[:100]]
     results = [task_reference(project_id, task) for task in tasks if task.artifact_id]
     return {'project_id': project.id, 'project_revision': project.revision,
-            'references': layers + results, 'truncated': len(rows) > 100}
+            'references': layers + results, 'unavailable': unavailable, 'truncated': len(rows) > 100}
 
 
 @router.post('/{project_id}/references/resolve')
@@ -67,7 +80,7 @@ def resolve_reference(project_id: str, selection: ReferenceSelection, repo: Repo
         layer = next((item for item in project.layers if item.id == selection.id), None)
         if layer is None:
             raise HTTPException(404, 'referenced layer was removed or belongs to another project')
-        if layer.resource.version != selection.version:
+        if layer_reference_version(layer) != selection.version:
             raise HTTPException(409, 'referenced layer version changed; select it again')
         return call(layer_reference, repo, project_id, layer)
     task = call(repo.get_task, project_id, selection.id)

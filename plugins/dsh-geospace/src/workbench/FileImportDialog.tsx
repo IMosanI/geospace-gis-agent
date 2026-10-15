@@ -2,7 +2,7 @@ import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { importEnvelope, uploadTiff } from './file-import';
-export function FileImportDialog({ file, files: selectedFiles, onClose, onImported }: { file?: File; files?: File[]; onClose: () => void; onImported: (result: any) => Promise<void> }) {
+export function FileImportDialog({ file, files: selectedFiles, rebindName, onClose, onImported }: { file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const files = selectedFiles || (file ? [file] : []);
   const primary = files.find(f => /[.]shp$/i.test(f.name)) || files[0];
@@ -47,8 +47,9 @@ export function FileImportDialog({ file, files: selectedFiles, onClose, onImport
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
-  return <section ref={floatingRef} className="gs-tool gs-import" role="dialog" aria-label="添加GIS文件">
-    <header {...headerProps}><span>添加 GIS 文件</span><button onClick={onClose} aria-label="关闭数据导入">×</button></header>
+  return <section ref={floatingRef} className="gs-tool gs-import" role="dialog" aria-label={rebindName?'重新绑定图层源文件':'添加GIS文件'}>
+    <header {...headerProps}><span>{rebindName?'重新绑定：'+rebindName:'添加 GIS 文件'}</span><button onClick={onClose} aria-label="关闭数据导入">×</button></header>
+    {rebindName&&<p className="gs-description">确认文件后替换此图层的数据源，保留图层名称、顺序与样式。历史分析成果仍保留原数据引用。</p>}
     <p className="gs-description">{files.map(f => f.name).join('、')} · {(files.reduce((sum, f) => sum + f.size, 0) / 1024).toFixed(1)} KiB</p>
     <div className="gs-tool-fields"><label><span>图层名称</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
       {!info && !error && <p className="gs-muted">正在上传和识别文件… {progress > 0 ? progress + '%' : ''}</p>}
@@ -60,6 +61,6 @@ export function FileImportDialog({ file, files: selectedFiles, onClose, onImport
       <p className="gs-muted">矢量数据会转换到WGS84并保留属性。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
     </div>
     {error && <p className="gs-error" role="alert">{error}</p>}
-    <footer><span>添加后即可作为分析输入</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : '添加到工程'}</button></footer>
+    <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':'添加到工程'}</button></footer>
   </section>;
 }

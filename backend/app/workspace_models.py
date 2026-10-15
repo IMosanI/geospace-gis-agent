@@ -93,6 +93,7 @@ class LayerCreate(StrictModel):
 
 
 class LayerRecord(LayerCreate):
+    source_revision: int = Field(default=0, ge=0)
     id: str
     project_id: str
     created_at: datetime

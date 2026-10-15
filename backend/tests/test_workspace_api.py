@@ -171,7 +171,7 @@ def test_project_context_empty_and_unknown_project(api, repo):
 
 
 @pytest.mark.parametrize("failure,status", [("missing", 404), ("version", 409)])
-def test_project_context_rejects_unavailable_pinned_resource(api, repo, failure, status):
+def test_project_context_marks_unavailable_pinned_resource_without_fabricated_metadata(api, repo, failure, status):
     state = project(repo)
     _, descriptor, _ = dataset_layer(repo, state.id)
     before = repo.get_project(state.id).model_dump(mode="json")
@@ -183,7 +183,11 @@ def test_project_context_rejects_unavailable_pinned_resource(api, repo, failure,
             connection.execute("UPDATE datasets SET descriptor=? WHERE id=?", (
                 descriptor.model_dump_json(), descriptor.id,
             ))
-    assert api.get(f"/v1/projects/{state.id}/context").status_code == status
+    response = api.get(f"/v1/projects/{state.id}/context")
+    assert response.status_code == 200
+    item = response.json()["layers"][0]
+    assert item["availability"] == ("missing" if status == 404 else "version_mismatch")
+    assert "descriptor" not in item and item["source_error"]
     assert api.get(f"/v1/projects/{state.id}").json() == before
 
 

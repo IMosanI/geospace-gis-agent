@@ -1,0 +1,59 @@
+{
+  "date": "2026-10-15",
+  "environment": "isolated DSH Web18770 / GIS18769",
+  "project_id": "031c0335-a043-4505-a7b0-966969b4bf2d",
+  "layer_id_preserved": "06b20e98-8b58-4bab-9cf0-e6e3822fb2a5",
+  "old_resource": {
+    "kind": "dataset",
+    "id": "b3ee0fc7-45fa-42e9-9b9b-88a6b60de2cf",
+    "version": "sha256:3db05b86d83e3cb35ad06ae216879937e716b42a9367d26dda439bf3151f233e"
+  },
+  "new_resource": {
+    "kind": "dataset",
+    "id": "8424ea84-3491-4633-98d8-3c3abbab9df0",
+    "version": "sha256:1a35d5dea18e0a4eb187ce480a24fc4bbfbb908c791fa553e5078a48d826ecc6"
+  },
+  "names": [
+    "待恢复图层",
+    "健康图层"
+  ],
+  "source_revision": 1,
+  "status": {
+    "project_id": "031c0335-a043-4505-a7b0-966969b4bf2d",
+    "project_revision": 6,
+    "layers": [
+      {
+        "layer_id": "06b20e98-8b58-4bab-9cf0-e6e3822fb2a5",
+        "resource": {
+          "kind": "dataset",
+          "id": "8424ea84-3491-4633-98d8-3c3abbab9df0",
+          "version": "sha256:1a35d5dea18e0a4eb187ce480a24fc4bbfbb908c791fa553e5078a48d826ecc6"
+        },
+        "kind": "vector",
+        "status": "ready"
+      },
+      {
+        "layer_id": "6e117e48-6d2e-4443-af2b-52316e7ea54c",
+        "resource": {
+          "kind": "dataset",
+          "id": "5db0e73e-15b5-467e-913b-ee14267a1a92",
+          "version": "sha256:3db05b86d83e3cb35ad06ae216879937e716b42a9367d26dda439bf3151f233e"
+        },
+        "kind": "vector",
+        "status": "ready"
+      }
+    ]
+  },
+  "checks": {
+    "backend_targeted": 58,
+    "plugin": 314,
+    "build": true,
+    "real_file_chooser": true,
+    "healthy_layer_available_during_missing": true,
+    "rebind_succeeded": true
+  },
+  "screenshots": [
+    "releases/evidence/B2.2/web-missing-source.png",
+    "releases/evidence/B2.2/web-recovered-source.png"
+  ]
+}
