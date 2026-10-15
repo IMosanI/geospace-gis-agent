@@ -1,0 +1,236 @@
+{
+  "date": "2026-10-15",
+  "release": {
+    "version": "0.1.25",
+    "service_version": "0.12.0",
+    "filename": "geospace-dsh-gis-0.1.25.tgz",
+    "bytes": 9160995,
+    "sha256": "a1f723765097b5a902b4da7df89bbae2fd57c6ba1db084404d86549cb5063d0c",
+    "archive_files_verified": 7
+  },
+  "web": {
+    "host_port": 18770,
+    "gis_port": 18769,
+    "qgis_installed": false,
+    "model_key_configured": false,
+    "search": true,
+    "actual_cog_import": true,
+    "ndvi_submitted_from_ui": true,
+    "screenshots": [
+      "releases/evidence/B2.3/web-stac-import-success.png",
+      "releases/evidence/B2.3/web-stac-ndvi-layer.png"
+    ]
+  },
+  "live_probe": {
+    "item_id": "S2A_49QGE_20240129_0_L2A",
+    "collection": "sentinel-2-l2a",
+    "asset_keys": [
+      "red",
+      "nir"
+    ],
+    "width": 114,
+    "height": 227,
+    "count": 2,
+    "byte_size": 87300,
+    "bands": [
+      {
+        "index": 1,
+        "name": "red",
+        "dtype": "float64",
+        "nodata": null,
+        "nodata_is_nan": true,
+        "scale": 0.0001,
+        "offset": -0.1,
+        "unit": null,
+        "valid_count": 25878,
+        "minimum": 0.7016000000000001,
+        "maximum": 1.0999999999999999,
+        "mean": 0.9017801684828813
+      },
+      {
+        "index": 2,
+        "name": "nir",
+        "dtype": "float64",
+        "nodata": null,
+        "nodata_is_nan": true,
+        "scale": 0.0001,
+        "offset": -0.1,
+        "unit": null,
+        "valid_count": 25878,
+        "minimum": 0.6616000000000001,
+        "maximum": 1.0936,
+        "mean": 0.8803737537676791
+      }
+    ],
+    "hash_scope": "downloaded_ranges_indexed_by_64KiB_block",
+    "asset_etags": [
+      "\"2cee5c003a647cc65823a11152b5beb7-19\"",
+      "\"6469712fcdb39dbed9f9db9d0f462e3d-19\""
+    ],
+    "elapsed_seconds": 34.18
+  },
+  "roundtrip": {
+    "source_project_id": "35e1e7d6-ee03-4749-a5be-9cf1ef9c4032",
+    "web_task_id": "4f7c38aa-a85a-49ff-b6bc-75b68d801fbe",
+    "web_task_status": "succeeded",
+    "source_resource": {
+      "kind": "raster",
+      "id": "5a193e8b-1f5c-46a5-b572-2a1e6b011d83",
+      "version": "sha256:5962a71ef732c8c800dfe21cdc922d66b415167fc9c6134b076f21cffc38da8e"
+    },
+    "source_calibration": {
+      "scales": [
+        0.0001,
+        0.0001
+      ],
+      "offsets": [
+        -0.1,
+        -0.1
+      ],
+      "crs": "EPSG:32649",
+      "shape": [
+        227,
+        114
+      ]
+    },
+    "numpy_ndvi_max_abs_error": 3.657283004221412e-09,
+    "source_tiff_bytes": 87300,
+    "source_sha256": "5962a71ef732c8c800dfe21cdc922d66b415167fc9c6134b076f21cffc38da8e",
+    "source_descriptor": {
+      "id": "5a193e8b-1f5c-46a5-b572-2a1e6b011d83",
+      "name": "S2A_49QGE_20240129_0_L2A · 像元",
+      "version": "sha256:5962a71ef732c8c800dfe21cdc922d66b415167fc9c6134b076f21cffc38da8e",
+      "created_at": "2026-10-15T14:30:18.892809Z",
+      "width": 114,
+      "height": 227,
+      "count": 2,
+      "crs": "EPSG:32649",
+      "transform": [
+        10.0,
+        0.0,
+        808620.0,
+        0.0,
+        -10.0,
+        2493530.0
+      ],
+      "bounds": [
+        113.99955523391812,
+        22.499747615058208,
+        114.01106729640624,
+        22.520433173718864
+      ],
+      "byte_size": 87300,
+      "bands": [
+        {
+          "index": 1,
+          "name": "red",
+          "dtype": "float64",
+          "nodata": null,
+          "nodata_is_nan": true,
+          "scale": 0.0001,
+          "offset": -0.1,
+          "unit": null,
+          "valid_count": 25878,
+          "minimum": 0.7016000000000001,
+          "maximum": 1.0999999999999999,
+          "mean": 0.9017801684828813
+        },
+        {
+          "index": 2,
+          "name": "nir",
+          "dtype": "float64",
+          "nodata": null,
+          "nodata_is_nan": true,
+          "scale": 0.0001,
+          "offset": -0.1,
+          "unit": null,
+          "valid_count": 25878,
+          "minimum": 0.6616000000000001,
+          "maximum": 1.0936,
+          "mean": 0.8803737537676791
+        }
+      ],
+      "role": "generic",
+      "provenance": {
+        "kind": "stac_pixels",
+        "provider": "https://earth-search.aws.element84.com/v1",
+        "collection": "sentinel-2-l2a",
+        "item_id": "S2A_49QGE_20240129_0_L2A",
+        "record_id": "4fe57fc4-46cb-4870-9894-e72489010dda",
+        "record_version": "sha256:99a0e3fa9cdce435fd8f66aedef9399e35a49603ee7cb9af070e1544e47389d1",
+        "asset_keys": [
+          "red",
+          "nir"
+        ],
+        "asset_content_hashes": [
+          "sha256:8f9b9ab5ef8eef848ff4e3aecdfa043f048d8d9aa99c3a9c1b0943017597c459",
+          "sha256:12315009bd632394b6ee3b3230e043c92c3da34ea939aebcb8b7afb488ed4d4b"
+        ],
+        "bbox": [
+          114.0,
+          22.5,
+          114.02,
+          22.52
+        ],
+        "calibration": [
+          {
+            "band": 1,
+            "asset_key": "red",
+            "source_band": 1,
+            "scale": 0.0001,
+            "offset": -0.1,
+            "nodata": 0,
+            "header_nodata": 0.0,
+            "unit": null
+          },
+          {
+            "band": 2,
+            "asset_key": "nir",
+            "source_band": 1,
+            "scale": 0.0001,
+            "offset": -0.1,
+            "nodata": 0,
+            "header_nodata": 0.0,
+            "unit": null
+          }
+        ],
+        "asset_downloaded_bytes": [
+          786432,
+          851968
+        ],
+        "asset_etags": [
+          "\"2cee5c003a647cc65823a11152b5beb7-19\"",
+          "\"6469712fcdb39dbed9f9db9d0f462e3d-19\""
+        ],
+        "hash_scope": "downloaded_ranges_indexed_by_64KiB_block"
+      }
+    },
+    "package_bytes": 184089,
+    "package_sha256": "8584254e26c8b931d1f23582ca00ca40e089e7366bf392ca5b544e37c46571a2",
+    "destination_project_id": "059d3cf4-8103-4441-b4b1-3d80f04ff17b",
+    "destination_raster": {
+      "kind": "raster",
+      "id": "d9517714-8bba-41e7-8d5f-326360b6cbb1",
+      "version": "sha256:5962a71ef732c8c800dfe21cdc922d66b415167fc9c6134b076f21cffc38da8e"
+    },
+    "source_and_restored_tiff_identical": true,
+    "destination_upstream_denied": true,
+    "destination_task_id": "0f2f7231-1c2f-4252-9d04-b16dd5cbb401",
+    "destination_task_status": "succeeded",
+    "destination_preview_bytes": 21913
+  },
+  "original_service": {
+    "version": "0.12.0",
+    "ready": true,
+    "project_count": 14,
+    "ids_preserved": true,
+    "user_config_changed": false
+  },
+  "checks": {
+    "stac_layer_system_targeted_passed": 18,
+    "plugin_passed": 320,
+    "build": true,
+    "archive_members_byte_verified": 7,
+    "ci": "pending push"
+  }
+}

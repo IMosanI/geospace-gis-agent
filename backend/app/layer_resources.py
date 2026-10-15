@@ -62,7 +62,9 @@ def rebind(repo, project_id, layer_id, request):
             raise ToolError('project or layer source changed; reload before rebinding', 409)
         new_info = repo.resource_info(request.resource)
         old = availability(repo, layer)
-        if old['kind'] and new_info['kind'] != old['kind']:
+        if old['kind'] is None:
+            raise ToolError('original result metadata is missing; import the replacement as a new layer', 422)
+        if new_info['kind'] != old['kind']:
             raise ToolError('replacement must have the same vector or raster type', 422)
         repo.validate_layer_style(request.resource, layer.style)
         layer.resource = request.resource

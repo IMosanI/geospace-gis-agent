@@ -22,7 +22,7 @@ from .data import MAX_DATASET_BYTES, WGS84_NAMES, check_crs, describe_collection
 from .json_values import finite_web_number
 from .schemas import SourceCreate, SourceImport, SourceProvenance, SourceRecord
 
-DEFAULT_HOSTS = {"demo.pygeoapi.io", "sampleserver6.arcgisonline.com", "raw.githubusercontent.com", "earth-search.aws.element84.com"}
+DEFAULT_HOSTS = {"demo.pygeoapi.io", "sampleserver6.arcgisonline.com", "raw.githubusercontent.com", "earth-search.aws.element84.com", "sentinel-cogs.s3.us-west-2.amazonaws.com"}
 MAX_PAGES = 10
 DISCOVERY_BYTES = 1024 * 1024
 DEADLINE_SECONDS = 60
@@ -195,7 +195,7 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
 
 @contextmanager
-def _open(url, addresses, timeout):
+def _open(url, addresses, timeout, headers=None):
     parts = urlsplit(url)
     connection = _PinnedHTTPS(parts.hostname, addresses, timeout)
     state = {"socket": None}
@@ -216,7 +216,7 @@ def _open(url, addresses, timeout):
     timer.start()
     try:
         connection.request("GET", parts.path + ("?" + parts.query if parts.query else ""),
-                           headers={"Accept": "application/geo+json, application/json", "Accept-Encoding": "identity"})
+                           headers={"Accept": "application/geo+json, application/json, image/tiff, application/octet-stream", "Accept-Encoding": "identity", **(headers or {})})
         # HTTP/1.0/Connection:close getresponse may clear connection.sock while
         # its buffered response still owns the socket. Keep it for shutdown.
         state["socket"] = connection.sock
@@ -240,12 +240,13 @@ def _json_object(pairs):
 
 class SafeHTTP:
     """Inject resolver/opener/clock for deterministic tests, without live DNS or HTTP."""
-    def __init__(self, *, resolver=None, opener=None, clock=None, hosts=None):
+    def __init__(self, *, resolver=None, opener=None, clock=None, hosts=None, range_opener=None):
         self.resolver = resolver or _resolve
         self.default_resolver = resolver is None
         self.opener = opener or _open
         self.clock = clock or time.monotonic
         self.hosts = hosts
+        self.range_opener = range_opener or _open
 
     def get_json(self, url, budget, *, allowed_mime=("application/json", "application/geo+json")):
         parts = checked_url(url, hosts=self.hosts)
@@ -312,6 +313,117 @@ class SafeHTTP:
         except (OSError, ValueError, UnicodeDecodeError, http.client.HTTPException):
             budget.check()
             raise SourceError("source service could not provide a valid response") from None
+
+
+    def get_binary(self, url, budget, *, byte_limit=64*1024*1024):
+        parts = checked_url(url, hosts=self.hosts)
+        budget.check()
+        try:
+            # Late pages must give DNS only the operation's remaining time.
+            # Injected deterministic resolvers retain the one-argument API.
+            addresses = (self.resolver(parts.hostname, timeout=min(REQUEST_SECONDS, budget.remaining()))
+                         if self.default_resolver else self.resolver(parts.hostname))
+            if not addresses or any(not _public_address(address) for address in addresses):
+                raise SourceError("source host must resolve only to public addresses")
+            budget.check()
+            timeout = min(REQUEST_SECONDS, budget.remaining())
+            with self.opener(url, addresses, timeout) as response:
+                budget.check()
+                if response.status != 200:
+                    raise SourceError("source service returned an unsuccessful HTTP response")
+                media = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+                if media not in ("image/tiff", "image/geotiff", "application/geotiff", "application/octet-stream", "binary/octet-stream"):
+                    raise SourceError("source asset must return TIFF or binary content")
+                if response.getheader("Content-Encoding", "identity").lower() not in ("", "identity"):
+                    raise SourceError("compressed upstream responses are not supported")
+                length = response.getheader("Content-Length")
+                if length is not None:
+                    try:
+                        size = int(length)
+                    except (TypeError, ValueError):
+                        raise SourceError("source service returned an invalid response length") from None
+                    if size < 0:
+                        raise SourceError("source service returned an invalid response length")
+                    if size > min(budget.bytes_left, byte_limit):
+                        raise SourceError("source response exceeds the byte limit", 413)
+                chunks = bytearray()
+                while True:
+                    budget.check()
+                    # Tighten the socket timeout so reads cannot exceed total deadline.
+                    sock = getattr(getattr(response, "fp", None), "raw", None)
+                    sock = getattr(sock, "_sock", None)
+                    if sock is not None:
+                        sock.settimeout(min(REQUEST_SECONDS, budget.remaining()))
+                    # HTTPResponse.read(n) can make repeated internal recv calls
+                    # without returning during a slow drip. read1 returns after
+                    # one underlying read so the absolute deadline is checked.
+                    # The read fallback is only for injected test responses.
+                    read_chunk = getattr(response, "read1", response.read)
+                    chunk = read_chunk(min(65536, budget.bytes_left + 1))
+                    budget.check()
+                    if not chunk:
+                        break
+                    budget.bytes_left -= len(chunk)
+                    if budget.bytes_left < 0:
+                        raise SourceError("source response exceeds the byte limit", 413)
+                    if len(chunks)+len(chunk)>byte_limit:
+                        raise SourceError("source asset exceeds the byte limit", 413)
+                    chunks.extend(chunk)
+                if length is not None and len(chunks) != size:
+                    raise SourceError("source service returned an incomplete response")
+            return bytes(chunks)
+        except SourceError:
+            budget.check()
+            raise
+        except (OSError, ValueError, UnicodeDecodeError, http.client.HTTPException):
+            budget.check()
+            raise SourceError("source service could not provide a valid response") from None
+
+
+    def get_range(self, url, budget, start, end, *, expected_etag=None):
+        parts = checked_url(url, endpoint=True, hosts=self.hosts)
+        budget.check()
+        try:
+            addresses = (self.resolver(parts.hostname, timeout=min(REQUEST_SECONDS,budget.remaining())) if self.default_resolver else self.resolver(parts.hostname))
+            if not addresses or any(not _public_address(address) for address in addresses):
+                raise SourceError("source host must resolve only to public addresses")
+            with self.range_opener(url, addresses, min(REQUEST_SECONDS,budget.remaining()), {"Range":f"bytes={start}-{end}", **({"If-Match":expected_etag} if expected_etag else {})}) as response:
+                if response.status == 412:
+                    raise SourceError("COG asset changed during import",409)
+                if response.status != 206:
+                    raise SourceError("COG asset must support exact HTTP byte ranges",422)
+                etag=response.getheader("ETag", "")
+                if not re.fullmatch(r'"[!#-~]+"',etag):
+                    raise SourceError("COG ranges require a strong ETag verifier",422)
+                if expected_etag is not None and etag!=expected_etag:
+                    raise SourceError("COG asset changed during import",409)
+                if response.getheader("Content-Encoding","identity").lower() not in ("","identity"):
+                    raise SourceError("compressed range responses are unsupported")
+                media=response.getheader("Content-Type", "").split(";",1)[0].strip().lower()
+                if media not in ("image/tiff","image/geotiff","application/geotiff","application/octet-stream","binary/octet-stream"):
+                    raise SourceError("source asset must return TIFF or binary content")
+                match=re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)",response.getheader("Content-Range", ""))
+                if not match: raise SourceError("invalid COG Content-Range")
+                actual_start,actual_end,total=map(int,match.groups())
+                if actual_start!=start or actual_end!=min(end,total-1) or not 0<=start<=actual_end<total:
+                    raise SourceError("COG server returned an unexpected byte range")
+                amount=actual_end-start+1
+                length=response.getheader("Content-Length")
+                if length is not None and length!=str(amount): raise SourceError("invalid COG response length")
+                if amount>budget.bytes_left: raise SourceError("source response exceeds the byte limit",413)
+                result=bytearray()
+                while True:
+                    budget.check()
+                    chunk=getattr(response,"read1",response.read)(min(65536,amount-len(result)+1))
+                    if not chunk: break
+                    budget.bytes_left-=len(chunk); result.extend(chunk)
+                    if len(result)>amount or budget.bytes_left<0: raise SourceError("COG response exceeds byte range",413)
+                if len(result)!=amount: raise SourceError("incomplete COG byte range")
+                budget.check()
+                return bytes(result),total,etag
+        except SourceError: raise
+        except (OSError,ValueError,http.client.HTTPException):
+            raise SourceError("source service could not provide a valid byte range") from None
 
 
 class Budget:

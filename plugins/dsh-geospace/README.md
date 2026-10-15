@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.24.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.25.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -22,6 +22,10 @@
     GEOSPACE_STATE_DIR=/path/to/gis-state PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8768
 
 DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格文件，打开分析工具，提交任务。完成的空间成果成为图层；关闭工具窗或停止观察不会取消任务。在右侧“GIS助手”直接使用宿主原生会话，不自动跳转页面。主模型在DSH中独立配置；Jev不参与必需主流程。不要把密钥写入本插件、前端或Git。
+
+## 0.1.25 工程恢复与遥感像元
+
+GIS服务需0.12.0：缺源图层可通过“选择源文件…”或“重新绑定”恢复，保留图层ID/名称/顺序/样式。数据菜单的“STAC 遥感影像”支持工程独立目录、小范围COG按需读取、真实红光/NIR组合与后续NDVI；保留NoData和校准信息。当前支持稳定ETag的公共HTTPS TIFF/COG，每资源64MiB/合计128MiB传输、最多1048576像元/4194304通道像元；多资源需同网格，超限请缩小范围。工程包保存的是已导入像元，不依赖原在线地址。gis_source增加stac_search/stac_list/stac_import，仍共11个Agent桥接工具。
 
 ## 当前接口
 

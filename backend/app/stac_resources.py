@@ -56,7 +56,10 @@ class StacResources:
                     'roles':[v[:64] for v in asset.get('roles',[]) if isinstance(v,str)][:8] if isinstance(asset.get('roles',[]),list) else [],
                     'url':url,'availability':'metadata_only' if url else 'unsupported_url',
                     'common_name':common if isinstance(common,str) and len(common)<=64 else None,
-                    'scale':scale if finite_web_number(scale) else None,'offset':offset if finite_web_number(offset) else None})
+                    'scale':scale if finite_web_number(scale) else None,'offset':offset if finite_web_number(offset) else None,
+                    'bands':bands if isinstance(bands,list) else [],'raster_bands':raster_bands if isinstance(raster_bands,list) else [],
+                    'nodata':calibration.get('nodata') if finite_web_number(calibration.get('nodata')) or calibration.get('nodata')=='nan' else None,
+                    'unit':str(calibration.get('unit'))[:128] if calibration.get('unit') is not None else None})
             cloud=props.get('eo:cloud_cover');cloud=cloud if finite_web_number(cloud) and 0<=cloud<=100 else None
             record={'id':str(uuid4()),'kind':'stac_item','name':identifier,'provider':root,'collection':collection,'item_id':identifier,
                 'datetime':instant,'start_datetime':props.get('start_datetime') if instant is None else None,'end_datetime':props.get('end_datetime') if instant is None else None,

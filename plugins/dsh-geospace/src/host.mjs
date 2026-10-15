@@ -95,9 +95,19 @@ export function apply(ctx, config = {}) {
   tool('gis_context', 'Read project layers, resource IDs, field/band metadata and map state before selecting GIS inputs. Does not send features or raster pixels to the model.', { project_id: project }, async (a, signal) => {
     return api.data({ path: '/v1/projects/' + a.project_id + '/context' }, signal);
   });
-  tool('gis_source', 'List project-owned online vector sources, discover an explicitly supplied public HTTPS endpoint, or import a complete bounded query as a persistent layer. Inspect adapters first. User must supply or authorize the endpoint and query; do not invent URLs. Existing security allowlist applies. Import requires source_id and collection_id from discovery, explicit WGS84 bbox when needed, and saves provenance. Raw raster URLs and WMS are not supported here.',
-    {project_id:project,action:{type:'string',enum:['adapters','list','connect','import'],required:true},kind:text('Adapter kind from action adapters.',false),endpoint:text('User-provided HTTPS URL without credentials or query.',false),name:text('Connection or output layer name.',false),source_id:text('Project-owned source ID.',false),collection_id:text('Collection ID returned by discovery.',false),bbox:{type:'array',items:{type:'number'},description:'Optional WGS84 west,south,east,north bounding box.'},max_features:{type:'number',description:'Complete query limit 1..10000; default 1000.'},request_key:text('Stable import retry key.',false)},async(a,signal)=>{
+  tool('gis_source', 'Discover project-owned online vector sources or STAC imagery and import real bounded snapshots. User must supply or authorize the endpoint and query; never invent URLs or scene IDs. Vector actions: adapters/list/connect/import. STAC actions: stac_search requires collection_id, datetime interval, WGS84 bbox (default service EarthSearch); stac_list returns this project’s saved scenes; stac_import requires a returned record_id, 1–4 asset_keys, small bbox and name. COG pixels preserve NoData/scale/offset and require matching band grids. Thumbnails are not pixels. Imports persist provenance; WMS and arbitrary raster URLs are not supported.',
+    {project_id:project,action:{type:'string',enum:['adapters','list','connect','import','stac_search','stac_list','stac_import'],required:true},kind:text('Adapter kind from action adapters.',false),endpoint:text('User-provided HTTPS URL without credentials or query.',false),name:text('Connection or output layer name.',false),source_id:text('Project-owned source ID.',false),collection_id:text('Collection ID returned by discovery; STAC collection e.g. sentinel-2-l2a.',false),record_id:text('Project-owned STAC record ID returned by search/list.',false),datetime:text('STAC UTC interval e.g. 2024-01-01T00:00:00Z/2024-02-01T00:00:00Z.',false),asset_keys:{type:'array',items:{type:'string'},description:'STAC pixel asset keys, e.g. red,nir; array order determines output bands.'},bbox:{type:'array',items:{type:'number'},description:'WGS84 west,south,east,north bounding box; required for STAC.'},max_features:{type:'number',description:'Complete vector query limit 1..10000; default 1000.'},request_key:text('Stable import retry key; reuse for the same request.',false)},async(a,signal)=>{
       const root='/v1/projects/'+a.project_id+'/sources';
+      const stac='/v1/projects/'+a.project_id+'/stac';
+      if(a.action==='stac_list')return api.data({path:stac+'/items'},signal);
+      if(a.action==='stac_search'){
+        if(!a.collection_id||!a.datetime||!a.bbox)throw new Error('STAC search needs collection_id, datetime and bbox');
+        return api.data({method:'POST',path:stac+'/search',body:{collection:a.collection_id,datetime:a.datetime,bbox:a.bbox,limit:8,...(a.endpoint?{endpoint:a.endpoint}:{})}},signal);
+      }
+      if(a.action==='stac_import'){
+        if(!a.record_id||!a.asset_keys?.length||!a.bbox||!a.name)throw new Error('STAC import needs record_id, asset_keys, bbox and name');
+        return api.data({method:'POST',path:stac+'/'+a.record_id+'/import',body:{name:a.name,asset_keys:a.asset_keys,bbox:a.bbox,request_key:a.request_key||randomUUID()}},signal);
+      }
       if(a.action==='adapters')return api.data({path:'/v1/source-adapters'},signal);
       if(a.action==='list')return api.data({path:root},signal);
       if(a.action==='connect'){
