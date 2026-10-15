@@ -1,0 +1,39 @@
+{
+  "original_project": "38c887db-ba8e-4377-a5a3-26ed56569a55",
+  "restored_project": "c44111d7-90a5-44d4-b8df-1d5cf544e3c8",
+  "checks": {
+    "new_project_id": true,
+    "classification_preserved": true,
+    "wms_style_preserved": true,
+    "view_preserved": true,
+    "wms_connection_ids_remapped": true,
+    "vector_exact": true,
+    "explicit_reconnect_restored_directory": true
+  },
+  "features": 9,
+  "public_wms": "https://ows.terrestris.de/osm/service",
+  "public_wms_observation": "11 named layers; actual 2D/3D maps; intermittent tile 502 persists after at most one retry; not an all-tile availability pass",
+  "geoserver_demo_observation": "ahocevar.com returned 403; GeoServer semantics tested with labelled fixtures",
+  "classification": {
+    "field": "score",
+    "method": "quantile",
+    "classes": 4,
+    "palette": "warm",
+    "missing_color": "#8b929c"
+  },
+  "expected_breaks": [
+    1.25,
+    5,
+    8.75,
+    50
+  ],
+  "expected_counts": [
+    2,
+    2,
+    0,
+    2
+  ],
+  "expected_missing": 3,
+  "desktop_user_install_pending": true,
+  "model_inference_tested": false
+}

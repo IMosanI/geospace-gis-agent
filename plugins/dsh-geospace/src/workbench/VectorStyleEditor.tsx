@@ -1,0 +1,19 @@
+import React,{useMemo} from 'react';
+import {graduatedModel,graduationRows,numericVectorFields} from './vectorClassification.mjs';
+
+export function VectorLegend({model,compact=false}:{model:any;compact?:boolean}){
+ if(!model)return null;
+ return <div className={compact?'gs-vector-legend compact':'gs-vector-legend'} aria-label="矢量分级图例"><strong>{model.field}</strong>{graduationRows(model).map((row:any,index:number)=><div key={index}><span style={{background:row.color}}/><span>{row.label}</span><small>{row.count}</small></div>)}{model.missing>0&&<div><span style={{background:model.missingColor}}/><span>无数值 / 缺失</span><small>{model.missing}</small></div>}<p>{model.valid} 个数值 · {model.breaks.length} 级{model.breaks.length<model.requested?'（重复边界已合并）':''}</p></div>;
+}
+
+export function VectorStyleEditor({geojson,value,onChange}:{geojson:any;value:any;onChange:(patch:any)=>void}){
+ const fields=useMemo(()=>numericVectorFields(geojson),[geojson]),settings=value.classification;
+ let model:any=null,error='';try{model=graduatedModel(geojson,settings);}catch(e:any){error=e.message;}
+ const update=(patch:any)=>onChange({classification:{...settings,...patch}});
+ function mode(next:string){onChange({classification:next==='single'?null:{field:fields[0]?.name,method:'equal_interval',classes:5,palette:'blues',missing_color:'#8b929c'}});}
+ return <><label>显示方式<select aria-label="矢量显示方式" value={settings?'graduated':'single'} onChange={e=>mode(e.target.value)}><option value="single">单色</option><option value="graduated" disabled={!fields.length}>按数值字段分级</option></select></label>
+ {!settings?<label>填充色<input aria-label="矢量填充色" type="color" value={value.color} onChange={e=>onChange({color:e.target.value})}/></label>:<><label>数值字段<select aria-label="矢量分级字段" value={settings.field} onChange={e=>update({field:e.target.value})}>{fields.map((field:any)=><option key={field.name} value={field.name}>{field.name} · {field.count} 个数值</option>)}</select></label><label>分级方法<select aria-label="矢量分级方法" value={settings.method} onChange={e=>update({method:e.target.value})}><option value="equal_interval">等间隔</option><option value="quantile">分位数</option></select></label><label>级数<select aria-label="矢量分级级数" value={settings.classes} onChange={e=>update({classes:Number(e.target.value)})}>{Array.from({length:8},(_,i)=>i+2).map(n=><option key={n} value={n}>{n} 级</option>)}</select></label><label>色带<select aria-label="矢量分级色带" value={settings.palette} onChange={e=>update({palette:e.target.value})}><option value="blues">蓝色渐变</option><option value="warm">暖色渐变</option><option value="viridis">青黄渐变</option></select></label><label>无数值颜色<input aria-label="矢量无数值颜色" type="color" value={settings.missing_color} onChange={e=>update({missing_color:e.target.value})}/></label><VectorLegend model={model}/>{error&&<p className="gs-error" role="alert">{error}</p>}</>}
+ {!fields.length&&<p className="gs-muted">此图层没有数值字段。数值字符串、空值和布尔值不会自动转换。</p>}
+ <label>边界色<input aria-label="矢量边界色" type="color" value={value.outline} onChange={e=>onChange({outline:e.target.value})}/></label><label>透明度<input aria-label="矢量透明度" type="range" min="0" max="1" step="0.05" value={value.opacity} onChange={e=>onChange({opacity:Number(e.target.value)})}/></label><label>线宽<input aria-label="矢量线宽" type="number" min="0" max="20" value={value.width} onChange={e=>onChange({width:Number(e.target.value)})}/></label>
+ </>;
+}

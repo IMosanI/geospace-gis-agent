@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.25.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.26.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -22,6 +22,14 @@
     GEOSPACE_STATE_DIR=/path/to/gis-state PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8768
 
 DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格文件，打开分析工具，提交任务。完成的空间成果成为图层；关闭工具窗或停止观察不会取消任务。在右侧“GIS助手”直接使用宿主原生会话，不自动跳转页面。主模型在DSH中独立配置；Jev不参与必需主流程。不要把密钥写入本插件、前端或Git。
+
+## 0.1.26 WMS地图服务与实时矢量分级
+
+GIS服务需0.13.0。“数据 → GeoServer / WMS”连接公开HTTPS服务、读取和搜索命名图层、添加在线地图、断开和重新连接。支持WMS 1.3.0/1.1.1及二维/三维地图；图层样式面板提供服务样式和透明度。WMS是渲染后的地图，不提供可分析要素或原始像元，没有波段和属性表。工程包只保存来源定义，打开后先断开，需主动重连；本地数据仍可正常使用。gis_source提供wms_list/wms_connect/wms_add/wms_reconnect/wms_disconnect，仍共11个Agent桥接工具。
+
+选中矢量图层后点击“样式”，选择“按数值字段分级”：等间隔或R-7分位数、2–9级、三种色带及无数值颜色，地图和计数图例即时更新并自动保存。字符串、布尔值和空值不按数值参与分级。二维和三维共用分级模型，切换回单色即可取消分级。当前视图PNG包含地图着色，HTML图例不随画布导出；带版式图例请使用专题制图工具。
+
+默认公开WMS演示为terrestris；公共演示可能限速或超时，单瓦片502仅重试一次，持续失败可在连接窗口刷新/重连。自有公开服务需由GIS服务的GEOSPACE_SOURCE_HOSTS允许；此变量显式设置时替换默认白名单。当前不接收登录参数、私有服务凭据或任意代理URL。GeoServer REST发布/删除/workspace管理另行实施。
 
 ## 0.1.25 工程恢复与遥感像元
 

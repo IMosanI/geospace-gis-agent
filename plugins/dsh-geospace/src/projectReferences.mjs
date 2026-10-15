@@ -35,7 +35,7 @@ export function createProjectReferenceSource(fetcher=(...args)=>globalThis.fetch
    const items=(data.references||[]).filter(item=>(item.name+' '+item.kind+' '+(item.tool_id||'')).normalize('NFKC').toLocaleLowerCase().includes(search)).slice(0,100);
    return items.map((item,index)=>({
     name:items.filter(other=>other.name===item.name).length>1?item.name+'（'+(index+1)+'）':item.name,icon:'file',section:item.type==='layer'?'当前工程 · 图层与文件':'当前工程 · 分析成果',
-    description:item.type==='layer'?((item.kind==='raster'?'栅格':'矢量')+' · '+(item.metadata?.crs||'坐标系见元数据')+(item.metadata?.count?' · '+item.metadata.count+' 波段':item.metadata?.feature_count!==undefined?' · '+item.metadata.feature_count+' 要素':'')):'已完成的分析成果',
+    description:item.type==='layer'?((item.kind==='wms'?'WMS 在线地图':item.kind==='raster'?'栅格':'矢量')+' · '+(item.metadata?.crs||'坐标系见元数据')+(item.metadata?.count?' · '+item.metadata.count+' 波段':item.metadata?.feature_count!==undefined?' · '+item.metadata.feature_count+' 要素':'')):'已完成的分析成果',
     value:JSON.stringify({session_id:session.sessionId,project_id:item.project_id,type:item.type,id:item.id,version:item.version})
    }));
   },

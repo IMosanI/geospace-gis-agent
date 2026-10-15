@@ -2,6 +2,7 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
   GET: [
+    new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),
     /^\/v1\/source-adapters$/,
     /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
@@ -19,6 +20,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/events)?)?$'),
   ],
   POST: [
+    new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/rebind$'),
     new RegExp('^/v1/projects/' + id + '/browser-raster-(input|results)$'), new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/browser/(claim|input|heartbeat|release|fallback|result)$'),

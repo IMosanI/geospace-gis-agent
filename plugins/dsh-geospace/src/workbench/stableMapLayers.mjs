@@ -2,6 +2,7 @@
 export function mapLayerKey(item,content,projection='') {
  const key=[projection,content.kind,item.resource.kind,item.resource.id,item.resource.version];
  if(content.kind==='raster')key.push(content.preview_url,content.bounds, item.style.raster??null);
+ if(content.kind==='wms')key.push(content.connection_revision);
  return JSON.stringify(key);
 }
 export class StableMapLayers {

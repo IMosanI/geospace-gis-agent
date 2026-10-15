@@ -9,7 +9,7 @@ export async function loadLayerContents(project, statuses, cache, keys, fetchCon
   for (const layer of project.layers) {
     const status = statuses.find(value => value.layer_id === layer.id);
     if (status && status.status !== 'ready') { unavailable[layer.id] = status; continue; }
-    const key = layerContentKey(layer);
+    const key = layerContentKey(layer)+(status?.cache_version===undefined?'':'|'+status.cache_version);
     try {
       contents[layer.id] = cache[layer.id] && keys[layer.id] === key ? cache[layer.id] : await fetchContent(layer);
       nextKeys[layer.id] = key;
