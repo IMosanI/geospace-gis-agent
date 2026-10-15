@@ -231,6 +231,17 @@
     "plugin_passed": 320,
     "build": true,
     "archive_members_byte_verified": 7,
-    "ci": "pending push"
+    "ci": {
+      "run_id": 38753507525,
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38753507525",
+      "head_sha": "ad52b2c0a81a0412f421e17d69f0ea26aff3d6a0",
+      "conclusion": "success",
+      "backend_passed": 1368,
+      "backend_skipped": 0,
+      "real_postgis": true,
+      "plugin_passed": 320,
+      "original_web_passed": 73,
+      "builds": true
+    }
   }
 }
