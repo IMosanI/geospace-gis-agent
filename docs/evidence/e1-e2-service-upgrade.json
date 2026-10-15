@@ -1,0 +1,10 @@
+{
+  "origin": "http://127.0.0.1:18768",
+  "service_version": "0.13.0",
+  "ready": true,
+  "project_count": 14,
+  "project_ids_preserved": true,
+  "backup": ".state/e1-original-before.sqlite3",
+  "backup_sha256": "87784c2025d2eadeaa600b83a7a41c963163b71e0b21b76306e28c286f744a4c",
+  "user_configuration_modified": false
+}

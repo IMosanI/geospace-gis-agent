@@ -1,5 +1,9 @@
 # GitHub 仓库建立与同步记录
 
+## 2026-10-16 E1/E2 WMS与实时分级
+
+方案c0ee92e、共同后端d507d1c、Web集成f746539分步推送main。[CI 38765031470](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38765031470)三个作业全部success：1383后端（含真实PostGIS、0跳过）、329插件、73原Web与构建。0.1.26包9168767字节、SHA256 1a415102e6773c484c7c75958b3f85dbef7b4618056b953b968fe7ad3bf7c099，7成员与构建逐字节核对。原18768升级0.13.0、14工程ID保留；Desktop由用户自行安装。公共WMS偶发瓦片失败与GeoServer演示403保留在验收记录，不将REST发布管理标完成。
+
 日期：2026-09-30
 
 已按用户要求通过 GitHub 工具创建私有仓库 [IMosanI/geospace-gis-agent](https://github.com/IMosanI/geospace-gis-agent)。本地 WSL 仓库仍位于 /home/mosan/geospace。
