@@ -19,6 +19,7 @@ from .data import MAX_DATASET_BYTES, describe_collection
 from .json_values import validate_web_json_numbers
 from .large_rasters import MAX_UPLOAD_BYTES, checked_managed_tiff
 from .registry import ToolError
+from .source_support import SourceError
 from .resource_models import RasterDescriptor
 from .schemas import DatasetDescriptor, StrictModel
 from .workspace_models import LayerRecord, LayerStyle, MapView, ProjectCreate, ProjectRecord, ResourceRef
@@ -31,7 +32,7 @@ CHUNK_BYTES = 256 * 1024
 
 class PackageResource(StrictModel):
     key: str = Field(pattern=r'^r[0-9]{3}$')
-    kind: Literal['vector', 'raster']
+    kind: Literal['vector', 'raster', 'wms']
     name: str = Field(min_length=1, max_length=200)
     origin: ResourceRef
     path: str
@@ -64,7 +65,7 @@ class OriginProject(StrictModel):
 
 class PackageManifest(StrictModel):
     format: Literal['geospace-project']
-    version: Literal['1.0.0']
+    version: Literal['1.0.0', '1.1.0']
     scope: Literal['layer-snapshot']
     created_at: datetime
     origin_project: OriginProject
@@ -95,6 +96,15 @@ def _raster(connection, store, identifier):
 
 
 def _snapshot_resource(connection, store, ref):
+    if ref.kind == 'wms':
+        from .wms import WmsResource
+        row = connection.execute('SELECT record FROM gis_wms_resources WHERE id=?', (ref.id,)).fetchone()
+        if row is None:
+            raise ToolError('工程WMS连接定义缺失', 404)
+        descriptor = WmsResource.model_validate_json(row[0])
+        if descriptor.version != ref.version:
+            raise ToolError('工程WMS资源版本已变化', 409)
+        return 'wms', descriptor, io.BytesIO(canonical(descriptor.model_dump(mode='json')).encode())
     if ref.kind == 'dataset':
         row = connection.execute('SELECT descriptor,geojson FROM datasets WHERE id=?', (ref.id,)).fetchone()
         if row is None:
@@ -148,23 +158,23 @@ def export_package(repo, project_id):
                         key = 'r' + str(index).zfill(3)
                         keys[identity] = key
                         kind, descriptor, source = _snapshot_resource(connection, repo.store, layer.resource)
-                        path = 'resources/' + str(index).zfill(3) + ('.geojson' if kind == 'vector' else '.tif')
+                        path = 'resources/' + str(index).zfill(3) + _suffix(kind)
                         digest, size = hashlib.sha256(), 0
                         with source, archive.open(path, 'w', force_zip64=True) as target:
                             while chunk := source.read(CHUNK_BYTES):
                                 size += len(chunk)
                                 total += len(chunk)
-                                limit = MAX_DATASET_BYTES if kind == 'vector' else MAX_UPLOAD_BYTES
+                                limit = MAX_MANIFEST_BYTES if kind == 'wms' else MAX_DATASET_BYTES if kind == 'vector' else MAX_UPLOAD_BYTES
                                 if size > limit or total > MAX_PACKAGE_BYTES:
                                     raise ToolError('工程包资源超过大小预算，请分成较小工程后保存', 413)
                                 target.write(chunk)
                                 digest.update(chunk)
-                        if size != descriptor.byte_size or descriptor.version != 'sha256:' + digest.hexdigest():
+                        if kind != 'wms' and (size != descriptor.byte_size or descriptor.version != 'sha256:' + digest.hexdigest()):
                             raise ToolError('工程资源内容与描述不一致，无法保存完整工程包', 409)
                         resources.append(PackageResource(key=key, kind=kind, name=descriptor.name, origin=layer.resource,
                             path=path, byte_size=size, sha256=digest.hexdigest(), descriptor=descriptor.model_dump(mode='json')))
                     layers.append(PackageLayer(name=layer.name, visible=layer.visible, style=layer.style, resource_key=key))
-                manifest = PackageManifest(format='geospace-project', version='1.0.0', scope='layer-snapshot', created_at=now(),
+                manifest = PackageManifest(format='geospace-project', version='1.1.0' if any(r.kind == 'wms' for r in resources) else '1.0.0', scope='layer-snapshot', created_at=now(),
                     origin_project=OriginProject(id=project.id, revision=project.revision),
                     project=PackageProject(name=project.name, view=project.view, layers=layers), resources=resources)
                 encoded = canonical(manifest.model_dump(mode='json')).encode()
@@ -179,6 +189,10 @@ def export_package(repo, project_id):
     except BaseException:
         output.close()
         raise
+
+
+def _suffix(kind):
+    return {'vector': '.geojson', 'raster': '.tif', 'wms': '.wms.json'}[kind]
 
 
 def _manifest(archive):
@@ -208,11 +222,13 @@ def _manifest(archive):
     if used != set(resources):
         raise ToolError('工程包图层与资源引用不完整', 422)
     for resource in resources.values():
-        expected = 'resources/' + resource.key[1:] + ('.geojson' if resource.kind == 'vector' else '.tif')
+        expected = 'resources/' + resource.key[1:] + _suffix(resource.kind)
         if resource.path != expected:
             raise ToolError('工程包包含不支持的资源路径', 422)
         if resource.kind == 'vector' and resource.byte_size > MAX_DATASET_BYTES:
             raise ToolError('工程包矢量资源超过大小预算', 413)
+        if resource.kind == 'wms' and (manifest.version != '1.1.0' or resource.byte_size > MAX_MANIFEST_BYTES):
+            raise ToolError('WMS引用需要工程包1.1.0且小于2MiB', 422)
     if set(names) != {'manifest.json', *(resource.path for resource in resources.values())}:
         raise ToolError('工程包存在缺失或未声明的文件', 422)
     if sum(item.file_size for item in members) > MAX_PACKAGE_BYTES:
@@ -288,14 +304,48 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
     linked = []
     try:
         with tempfile.TemporaryDirectory(prefix='.package-import-', dir=repo.store.path.parent) as directory:
-            prepared = {}
+            prepared, wms_connections = {}, {}
             with zipfile.ZipFile(stream) as archive:
                 manifest = _manifest(archive)
                 package_origin = {'sha256':archive_sha256, 'origin_project':manifest.origin_project.model_dump(mode='json')}
                 for resource in manifest.resources:
-                    path = Path(directory) / (resource.key + ('.geojson' if resource.kind == 'vector' else '.tif'))
+                    path = Path(directory) / (resource.key + _suffix(resource.kind))
                     _copy_member(archive, resource, path)
-                    if resource.kind == 'vector':
+                    if resource.kind == 'wms':
+                        from urllib.parse import urlsplit
+                        from .sources import checked_url
+                        from .wms import WmsResource, WmsConnection, WmsLayer
+                        body = json.loads(path.read_bytes())
+                        validate_web_json_numbers(body)
+                        descriptor = WmsResource.model_validate(body)
+                        if canonical(body) != canonical(resource.descriptor):
+                            raise ToolError('工程包WMS定义与清单不一致', 422)
+                        # Validate syntax without DNS or current deployment policy.
+                        # Connections restore inactive, so a disallowed/unreachable
+                        # service never prevents local snapshots from opening.
+                        try:
+                            checked_url(descriptor.endpoint, endpoint=True, hosts={urlsplit(descriptor.endpoint).hostname})
+                        except SourceError:
+                            raise ToolError('工程包WMS地址必须是无凭据的公共HTTPS地址', 422) from None
+                        definition = descriptor.model_dump(mode='json', exclude={'id','name','version','created_at','connection_id','provenance'})
+                        if descriptor.version != 'sha256:' + version(definition):
+                            raise ToolError('工程包WMS资源定义版本不一致', 422)
+                        identity = (descriptor.connection_id, descriptor.endpoint, descriptor.wms_version)
+                        if identity not in wms_connections:
+                            if len(wms_connections) >= 20:
+                                raise ToolError('工程包超过20个WMS连接', 413)
+                            wms_connections[identity] = WmsConnection(id=str(uuid4()),project_id='pending',name='工程包WMS',endpoint=descriptor.endpoint,
+                                version=descriptor.wms_version,created_at=now(),active=False,layers=[])
+                        linked_connection = wms_connections[identity]
+                        selected = WmsLayer(name=descriptor.layer_name,title=descriptor.title,crs=descriptor.crs,styles=descriptor.styles,bounds=descriptor.bounds)
+                        same = next((item for item in linked_connection.layers if item.name == selected.name), None)
+                        if same is not None and same != selected:
+                            raise ToolError('工程包WMS同名图层定义冲突', 422)
+                        if same is None:
+                            linked_connection.layers.append(selected)
+                        descriptor = descriptor.model_copy(update={'id':str(uuid4()),'name':resource.name,'created_at':now(),'connection_id':linked_connection.id})
+                        prepared[resource.key] = (resource, descriptor, None)
+                    elif resource.kind == 'vector':
                         body = json.loads(path.read_bytes())
                         descriptor = describe_collection(resource.name, body)
                         old = DatasetDescriptor.model_validate(resource.descriptor)
@@ -309,22 +359,33 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                         descriptor = descriptor.model_copy(update={'id':str(uuid4()), 'created_at':now(), 'name':resource.name,
                             'provenance':{**descriptor.provenance, 'package_import':{**package_origin, 'origin':resource.origin.model_dump(mode='json')}}})
                         prepared[resource.key] = (resource, descriptor, path)
-            refs = {key:ResourceRef(kind='dataset' if resource.kind == 'vector' else 'raster',id=descriptor.id,version=descriptor.version)
+            refs = {key:ResourceRef(kind='dataset' if resource.kind == 'vector' else resource.kind,id=descriptor.id,version=descriptor.version)
                     for key,(resource,descriptor,_) in prepared.items()}
             project = ProjectRecord(id=str(uuid4()),name=ProjectCreate(name=name or manifest.project.name).name,
                 created_at=now(),updated_at=now(),view=manifest.project.view)
             for layer in manifest.project.layers:
-                resource, descriptor, _ = prepared[layer.resource_key]
+                resource, descriptor, content = prepared[layer.resource_key]
+                if layer.style.classification is not None:
+                    if resource.kind != 'vector':
+                        raise ToolError('数值分级仅适用于矢量图层', 422)
+                    from .vector_style import validate_classification
+                    validate_classification(content, layer.style.classification)
                 if layer.style.raster is not None:
                     if resource.kind != 'raster':
                         raise ToolError('矢量图层不能使用栅格样式', 422)
                     from .raster_display import validate_display
                     validate_display(layer.style.raster, descriptor.count)
+                if layer.style.wms is not None:
+                    if resource.kind != 'wms' or layer.style.wms.style and layer.style.wms.style not in descriptor.styles:
+                        raise ToolError('工程包WMS样式不属于该服务图层', 422)
                 project.layers.append(LayerRecord(id=str(uuid4()),project_id=project.id,created_at=now(),
                     name=layer.name,visible=layer.visible,style=layer.style,resource=refs[layer.resource_key]))
             result = {'project':project.model_dump(mode='json'), 'summary':{'layers':len(project.layers),'resources':len(prepared)},
                 'resource_map':[{'source':resource.origin.model_dump(mode='json'),'resource':refs[key].model_dump(mode='json')}
                                 for key,(resource,_,_) in prepared.items()], 'reused':False}
+            external = sum(resource.kind == 'wms' for resource, _, _ in prepared.values())
+            if external:
+                result['summary']['external_resources'] = external
             with repo.store._connect() as connection:
                 connection.execute('BEGIN IMMEDIATE')
                 previous = _receipt(connection, request_key, fingerprint)
@@ -332,8 +393,13 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                     return previous
                 root = repo.store.path.parent / 'rasters'
                 root.mkdir(exist_ok=True)
+                for linked_connection in wms_connections.values():
+                    linked_connection.project_id = project.id
+                    connection.execute('INSERT INTO gis_wms_connections VALUES (?,?,?)', (linked_connection.id,project.id,linked_connection.model_dump_json()))
                 for resource, descriptor, content in prepared.values():
-                    if resource.kind == 'vector':
+                    if resource.kind == 'wms':
+                        connection.execute('INSERT INTO gis_wms_resources VALUES (?,?,?,?)',(descriptor.id,project.id,descriptor.connection_id,descriptor.model_dump_json()))
+                    elif resource.kind == 'vector':
                         repo.store._save_dataset_in(connection, descriptor, content)
                     else:
                         target = root / (descriptor.id + '.tif')

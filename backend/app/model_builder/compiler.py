@@ -43,6 +43,8 @@ def compile_model(repo, project_id, graph):
             layer = next((layer for layer in project.layers if layer.id == node.layer_id), None)
             if layer is None: raise GraphError('请选择本工程中的有效输入图层', node.id)
             types[node.id] = repo.resource_info(layer.resource)['kind']
+            if types[node.id] not in ('vector', 'raster'):
+                raise GraphError('WMS是在线地图图层，不能作为模型分析输入', node.id)
             inputs[node.id] = layer.resource.model_dump(mode='json')
         elif node.kind == 'tool':
             reg = get_registration(node.tool_id)

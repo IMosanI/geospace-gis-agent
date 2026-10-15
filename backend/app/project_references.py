@@ -29,9 +29,13 @@ def layer_reference(repo, project_id, layer):
     require_available(repo, layer)
     info = repo.resource_info(ref, metadata_only=True)
     descriptor, kind = info['descriptor'], info['kind']
-    metadata = {key: descriptor[key] for key in ('crs', 'original_crs', 'source_crs', 'feature_count', 'geometry_types', 'bbox', 'bounds', 'width', 'height', 'count', 'dtype', 'nodata', 'byte_size', 'role') if key in descriptor}
+    metadata = {key: descriptor[key] for key in ('crs', 'original_crs', 'source_crs', 'feature_count', 'geometry_types', 'bbox', 'bounds', 'width', 'height', 'count', 'dtype', 'nodata', 'byte_size', 'role', 'endpoint', 'wms_version', 'layer_name', 'styles') if key in descriptor}
     if kind == 'vector':
         metadata['crs'] = 'EPSG:4326'  # Canonical vector storage contract.
+    elif kind == 'wms':
+        metadata['offered_crs'] = descriptor.get('crs', [])[:32]
+        metadata['crs'] = 'EPSG:3857'
+        metadata['display_only'] = True
     provenance = descriptor.get('provenance') or {}
     metadata['provenance'] = {key: provenance[key] for key in ('kind', 'filename', 'source_sha256', 'source_crs', 'source_crs_override') if key in provenance}
     for key in ('fields', 'bands'):

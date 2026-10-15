@@ -9,6 +9,12 @@ def availability(repo, layer):
     try:
         info = repo.resource_info(ref, metadata_only=True)
         result['kind'] = info['kind']
+        if info['kind'] == 'wms':
+            from .wms import wms_availability
+            status = wms_availability(repo, ref.id, layer.project_id)
+            result['cache_version'] = status['connection_revision']
+            if not status['available']:
+                return {**result, 'status': 'disconnected', 'reason': status['reason']}
         # A managed raster's catalog entry survives a missing file. Inspect only
         # its stat here; polling must not load image BLOBs or decode pixels.
         if info['kind'] == 'raster':
@@ -60,6 +66,9 @@ def rebind(repo, project_id, layer_id, request):
             raise ToolError('layer not found in project', 404)
         if project.revision != request.revision or layer.resource != request.expected_resource:
             raise ToolError('project or layer source changed; reload before rebinding', 409)
+        if request.resource.kind == 'wms':
+            from .wms import get_wms_resource
+            get_wms_resource(repo, request.resource.id, project_id)
         new_info = repo.resource_info(request.resource)
         old = availability(repo, layer)
         if old['kind'] is None:

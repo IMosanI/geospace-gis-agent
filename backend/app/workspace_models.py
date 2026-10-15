@@ -48,7 +48,7 @@ class MapView(StrictModel):
 
 
 class ResourceRef(StrictModel):
-    kind: Literal["dataset", "raster", "artifact"]
+    kind: Literal["dataset", "raster", "artifact", "wms"]
     id: Identifier
     version: Identifier
 
@@ -72,12 +72,32 @@ class RasterDisplay(StrictModel):
         return self
 
 
+class VectorClassification(StrictModel):
+    field: str = Field(min_length=1, max_length=200)
+    method: Literal['equal_interval', 'quantile'] = 'equal_interval'
+    classes: int = Field(default=5, ge=2, le=9, strict=True)
+    palette: Literal['blues', 'warm', 'viridis'] = 'blues'
+    missing_color: str = Field(default='#8b929c', pattern=r'^#[0-9a-fA-F]{6}$')
+
+
+class WmsDisplay(StrictModel):
+    style: str = Field(default='', max_length=500)
+
+
 class LayerStyle(StrictModel):
+    wms: WmsDisplay | None = None
+    classification: VectorClassification | None = None
     raster: RasterDisplay | None = None
     color: str = Field(default="#c98a45", pattern=r"^#[0-9a-fA-F]{6}$")
     opacity: float = Field(default=0.7, ge=0, le=1, strict=True)
     outline: str = Field(default="#e2c8a8", pattern=r"^#[0-9a-fA-F]{6}$")
     width: float = Field(default=1, ge=0, le=20, strict=True)
+
+    @model_validator(mode='after')
+    def display_type(self):
+        if sum(value is not None for value in (self.wms, self.raster, self.classification)) > 1:
+            raise ValueError('WMS, raster and graduated vector display settings cannot be combined')
+        return self
 
 
 class LayerCreate(StrictModel):

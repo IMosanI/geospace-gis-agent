@@ -22,7 +22,7 @@ from .data import MAX_DATASET_BYTES, WGS84_NAMES, check_crs, describe_collection
 from .json_values import finite_web_number
 from .schemas import SourceCreate, SourceImport, SourceProvenance, SourceRecord
 
-DEFAULT_HOSTS = {"demo.pygeoapi.io", "sampleserver6.arcgisonline.com", "raw.githubusercontent.com", "earth-search.aws.element84.com", "sentinel-cogs.s3.us-west-2.amazonaws.com"}
+DEFAULT_HOSTS = {"ows.terrestris.de", "ahocevar.com", "demo.pygeoapi.io", "sampleserver6.arcgisonline.com", "raw.githubusercontent.com", "earth-search.aws.element84.com", "sentinel-cogs.s3.us-west-2.amazonaws.com"}
 MAX_PAGES = 10
 DISCOVERY_BYTES = 1024 * 1024
 DEADLINE_SECONDS = 60
@@ -315,7 +315,7 @@ class SafeHTTP:
             raise SourceError("source service could not provide a valid response") from None
 
 
-    def get_binary(self, url, budget, *, byte_limit=64*1024*1024):
+    def get_binary(self, url, budget, *, byte_limit=64*1024*1024, allowed_mime=("image/tiff", "image/geotiff", "application/geotiff", "application/octet-stream", "binary/octet-stream")):
         parts = checked_url(url, hosts=self.hosts)
         budget.check()
         try:
@@ -332,8 +332,8 @@ class SafeHTTP:
                 if response.status != 200:
                     raise SourceError("source service returned an unsuccessful HTTP response")
                 media = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
-                if media not in ("image/tiff", "image/geotiff", "application/geotiff", "application/octet-stream", "binary/octet-stream"):
-                    raise SourceError("source asset must return TIFF or binary content")
+                if media not in allowed_mime:
+                    raise SourceError("source asset returned an unsupported content type")
                 if response.getheader("Content-Encoding", "identity").lower() not in ("", "identity"):
                     raise SourceError("compressed upstream responses are not supported")
                 length = response.getheader("Content-Length")

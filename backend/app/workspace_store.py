@@ -40,6 +40,8 @@ class WorkspaceStore:
                 CREATE TABLE IF NOT EXISTS gis_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_project_sources(project_id TEXT NOT NULL,source_id TEXT NOT NULL,PRIMARY KEY(project_id,source_id));
                 CREATE TABLE IF NOT EXISTS gis_project_stac(project_id TEXT NOT NULL,record_id TEXT NOT NULL,PRIMARY KEY(project_id,record_id));
+                CREATE TABLE IF NOT EXISTS gis_wms_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gis_wms_resources(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,connection_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_source_imports(project_id TEXT NOT NULL,request_key TEXT NOT NULL,request_hash TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(project_id,request_key));
                 CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_package_imports(request_key TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,receipt TEXT NOT NULL);
@@ -88,7 +90,11 @@ class WorkspaceStore:
             return self._project(c, project_id)
 
     def resource_info(self, ref, *, metadata_only=False):
-        if metadata_only and ref.kind in ('dataset', 'raster'):
+        if ref.kind == 'wms':
+            from .wms import get_wms_resource
+            descriptor = get_wms_resource(self, ref.id)
+            info = {'kind': 'wms', 'descriptor': descriptor.model_dump(mode='json'), 'version': descriptor.version}
+        elif metadata_only and ref.kind in ('dataset', 'raster'):
             from .schemas import DatasetDescriptor
             from .resource_models import RasterDescriptor
             table, model, kind = ('datasets', DatasetDescriptor, 'vector') if ref.kind == 'dataset' else ('raster_datasets', RasterDescriptor, 'raster')
@@ -140,6 +146,18 @@ class WorkspaceStore:
         return info
 
     def validate_layer_style(self, resource, style):
+        if style.wms is not None:
+            info = self.resource_info(resource, metadata_only=True)
+            if info['kind'] != 'wms':
+                raise ToolError('WMS服务样式只适用于WMS图层', 422)
+            if style.wms.style and style.wms.style not in info['descriptor']['styles']:
+                raise ToolError('请选择服务提供的WMS样式', 422)
+        if style.classification is not None:
+            from .vector_style import resource_collection, validate_classification
+            info = self.resource_info(resource, metadata_only=True)
+            if info['kind'] != 'vector':
+                raise ToolError('数值分级仅适用于矢量图层', 422)
+            validate_classification(resource_collection(self, resource), style.classification)
         if style.raster is None:
             return
         info = self.resource_info(resource)
@@ -152,6 +170,9 @@ class WorkspaceStore:
             raise ToolError(str(error)) from error
 
     def add_layer(self, project_id, request):
+        if request.resource.kind == 'wms':
+            from .wms import get_wms_resource
+            get_wms_resource(self, request.resource.id, project_id)
         self.resource_info(request.resource)
         self.validate_layer_style(request.resource, request.style)
         layer = LayerRecord(**request.model_dump(), id=str(uuid4()), project_id=project_id, created_at=now())
@@ -167,6 +188,9 @@ class WorkspaceStore:
     def save_drawing(self,project_id,request):
         if request.style.raster is not None:
             raise ToolError("raster display settings require a raster layer")
+        if request.style.classification is not None:
+            from .vector_style import validate_classification
+            validate_classification(request.geojson, request.style.classification)
         from copy import deepcopy
         from .geometry import checked_collection
         fingerprint = version(request.model_dump(mode='json',exclude={'request_key'}))
@@ -268,6 +292,12 @@ class WorkspaceStore:
         if layer is None:
             raise ToolError("layer not found in project", 404)
         info = self.resource_info(layer.resource)
+        if info['kind'] == 'wms':
+            from .wms import get_wms_resource, get_connection
+            descriptor = get_wms_resource(self, layer.resource.id, project_id)
+            return {'kind': 'wms', 'descriptor': descriptor.model_dump(mode='json'),
+                    'bounds': descriptor.bounds, 'display_only': True,
+                    'connection_revision':get_connection(self,project_id,descriptor.connection_id).revision}
         if info["kind"] == "raster":
             descriptor = info["descriptor"]
             rid = descriptor["id"]
