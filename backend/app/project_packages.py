@@ -1,0 +1,353 @@
+"""Self-contained layer snapshots; no host paths, live connections or task history."""
+from dataclasses import dataclass
+from datetime import datetime
+import hashlib
+import io
+import json
+import math
+import os
+from pathlib import Path
+import tempfile
+from typing import BinaryIO, Literal
+from uuid import UUID, uuid4
+import zipfile
+import zlib
+
+from pydantic import Field, ValidationError, field_validator
+
+from .data import MAX_DATASET_BYTES, describe_collection
+from .json_values import validate_web_json_numbers
+from .large_rasters import MAX_UPLOAD_BYTES, checked_managed_tiff
+from .registry import ToolError
+from .resource_models import RasterDescriptor
+from .schemas import DatasetDescriptor, StrictModel
+from .workspace_models import LayerRecord, LayerStyle, MapView, ProjectCreate, ProjectRecord, ResourceRef
+from .workspace_store import canonical, now, spatial_artifact, version
+
+MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+CHUNK_BYTES = 256 * 1024
+
+
+class PackageResource(StrictModel):
+    key: str = Field(pattern=r'^r[0-9]{3}$')
+    kind: Literal['vector', 'raster']
+    name: str = Field(min_length=1, max_length=200)
+    origin: ResourceRef
+    path: str
+    byte_size: int = Field(ge=0, le=MAX_UPLOAD_BYTES, strict=True)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    descriptor: dict
+
+
+class PackageLayer(StrictModel):
+    name: str = Field(min_length=1, max_length=200)
+    visible: bool = Field(strict=True)
+    style: LayerStyle
+    resource_key: str = Field(pattern=r'^r[0-9]{3}$')
+
+    @field_validator('name')
+    @classmethod
+    def nonblank(cls, value):
+        return ProjectCreate.nonblank(value)
+
+
+class PackageProject(ProjectCreate):
+    view: MapView
+    layers: list[PackageLayer] = Field(max_length=100)
+
+
+class OriginProject(StrictModel):
+    id: str = Field(min_length=1, max_length=128)
+    revision: int = Field(ge=1, strict=True)
+
+
+class PackageManifest(StrictModel):
+    format: Literal['geospace-project']
+    version: Literal['1.0.0']
+    scope: Literal['layer-snapshot']
+    created_at: datetime
+    origin_project: OriginProject
+    project: PackageProject
+    resources: list[PackageResource] = Field(max_length=100)
+
+
+@dataclass
+class ExportedPackage:
+    stream: BinaryIO
+    size: int
+    name: str
+
+
+def _raster(connection, store, identifier):
+    row = connection.execute('SELECT descriptor,blob FROM raster_datasets WHERE id=?', (identifier,)).fetchone()
+    if row:
+        return RasterDescriptor.model_validate_json(row[0]), io.BytesIO(row[1])
+    row = connection.execute('SELECT descriptor FROM managed_rasters WHERE id=?', (identifier,)).fetchone()
+    if row is None:
+        raise ToolError('工程图层的栅格资源缺失，无法保存完整工程包', 404)
+    descriptor = RasterDescriptor.model_validate_json(row[0])
+    UUID(descriptor.id)
+    path = store.path.parent / 'rasters' / (descriptor.id + '.tif')
+    if path.resolve().parent != (store.path.parent / 'rasters').resolve() or not path.is_file():
+        raise ToolError('工程图层的原始TIFF文件缺失，无法保存完整工程包', 404)
+    return descriptor, path.open('rb')
+
+
+def _snapshot_resource(connection, store, ref):
+    if ref.kind == 'dataset':
+        row = connection.execute('SELECT descriptor,geojson FROM datasets WHERE id=?', (ref.id,)).fetchone()
+        if row is None:
+            raise ToolError('工程图层的矢量资源缺失，无法保存完整工程包', 404)
+        descriptor = DatasetDescriptor.model_validate_json(row[0])
+        if descriptor.version != ref.version:
+            raise ToolError('工程图层资源版本已变化，请刷新后保存工程包', 409)
+        body = json.loads(row[1])
+        fresh = describe_collection(descriptor.name, body)
+        if fresh.version != descriptor.version:
+            raise ToolError('工程矢量内容与版本不一致', 409)
+        return 'vector', descriptor, io.BytesIO(canonical(body).encode())
+    if ref.kind == 'raster':
+        descriptor, source = _raster(connection, store, ref.id)
+        if descriptor.version != ref.version:
+            source.close()
+            raise ToolError('工程图层资源版本已变化，请刷新后保存工程包', 409)
+        return 'raster', descriptor, source
+    row = connection.execute('SELECT body FROM artifacts WHERE id=?', (ref.id,)).fetchone()
+    if row is None:
+        raise ToolError('工程图层的分析成果缺失，无法保存完整工程包', 404)
+    body = json.loads(row[0])
+    if version(body) != ref.version:
+        raise ToolError('工程分析成果版本不一致', 409)
+    kind = spatial_artifact(body)
+    if kind == 'raster':
+        descriptor, source = _raster(connection, store, body['raster']['id'])
+        if descriptor.version != body['raster']['version']:
+            source.close()
+            raise ToolError('栅格分析成果的像元版本不一致', 409)
+        return kind, descriptor, source
+    collection = body if body['type'] == 'FeatureCollection' else {'type':'FeatureCollection', 'features':[body]}
+    descriptor = describe_collection('分析成果', collection)
+    return kind, descriptor, io.BytesIO(canonical(collection).encode())
+
+
+def export_package(repo, project_id):
+    output = tempfile.TemporaryFile(mode='w+b')
+    try:
+        resources, layers, keys = [], [], {}
+        total = 0
+        with repo.store._connect() as connection:
+            connection.execute('BEGIN')
+            project = repo._project(connection, project_id)
+            with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+                for layer in project.layers:
+                    identity = (layer.resource.kind, layer.resource.id, layer.resource.version)
+                    key = keys.get(identity)
+                    if key is None:
+                        index = len(resources)
+                        key = 'r' + str(index).zfill(3)
+                        keys[identity] = key
+                        kind, descriptor, source = _snapshot_resource(connection, repo.store, layer.resource)
+                        path = 'resources/' + str(index).zfill(3) + ('.geojson' if kind == 'vector' else '.tif')
+                        digest, size = hashlib.sha256(), 0
+                        with source, archive.open(path, 'w', force_zip64=True) as target:
+                            while chunk := source.read(CHUNK_BYTES):
+                                size += len(chunk)
+                                total += len(chunk)
+                                limit = MAX_DATASET_BYTES if kind == 'vector' else MAX_UPLOAD_BYTES
+                                if size > limit or total > MAX_PACKAGE_BYTES:
+                                    raise ToolError('工程包资源超过大小预算，请分成较小工程后保存', 413)
+                                target.write(chunk)
+                                digest.update(chunk)
+                        if size != descriptor.byte_size or descriptor.version != 'sha256:' + digest.hexdigest():
+                            raise ToolError('工程资源内容与描述不一致，无法保存完整工程包', 409)
+                        resources.append(PackageResource(key=key, kind=kind, name=descriptor.name, origin=layer.resource,
+                            path=path, byte_size=size, sha256=digest.hexdigest(), descriptor=descriptor.model_dump(mode='json')))
+                    layers.append(PackageLayer(name=layer.name, visible=layer.visible, style=layer.style, resource_key=key))
+                manifest = PackageManifest(format='geospace-project', version='1.0.0', scope='layer-snapshot', created_at=now(),
+                    origin_project=OriginProject(id=project.id, revision=project.revision),
+                    project=PackageProject(name=project.name, view=project.view, layers=layers), resources=resources)
+                encoded = canonical(manifest.model_dump(mode='json')).encode()
+                if len(encoded) > MAX_MANIFEST_BYTES:
+                    raise ToolError('工程包清单超过2MiB，无法保存', 413)
+                archive.writestr('manifest.json', encoded)
+        size = output.tell()
+        if size > MAX_PACKAGE_BYTES:
+            raise ToolError('工程包超过2GiB，请分成较小工程后保存', 413)
+        output.seek(0)
+        return ExportedPackage(output, size, project.name)
+    except BaseException:
+        output.close()
+        raise
+
+
+def _manifest(archive):
+    members = archive.infolist()
+    if len(members) > 101:
+        raise ToolError('工程包包含过多文件', 413)
+    names = [item.filename for item in members]
+    if len(set(names)) != len(names) or 'manifest.json' not in names:
+        raise ToolError('工程包清单缺失或包含重复成员', 422)
+    for item in members:
+        if item.flag_bits & 1 or item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise ToolError('工程包压缩方式不支持', 422)
+    entry = archive.getinfo('manifest.json')
+    if entry.file_size > MAX_MANIFEST_BYTES:
+        raise ToolError('工程包清单超过2MiB', 413)
+    raw = archive.read(entry)
+    value = json.loads(raw)
+    validate_web_json_numbers(value)
+    manifest = PackageManifest.model_validate(value)
+    resources = {resource.key:resource for resource in manifest.resources}
+    if len(resources) != len(manifest.resources):
+        raise ToolError('工程包资源标识重复', 422)
+    origins = {(r.origin.kind,r.origin.id,r.origin.version) for r in manifest.resources}
+    if len(origins) != len(resources):
+        raise ToolError('工程包重复声明同一来源资源', 422)
+    used = {layer.resource_key for layer in manifest.project.layers}
+    if used != set(resources):
+        raise ToolError('工程包图层与资源引用不完整', 422)
+    for resource in resources.values():
+        expected = 'resources/' + resource.key[1:] + ('.geojson' if resource.kind == 'vector' else '.tif')
+        if resource.path != expected:
+            raise ToolError('工程包包含不支持的资源路径', 422)
+        if resource.kind == 'vector' and resource.byte_size > MAX_DATASET_BYTES:
+            raise ToolError('工程包矢量资源超过大小预算', 413)
+    if set(names) != {'manifest.json', *(resource.path for resource in resources.values())}:
+        raise ToolError('工程包存在缺失或未声明的文件', 422)
+    if sum(item.file_size for item in members) > MAX_PACKAGE_BYTES:
+        raise ToolError('工程包展开后超过2GiB', 413)
+    for resource in resources.values():
+        if archive.getinfo(resource.path).file_size != resource.byte_size:
+            raise ToolError('工程包资源大小与清单不一致', 422)
+    return manifest
+
+
+def _copy_member(archive, resource, target):
+    digest, size = hashlib.sha256(), 0
+    with archive.open(resource.path) as source, target.open('wb') as output:
+        while chunk := source.read(CHUNK_BYTES):
+            size += len(chunk)
+            if size > resource.byte_size:
+                raise ToolError('工程包资源超过声明大小', 422)
+            digest.update(chunk)
+            output.write(chunk)
+    if size != resource.byte_size or digest.hexdigest() != resource.sha256:
+        raise ToolError('工程包资源SHA-256或大小校验失败', 422)
+
+
+def _validate_raster(path, resource):
+    import rasterio
+    from rasterio.warp import transform_bounds
+    from .raster_core import MAX_BANDS
+    descriptor = RasterDescriptor.model_validate(resource.descriptor)
+    if descriptor.version != 'sha256:' + resource.sha256 or descriptor.byte_size != resource.byte_size:
+        raise ToolError('工程包栅格版本与内容不一致', 422)
+    checked_managed_tiff(path)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO', GDAL_CACHEMAX=16*1024*1024):
+        with rasterio.open(path, driver='GTiff') as ds:
+            effective_crs = rasterio.crs.CRS.from_user_input(descriptor.crs)
+            if ds.crs and ds.crs != effective_crs and descriptor.provenance.get('source_crs_override') is not True:
+                raise ToolError('工程包栅格CRS与文件声明不同，且未记录源CRS纠正', 422)
+            if (descriptor.width,descriptor.height,descriptor.count) != (ds.width,ds.height,ds.count) or not 1 <= ds.count <= MAX_BANDS:
+                raise ToolError('工程包栅格网格与文件不一致', 422)
+            if len(descriptor.transform) != 6 or tuple(descriptor.transform) != tuple(ds.transform)[:6]:
+                raise ToolError('工程包栅格变换与文件不一致', 422)
+            bounds = transform_bounds(descriptor.crs, 'EPSG:4326', *ds.bounds, densify_pts=21)
+            if not all(math.isfinite(x) for x in bounds) or any(not math.isclose(a,b,rel_tol=1e-10,abs_tol=1e-10) for a,b in zip(bounds,descriptor.bounds)):
+                raise ToolError('工程包栅格坐标系与范围不一致', 422)
+            if not (-180 <= bounds[0] < bounds[2] <= 180 and -85 <= bounds[1] < bounds[3] <= 85):
+                raise ToolError('工程包栅格超出支持的地图范围', 422)
+            if len(descriptor.bands) != ds.count:
+                raise ToolError('工程包栅格波段信息不完整', 422)
+            for index, band in enumerate(descriptor.bands):
+                nodata = ds.nodatavals[index]
+                is_nan = nodata is not None and math.isnan(nodata)
+                expected_nodata = None if is_nan else nodata
+                if (band.index,band.dtype,band.scale,band.offset,band.unit,band.nodata,band.nodata_is_nan) != (index+1,ds.dtypes[index],ds.scales[index],ds.offsets[index],ds.units[index],expected_nodata,is_nan):
+                    raise ToolError('工程包波段类型、NoData或标定与文件不一致', 422)
+                if not -1 <= band.valid_count <= ds.width*ds.height:
+                    raise ToolError('工程包波段有效像元统计不正确', 422)
+    return descriptor
+
+
+def _receipt(connection, request_key, fingerprint):
+    row = connection.execute('SELECT fingerprint,receipt FROM gis_package_imports WHERE request_key=?', (request_key,)).fetchone()
+    if row:
+        if row[0] != fingerprint:
+            raise ToolError('工程包重试标识已用于不同的包或工程名称', 409)
+        return {**json.loads(row[1]), 'reused':True}
+
+
+def import_package(repo, stream, archive_sha256, request_key, name=None):
+    fingerprint = version({'archive_sha256':archive_sha256, 'name':name})
+    with repo.store._connect() as connection:
+        previous = _receipt(connection, request_key, fingerprint)
+        if previous:
+            return previous
+    linked = []
+    try:
+        with tempfile.TemporaryDirectory(prefix='.package-import-', dir=repo.store.path.parent) as directory:
+            prepared = {}
+            with zipfile.ZipFile(stream) as archive:
+                manifest = _manifest(archive)
+                package_origin = {'sha256':archive_sha256, 'origin_project':manifest.origin_project.model_dump(mode='json')}
+                for resource in manifest.resources:
+                    path = Path(directory) / (resource.key + ('.geojson' if resource.kind == 'vector' else '.tif'))
+                    _copy_member(archive, resource, path)
+                    if resource.kind == 'vector':
+                        body = json.loads(path.read_bytes())
+                        descriptor = describe_collection(resource.name, body)
+                        old = DatasetDescriptor.model_validate(resource.descriptor)
+                        if descriptor.version != old.version or descriptor.version != 'sha256:'+resource.sha256:
+                            raise ToolError('工程包矢量内容与版本不一致', 422)
+                        descriptor.source = old.source
+                        descriptor.provenance = {**old.provenance, 'package_import':{**package_origin, 'origin':resource.origin.model_dump(mode='json')}}
+                        prepared[resource.key] = (resource, descriptor, body)
+                    else:
+                        descriptor = _validate_raster(path, resource)
+                        descriptor = descriptor.model_copy(update={'id':str(uuid4()), 'created_at':now(), 'name':resource.name,
+                            'provenance':{**descriptor.provenance, 'package_import':{**package_origin, 'origin':resource.origin.model_dump(mode='json')}}})
+                        prepared[resource.key] = (resource, descriptor, path)
+            refs = {key:ResourceRef(kind='dataset' if resource.kind == 'vector' else 'raster',id=descriptor.id,version=descriptor.version)
+                    for key,(resource,descriptor,_) in prepared.items()}
+            project = ProjectRecord(id=str(uuid4()),name=ProjectCreate(name=name or manifest.project.name).name,
+                created_at=now(),updated_at=now(),view=manifest.project.view)
+            for layer in manifest.project.layers:
+                resource, descriptor, _ = prepared[layer.resource_key]
+                if layer.style.raster is not None:
+                    if resource.kind != 'raster':
+                        raise ToolError('矢量图层不能使用栅格样式', 422)
+                    from .raster_display import validate_display
+                    validate_display(layer.style.raster, descriptor.count)
+                project.layers.append(LayerRecord(id=str(uuid4()),project_id=project.id,created_at=now(),
+                    name=layer.name,visible=layer.visible,style=layer.style,resource=refs[layer.resource_key]))
+            result = {'project':project.model_dump(mode='json'), 'summary':{'layers':len(project.layers),'resources':len(prepared)},
+                'resource_map':[{'source':resource.origin.model_dump(mode='json'),'resource':refs[key].model_dump(mode='json')}
+                                for key,(resource,_,_) in prepared.items()], 'reused':False}
+            with repo.store._connect() as connection:
+                connection.execute('BEGIN IMMEDIATE')
+                previous = _receipt(connection, request_key, fingerprint)
+                if previous:
+                    return previous
+                root = repo.store.path.parent / 'rasters'
+                root.mkdir(exist_ok=True)
+                for resource, descriptor, content in prepared.values():
+                    if resource.kind == 'vector':
+                        repo.store._save_dataset_in(connection, descriptor, content)
+                    else:
+                        target = root / (descriptor.id + '.tif')
+                        os.link(content, target)
+                        linked.append(target)
+                        connection.execute('INSERT INTO managed_rasters VALUES (?,?,?)', (descriptor.id,descriptor.model_dump_json(),descriptor.created_at.isoformat()))
+                connection.execute('INSERT INTO gis_projects VALUES (?,?)', (project.id,project.model_dump_json()))
+                connection.execute('INSERT INTO gis_package_imports VALUES (?,?,?)', (request_key,fingerprint,canonical(result)))
+            return result
+    except (zipfile.BadZipFile, zlib.error, ValueError, KeyError, TypeError, ValidationError) as error:
+        for path in linked:
+            path.unlink(missing_ok=True)
+        raise ToolError('工程包无效：'+str(error).splitlines()[0][:180], 422) from None
+    except BaseException:
+        for path in linked:
+            path.unlink(missing_ok=True)
+        raise

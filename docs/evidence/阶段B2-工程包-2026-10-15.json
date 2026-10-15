@@ -1,0 +1,93 @@
+{
+  "origin_service": 18769,
+  "destination_service": 18771,
+  "package_bytes": 50361311,
+  "restored_project_id": "affc9b40-c43c-433d-81c4-f9133f7f0f4c",
+  "restored_raster_id": "9cbbdf4b-8d4d-4aca-9109-d522617fab9a",
+  "resource_sha256": "566c95d3bf86c8bfa8faa68edc083ce24dcb1dcca4eba68297de93156729b09e",
+  "raw_bytes_identical": true,
+  "view_identical": true,
+  "retry_reused": true,
+  "restored_bands": [
+    {
+      "index": 1,
+      "name": "Band 1",
+      "dtype": "uint8",
+      "nodata": 0.0,
+      "nodata_is_nan": false,
+      "scale": 0.01,
+      "offset": 0.1,
+      "unit": "reflectance",
+      "valid_count": -1,
+      "minimum": 0.6,
+      "maximum": 0.6,
+      "mean": 0.5999999999999999
+    },
+    {
+      "index": 2,
+      "name": "Band 2",
+      "dtype": "uint8",
+      "nodata": 0.0,
+      "nodata_is_nan": false,
+      "scale": 0.02,
+      "offset": 0.2,
+      "unit": "reflectance",
+      "valid_count": -1,
+      "minimum": 2.2,
+      "maximum": 2.2,
+      "mean": 2.1999999999999997
+    },
+    {
+      "index": 3,
+      "name": "Band 3",
+      "dtype": "uint8",
+      "nodata": 0.0,
+      "nodata_is_nan": false,
+      "scale": 0.03,
+      "offset": 0.3,
+      "unit": "reflectance",
+      "valid_count": -1,
+      "minimum": 4.8,
+      "maximum": 4.8,
+      "mean": 4.799999999999999
+    }
+  ],
+  "preview_bytes": 1093,
+  "buffer_task": {
+    "id": "1c44e1ce-328d-471a-b1d5-1467ab612a74",
+    "status": "succeeded",
+    "output_layer_id": "3f68e38d-56a7-4772-8955-94f38d947b1c"
+  },
+  "schema_version": "1.0.0",
+  "date": "2026-10-15",
+  "plugin_version": "0.1.24",
+  "gis_version": "0.11.0",
+  "backend_local": {
+    "passed": 1339,
+    "skipped": 15,
+    "skipped_reason": "PostGIS test connection not configured"
+  },
+  "plugin_tests_passed": 311,
+  "package_tests_passed": 20,
+  "web_import": {
+    "project_id": "c25a6f8f-0406-4686-95c8-0dc8ca226899",
+    "layers": 2,
+    "resources": 2,
+    "carrier": "DSH authenticated streaming POST",
+    "restored_after_reload": true
+  },
+  "downloads": {
+    "http_archive_payload_checksums": "passed",
+    "browser_handoff": "triggered",
+    "browser_download_event": "not_returned",
+    "desktop_file_saved": "not_verified"
+  },
+  "original_projects_preserved": 14,
+  "release": {
+    "version": "0.1.24",
+    "service_version": "0.11.0",
+    "bytes": 9155094,
+    "sha256": "fc523cf0ba925a412cb03398ecdb69c9f31314d7823b845a4da23075cff58161",
+    "verified_members": 7
+  }
+}

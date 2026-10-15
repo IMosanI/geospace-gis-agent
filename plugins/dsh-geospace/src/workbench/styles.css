@@ -123,3 +123,5 @@
 @media(max-width:700px){.gs-online-body{grid-template-columns:1fr}}
 
 .gs-browser-task-queue{margin:0;padding:6px 14px;border-bottom:1px solid var(--gs-line);background:var(--gs-surface);max-height:190px;overflow:auto;font-size:12px}.gs-browser-task-queue summary{cursor:pointer}.gs-browser-task-queue article{padding:7px 0;border-bottom:1px solid var(--gs-line)}.gs-browser-task-queue article span{margin-left:12px;color:var(--gs-muted)}.gs-browser-task-queue small{display:block;color:var(--gs-muted);margin:4px 0}.gs-browser-task-queue button{margin-right:6px}
+
+.gs-project-package form{display:flex;flex-direction:column;min-height:0;flex:1}.gs-project-package form>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--gs-line);padding:13px 15px;margin-top:auto;font-size:11px}.gs-project-package a.gs-primary{display:inline-block;padding:6px 12px;text-decoration:none;border:1px solid var(--gs-line);border-radius:var(--gs-radius);font-size:12px}.gs-project-package a[aria-disabled=true]{opacity:.5;cursor:wait}

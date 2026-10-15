@@ -16,6 +16,8 @@ CCB六项db工具已对应人工连接API及五项db.*能力，CCB-GIS-013连接
 
 ## 统计与环境
 
+2026-10-15 B2.1增量：CCB-GIS-011新增自包含工程图层快照包保存/打开，携带矢量/原始TIFF、成果快照、完整图层样式与2D/3D视图，恢复到新工程及独立数据目录。48MiB级API/Web流式链路、元数据/像元校验与恢复后再分析通过；旧CCB工程文件、缺源重绑定和WMS仍待完成，该项不整体标为等价验收通过。详见[工程包记录](阶段B2-工程图层快照包.md)。
+
 7个FastMCP server，32个唯一注册工具ID，全部有实现体。Python2、QGIS3、RS7、preview2、map4、db6、GeoServer8。QGIS的list/help/run是动态算法适配器，不能把3接口当3算法。
 
 本机实际发现E:/QGIS及D:/Miniconda/envs/geoagent。调用官方qgis_process-qgis.bat的JSON目录与native:buffer参数帮助，退出0；QGIS4.0.3，跳过插件加载时native333、pdal24、3d1，共358项。这是有界目录/参数验证，没有执行GIS算法，也不是全部启用插件的算法数。旧报告中的449属于历史环境，不作为当前数字。

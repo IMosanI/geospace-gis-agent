@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.23.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.24.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -158,3 +158,10 @@ WASM二进制随插件打包，首次使用通过DSH已认证连接加载约24 M
 ## 0.1.23 三维导航收纳
 
 移除地图左上角的三维说明横条。全球视图改为地球图标，与放大、缩小和正北俯视指南针共用右上角导航栏；悬停查看操作说明，坐标系信息保留在底部状态栏。图标使用DSH主题文字色，支持键盘焦点和中文无障碍名称。GIS服务继续使用0.10.0。
+
+
+## 0.1.24 工程图层快照包
+
+工程菜单可保存和打开自包含.geospace.zip，携带当前矢量/原始TIFF、分析成果快照、图层顺序/名称/显隐/样式及二维三维视图。打开时创建新工程，保留CRS、波段、NoData、标定和单位，支持同请求重试去重。数据在浏览器和Host间直接流式传输，不将大文件整体转base64；最多100图层/100资源，包及展开总量2GiB，单TIFF1GiB。
+
+需要GIS服务0.11.0，较旧服务的工程包菜单保持不可用。工程包不包含DSH会话、任务/模型历史和连接密码，在线/数据库数据只携带已导入的快照。缺源重绑定、旧CCB工程和WMS仍是后续增量；本包不代表47项全部迁移完成。安装更新后完全退出DSH再打开。

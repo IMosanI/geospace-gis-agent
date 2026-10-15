@@ -8,6 +8,7 @@ import { clientFor } from './gateway.mjs';
 import { probeService } from './service-status.mjs';
 import { referenceRoute } from './reference-route.mjs';
 import { wasmAssetRoute } from './wasm-asset-route.mjs';
+import { projectPackageRoute } from './project-package-route.mjs';
 
 export const inject = ['tools', 'connection', 'systemPrompt', 'sessionController'];
 export const Config = Schema.object({ backendUrl: Schema.string().default('http://127.0.0.1:8768').description('本地 GeoSpace GIS 服务地址'), workspaceRoot: Schema.string().default(join(homedir(), '.geospace', 'workspaces')).description('GIS助手独立工作目录') });
@@ -17,6 +18,7 @@ const project = text('The project ID obtained from gis_projects. Never invent ID
 
 export function apply(ctx, config = {}) {
   const api = clientFor(process.env.GEOSPACE_BACKEND_URL || config.backendUrl);
+  ctx.connection.fetch.register(projectPackageRoute(api));
   ctx.connection.fetch.register(wasmAssetRoute());
   ctx.connection.fetch.register({path:'/api/geospace/status', methods:['GET'], requestBody:'buffered', async fetch(request) { return Response.json(await probeService(api, request.signal)); }});
   ctx.connection.fetch.register({

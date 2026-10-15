@@ -10,6 +10,7 @@ import {mayApplyProject} from './projectState.mjs';
 import { ToolDialog } from './ToolDialog';
 import { QgisCatalog } from './QgisCatalog';
 import { FileImportDialog } from './FileImportDialog';
+import { ProjectPackageDialog } from './ProjectPackageDialog';
 import { DrawingPanel } from './DrawingPanel';
 import { MapPreview } from './MapPreview';
 import { QgisRunDialog } from './QgisRunDialog';
@@ -40,6 +41,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
   useEffect(()=>{savePanelLayout(layout);},[layout]);
   useEffect(()=>{const element=viewport.current;if(!element)return;const measure=()=>setViewportSize({width:element.clientWidth,height:element.clientHeight});measure();const observer=new ResizeObserver(measure);observer.observe(element);return()=>observer.disconnect();},[]);
   const [createOpen,setCreateOpen]=useState(false),[crsOpen,setCrsOpen]=useState(false),[connectionRetry,setConnectionRetry]=useState(0),[connecting,setConnecting]=useState(true);
+  const [packageMode,setPackageMode]=useState<'import'|'export'|null>(null);
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false),[connectionStatus,setConnectionStatus]=useState<any>(null);
   const [error, setError] = useState(''), [ready, setReady] = useState(false), [tab, setTab] = useState<'assistant' | 'style'>('assistant');
   const [exporting,setExporting]=useState(false),mapExport=useRef<(()=>Promise<Blob>)|null>(null),exportEpoch=useRef(0),latestView=useRef<any>(null);
@@ -89,6 +91,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
     try { await operation; } finally { if (pending.current[id]?.promise === operation) delete pending.current[id]; }
   }, []);
   async function choose(id: string) {
+    setPackageMode(null);
     clearTimeout(viewTimer.current); Object.values(styleTimers.current).forEach(clearTimeout); styleTimers.current = {}; loadToken.current++; requested.current = id;
     cache.current = {}; versions.current = {}; draftStyles.current = {}; setStyleDrafts({}); current.current = null;
     exportEpoch.current++;setExporting(false);latestView.current=null;
@@ -123,6 +126,26 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
     setProjects(old=>[p,...old.filter(value=>value.id!==p.id)]);
     await choose(p.id);
     if(current.current?.id!==p.id)throw new Error('工程已创建，但载入失败，请重试选择此工程');
+  }
+  async function prepareProjectPackage() {
+    const origin=current.current?.id;if(!origin)throw new Error('请先选择工程');
+    clearTimeout(viewTimer.current);Object.values(styleTimers.current).forEach(clearTimeout);styleTimers.current={};
+    await styleQueue.current;
+    const check=()=>{if(current.current?.id!==origin||requested.current!==origin)throw new Error('工程已切换，请重新保存工程包');};
+    check();
+    // Persist debounced edits before the binary download starts.
+    for(const [layerId,style] of Object.entries(draftStyles.current)){
+      check();const latest:Project=await api('GET','/v1/projects/'+origin);
+      if(!latest.layers.some(layer=>layer.id===layerId))continue;
+      const saved:Project=await api('PATCH','/v1/projects/'+origin+'/layers/'+layerId,{revision:latest.revision,style});
+      check();current.current=saved;setProject(saved);
+      if(draftStyles.current[layerId]===style)delete draftStyles.current[layerId];
+    }
+    setStyleDrafts({...draftStyles.current});check();
+    const latest:Project=await api('GET','/v1/projects/'+origin);
+    const {projectId:_,...camera}=latestView.current?.projectId===origin?latestView.current:{};
+    const saved:Project=await api('PATCH','/v1/projects/'+origin,{revision:latest.revision,view:{...latest.view,...camera}});
+    check();current.current=saved;setProject(saved);
   }
   async function changeCrs(crs:string){
     const p=current.current;if(!p)return;clearTimeout(viewTimer.current);
@@ -224,7 +247,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
   const leftMaximum=Math.max(PANEL_LIMITS.leftWidth.min,Math.min(PANEL_LIMITS.leftWidth.max,viewportSize.width-240-(visibleLayout.rightVisible?visibleLayout.rightWidth+8:0)-8));
   const rightMaximum=Math.max(PANEL_LIMITS.rightWidth.min,Math.min(PANEL_LIMITS.rightWidth.max,viewportSize.width-240-(visibleLayout.leftVisible?visibleLayout.leftWidth+8:0)-8));
   return <main className="gs-workbench">
-    <header className="gs-top"><div className="gs-brand"><strong>◎</strong><span>GIS 工作台</span></div><nav aria-label="GIS工作台菜单"><WorkbenchMenu label="工程"><button onClick={()=>setDiagnosticsOpen(true)}>GIS 服务检查</button><hr/><button onClick={create} disabled={!ready}>新建工程</button></WorkbenchMenu><WorkbenchMenu label="数据"><button onClick={()=>upload.current?.click()} disabled={!project}>添加矢量 / 栅格文件</button><button onClick={()=>setOnlineOpen(true)} disabled={!project}>在线要素服务</button><button onClick={()=>{setDatabaseTaskId(undefined);setDatabaseOpen(true);}} disabled={!project}>PostGIS 数据库</button><button onClick={()=>setDrawingOpen(true)} disabled={!project}>绘制点 / 线 / 面</button><hr/><button onClick={()=>active&&download('/v1/projects/'+project!.id+'/layers/'+active.id+'/content',active.name+'.json').catch(failure)} disabled={!active}>导出当前图层</button></WorkbenchMenu><WorkbenchMenu label="分析"><button onClick={()=>setModelBuilderOpen(true)} disabled={!project}>模型构建器</button><button onClick={()=>setToolbox(v=>!v)} disabled={!project}>常用分析工具</button><button onClick={()=>setQgisOpen(v=>!v)} disabled={!project}>QGIS 工具库</button><hr/><button onClick={()=>setTable(v=>!v)} disabled={!active}>查看属性表</button></WorkbenchMenu><WorkbenchMenu label="视图"><button onClick={()=>layoutValue('leftVisible',!layout.leftVisible)}>{layout.leftVisible?'隐藏图层栏':'显示图层栏'}</button><button onClick={()=>layoutValue('rightVisible',!layout.rightVisible)}>{layout.rightVisible?'隐藏助手栏':'显示助手栏'}</button><button disabled={!active} onClick={()=>setTable(!table)}>{table?'隐藏属性表':'显示属性表'}</button><hr/><button onClick={()=>changeMode('2d')} disabled={!project||modeChanging}>二维地图</button><button onClick={()=>changeMode('3d')} disabled={!project||modeChanging}>三维地球</button><button onClick={()=>setCrsOpen(true)} disabled={!project||project.view.mode==='3d'}>二维地图坐标系</button><button onClick={()=>setLayout({...DEFAULT_PANEL_LAYOUT})}>恢复默认布局</button></WorkbenchMenu><WorkbenchMenu label="制图"><button onClick={()=>{const id=content?.kind==='raster'?'map.raster':'map.thematic';setWindows(v=>v.includes(id)?v:[...v,id]);}} disabled={!active}>制作专题地图</button><button onClick={exportCurrentMap} disabled={!project||exporting}>{exporting?'正在导出…':'导出当前视图 PNG'}</button></WorkbenchMenu></nav><span className={'gs-connection ' + (ready ? 'online' : '')}>{ready ? 'GIS 服务在线' : connecting?'正在连接 GIS 服务…':'GIS 服务未连接'}</span>{!ready&&!connecting&&<button onClick={()=>setConnectionRetry(v=>v+1)}>重新连接</button>}</header>
+    <header className="gs-top"><div className="gs-brand"><strong>◎</strong><span>GIS 工作台</span></div><nav aria-label="GIS工作台菜单"><WorkbenchMenu label="工程"><button onClick={()=>setDiagnosticsOpen(true)}>GIS 服务检查</button><hr/><button onClick={create} disabled={!ready}>新建工程</button><button onClick={()=>setPackageMode('import')} disabled={!ready||!connectionStatus?.service?.features?.includes('project_packages')} title="需要GIS服务0.11.0或更新版本">打开工程包…</button><button onClick={()=>setPackageMode('export')} disabled={!project||!connectionStatus?.service?.features?.includes('project_packages')} title="将当前图层与数据打包保存（需GIS服务0.11.0或更新版本）">保存工程包…</button></WorkbenchMenu><WorkbenchMenu label="数据"><button onClick={()=>upload.current?.click()} disabled={!project}>添加矢量 / 栅格文件</button><button onClick={()=>setOnlineOpen(true)} disabled={!project}>在线要素服务</button><button onClick={()=>{setDatabaseTaskId(undefined);setDatabaseOpen(true);}} disabled={!project}>PostGIS 数据库</button><button onClick={()=>setDrawingOpen(true)} disabled={!project}>绘制点 / 线 / 面</button><hr/><button onClick={()=>active&&download('/v1/projects/'+project!.id+'/layers/'+active.id+'/content',active.name+'.json').catch(failure)} disabled={!active}>导出当前图层</button></WorkbenchMenu><WorkbenchMenu label="分析"><button onClick={()=>setModelBuilderOpen(true)} disabled={!project}>模型构建器</button><button onClick={()=>setToolbox(v=>!v)} disabled={!project}>常用分析工具</button><button onClick={()=>setQgisOpen(v=>!v)} disabled={!project}>QGIS 工具库</button><hr/><button onClick={()=>setTable(v=>!v)} disabled={!active}>查看属性表</button></WorkbenchMenu><WorkbenchMenu label="视图"><button onClick={()=>layoutValue('leftVisible',!layout.leftVisible)}>{layout.leftVisible?'隐藏图层栏':'显示图层栏'}</button><button onClick={()=>layoutValue('rightVisible',!layout.rightVisible)}>{layout.rightVisible?'隐藏助手栏':'显示助手栏'}</button><button disabled={!active} onClick={()=>setTable(!table)}>{table?'隐藏属性表':'显示属性表'}</button><hr/><button onClick={()=>changeMode('2d')} disabled={!project||modeChanging}>二维地图</button><button onClick={()=>changeMode('3d')} disabled={!project||modeChanging}>三维地球</button><button onClick={()=>setCrsOpen(true)} disabled={!project||project.view.mode==='3d'}>二维地图坐标系</button><button onClick={()=>setLayout({...DEFAULT_PANEL_LAYOUT})}>恢复默认布局</button></WorkbenchMenu><WorkbenchMenu label="制图"><button onClick={()=>{const id=content?.kind==='raster'?'map.raster':'map.thematic';setWindows(v=>v.includes(id)?v:[...v,id]);}} disabled={!active}>制作专题地图</button><button onClick={exportCurrentMap} disabled={!project||exporting}>{exporting?'正在导出…':'导出当前视图 PNG'}</button></WorkbenchMenu></nav><span className={'gs-connection ' + (ready ? 'online' : '')}>{ready ? 'GIS 服务在线' : connecting?'正在连接 GIS 服务…':'GIS 服务未连接'}</span>{!ready&&!connecting&&<button onClick={()=>setConnectionRetry(v=>v+1)}>重新连接</button>}</header>
     <div className="gs-projectbar"><select aria-label="选择GIS工程" value={project?.id || ''} onChange={e => { void choose(e.target.value); }}><option value="">选择工程</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{project&&<label>底图 <select aria-label="选择底图" value={project.view.basemap} onChange={e=>changeBasemap(e.target.value as 'osm'|'blank')}><option value="osm">OpenStreetMap</option><option value="blank">空白底图</option></select></label>}{project&&<><label>视图 <select aria-label="选择二维或三维地图" disabled={modeChanging} value={project.view.mode||'2d'} onChange={e=>changeMode(e.target.value as '2d'|'3d')}><option value="2d">二维地图</option><option value="3d">三维地球</option></select></label><button onClick={()=>setCrsOpen(true)} disabled={project.view.mode==='3d'} aria-label="地图显示坐标系">{project.view.mode==='3d'?'WGS84 · 三维地球':project.view.crs||'EPSG:3857'}</button></>}<button className="gs-panel-toggle" aria-label="切换图层栏" aria-pressed={visibleLayout.leftVisible} onClick={()=>layoutValue('leftVisible',!visibleLayout.leftVisible)}>图层</button><button className="gs-panel-toggle" aria-label="切换GIS助手栏" aria-pressed={visibleLayout.rightVisible} onClick={()=>layoutValue('rightVisible',!visibleLayout.rightVisible)}>助手</button><span>{project ? project.layers.length + ' 个图层 · 自动保存工程' : '创建工程，然后添加空间数据'}</span></div>
     {error && <div className="gs-banner" role="alert"><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
     {project&&<BrowserTaskQueue key={project.id} project={project} tasks={tasks} authorizedRuns={authorizedBrowserRuns} onChanged={()=>void refresh(project.id)}/>}
@@ -254,6 +277,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
     <input ref={upload} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.qpj,.qix,.sbn,.sbx,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" hidden onChange={e => { setUploadFiles(Array.from(e.target.files||[])); e.target.value = ''; }} />
   {diagnosticsOpen&&<ServiceDiagnostics status={connectionStatus} connecting={connecting} onCheck={()=>setConnectionRetry(value=>value+1)} onClose={()=>setDiagnosticsOpen(false)}/>}
   {onlineOpen&&project&&<OnlineSourcesDialog key={project.id} projectId={project.id} onClose={()=>setOnlineOpen(false)} onImported={async receipt=>{if(requested.current!==receipt.project_id)return;await refresh(receipt.project_id);if(requested.current===receipt.project_id){setSelected(receipt.layer_id);locate(receipt.layer_id);}}}/>}
+  {packageMode&&<ProjectPackageDialog mode={packageMode} project={project} onClose={()=>setPackageMode(null)} onBeforeExport={prepareProjectPackage} onImported={async receipt=>{setProjects(old=>[receipt.project,...old.filter(value=>value.id!==receipt.project.id)]);await choose(receipt.project.id);if(current.current?.id!==receipt.project.id)throw new Error('工程已导入，请从工程列表重新打开');}}/>}
   {createOpen&&<ProjectDialog onCreate={createProject} onClose={()=>setCreateOpen(false)}/>}
   {crsOpen&&project&&<CrsDialog key={project.id} current={project.view.crs||'EPSG:3857'} onApply={changeCrs} onClose={()=>setCrsOpen(false)}/>}
   {databaseOpen && project && <DatabaseDialog key={project.id+String(databaseTaskId)} project={project} tasks={tasks} initialTaskId={databaseTaskId} onClose={()=>setDatabaseOpen(false)} onAccepted={()=>refresh(project.id)}/>}

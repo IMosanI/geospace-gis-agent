@@ -35,6 +35,8 @@ async def lifespan(_app):
 from .service_contract import SERVICE_VERSION
 app = FastAPI(title="Cross-platform GIS Agent", version=SERVICE_VERSION, lifespan=lifespan)
 app.include_router(workspace_router)
+from .project_package_api import router as project_package_router
+app.include_router(project_package_router)
 from .project_sources import router as project_sources_router
 from .project_references import router as project_references_router
 app.include_router(project_sources_router)

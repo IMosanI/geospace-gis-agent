@@ -1,0 +1,70 @@
+"""Bounded binary transport for portable project layer snapshots."""
+import hashlib
+import re
+import sqlite3
+import tempfile
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
+
+from . import project_packages
+from .registry import ToolError
+from .workspace_api import Repo
+
+router = APIRouter(tags=['GIS project packages'])
+
+
+async def operation(function, *args):
+    try:
+        return await run_in_threadpool(function, *args)
+    except ToolError as error:
+        raise HTTPException(error.status_code, str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(503, '工程包存储暂时不可用，请重试') from None
+    except (ValueError, OSError):
+        raise HTTPException(422, '工程包资源不可用，请检查文件及存储空间') from None
+
+
+@router.get('/v1/projects/{project_id}/package')
+async def export_project(project_id: str, repo: Repo):
+    package = await operation(project_packages.export_package, repo, project_id)
+
+    async def chunks():
+        try:
+            while chunk := await run_in_threadpool(package.stream.read, project_packages.CHUNK_BYTES):
+                yield chunk
+        finally:
+            package.stream.close()
+
+    filename = package.name + '.geospace.zip'
+    return StreamingResponse(chunks(), media_type='application/zip', headers={
+        'Content-Length':str(package.size), 'Cache-Control':'no-store',
+        'Content-Disposition':"attachment; filename=GIS.geospace.zip; filename*=UTF-8''"+quote(filename,safe='')})
+
+
+@router.post('/v1/project-packages/import', status_code=201)
+async def import_project(request: Request, repo: Repo, name: str | None = Query(default=None,min_length=1,max_length=200)):
+    key = request.headers.get('x-geospace-request-key', '')
+    if not re.fullmatch(r'[A-Za-z0-9-]{1,128}', key):
+        raise HTTPException(422, '工程包导入需要有效的重试标识')
+    if request.headers.get('content-type','').split(';')[0].lower() not in ('application/zip','application/octet-stream'):
+        raise HTTPException(415, '请选择ZIP工程包')
+    length = request.headers.get('content-length')
+    if length is not None and (not re.fullmatch(r'[0-9]+',length) or int(length) > project_packages.MAX_PACKAGE_BYTES):
+        raise HTTPException(413, '工程包超过2GiB或大小声明无效')
+    if name is not None:
+        name = name.strip()
+        if not name:
+            raise HTTPException(422, '新工程名称不能为空白')
+    total, digest = 0, hashlib.sha256()
+    with tempfile.TemporaryFile(mode='w+b', dir=repo.store.path.parent) as stream:
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > project_packages.MAX_PACKAGE_BYTES:
+                raise HTTPException(413, '工程包超过2GiB')
+            digest.update(chunk)
+            await run_in_threadpool(stream.write, chunk)
+        stream.seek(0)
+        return await operation(project_packages.import_package, repo, stream, digest.hexdigest(), key, name)
