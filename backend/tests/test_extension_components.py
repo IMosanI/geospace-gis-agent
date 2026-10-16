@@ -33,3 +33,12 @@ def test_non_tool_components_gate_new_requests_but_leave_history_and_core_availa
     assert client.get(root+'/models').status_code == 200
     assert client.get(root+'/wms/connections').status_code == 200
     assert client.get('/v1/system/status').json()['ready']
+
+
+def test_legacy_module_discovery_reflects_native_component_selection():
+    before = client.get('/v1/modules').json()['modules']
+    assert all(value['enabled'] for value in before)
+    client.post('/v1/system/extensions', json={'disabled': ['vector.analysis']}).raise_for_status()
+    after = client.get('/v1/modules').json()['modules']
+    assert next(value for value in after if value['id'] == 'vector.analysis')['enabled'] is False
+    assert sum(value['enabled'] for value in after) == len(before)-1

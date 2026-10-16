@@ -116,8 +116,10 @@ def tools(store: Store = Depends(get_store)) -> dict[str, list[GeoToolSpec]]:
 
 
 @app.get("/v1/modules")
-def modules():
-    return {"modules": list_modules()}
+def modules(store: Store = Depends(get_store)):
+    from .extensions import disabled_extensions
+    disabled = disabled_extensions(store if isinstance(store, Store) else None)
+    return {"modules": [value.model_copy(update={'enabled': value.enabled and value.id not in disabled}) for value in list_modules()]}
 
 
 @app.post("/v1/datasets", response_model=DatasetDescriptor, status_code=201)
