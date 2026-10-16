@@ -1,0 +1,176 @@
+{
+  "date": "2026-10-16",
+  "commit": "dd13b077c5d89ae839f3556c614504e19b82fd69",
+  "plugin_version": "0.1.29",
+  "service_version": "0.15.0",
+  "native_components": 9,
+  "optional_components": 8,
+  "grouping": [
+    {
+      "id": "analysis",
+      "name": "分析与制图",
+      "description": "矢量、栅格、遥感、地形、InSAR分析与专题制图",
+      "capabilities": [
+        "data.catalog",
+        "vector.analysis",
+        "vector.operations",
+        "raster.analysis",
+        "spectral.analysis",
+        "terrain.analysis",
+        "insar.analysis",
+        "map.cartography"
+      ]
+    },
+    {
+      "id": "database",
+      "name": "数据库",
+      "description": "PostGIS连接、空间查询、表浏览与数据导入",
+      "capabilities": [
+        "data.postgis"
+      ]
+    },
+    {
+      "id": "geoserver",
+      "name": "GeoServer",
+      "description": "WMS地图接入、工作区与图层发布管理",
+      "capabilities": [
+        "map.wms",
+        "publish.geoserver"
+      ]
+    },
+    {
+      "id": "qgis",
+      "name": "QGIS",
+      "description": "QGIS Processing工具库与可替换计算引擎",
+      "capabilities": [
+        "qgis.processing"
+      ]
+    },
+    {
+      "id": "online-data",
+      "name": "在线数据源",
+      "description": "OGC、WFS、ArcGIS要素服务与STAC遥感影像",
+      "capabilities": [
+        "data.online",
+        "data.stac"
+      ]
+    },
+    {
+      "id": "model-builder",
+      "name": "模型构建器",
+      "description": "可视化组合地理处理流程并运行模型",
+      "capabilities": [
+        "workflow.models"
+      ]
+    },
+    {
+      "id": "assistant",
+      "name": "GIS助手",
+      "description": "工作台内对话、GIS工具调用与文件引用",
+      "capabilities": [
+        "assistant.gis"
+      ]
+    },
+    {
+      "id": "globe",
+      "name": "三维地图",
+      "description": "三维地球显示、旋转倾斜与相机导航",
+      "capabilities": [
+        "map.globe"
+      ]
+    }
+  ],
+  "core_capabilities": [
+    "workspace.packages",
+    "workspace.drawing"
+  ],
+  "web": {
+    "dsh_port": 18770,
+    "gis_port": 18769,
+    "model_called": false,
+    "disabled_groups": [
+      "analysis",
+      "database",
+      "geoserver"
+    ],
+    "disabled_capabilities": [
+      "data.catalog",
+      "vector.analysis",
+      "vector.operations",
+      "raster.analysis",
+      "spectral.analysis",
+      "terrain.analysis",
+      "insar.analysis",
+      "map.cartography",
+      "data.postgis",
+      "map.wms",
+      "publish.geoserver"
+    ],
+    "tools_with_three_groups_off": 1,
+    "new_disabled_requests": {
+      "/connections": 409,
+      "/wms/connections": 409,
+      "/geoserver/connections": 409,
+      "/projects/{id}/tasks": 409
+    },
+    "restart_selection_preserved": true,
+    "qgis_only_disabled_tools": 34,
+    "restored_tools": 35,
+    "browser_implementations": 11,
+    "final_all_enabled": true,
+    "synthetic_project_id": "7ad055a0-f61a-4216-921e-6431cbb04779",
+    "layers": 2,
+    "previous_buffer_task_id": "2b66d7f6-e195-4a0d-866c-b2dd0e935763",
+    "previous_buffer_status": "succeeded",
+    "previous_buffer_radius_m": [
+      99.93497793562888,
+      99.93504990726187
+    ],
+    "new_grouped_round_reuses_previous_buffer": true,
+    "workbench_screenshot": "E:/geospace/releases/evidence/F1/grouped-disabled-workbench.png",
+    "restart_screenshot": "E:/geospace/releases/evidence/F1/grouped-restart-persistence.png",
+    "final_screenshot": "E:/geospace/releases/evidence/F1/native-components-grouped.png"
+  },
+  "previous_round": {
+    "commit": "aab7e4c491f6b73808ad31492c2adddb128fbf03",
+    "core_unmount_removes_workbench": true,
+    "assistant_contributions_removed": true,
+    "ci": {
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38918362440",
+      "conclusion": "success",
+      "backend_passed": 1439,
+      "backend_skipped_geoserver_live": 3,
+      "plugin_passed": 348,
+      "legacy_web_passed": 73
+    }
+  },
+  "ci": {
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38923864338",
+    "conclusion": "success",
+    "plugin_passed": 348,
+    "legacy_web_passed": 73,
+    "backend_passed": 1439,
+    "backend_skipped_geoserver_live": 3
+  },
+  "release": {
+    "path": "E:/geospace/releases/geospace-dsh-gis-0.1.29.tgz",
+    "bytes": 9183322,
+    "sha256": "62d3a93c35d4333b7d250e1bc1884278c4b54ba8cf447404b47b58d2b2ca11fc",
+    "members": 33,
+    "all_members_byte_equal": true
+  },
+  "original": {
+    "ready": true,
+    "service_version": "0.15.0",
+    "projects": 14,
+    "ids_preserved": true,
+    "desktop_config_changed": false,
+    "default_model_changed": false
+  },
+  "limits": [
+    "GIS runtime remains separately deployed; F2 bundling pending",
+    "QGIS/GeoServer/PostGIS optional external engines/services",
+    "Desktop installation remains user acceptance; Web validated",
+    "No model inference or mobile physical device test"
+  ]
+}

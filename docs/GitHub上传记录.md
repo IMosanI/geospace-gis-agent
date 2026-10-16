@@ -1,5 +1,9 @@
 # GitHub 仓库建立与同步记录
 
+## 2026-10-16 F1 DSH原生组件化扩展
+
+方案4ca7962、后端c4d897b、原生集成44a2ef3、旧目录兼容aab7e4c及子系统分组合并dd13b07分步推送main。最终按用户要求保留主组件+8个大类，算法不占原生管理开关。[dd13b07最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38923864338)全部success：1439后端含真实PostGIS、348插件、73旧Web及构建；3项GeoServer真服务用例本轮跳过。9行原生Web启停、真实重启保持、QGIS独立开关、新操作拒绝及原图层保留通过。0.1.29包9183322字节、33成员逐字节核对，SHA256 62d3a93c35d4333b7d250e1bc1884278c4b54ba8cf447404b47b58d2b2ca11fc；原GIS0.15.0/14工程保持。最终文档和实际截图单独提交。用户Desktop配置和默认模型未改；内置运行时F2继续实施。
+
 ## 2026-10-16 E3 GeoServer发布管理
 
 方案cfa8561、后端7b23513、存储身份修复2591dd6、Web5468c93分步推送main。[CI 38833968083](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38833968083)全部success，1427后端含真实PostGIS、340插件、73原Web及构建；3条真实GeoServer用例本机通过/CI跳过。0.1.27包9172196字节，SHA256 e17fbe9b6c9fae0c9f76a0d24f59b1769018f3d7c76ce0325cefea5ae4ec369c，7成员逐字节核对。原18768恢复0.14.0、14工程ID保持，用户配置/模型未改；Desktop自行安装。测试环境和证据位于独立.state与Windows交付目录。
