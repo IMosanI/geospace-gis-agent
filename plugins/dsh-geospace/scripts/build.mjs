@@ -9,6 +9,17 @@ await copyFile(new URL('../node_modules/geolibre-wasm/geolibre-cli.wasm',import.
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 await mkdir(new URL('../dist', import.meta.url), { recursive: true });
 await build({ entryPoints: ['src/host.mjs'], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: 'dist/host.js', packages: 'external' });
+const components=JSON.parse(await readFile(new URL('../../../backend/app/extension_contract.json',import.meta.url),'utf8'));
+async function displayMetadata(directory,title,description){
+  await mkdir(new URL('../dist/'+directory+'/locale',import.meta.url),{recursive:true});
+  for(const language of ['en','zh-cn'])await writeFile(new URL('../dist/'+directory+'/locale/'+language+'.json',import.meta.url),JSON.stringify({meta:{title,description}}));
+}
+await displayMetadata('','GeoSpace GIS','GIS工作台与可独立启停的分析、数据和助手组件');
+await mkdir(new URL('../dist/components',import.meta.url),{recursive:true});
+for(const component of components){
+  await displayMetadata('components/'+component.slug,component.name,component.description);
+  await build({stdin:{contents:'import {component} from "./src/native-component.mjs"; const plugin=component('+JSON.stringify(component.id)+'); export const {inject,meta,apply}=plugin;',resolveDir:process.cwd(),sourcefile:'component-'+component.slug+'.mjs'},bundle:true,platform:'node',format:'esm',target:'node22',outfile:'dist/components/'+component.slug+'.js',packages:'external'});
+}
 const worker=await build({entryPoints:['node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'],bundle:true,write:false,minify:true,format:'iife',platform:'browser',target:'es2022'});
 const workerSource=worker.outputFiles[0].text;
 const vectorWorker=await build({entryPoints:['src/processing/worker.mjs'],bundle:true,write:false,minify:true,format:'iife',platform:'browser',target:'es2022'});

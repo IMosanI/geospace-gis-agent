@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply } from '../src/host.mjs';
+import { apply } from './helpers/host.mjs';
 
 test('published DSH compiler accepts all eleven tools and exact authenticated routes', () => {
   const tools = [], routes = [], contexts = [], sections = [];

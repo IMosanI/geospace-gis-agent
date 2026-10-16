@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {apply} from '../src/host.mjs';
+import {apply} from './helpers/host.mjs';
 test('Agent STAC operations use owned scene IDs, explicit range, stable retry key and common gateway',async t=>{
  const tools=[];apply({on(){},tools:{register:tool=>tools.push(tool)},connection:{fetch:{register(){}}},systemPrompt:{context(){},section(){}},sessionController:{}},{backendUrl:'http://127.0.0.1:8768'});
  const old=globalThis.fetch;t.after(()=>{globalThis.fetch=old;});const calls=[];

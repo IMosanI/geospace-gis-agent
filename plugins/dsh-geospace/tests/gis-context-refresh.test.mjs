@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {apply} from '../src/host.mjs';
+import {apply} from './helpers/host.mjs';
 async function fixture(t){
  const root=await mkdtemp(join(tmpdir(),'gis-context-'));let revision=1,reads=0,fail=false;const agents={session:{},other:{}};
  const server=createServer((_req,response)=>{reads++;response.setHeader('content-type','application/json');if(fail){response.writeHead(503);response.end(JSON.stringify({detail:'GIS unavailable'}));return;}response.end(JSON.stringify(_req.url.endsWith('/references/resolve')?{project_id:'p',type:'layer',id:'layer1',version:'v',name:'公开观测点',kind:'vector',resource:{kind:'dataset',id:'data1',version:'v'},metadata:{feature_count:5,crs:'EPSG:4326'}}:{id:'p',revision,layers:[{id:'layer'+revision,resource:{kind:'dataset',id:'data1',version:'v'}}],connections:[]}));});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

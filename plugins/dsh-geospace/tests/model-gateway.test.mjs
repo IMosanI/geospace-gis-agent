@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateCall} from '../src/gateway.mjs';
-import {apply} from '../src/host.mjs';
+import {apply} from './helpers/host.mjs';
 import {pythonModelScript} from '../src/workbench/modelBuilder/pythonExport.mjs';
 import {spawnSync} from 'node:child_process';
 test('model gateway exposes only the explicit project model surface',()=>{

@@ -78,10 +78,11 @@ export function backendOrigin(value = 'http://127.0.0.1:8768') {
   return url.origin;
 }
 
-export function clientFor(value) {
+export function clientFor(value, {beforeCall} = {}) {
   const origin = backendOrigin(value);
   async function reply(input, signal) {
     const call = validateCall(input);
+    await beforeCall?.(call, signal);
     const response = await fetch(origin + call.path, {
       method: call.method, body: call.encoded, signal,
       headers: call.encoded ? { 'content-type': 'application/json' } : {}, redirect: 'error',
@@ -103,7 +104,8 @@ export function clientFor(value) {
   async function stream(input,signal){
     const call=validateCall(input);
     if(call.method!=='GET'||!/^\/v1\/rasters\/[A-Za-z0-9-]{1,128}\/download[.]tif$/.test(call.path))throw new Error('Only raster originals can use the GIS download stream');
+    await beforeCall?.(call, signal);
     return fetch(origin+call.path,{signal,redirect:'error'});
   }
-  return { origin, reply, data, stream };
+  return { origin, reply, data, stream, prepare:signal=>beforeCall?.({method:'GET',path:'/v1/extensions'},signal) };
 }

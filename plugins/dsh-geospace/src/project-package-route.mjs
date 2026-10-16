@@ -27,6 +27,7 @@ export function projectPackageRoute(api){
         path='/v1/project-packages/import'+(name===null?'':'?name='+encodeURIComponent(name.trim()));
         options={...options,method:'POST',body:request.body.pipeThrough(limiter),duplex:'half',headers:{'content-type':'application/zip','x-geospace-request-key':key}};
       }else return Response.json({error:'不支持的工程包操作'},{status:405});
+      await api.prepare?.(request.signal);
       const response=await fetch(api.origin+path,options);
       const headers=new Headers({'cache-control':'no-store'});
       for(const key of ['content-type','content-length','content-disposition']){const value=response.headers.get(key);if(value!==null)headers.set(key,value);}

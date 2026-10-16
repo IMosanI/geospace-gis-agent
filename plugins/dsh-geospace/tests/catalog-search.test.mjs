@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {apply} from '../src/host.mjs';
+import {apply} from './helpers/host.mjs';
 import {validateCall} from '../src/gateway.mjs';
 import {compileComponent, domHarness, React, act, deferred} from './helpers/react-dom.mjs';
 const ToolboxWindow = await compileComponent(new URL('../src/workbench/ToolboxWindow.tsx',import.meta.url),'ToolboxWindow');

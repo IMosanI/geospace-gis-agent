@@ -3,3 +3,41 @@
       name: '@geospace/dsh-gis'
       config:
         backendUrl: 'http://127.0.0.1:8768'
+    - id: geospace-data-catalog
+      name: '@geospace/dsh-gis/data-catalog'
+    - id: geospace-vector-analysis
+      name: '@geospace/dsh-gis/vector-analysis'
+    - id: geospace-vector-operations
+      name: '@geospace/dsh-gis/vector-operations'
+    - id: geospace-raster-analysis
+      name: '@geospace/dsh-gis/raster-analysis'
+    - id: geospace-spectral-analysis
+      name: '@geospace/dsh-gis/spectral-analysis'
+    - id: geospace-terrain-analysis
+      name: '@geospace/dsh-gis/terrain-analysis'
+    - id: geospace-insar-analysis
+      name: '@geospace/dsh-gis/insar-analysis'
+    - id: geospace-cartography
+      name: '@geospace/dsh-gis/cartography'
+    - id: geospace-qgis
+      name: '@geospace/dsh-gis/qgis'
+    - id: geospace-postgis
+      name: '@geospace/dsh-gis/postgis'
+    - id: geospace-online-sources
+      name: '@geospace/dsh-gis/online-sources'
+    - id: geospace-stac
+      name: '@geospace/dsh-gis/stac'
+    - id: geospace-wms
+      name: '@geospace/dsh-gis/wms'
+    - id: geospace-geoserver
+      name: '@geospace/dsh-gis/geoserver'
+    - id: geospace-model-builder
+      name: '@geospace/dsh-gis/model-builder'
+    - id: geospace-assistant
+      name: '@geospace/dsh-gis/assistant'
+    - id: geospace-globe
+      name: '@geospace/dsh-gis/globe'
+    - id: geospace-project-packages
+      name: '@geospace/dsh-gis/project-packages'
+    - id: geospace-drawing
+      name: '@geospace/dsh-gis/drawing'

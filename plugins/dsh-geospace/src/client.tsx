@@ -12,13 +12,28 @@ import modelBuilderCss from './workbench/modelBuilder/modelBuilder.css';
 import {createProjectReferenceSource,createReferenceFeedback,openProjectReferences,restoreGisDraftReferences} from './projectReferences.mjs';
 import assistantCss from './workbench/assistant.css';
 import stacCss from './workbench/stac.css';
+import {loadExtensionSnapshot,extensionEnabled} from './workbench/extensions.mjs';
 
 export const inject = ['slots', 'sessions', 'conversation', 'uiWorkspace', 'uiSession', 'uiConversation', 'inputTriggers'];
 export function apply(ctx: any) {
   const abort = new AbortController();
   const feedback=createReferenceFeedback();
   const restoreDraftReferences=(id:string,input:any,signal:AbortSignal)=>restoreGisDraftReferences(ctx,id,input,signal);
-  ctx.effect(()=>{const dispose=ctx.inputTriggers.registerSource(createProjectReferenceSource(undefined,feedback));return ()=>{dispose();feedback.clear();};},'geospace: project references');
+  ctx.effect(()=>{
+    let dispose:(()=>void)|undefined,active=true,sequence=0;
+    const controller=new AbortController();
+    const update=async()=>{
+      const token=++sequence;
+      try{
+        const snapshot=await loadExtensionSnapshot(controller.signal);
+        if(!active||token!==sequence)return;
+        if(extensionEnabled(snapshot,'assistant.gis'))dispose??=ctx.inputTriggers.registerSource(createProjectReferenceSource(undefined,feedback));
+        else if(dispose){dispose();dispose=undefined;feedback.clear();}
+      }catch{/* A transient Host disconnection retains the current reference source. */}
+    };
+    void update();const timer=setInterval(update,3000);window.addEventListener('focus',update);
+    return ()=>{active=false;controller.abort();clearInterval(timer);window.removeEventListener('focus',update);dispose?.();feedback.clear();};
+  },'geospace: project references');
   ctx.effect(() => { const style = document.createElement('style'); style.dataset.geospace = 'true'; style.textContent = mapCss + globeCss + css + layoutCss + floatingCss + assistantCss + modelBuilderCss + stacCss; document.head.appendChild(style); return () => { abort.abort(); style.remove(); }; });
   function Panel({SessionProvider,renderSlot}:any) {return <Workbench renderAssistant={project=><GisAssistant ctx={ctx} project={project} SessionProvider={SessionProvider} renderSlot={renderSlot} signal={abort.signal} onReference={(id:string,actions:any)=>openProjectReferences(ctx,id,actions)} subscribeReferenceError={feedback.subscribe} restoreDraftReferences={restoreDraftReferences}/>}/>;}
   function Icon({ size }: any) { return <span style={{ fontSize: size || 16, fontWeight: 700 }}>◎</span>; }

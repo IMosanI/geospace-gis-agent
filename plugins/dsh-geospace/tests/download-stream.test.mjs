@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {apply} from '../src/host.mjs';
+import {apply} from './helpers/host.mjs';
 import {clientFor} from '../src/gateway.mjs';
 
 test('authenticated download validates project layer then forwards TIFF as a stream',async()=>{
