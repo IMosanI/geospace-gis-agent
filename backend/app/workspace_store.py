@@ -366,6 +366,9 @@ class WorkspaceStore:
         registration = get_registration(request.tool_id)
         if registration is None:
             raise ToolError("unknown tool_id", 404)
+        if model_run_id is None:
+            from .extensions import require_tool
+            require_tool(request.tool_id, self.store, connection=c, implementation_id=request.implementation_id)
         data = registration.model.model_validate(request.input)
         from .implementations import choose
         from .browser_tasks import freeze_execution

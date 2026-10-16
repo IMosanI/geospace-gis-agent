@@ -1,15 +1,16 @@
 """Bounded catalog search shared by assistants and graphical clients."""
 import json
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from .catalog_search import ToolSearchInput, search_tools
 from .registry import list_tools
+from .store import Store, get_store
 
 router = APIRouter(prefix='/v1/tools')
 
 
 @router.post('/search')
-async def search(request: Request):
+async def search(request: Request, store: Store = Depends(get_store)):
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 8192:
@@ -21,4 +22,4 @@ async def search(request: Request):
         raise HTTPException(422, error.errors(include_context=False, include_input=False)) from None
     except (ValueError, UnicodeDecodeError):
         raise HTTPException(422, 'tool search requires valid JSON') from None
-    return search_tools(list_tools(), data)
+    return search_tools(list_tools(store), data)

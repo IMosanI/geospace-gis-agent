@@ -106,10 +106,12 @@ def get_registration(tool_id: str):
     return _REGISTRY.get(tool_id)
 
 
-def list_tools() -> list[GeoToolSpec]:
+def list_tools(store=None) -> list[GeoToolSpec]:
     from .modules import bootstrap
+    from .extensions import disabled_extensions
     bootstrap()
-    return [registration.spec for registration in _REGISTRY.values()]
+    disabled = disabled_extensions(store)
+    return [registration.spec for registration in _REGISTRY.values() if registration.spec.module_id not in disabled]
 
 
 def get_tool(tool_id: str) -> GeoToolSpec | None:
@@ -144,13 +146,16 @@ def resolve_source(store, reference: DataRef):
     return descriptor, collection, {**reference.model_dump(), "version": descriptor.version}
 
 
-def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure=False, implementation_id=None):
+def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure=False, implementation_id=None, admitted=False):
     """One validated handler path shared by runs and workflows."""
     from shapely.errors import GEOSException
     from pyproj.exceptions import ProjError
     registration = get_registration(tool_id)
     if registration is None:
         raise ToolError("unknown tool_id", 404)
+    if not admitted:
+        from .extensions import require_tool
+        require_tool(tool_id, store, implementation_id=implementation_id)
     data = registration.model.model_validate(raw_input)
     from .implementations import choose
     handler, selected_implementation = choose(tool_id, implementation_id, registration.handler, data)

@@ -15,6 +15,7 @@ def geometry_output(output_kind):
 
 
 def compile_workflow(graph: WorkflowRequest, store):
+    from .extensions import require_tool
     nodes = {node.id: node for node in graph.nodes}
     if len(nodes) != len(graph.nodes):
         raise ValueError("node ids must be unique")
@@ -26,6 +27,7 @@ def compile_workflow(graph: WorkflowRequest, store):
         registration = get_registration(node.tool_id)
         if registration is None:
             raise ValueError("unknown tool_id: " + node.tool_id)
+        require_tool(node.tool_id, store)
         if registration.provider=="postgis":raise ValueError("database operations require the project task API; import their snapshot before a legacy workflow")
         registrations[node.id] = registration
         deps = set(node.depends_on)
@@ -119,7 +121,7 @@ def execute_workflow(graph: WorkflowRequest, store, compiled):
         step.status = "running"
         record.execution_order.append(node_id)
         store.save_workflow(record)
-        run = dispatch(node.tool_id, raw, store, graph.context, persist_failure=True)
+        run = dispatch(node.tool_id, raw, store, graph.context, persist_failure=True, admitted=True)
         step.run_id, step.artifact_id, step.error = run.id, run.artifact_id, run.error
         step.status = run.status
         if run.status == "failed":

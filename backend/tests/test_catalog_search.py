@@ -47,7 +47,7 @@ def test_empty_query_bounds_stable_order_and_catalog_version():
 def test_module_declared_localization_works_without_host_mapping(monkeypatch):
     spec = GeoToolSpec(id='extension.zonal',name='Zonal statistics',description='Summarize cells by zone.',
         version='1.0',input_schema={},output_kind='DatasetSummary',localizations={'zh-CN':ToolLocalization(name='分区统计',description='计算区域内的像元摘要',aliases=['区域统计','分区汇总'])})
-    monkeypatch.setattr('app.catalog_api.list_tools',lambda:[spec])
+    monkeypatch.setattr('app.catalog_api.list_tools',lambda store=None:[spec])
     hit=client.post('/v1/tools/search',json={'query':'请做分区汇总'}).json()
     assert [t['id'] for t in hit['tools']] == ['extension.zonal']
     assert hit['tools'][0]['localizations']['zh-CN']['name']=='分区统计'

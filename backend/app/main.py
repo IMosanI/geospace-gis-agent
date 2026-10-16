@@ -34,6 +34,26 @@ async def lifespan(_app):
 
 from .service_contract import SERVICE_VERSION
 app = FastAPI(title="Cross-platform GIS Agent", version=SERVICE_VERSION, lifespan=lifespan)
+from .extension_api import router as extension_router
+app.include_router(extension_router)
+
+
+@app.middleware('http')
+async def extension_admission(request: Request, call_next):
+    from .extensions import request_extension, require_extension
+    identifier = request_extension(request.method, request.url.path)
+    if identifier:
+        provider = app.dependency_overrides.get(get_store, get_store)
+        from starlette.concurrency import run_in_threadpool
+        try:
+            await run_in_threadpool(require_extension, identifier, provider())
+            if request.url.path.endswith('/publish-postgis'):
+                await run_in_threadpool(require_extension, 'data.postgis', provider())
+        except ToolError as error:
+            return JSONResponse({'detail': str(error)}, status_code=error.status_code)
+    return await call_next(request)
+
+
 app.include_router(workspace_router)
 from .project_package_api import router as project_package_router
 app.include_router(project_package_router)
@@ -91,8 +111,8 @@ def health() -> dict:
 
 
 @app.get("/v1/tools")
-def tools() -> dict[str, list[GeoToolSpec]]:
-    return {"tools": list_tools()}
+def tools(store: Store = Depends(get_store)) -> dict[str, list[GeoToolSpec]]:
+    return {"tools": list_tools(store if isinstance(store, Store) else None)}
 
 
 @app.get("/v1/modules")
@@ -153,7 +173,7 @@ def route_tool(request: ToolRouteRequest, store: Store = Depends(get_store)) -> 
         raster=saved[0]
     context={'dataset':descriptor,'secondary_dataset':secondary,'raster':raster}
     candidates = []
-    for tool in list_tools():
+    for tool in list_tools(store):
         registration = get_registration(tool.id)
         # Extensions must explicitly opt into model selection. Their execution
         # and workflow availability remain independent of semantic routing.
@@ -232,6 +252,8 @@ async def create_workflow(request: Request, store: Store = Depends(get_store)):
         compiled = compile_workflow(graph, store)
     except ValidationError as error:
         raise invalid_input(error) from error
+    except ToolError as error:
+        raise HTTPException(409 if error.status_code == 409 else 422, str(error)) from None
     except (ValueError, UnicodeDecodeError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     # Compilation makes no writes. The synchronous GIS execution runs in a

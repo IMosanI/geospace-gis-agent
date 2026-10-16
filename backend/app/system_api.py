@@ -12,6 +12,7 @@ from .store import Store, get_store
 from .service_contract import SERVICE_NAME, SERVICE_VERSION, PROTOCOL_VERSION, FEATURES
 from .registry import list_tools
 from .modules import list_modules
+from .extensions import disabled_extensions
 from .catalog_search import ToolSearchInput, search_tools
 from .providers.qgis import executable
 from .task_runtime import TaskRunner
@@ -58,14 +59,15 @@ def status(store: Store = Depends(get_store)):
     missing = [name for name, version in versions.items() if version is None]
     try: qgis_found = executable() is not None
     except OSError: qgis_found = False
-    specs = list_tools()
+    specs = list_tools(store)
+    disabled = disabled_extensions(store)
     defaults = inspect.signature(TaskRunner.__init__).parameters
     return {'service': SERVICE_NAME, 'service_version': SERVICE_VERSION, 'protocol_version': PROTOCOL_VERSION,
         'features':list(FEATURES), 'ready':storage['status']=='ok' and not missing,
         'runtime':{'os':platform.system(), 'python':platform.python_version(),
             'mode':'wsl' if 'microsoft' in platform.release().lower() else 'native',
             'pid':os.getpid(), 'instance_id':INSTANCE_ID, 'uptime_seconds':round(time.monotonic()-STARTED,1)},
-        'catalog':{'tool_count':len(specs), 'enabled_module_count':sum(value.enabled for value in list_modules()),
+        'catalog':{'tool_count':len(specs), 'enabled_module_count':sum(value.enabled and value.id not in disabled for value in list_modules()),
             'version':search_tools(specs,ToolSearchInput(limit=1))['catalog_version']},
         'checks':{'storage':storage,
             'python_gis':{'status':'ok' if not missing else 'error', 'versions':versions, 'missing':missing,

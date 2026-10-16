@@ -96,6 +96,9 @@ def semantics(data, descriptor, tool_id):
 def prepare(repo, project_id, payload, *, lease=None):
     registration, data = registration_for(payload)
     with repo.store._connect() as connection:
+        if not lease:
+            from .extensions import require_tool
+            require_tool(payload.request.tool_id, repo.store, connection=connection, implementation_id=payload.request.implementation_id)
         _, descriptor, blob, _ = bound_source(connection, repo, project_id, payload, data, lease=lease)
     grid = grid_for(descriptor)
     try:
@@ -162,6 +165,9 @@ def publish(repo, project_id, payload, *, lease=None):
             if previous[0] != fingerprint:
                 raise ToolError('request_key already belongs to different input', 409)
             return TaskRecord.model_validate_json(previous[1])
+        if not lease:
+            from .extensions import require_tool
+            require_tool(payload.request.tool_id, repo.store, connection=connection, implementation_id=payload.request.implementation_id)
         project, source, _, origin = bound_source(connection, repo, project_id, payload, data, lease=lease)
         leased_task=repo._task(connection,project_id,lease[0]) if lease else None
         if (leased_task is None or leased_task.publish_layer) and len(project.layers) >= 100:

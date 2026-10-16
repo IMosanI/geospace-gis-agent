@@ -1,11 +1,12 @@
 """Public processing-model API shared by DSH, web and future desktop clients."""
 import json
-from fastapi import APIRouter, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from pydantic import ValidationError
 from ..workspace_api import Repo, call
 from .models import ModelGraph, ModelSave, ModelRunCreate
 from .compiler import compile_model, model_catalog, GraphError
 from .store import ModelRepository
+from ..store import Store, get_store
 
 router=APIRouter(tags=['Processing models'])
 
@@ -19,7 +20,7 @@ async def body(request, model):
     except (ValueError,UnicodeDecodeError):raise HTTPException(422,'模型请求必须为有效 JSON') from None
 
 @router.get('/v1/model-tools')
-def catalog():return model_catalog()
+def catalog(store: Store = Depends(get_store)):return model_catalog(store)
 
 @router.get('/v1/projects/{project_id}/models')
 def models(project_id:str,repo:Repo):return {'models':call(ModelRepository(repo).list_models,project_id)}

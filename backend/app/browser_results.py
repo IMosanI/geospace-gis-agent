@@ -88,6 +88,9 @@ def publish(repo, project_id, payload, *, lease=None):
             if previous[0] != fingerprint:
                 raise ToolError('request_key already belongs to different input', 409)
             return TaskRecord.model_validate_json(previous[1])
+        if not lease:
+            from .extensions import require_tool
+            require_tool(request.tool_id, repo.store, connection=connection, implementation_id=request.implementation_id)
         leased_task=repo._task(connection,project_id,lease[0]) if lease else None
         if (leased_task is None or leased_task.publish_layer) and len(project.layers) >= 100:
             raise ToolError('project supports at most 100 layers', 413)

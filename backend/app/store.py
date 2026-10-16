@@ -16,6 +16,7 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript("""
+                CREATE TABLE IF NOT EXISTS gis_extension_settings(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,disabled TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS file_uploads (id TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL, received INTEGER NOT NULL, created_at REAL NOT NULL, expected_sha256 TEXT, result TEXT);
                 CREATE TABLE IF NOT EXISTS managed_rasters (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS raster_datasets (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, blob BLOB NOT NULL, created_at TEXT NOT NULL);

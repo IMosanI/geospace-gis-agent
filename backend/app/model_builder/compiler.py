@@ -16,9 +16,9 @@ def output_type(kind):
     return 'vector' if geometry_output(kind) else 'raster' if kind == 'RasterResult' else 'document'
 
 
-def model_catalog():
+def model_catalog(store=None):
     tools, excluded = [], []
-    for spec in list_tools():
+    for spec in list_tools(store):
         registration = get_registration(spec.id)
         if registration.provider == 'postgis' or spec.id == 'qgis.run':
             excluded.append({'id': spec.id, 'reason': 'Import a database snapshot first; dynamic QGIS ports use the dedicated tool window.'})
@@ -32,6 +32,7 @@ def model_catalog():
 
 
 def compile_model(repo, project_id, graph):
+    from ..extensions import require_tool
     project = repo.get_project(project_id)
     nodes = {node.id: node for node in graph.nodes}
     if len(nodes) != len(graph.nodes): raise GraphError('节点 ID 重复')
@@ -50,6 +51,7 @@ def compile_model(repo, project_id, graph):
             reg = get_registration(node.tool_id)
             if reg is None or reg.provider == 'postgis' or node.tool_id == 'qgis.run':
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
+            require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             from ..browser_tasks import engine_for
             engine=engine_for(node.tool_id,node.implementation_id)
             if engine is None and node.implementation_id not in (None,'python'):

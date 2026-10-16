@@ -23,16 +23,17 @@ def choose(tool_id, implementation_id, default_handler, data):
     return metric_buffer, "qgis"
 
 
-def list_implementations():
+def list_implementations(store=None):
     from .registry import list_tools,get_registration
+    from .extensions import tool_enabled
     from .providers.qgis import executable
     result = [{"id": get_registration(t.id).provider, "tool_id": t.id, "available": True, "version": t.version,
-               "location": "gis-service", "input_form": "registered_schema"} for t in list_tools() if t.id!='qgis.run']
+               "location": "gis-service", "input_form": "registered_schema"} for t in list_tools(store) if t.id!='qgis.run']
     result.append({"id": "qgis", "tool_id": "vector.buffer", "available": executable() is not None,
                    "location": "gis-service", "input_form": "source_layer", "algorithm_id": "native:buffer",
                    "crs_policy": "regional_utm", "segments_per_quadrant": 32})
-    if any(t.id=='qgis.run' for t in list_tools()):result.append({'id':'qgis','tool_id':'qgis.run','available':executable() is not None,'location':'gis-service','input_form':'installed_parameter_contract'})
+    if any(t.id=='qgis.run' for t in list_tools(store)):result.append({'id':'qgis','tool_id':'qgis.run','available':executable() is not None,'location':'gis-service','input_form':'installed_parameter_contract'})
     from .browser_tasks import CONTRACTS
     for engine in CONTRACTS:
         result.extend({'id':engine['id'],'tool_id':tool_id,'available':True,'version':tool_version,'location':'browser','engine_version':engine['version'],'requires_workbench':True,'input_form':'project_resources'} for tool_id,tool_version in engine['tools'].items())
-    return result
+    return [entry for entry in result if tool_enabled(entry['tool_id'], store, implementation_id=entry['id'])]
