@@ -29,6 +29,12 @@ def feature_path(workspace,store,layer):return store_path(workspace,store)+'/fea
 def layer_path(workspace,layer):return workspace_path(workspace)+'/layers/'+segment(layer)
 
 
+def store_identity(actual):
+    parameters=actual.get('connectionParameters',{}).get('entry',[])
+    public={item.get('@key'):item.get('$') for item in parameters if item.get('@key','').lower() not in ('passwd','password')}
+    return version({'name':actual.get('name'),'type':actual.get('type'),'parameters':public})
+
+
 def shape_source(data):
     from ..file_resources import vector_path, spatial_layers
     from pyproj import CRS
@@ -163,6 +169,10 @@ class Manager:
                     values={**params,'dbtype':'postgis','schema':data.schema_name,'Expose primary keys':'true'}
                     client.request('POST',workspace_path(workspace)+'/datastores',body={'dataStore':{'name':store,'connectionParameters':{'entry':[{'@key':key,'$':str(value)} for key,value in values.items()]}}})
                 existing=client.request('GET',sp+'.json',missing=True)
+                if existing is not None:
+                    record['steps']['store_identity']=store_identity(existing.get('dataStore',{}));save()
+            elif record['steps'].get('store_identity')!=store_identity(existing.get('dataStore',{})):
+                raise ToolError('未能确认已有存储属于本次发布；请人工核对或使用新存储名，未修改该存储',409)
             if existing is None:raise ToolError('发布存储未能回读确认',502)
             # Never PUT into an existing store on retry. Verify its public identity
             # instead; password-bearing store responses remain local variables.

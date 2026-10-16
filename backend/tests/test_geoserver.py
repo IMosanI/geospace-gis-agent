@@ -176,38 +176,92 @@ def test_shapefile_zip_reuses_root_component_safety(name):
     with pytest.raises(ToolError): shape_source(shape_data(result.getvalue()))
 
 
-def test_incomplete_store_retry_reconciles_without_reuploading_or_overwriting(connected, shapefile):
-    repo, pid, manager, cid, fake = connected
-    _, blob = shapefile; data = shape_data(blob)
-    store_exists, feature_exists = False, False
+def publish_scenario(fake, blob, failure):
+    state = {'store': None, 'feature': False}
     sp = '/rest/workspaces/demo/datastores/roads_store'
     fp = sp + '/featuretypes/roads'
     def publish(method, path, **kwargs):
-        nonlocal store_exists, feature_exists
         if (method, path) == ('GET', '/rest/workspaces/demo.json'): return {'workspace': {'name': 'demo'}}
-        if (method, path) == ('GET', sp + '.json'): return {'dataStore': {'name': 'roads_store', 'type': 'Shapefile'}} if store_exists else None
+        if (method, path) == ('GET', sp + '.json'): return {'dataStore': state['store']} if state['store'] else None
         if (method, path) == ('PUT', sp + '/file.shp'):
-            store_exists = True
             assert kwargs['content'] == blob and kwargs['params'] == {'configure': 'none'}
-            raise ToolError('上传响应丢失', 502)
-        if (method, path) == ('GET', fp + '.json'): return {'featureType': {'name': 'roads', 'nativeName': 'roads', 'enabled': True}} if feature_exists else None
+            if failure == 'upload-missing': raise ToolError('上传连接中断，结果未知', 502)
+            state['store'] = {'name': 'roads_store', 'type': 'Shapefile', 'connectionParameters': {'entry': [{'@key': 'url', '$': 'file:data/demo/roads_store/roads.shp'}]}}
+            if failure == 'upload-created': raise ToolError('上传响应丢失', 502)
+            return {}
+        if (method, path) == ('GET', fp + '.json'): return {'featureType': {'name': 'roads', 'nativeName': 'roads', 'enabled': True}} if state['feature'] else None
         if (method, path) == ('POST', sp + '/featuretypes'):
-            feature_exists = True
+            state['feature'] = True
             assert kwargs['body']['featureType']['srs'] == 'EPSG:3857'
             assert kwargs['body']['featureType']['projectionPolicy'] == 'NONE'
+            if failure == 'feature': raise ToolError('要素类型发布响应丢失', 502)
             return {}
-        if (method, path) == ('GET', '/rest/workspaces/demo/layers/roads.json'): return {'layer': {'enabled': True}} if feature_exists else None
+        if (method, path) == ('GET', '/rest/workspaces/demo/layers/roads.json'): return {'layer': {'enabled': True}} if state['feature'] else None
         pytest.fail('Unexpected request: ' + method + ' ' + path)
     fake.handle = publish
+    return state
+
+
+def test_upload_response_loss_without_confirmed_identity_remains_incomplete(connected, shapefile):
+    repo, pid, manager, cid, fake = connected
+    _, blob = shapefile; data = shape_data(blob)
+    publish_scenario(fake, blob, 'upload-created')
     with pytest.raises(ToolError, match='操作未确认完成'): manager.publish_shapefile(repo, pid, cid, data)
+    with pytest.raises(ToolError) as caught: manager.publish_shapefile(repo, pid, cid, data)
+    assert caught.value.status_code == 409
+    assert sum(method == 'PUT' for method, _, _ in fake.calls) == 1
+    assert not any(method == 'POST' for method, _, _ in fake.calls)
+    with repo.store._connect() as connection:
+        record = json.loads(connection.execute('SELECT record FROM gis_geoserver_operations WHERE project_id=? AND request_key=?', (pid, data.request_key)).fetchone()[0])
+    assert record['status'] == 'incomplete' and not record['steps'].get('store_identity')
+
+
+def test_ambiguous_upload_retry_cannot_take_over_someone_elses_same_name_store(connected, shapefile):
+    repo, pid, manager, cid, fake = connected
+    _, blob = shapefile; data = shape_data(blob)
+    state = publish_scenario(fake, blob, 'upload-missing')
+    with pytest.raises(ToolError, match='操作未确认完成'): manager.publish_shapefile(repo, pid, cid, data)
+    # A different publisher creates the same name after our unacknowledged upload.
+    state['store'] = {'name': 'roads_store', 'type': 'Shapefile', 'connectionParameters': {'entry': [{'@key': 'url', '$': 'file:/other-owner/roads.shp'}]}}
+    before = len(fake.calls)
+    with pytest.raises(ToolError) as caught: manager.publish_shapefile(repo, pid, cid, data)
+    assert caught.value.status_code == 409
+    assert all(method == 'GET' for method, _, _ in fake.calls[before:])
+    assert sum(method == 'PUT' for method, _, _ in fake.calls) == 1
+    assert not state['feature']
+
+
+def test_confirmed_store_retry_reconciles_feature_response_loss_without_reupload(connected, shapefile):
+    repo, pid, manager, cid, fake = connected
+    _, blob = shapefile; data = shape_data(blob)
+    publish_scenario(fake, blob, 'feature')
+    with pytest.raises(ToolError, match='操作未确认完成'): manager.publish_shapefile(repo, pid, cid, data)
+    with repo.store._connect() as connection:
+        record = json.loads(connection.execute('SELECT record FROM gis_geoserver_operations WHERE project_id=? AND request_key=?', (pid, data.request_key)).fetchone()[0])
+    assert record['status'] == 'incomplete' and record['steps'].get('store_identity')
     result = manager.publish_shapefile(repo, pid, cid, data)
     assert result['status'] == 'complete' and result['result']['qualified_name'] == 'demo:roads'
     assert sum(method == 'PUT' for method, _, _ in fake.calls) == 1
+    assert sum(method == 'POST' for method, _, _ in fake.calls) == 1
     before = len(fake.calls)
     assert manager.publish_shapefile(repo, pid, cid, data)['reused'] is True
     assert len(fake.calls) == before
     with pytest.raises(ToolError, match='不能用于不同操作'):
         manager.publish_shapefile(repo, pid, cid, data.model_copy(update={'store_name': 'different'}))
+
+
+def test_confirmed_store_retry_rejects_replaced_public_source_identity(connected, shapefile):
+    repo, pid, manager, cid, fake = connected
+    _, blob = shapefile; data = shape_data(blob)
+    state = publish_scenario(fake, blob, 'feature')
+    with pytest.raises(ToolError): manager.publish_shapefile(repo, pid, cid, data)
+    state['store']['connectionParameters']['entry'][0]['$'] = 'file:/other-owner/roads.shp'
+    state['feature'] = False
+    before = len(fake.calls)
+    with pytest.raises(ToolError) as caught: manager.publish_shapefile(repo, pid, cid, data)
+    assert caught.value.status_code == 409
+    assert all(method == 'GET' for method, _, _ in fake.calls[before:])
+    assert not state['feature']
 
 
 def test_first_publish_refuses_preexisting_store_without_writes(connected, shapefile):
