@@ -1,0 +1,29 @@
+{
+  "project_id": "1b60b69d-f8f4-4c5c-be88-efaecd65617c",
+  "workspace": "e3_web_1016",
+  "geoserver_version": "2.28.2",
+  "postgis_version": "3.6.2",
+  "web_checks": [
+    "connection",
+    "workspace_create",
+    "projected_shapefile_zip_publish",
+    "wms_add_2d_and_3d",
+    "postgis_publish",
+    "postgis_map",
+    "typed_layer_removal",
+    "disconnect_and_reconnect"
+  ],
+  "catalog_after_removal": [
+    "districts"
+  ],
+  "source_postgis_rows_after_removal": 2,
+  "layer_status_after_reconnect": [
+    "ready",
+    "missing"
+  ],
+  "operations_complete": 4,
+  "operations_contain_database_password": false,
+  "fixtures": "synthetic only; isolated loopback GeoServer18080/PostGIS15432",
+  "user_model_called": false,
+  "desktop_install_pending": true
+}

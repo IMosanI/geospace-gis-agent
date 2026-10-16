@@ -2,6 +2,7 @@ import json
 from fastapi import APIRouter,HTTPException,Request
 from fastapi.concurrency import run_in_threadpool
 from ..workspace_api import Repo,call
+from ..registry import ToolError
 from .models import Connect,WorkspaceCreate,Catalog,ShapefilePublish,PostgisPublish,RemoveLayer,MapLayer,LayerSelection
 from .manager import manager_for
 from . import maps
@@ -15,6 +16,7 @@ async def body(request,model,limit=8192):
         blob.extend(chunk)
         if len(blob)>limit:raise HTTPException(413,'GeoServer请求超过大小限制')
     try:return model.model_validate(json.loads(blob))
+    except ToolError as error:raise HTTPException(error.status_code,str(error)) from None
     except (ValueError,UnicodeDecodeError):raise HTTPException(422,'GeoServer参数无效，请检查必填项、名称与文件格式') from None
 
 

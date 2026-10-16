@@ -23,3 +23,11 @@ GeoServer工程所属连接、内存凭据、REST适配、工作区、ZIP/PostGI
 82项关联后端检查通过，包含40项新契约与3项真实GeoServer/PostGIS链路：有投影的真实Shapefile上传、PostGIS表发布、非透明地图、工程包恢复/重连、原表保持及图层组引用阻止删除。运行环境是.state内的官方GeoServer2.28.2、独立JRE17与仅解压软件包的PostGIS3.6.2/PG18.6，没有系统安装。GIS服务0.14.0，Web实际交互与完整CI继续进行中；Agent仅增加目录元数据读取动作，不接收密码或直接执行发布/删除。
 
 复查补充：修正上传未确认时同名存储可能被他人创建的接管问题；43项契约及3项真实GeoServer链路复验通过。完整本机回归1426项（含真实PostGIS/GeoServer）通过，新增存储身份案例再由最终CI核对。没有启动额外通用锁服务或改变发布范围。
+
+## 步骤2 Web验收
+
+独立DSH Web18770/GIS18769实测：新建验收工程、连接GeoServer18080、创建e3_web_1016工作区、文件选择器上传真实EPSG:3857三合成面ZIP、回读districts及加载2D/3D；另选当前工程已连接的隔离只读PostGIS15432/public.e3_points，明确勾选转交数据库凭据，发布并显示两点。输入完整名称下架该点图层后，数据库仍2行、datastore保留，另一个Shapefile发布仍正常。
+
+实际重启GIS服务和DSH Web后，工程/地图来源保留，管理认证失效；通过图层提示重新认证可恢复健康地图，下架图层显示确切原因。多工作区时不自动选择第一个，切换目标GeoServer会清空数据库凭据转交确认。管理窗口和图片请求均经过宿主认证网关；gis_source四个新增动作仅读连接/工作区/目录/WMS元数据。
+
+最终插件340项与构建通过；44项GeoServer契约（含HTTP参数错误不泄漏输入）通过。证据见docs/evidence/e3-web-publication.json及E:/geospace/releases/evidence/E3截图。Web使用自建合成数据与测试凭据，没有调用用户模型、访问用户原数据库或安装Desktop插件。完整最终CI和0.1.27包继续核对。

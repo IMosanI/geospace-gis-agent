@@ -19,6 +19,17 @@ from app.workspace_store import WorkspaceStore
 from test_file_resources import write_points, zip_components
 
 
+def test_invalid_http_workspace_is_a_safe_client_error(isolated_store):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    repo=WorkspaceStore(isolated_store);project=repo.create_project(ProjectCreate(name='HTTP validation'))
+    with TestClient(app) as client:
+        response=client.post('/v1/projects/'+project.id+'/geoserver/connections/not-owned/workspaces',json={'request_key':'x','name':'../../bad'})
+        assert response.status_code==422
+        response=client.post('/v1/projects/'+project.id+'/geoserver/connections',json={'name':'Bad','endpoint':'http://127.0.0.1:18080/geoserver','user':'admin','password':'synthetic-secret','extra':'unsupported'})
+        assert response.status_code==422 and 'synthetic-secret' not in response.text
+
+
 @pytest.mark.parametrize('url', [
     'http://remote.example/geoserver', 'https://not-approved.example/geoserver',
     'https://user:synthetic-secret@maps.example/geoserver',

@@ -13,7 +13,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.26.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.27.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 
@@ -22,6 +22,18 @@
     GEOSPACE_STATE_DIR=/path/to/gis-state PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8768
 
 DSH Web启动后点击“GIS工作台”，新建工程、导入矢量或栅格文件，打开分析工具，提交任务。完成的空间成果成为图层；关闭工具窗或停止观察不会取消任务。在右侧“GIS助手”直接使用宿主原生会话，不自动跳转页面。主模型在DSH中独立配置；Jev不参与必需主流程。不要把密钥写入本插件、前端或Git。
+
+## 0.1.27 GeoServer发布管理
+
+GIS服务需0.14.0。“数据 → GeoServer 发布管理”连接已有GeoServer、新建/选择工作区、上传单个Shapefile ZIP，或选择当前工程已连接的PostGIS表发布。发布后回读实际要素类型和图层；选中目录图层后可“添加 WMS 到地图”。管理员密码只保留在GIS服务内存，断开或服务重启后需重连；表单提交后清空密码。认证WMS复用现有二维/三维显示和图片代理，不向前端传递密码。
+
+ZIP最大16MiB、解压合计32MiB，仅一个同名SHP/SHX/DBF及实际PRJ等组件；保持原始投影，当前要求可识别EPSG。不接受服务器任意文件路径。PostGIS需单注册geometry列、主键和一致的已知SRID；GeoServer必须能按同一主机/端口访问数据库。发布前需勾选同意转交数据库凭据，GeoServer将自行保存该连接；GIS任务、模型与工程包不保存密码。
+
+不覆盖已有存储。发布结果不明时保留阶段回执；同请求只继续已确认身份的存储，否则要求人工核对，不能通过改重试标识接管同名存储。关闭窗口或中断等待不撤销服务端已经执行的操作；重新打开请刷新目录核对，未确认存储不会自动删除。下架需输入完整workspace:layer，仅非递归删除该图层及要素类型，保留源表、源文件和datastore，图层组引用会阻止删除。
+
+默认GeoServer仅允许localhost/127.0.0.1/::1。远程服务由GEOSPACE_GEOSERVER_HOSTS列出允许主机并使用HTTPS，不跟随重定向。GeoServer为独立服务，不包含在tgz内；本轮在隔离GeoServer2.28.2/PG18.6/PostGIS3.6.2上验证。工程包只保存无凭据WMS定义，打开后到发布管理连接同一服务；下架的地图引用会标记不可用。
+
+gis_source新增geoserver_list/geoserver_workspaces/geoserver_layers/geoserver_wms_info只读动作。Agent不接收管理密码，也不能直接发布或下架；这些写操作由发布窗口明确执行。GIS逻辑工具仍35项、浏览器11项、Agent桥接工具11个。
 
 ## 0.1.26 WMS地图服务与实时矢量分级
 
