@@ -324,8 +324,12 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                         # Connections restore inactive, so a disallowed/unreachable
                         # service never prevents local snapshots from opening.
                         try:
-                            checked_url(descriptor.endpoint, endpoint=True, hosts={urlsplit(descriptor.endpoint).hostname})
-                        except SourceError:
+                            if descriptor.provenance.get('managed_geoserver') is True:
+                                from .geoserver.models import endpoint as management_endpoint
+                                if not descriptor.endpoint.endswith('/wms'):raise SourceError('invalid managed WMS endpoint')
+                                management_endpoint(descriptor.endpoint[:-4],policy=False)
+                            else:checked_url(descriptor.endpoint, endpoint=True, hosts={urlsplit(descriptor.endpoint).hostname})
+                        except (SourceError,ToolError):
                             raise ToolError('工程包WMS地址必须是无凭据的公共HTTPS地址', 422) from None
                         definition = descriptor.model_dump(mode='json', exclude={'id','name','version','created_at','connection_id','provenance'})
                         if descriptor.version != 'sha256:' + version(definition):
@@ -335,7 +339,7 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                             if len(wms_connections) >= 20:
                                 raise ToolError('工程包超过20个WMS连接', 413)
                             wms_connections[identity] = WmsConnection(id=str(uuid4()),project_id='pending',name='工程包WMS',endpoint=descriptor.endpoint,
-                                version=descriptor.wms_version,created_at=now(),active=False,layers=[])
+                                version=descriptor.wms_version,created_at=now(),active=False,layers=[],managed=descriptor.provenance.get('managed_geoserver') is True)
                         linked_connection = wms_connections[identity]
                         selected = WmsLayer(name=descriptor.layer_name,title=descriptor.title,crs=descriptor.crs,styles=descriptor.styles,bounds=descriptor.bounds)
                         same = next((item for item in linked_connection.layers if item.name == selected.name), None)

@@ -15,3 +15,9 @@ GeoServer密码仅保留在GIS服务父进程内存，重启需重连。PostGIS�
 测试必须区分隔离契约、真实GeoServer和真实数据库；检查201空响应、权限/超时/部分发布、同请求重试、项目隔离、密码不落盘/不进Agent、已有存储冲突、图层组保护、服务重启后重连及当前地图/工程包行为。仅使用自建合成数据及隔离服务；用户原工程与DSH模型保持。
 
 依据：[工作区](https://docs.geoserver.org/main/en/user/rest/api/workspaces/)、[数据存储](https://docs.geoserver.org/main/en/user/rest/api/datastores/)、[PostGIS示例](https://docs.geoserver.org/latest/en/user/rest/stores/)、[固定版本FeatureTypeController](https://github.com/geoserver/geoserver/blob/2.28.2/src/restconfig/src/main/java/org/geoserver/rest/catalog/FeatureTypeController.java)、[固定版本LayerController](https://github.com/geoserver/geoserver/blob/2.28.2/src/restconfig/src/main/java/org/geoserver/rest/catalog/LayerController.java)。真实结果和边界在各步骤完成后补记，不提前计为通过。
+
+## 步骤1
+
+GeoServer工程所属连接、内存凭据、REST适配、工作区、ZIP/PostGIS发布及回读、非递归下架和阶段回执已实现。未知/占用存储拒绝覆盖；POST/PUT接受201空响应；中断后同请求核对现有存储，不再次上传覆盖。GeoServer认证地图复用WMS资源/图片协议，工程包不含管理凭据，恢复后需人为连接同一服务。普通公共WMS通路保持独立。
+
+82项关联后端检查通过，包含40项新契约与3项真实GeoServer/PostGIS链路：有投影的真实Shapefile上传、PostGIS表发布、非透明地图、工程包恢复/重连、原表保持及图层组引用阻止删除。运行环境是.state内的官方GeoServer2.28.2、独立JRE17与仅解压软件包的PostGIS3.6.2/PG18.6，没有系统安装。GIS服务0.14.0，Web实际交互与完整CI继续进行中；Agent仅增加目录元数据读取动作，不接收密码或直接执行发布/删除。

@@ -13,8 +13,9 @@ def availability(repo, layer):
             from .wms import wms_availability
             status = wms_availability(repo, ref.id, layer.project_id)
             result['cache_version'] = status['connection_revision']
+            result['managed'] = status['managed']
             if not status['available']:
-                return {**result, 'status': 'disconnected', 'reason': status['reason']}
+                return {**result, 'status': status['status'], 'reason': status['reason']}
         # A managed raster's catalog entry survives a missing file. Inspect only
         # its stat here; polling must not load image BLOBs or decode pixels.
         if info['kind'] == 'raster':

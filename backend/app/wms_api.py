@@ -40,6 +40,9 @@ def connect(repo, project_id, data, connector):
 
 def reconnect(repo, project_id, connection_id, connector):
     original = get_connection(repo, project_id, connection_id)
+    if original.managed:
+        from .geoserver.maps import refresh
+        return refresh(repo,project_id,original)
     endpoint, layers = connector.discover(original.endpoint, original.version)
     with repo.store._connect() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -104,6 +107,9 @@ def tile(repo, project_id, layer_id, data, connector):
     connection = get_connection(repo, project_id, resource.connection_id)
     if not connection.active:
         raise ToolError('WMS connection is disconnected; reconnect to load tiles', 409)
+    if connection.managed:
+        from .geoserver.maps import tile as managed_tile
+        return managed_tile(repo,project_id,connection,resource,data)
     return connector.tile(resource, data)
 
 

@@ -38,6 +38,8 @@ class WmsConnection(StrictModel):
     active: bool = True
     revision: int = Field(default=1, ge=1, strict=True)
     layers: list[WmsLayer] = Field(max_length=500)
+    managed: bool = False
+    management_connection_id: str | None = None
 
 
 class WmsResource(StrictModel):
@@ -143,7 +145,9 @@ def parse_capabilities(data, requested_version):
         crs = set(inherited_crs)
         for child in list(node):
             if _local(child.tag) in ('CRS', 'SRS'):
-                crs.update((child.text or '').upper().split())
+                # GeoServer commonly advertises its entire EPSG database.
+                # Persist only the map CRSs this adapter actually renders.
+                crs.update(code for code in (child.text or '').upper().split() if code in ('EPSG:3857','EPSG:4326','CRS:84'))
         styles = set(inherited_styles)
         styles.update(_text(child, 'Name') for child in _children(node, 'Style'))
         styles.discard('')
@@ -197,8 +201,8 @@ class WmsConnector:
         data = self.http.get_binary(url, Budget(self.http, CAP_BYTES), byte_limit=CAP_BYTES, allowed_mime=XML_MIME)
         return endpoint, parse_capabilities(data, wms_version)
 
-    def tile(self, resource, request):
-        url = tile_url(resource, request)
+    def tile(self, resource, request, *, endpoint=None):
+        url = tile_url(resource, request, endpoint=endpoint)
         data = self.http.get_binary(url, Budget(self.http, TILE_BYTES), byte_limit=TILE_BYTES, allowed_mime=('image/png',) + XML_MIME)
         if not data.startswith(b'\x89PNG\r\n\x1a\n'):
             raise SourceError('WMS GetMap returned a service exception or invalid PNG; check the advertised layer and style')
@@ -234,7 +238,7 @@ class WmsConnector:
         return data
 
 
-def tile_url(resource, request):
+def tile_url(resource, request, *, endpoint=None):
     if request.version != resource.version:
         raise ToolError('WMS resource version changed', 409)
     if request.style and request.style not in resource.styles:
@@ -258,7 +262,7 @@ def tile_url(resource, request):
               'STYLES': request.style, 'FORMAT': 'image/png', 'TRANSPARENT': 'TRUE', 'WIDTH': 256, 'HEIGHT': 256,
               'CRS' if resource.wms_version == '1.3.0' else 'SRS': crs, 'BBOX': ','.join(format(v, '.15g') for v in bounds)}
     # Always the connected endpoint, never an advertised OnlineResource URL.
-    return normalize_endpoint(resource.endpoint) + '?' + urlencode(params)
+    return (endpoint if endpoint is not None else normalize_endpoint(resource.endpoint)) + '?' + urlencode(params)
 
 
 def init_wms(repo):
@@ -297,9 +301,16 @@ def wms_availability(repo, resource_id, project_id=None):
     with repo.store._connect() as c:
         row = c.execute('SELECT project_id FROM gis_wms_resources WHERE id=?', (resource_id,)).fetchone()
         connection = get_connection(repo, row[0], resource.connection_id, c)
-    return {'available': connection.active, 'connection_revision': connection.revision,
-            'reason': None if connection.active else 'WMS connection is disconnected',
-            'status': 'ready' if connection.active else 'disconnected'}
+    active=connection.active
+    if connection.managed:
+        from .geoserver.manager import manager_for
+        active=active and bool(connection.management_connection_id) and manager_for(repo.store).connected(connection.management_connection_id)
+        if active and resource.layer_name not in {layer.name for layer in connection.layers}:
+            return {'available':False,'connection_revision':connection.revision,'reason':'GeoServer图层已下架或不在服务目录','status':'missing','managed':True}
+    return {'available': active, 'connection_revision': connection.revision,
+            'managed':connection.managed,
+            'reason': None if active else 'GeoServer管理连接需重新认证' if connection.managed else 'WMS connection is disconnected',
+            'status': 'ready' if active else 'disconnected'}
 
 
 def get_wms_connector():
