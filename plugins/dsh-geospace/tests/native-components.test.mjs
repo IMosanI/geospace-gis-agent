@@ -3,24 +3,29 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Context} from '@deepseek-ai/cordis';
 import {component} from '../src/native-component.mjs';
-import {NativeExtensions,createSynchronizer,definitions} from '../src/native-extensions.mjs';
+import {NativeExtensions,createSynchronizer,definitions,components,coreCapabilities} from '../src/native-extensions.mjs';
 
-test('native components own their lifecycle, assistant contributions, and dependency readiness',async()=>{
+test('subsystem components atomically own capabilities and wait for their core lifecycle',async()=>{
   const ctx=new Context(),extensions=new NativeExtensions(),contributions=new Set();
-  const core=await ctx.plugin({apply(child){child.provide('geospaceExtensions',{extensions,registerAssistant(assistant){assistant.effect(()=>{contributions.add('assistant');return ()=>contributions.delete('assistant');});}});}});
-  const wms=await ctx.plugin(component('map.wms'));
-  const geoserver=await ctx.plugin(component('publish.geoserver'));
-  const assistant=await ctx.plugin({...component('assistant.gis'),inject:['geospaceExtensions']});
+  const core=await ctx.plugin({apply(child){child.effect(()=>extensions.activateMany(coreCapabilities));child.provide('geospaceExtensions',{extensions,registerAssistant(assistant){assistant.effect(()=>{contributions.add('assistant');return ()=>contributions.delete('assistant');});}});}});
+  const geoserver=await ctx.plugin(component('geoserver'));
+  const analysis=await ctx.plugin(component('analysis'));
+  const assistant=await ctx.plugin({...component('assistant'),inject:['geospaceExtensions']});
   const enabled=id=>extensions.snapshot().extensions.find(value=>value.id===id).enabled;
   assert.ok(enabled('publish.geoserver'));assert.ok(contributions.has('assistant'));
-  await wms.dispose();await geoserver.inertia;
+  const observations=[];const off=extensions.subscribe(()=>observations.push(extensions.snapshot()));
+  await geoserver.dispose();
+  assert.equal(observations.length,1);
   assert.equal(enabled('map.wms'),false);assert.equal(enabled('publish.geoserver'),false);
-  const restored=await ctx.plugin(component('map.wms'));await geoserver.inertia;
-  assert.ok(enabled('publish.geoserver'));
+  const restored=await ctx.plugin(component('geoserver'));
+  assert.equal(observations.length,2);assert.ok(enabled('map.wms'));assert.ok(enabled('publish.geoserver'));
+  await analysis.dispose();
+  for(const id of components.find(value=>value.id==='analysis').capabilities)assert.equal(enabled(id),false);
+  assert.ok(enabled('workspace.packages'));assert.ok(enabled('workspace.drawing'));
   await assistant.dispose();assert.equal(contributions.size,0);assert.equal(enabled('assistant.gis'),false);
-  await core.dispose();await geoserver.inertia;await restored.inertia;
+  off();await core.dispose();await restored.inertia;
   assert.equal(extensions.active.size,0);
-  await geoserver.dispose();await restored.dispose();
+  await restored.dispose();
 });
 
 test('one sync serializes changed native selections before allowing requests and retries failure',async t=>{
@@ -38,16 +43,19 @@ test('one sync serializes changed native selections before allowing requests and
   lifetime.abort();await assert.rejects(sync(),/abort/i);
 });
 
-test('the bundle exposes one core plus nineteen real native component rows',async()=>{
+test('the bundle exposes eight subsystem rows and assigns each capability once',async()=>{
   const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
   const patch=await readFile(new URL('../cordis.patch.yml',import.meta.url),'utf8');
   assert.equal(definitions.length,19);
-  for(const value of definitions){
-    assert.equal(pkg.exports['./'+value.slug],'./dist/components/'+value.slug+'.js');
-    assert.ok(patch.includes("name: '@geospace/dsh-gis/"+value.slug+"'"));
+  assert.equal(components.length,8);
+  const assigned=[...coreCapabilities,...components.flatMap(value=>value.capabilities)];
+  assert.deepEqual(assigned.toSorted(),definitions.map(value=>value.id).toSorted());
+  for(const value of components){
+    assert.equal(pkg.exports['./'+value.id],'./dist/components/'+value.id+'.js');
+    assert.ok(patch.includes("name: '@geospace/dsh-gis/"+value.id+"'"));
     const loaded=component(value.id);
     assert.ok(loaded.inject.includes('geospaceExtensions'));assert.equal(typeof loaded.apply,'function');
     assert.equal(loaded.meta.title,value.name);
   }
-  assert.equal((patch.match(/- id: geospace/g)||[]).length,20);
+  assert.equal((patch.match(/- id: geospace/g)||[]).length,9);
 });

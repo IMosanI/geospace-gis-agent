@@ -2,13 +2,13 @@
 
 一个可安装的组合插件：GIS地图工作台、工程上下文、主Agent工具和受控服务代理。GIS工具由浏览器或独立FastAPI服务执行，工程与持久任务统一保存到GIS服务；插件复用DSH原生Agent循环。
 
-## 0.1.28 原生功能组件
+## 0.1.29 原生功能组件
 
-在DSH侧栏打开“插件 → GeoSpace GIS → 包含的组件”。一个组合包提供主工作台和19个功能组件，沿用宿主的筛选、状态及开关；无需另装19个包。各组件有中文名称和说明，默认全开。关闭WMS后，GeoServer发布管理进入“等待依赖”；恢复WMS会恢复它。关闭主组件撤销工作台，子组件等待主组件。
+在DSH侧栏打开“插件 → GeoSpace GIS → 包含的组件”。一个组合包提供主工作台和8个按功能大类划分的扩展：分析与制图、数据库、GeoServer、QGIS、在线数据源、模型构建器、GIS助手、三维地图。缓冲区、坡度、NDVI等算法留在工具箱，不单独占管理开关。主组件包含工程、图层、文件、绘制、工程包和统一任务网关。无需另装8个包，各组件有中文名称和说明，默认全开。
 
-开关由DSH profile持久化，影响该profile的所有会话。Host同步到GIS服务后，关闭的组件从工具发现/搜索/模型目录移除并拒绝新操作；已有任务、模型续跑、地图图层及成果保留。关闭助手会卸载其Host工具、系统提示、工程绑定及引用入口；三维关闭临时按二维显示，保留原相机。窗口入口在数秒内响应原生开关，服务端在新操作前检查状态。
+开关由DSH profile持久化，影响该profile的所有会话。每个大类统一启停所属能力：数据库管理PostGIS，GeoServer同时管理WMS接入与发布，在线数据源管理要素服务与STAC。Host同步到GIS服务后，关闭的能力从工具发现/搜索/模型目录移除并拒绝新操作；已有任务、模型续跑、地图图层及成果保留。关闭助手会卸载其Host工具、系统提示、工程绑定及引用入口；三维关闭临时按二维显示，保留原相机。关闭主组件撤销工作台，子组件等待主组件。窗口入口在数秒内响应原生开关，服务端在新操作前检查状态。
 
-需GIS服务0.15.0或更新版本。本包仍不包含Python/QGIS/GeoServer/PostGIS运行时；组件化不等于免环境部署，内置运行包与自动启动继续F2。一台个人GIS服务对应一个管理profile；不同profile需要独立服务与数据目录，避免它们互相覆盖全局生效集合。用户Desktop配置和默认模型不由更新包改写。
+需GIS服务0.15.0或更新版本。本包仍不包含Python/QGIS/GeoServer/PostGIS运行时；内置运行包与自动启动继续F2。一台个人GIS服务对应一个管理profile；不同profile需要独立服务与数据目录。用户Desktop配置和默认模型不由更新包改写。
 
 ## 固定验证版本
 
@@ -21,7 +21,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.28.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.29.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 

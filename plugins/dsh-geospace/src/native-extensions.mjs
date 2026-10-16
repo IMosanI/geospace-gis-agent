@@ -1,16 +1,20 @@
 import definitions from '../../../backend/app/extension_contract.json' with {type:'json'};
-export {definitions};
-export const componentService=id=>'geospaceComponent_'+id.replaceAll('.','_');
+import components from '../../../backend/app/native_component_contract.json' with {type:'json'};
+export {definitions,components};
+export const coreCapabilities=['workspace.packages','workspace.drawing'];
 
 export class NativeExtensions {
   revision=0;
   active=new Map();
   listeners=new Set();
   activate(id){
-    if(!definitions.some(value=>value.id===id))throw new Error('Unknown GIS component');
-    if(this.active.has(id))throw new Error('GIS component already active');
-    const owner=Symbol(id);this.active.set(id,owner);this.changed();
-    return ()=>{if(this.active.get(id)!==owner)return;this.active.delete(id);this.changed();};
+    return this.activateMany([id]);
+  }
+  activateMany(ids){
+    if(new Set(ids).size!==ids.length||ids.some(id=>!definitions.some(value=>value.id===id)))throw new Error('Unknown or duplicate GIS capability');
+    if(ids.some(id=>this.active.has(id)))throw new Error('GIS capability already active');
+    const owner=Symbol();for(const id of ids)this.active.set(id,owner);this.changed();
+    return ()=>{let changed=false;for(const id of ids){if(this.active.get(id)===owner){this.active.delete(id);changed=true;}}if(changed)this.changed();};
   }
   changed(){this.revision++;for(const listener of this.listeners)listener();}
   subscribe(listener){this.listeners.add(listener);return ()=>this.listeners.delete(listener);}

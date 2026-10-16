@@ -6,7 +6,7 @@ import {probeService} from './service-status.mjs';
 import {wasmAssetRoute} from './wasm-asset-route.mjs';
 import {projectPackageRoute} from './project-package-route.mjs';
 import {wmsTileRoute} from './wms-route.mjs';
-import {NativeExtensions,createSynchronizer} from './native-extensions.mjs';
+import {NativeExtensions,createSynchronizer,coreCapabilities} from './native-extensions.mjs';
 import {registerAssistant} from './assistant-host.mjs';
 export const inject=['connection'];
 export const Config=Schema.object({backendUrl:Schema.string().default('http://127.0.0.1:8768').description('本地GeoSpace GIS服务地址'),workspaceRoot:Schema.string().default(join(homedir(),'.geospace','workspaces')).description('GIS助手独立工作目录')});
@@ -51,6 +51,7 @@ export function apply(ctx,config={}){
   let synchronize;
   const api=clientFor(process.env.GEOSPACE_BACKEND_URL||config.backendUrl,{beforeCall:(call,signal)=>call.path==='/v1/system/status'?undefined:synchronize(signal)});
   synchronize=createSynchronizer(extensions,api.origin,controller.signal);
+  ctx.effect(()=>extensions.activateMany(coreCapabilities),'geospace core capabilities');
   ctx.provide('geospaceExtensions',{extensions,api,config,registerAssistant:child=>registerAssistant(child,config,api)});
   registerCore(ctx,api);
   ctx.connection.fetch.register({path:'/api/geospace/extensions',methods:['GET'],requestBody:'buffered',fetch(){return Response.json(extensions.snapshot(),{headers:{'cache-control':'no-store'}});}});
