@@ -11,7 +11,8 @@
     "postgis_publish",
     "postgis_map",
     "typed_layer_removal",
-    "disconnect_and_reconnect"
+    "disconnect_and_reconnect",
+    "actual_service_restart_then_manual_reauthentication"
   ],
   "catalog_after_removal": [
     "districts"
@@ -25,5 +26,7 @@
   "operations_contain_database_password": false,
   "fixtures": "synthetic only; isolated loopback GeoServer18080/PostGIS15432",
   "user_model_called": false,
-  "desktop_install_pending": true
+  "desktop_install_pending": true,
+  "plugin_version": "0.1.27",
+  "gis_service_version": "0.14.0"
 }

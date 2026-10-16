@@ -1,0 +1,30 @@
+{
+  "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38833968083",
+  "head_sha": "5468c931cb4318ed5ec88e576f932a5691e9e40c",
+  "status": "completed",
+  "conclusion": "success",
+  "jobs": [
+    {
+      "name": "dsh-plugin",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "backend",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "frontend",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "backend_passed": 1427,
+  "backend_skipped": 3,
+  "skipped_scope": "GeoServer real integration; endpoint not configured in CI",
+  "local_real_geoserver_cases_passed": 3,
+  "real_postgis_in_ci": true,
+  "plugin_passed": 340,
+  "original_web_passed": 73
+}

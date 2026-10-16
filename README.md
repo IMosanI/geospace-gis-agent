@@ -1,5 +1,7 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-10-16 DSH0.1.27 / GIS0.14.0：** 新增“数据 → GeoServer 发布管理”，支持工程所属认证连接、工作区、PostGIS与Shapefile ZIP发布、目录、认证WMS及完整名称确认下架。Web真实发布/二维/三维/重启重连通过，原表和其他图层保留。[CI 38833968083](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38833968083)1427后端含PostGIS、340插件、73原Web与构建通过；3项真GeoServer用例在本机通过、CI跳过。用户自行安装E:/geospace/releases/geospace-dsh-gis-0.1.27.tgz并完全退出DSH后重开，原服务与14工程保留。GeoServer是独立服务，管理写操作由人工窗口完成。[E3验收](docs/阶段E3-GeoServer发布管理.md)。
+
 **2026-10-16 DSH 0.1.26 / GIS 0.13.0：** 新增公开GeoServer/WMS连接、目录检索、在线图层、独立样式与断开重连；矢量支持实时等间隔/R-7分位数、图例与无数值颜色，二维/三维共用模型。混合工程包恢复后本地数据直接可用、WMS显式重连。独立Web交互与[CI 38765031470](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38765031470)通过：1383后端含PostGIS、329插件、73原Web及构建；原14工程保持。用户自行安装E:/geospace/releases/geospace-dsh-gis-0.1.26.tgz并完全退出DSH后重开。公共WMS演示偶发瓦片502，GeoServer REST发布管理继续E3。[实施与验收](docs/阶段E1-E2-WMS接入与实时分级方案.md)。
 
 

@@ -1,5 +1,9 @@
 # GitHub 仓库建立与同步记录
 
+## 2026-10-16 E3 GeoServer发布管理
+
+方案cfa8561、后端7b23513、存储身份修复2591dd6、Web5468c93分步推送main。[CI 38833968083](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38833968083)全部success，1427后端含真实PostGIS、340插件、73原Web及构建；3条真实GeoServer用例本机通过/CI跳过。0.1.27包9172196字节，SHA256 e17fbe9b6c9fae0c9f76a0d24f59b1769018f3d7c76ce0325cefea5ae4ec369c，7成员逐字节核对。原18768恢复0.14.0、14工程ID保持，用户配置/模型未改；Desktop自行安装。测试环境和证据位于独立.state与Windows交付目录。
+
 ## 2026-10-16 E1/E2 WMS与实时分级
 
 方案c0ee92e、共同后端d507d1c、Web集成f746539分步推送main。[CI 38765031470](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38765031470)三个作业全部success：1383后端（含真实PostGIS、0跳过）、329插件、73原Web与构建。0.1.26包9168767字节、SHA256 1a415102e6773c484c7c75958b3f85dbef7b4618056b953b968fe7ad3bf7c099，7成员与构建逐字节核对。原18768升级0.13.0、14工程ID保留；Desktop由用户自行安装。公共WMS偶发瓦片失败与GeoServer演示403保留在验收记录，不将REST发布管理标完成。

@@ -1,0 +1,17 @@
+{
+  "plugin_version": "0.1.27",
+  "service_version": "0.14.0",
+  "bytes": 9172196,
+  "sha256": "e17fbe9b6c9fae0c9f76a0d24f59b1769018f3d7c76ce0325cefea5ae4ec369c",
+  "members_verified": [
+    "dist/client.js",
+    "dist/host.js",
+    "package.json",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "dist/engines/geolibre-cli-1.5.9.wasm",
+    "cordis.patch.yml"
+  ],
+  "source_commit": "5468c93",
+  "desktop_install_pending": true
+}

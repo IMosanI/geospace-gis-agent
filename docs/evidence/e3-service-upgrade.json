@@ -1,0 +1,11 @@
+{
+  "service_version": "0.14.0",
+  "ready": true,
+  "origin": "http://127.0.0.1:18768",
+  "projects_preserved": 14,
+  "project_ids_preserved": true,
+  "backup": ".state/e3-original-before.sqlite3",
+  "backup_sha256": "d4dc221e3424362243027a8c8b2a7f29c9b8a868fca088c2548128bc2398e666",
+  "user_configuration_changed": false,
+  "desktop_plugin_installed_by_agent": false
+}
