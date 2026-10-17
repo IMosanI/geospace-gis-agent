@@ -96,3 +96,41 @@ jobs:
       - run: python plugins/dsh-geospace/scripts/build-runtime.py
       - run: ./plugins/dsh-geospace/dist/runtime/win32-x64/python/python.exe scripts/generate_runtime_inputs.py .state/f2-ci-evidence
       - run: node scripts/verify_bundled_runtime.mjs ./plugins/dsh-geospace/dist/runtime/win32-x64 ./.state/f2-ci-data ./.state/f2-ci-evidence
+
+  posix-bundled-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: darwin-x64
+            runner: macos-15-intel
+          - platform: darwin-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+      - run: npm ci
+        working-directory: plugins/dsh-geospace
+      - run: npm run build
+        working-directory: plugins/dsh-geospace
+      - run: python plugins/dsh-geospace/scripts/build-runtime.py --platform ${{ matrix.platform }}
+      - run: node plugins/dsh-geospace/scripts/pack-runtime.mjs ${{ matrix.platform }} .state/native-pack
+      - name: Verify relocated release, executable modes, native dependencies and persistent tasks
+        shell: bash
+        env:
+          TARGET: ${{ matrix.platform }}
+        run: |
+          mkdir -p '.state/relocated GIS'
+          tar -xzf .state/native-pack/*.tgz -C '.state/relocated GIS'
+          '.state/relocated GIS/package/dist/runtime/'"$TARGET"'/python/bin/python3.14' -X utf8 -B -s scripts/generate_runtime_inputs.py .state/native-evidence
+          node scripts/verify_bundled_runtime.mjs '.state/relocated GIS/package/dist/runtime/'"$TARGET" .state/native-data .state/native-evidence

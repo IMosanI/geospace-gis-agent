@@ -1,6 +1,8 @@
-# Bundled Windows GIS runtime
+# Bundled native GIS runtime
 
 The Windows x64 full package embeds the official CPython 3.14.4 distribution. Its license is retained at dist/runtime/win32-x64/python/LICENSE.txt. Python and GIS library distributions, versions and SHA256 digests are listed in dist/runtime/win32-x64/distributions.json; upstream wheel metadata and license files are retained under python/Lib/site-packages. Native GEOS, GDAL, PROJ, BLAS and related library notices included in those distributions are preserved. No QGIS, PostgreSQL/PostGIS or GeoServer server distribution is included.
+
+Linux x64/ARM64 and macOS x64/ARM64 full packages embed CPython 3.14.8 from python-build-standalone release 20261013 (https://github.com/astral-sh/python-build-standalone/releases/tag/20261013). Interpreter, standard-library and bundled native-library licenses supplied by that archive are retained under dist/runtime/PLATFORM/python. Each platform's distributions.json records the interpreter and every GIS wheel with its upstream SHA256; wheel metadata and license files are retained under python/lib/python3.14/site-packages. Internal symlinks are materialized as their original target bytes for npm distribution; library code is not otherwise modified. Upstream sources and distribution documentation: https://gregoryszorc.com/docs/python-build-standalone/main/distributions.html .
 
 # Browser GIS dependencies
 

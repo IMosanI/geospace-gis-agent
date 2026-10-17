@@ -1,7 +1,8 @@
 // Run with native Node on the target OS. Inputs must be synthetic file envelopes.
 import {readFile,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {join} from 'node:path';
+import {join,resolve,sep} from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {createManagedRuntime} from '../plugins/dsh-geospace/src/managed-runtime.mjs';
 const [runtimeRoot,dataDirectory,evidenceDirectory]=process.argv.slice(2);
 const runtime=await createManagedRuntime({runtimeRoot,dataDirectory});
@@ -11,10 +12,18 @@ const call=async(path,body)=>{
 };
 const receipt={platform:process.platform+'-'+process.arch,system_python_used:false};
 try{
+  const manifest=JSON.parse(await readFile(join(runtimeRoot,'manifest.json'),'utf8'));
+  const python=resolve(runtimeRoot,manifest.python);
+  receipt.interpreter=JSON.parse(execFileSync(python,['-X','utf8','-B','-s','-c',
+    'import importlib,json,site,sys; names=["_sqlite3","ssl","numpy","rasterio","pyogrio","pyproj","shapely","matplotlib","scipy","sklearn","psycopg"]; print(json.dumps({"executable":sys.executable,"prefix":sys.prefix,"user_site":site.ENABLE_USER_SITE,"utf8":sys.flags.utf8_mode,"modules":{n:importlib.import_module(n).__spec__.origin for n in names}}))'
+  ],{encoding:'utf8',env:{...process.env,PYTHONHOME:'',PYTHONPATH:'',PYTHONNOUSERSITE:'1'}}));
+  const pythonRoot=resolve(runtimeRoot,'python');
+  for(const path of [receipt.interpreter.executable,receipt.interpreter.prefix,...Object.values(receipt.interpreter.modules)])assert.ok(['built-in','frozen'].includes(path)||resolve(path)===pythonRoot||resolve(path).startsWith(pythonRoot+sep),'Dependency outside runtime: '+path);
+  assert.equal(receipt.interpreter.user_site,false);assert.equal(receipt.interpreter.utf8,1);
   const started=Date.now();await runtime.start();receipt.startup_ms=Date.now()-started;
   receipt.status=await call('/v1/system/status');
   const demo=await call('/v1/rasters/demo',{});assert.ok(demo.rasters.length>0);assert.equal(demo.datasets.length,1);receipt.demo_resources=true;
-  const project=await call('/v1/projects',{name:'F2 bundled native verification'});receipt.project_id=project.id;
+  const project=await call('/v1/projects',{name:'Bundled native verification'});receipt.project_id=project.id;
   const inputs=JSON.parse(await readFile(join(evidenceDirectory,'inputs.json'),'utf8'));
   receipt.imports={};
   for(const [name,input] of Object.entries(inputs)){

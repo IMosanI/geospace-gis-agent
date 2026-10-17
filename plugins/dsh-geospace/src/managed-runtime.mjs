@@ -4,6 +4,22 @@ import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:net';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+import {release} from 'node:os';
+
+export function runtimeCompatibilityProblem(minimum={},host={}){
+  const platform=host.platform??process.platform;
+  const before=(actual,required)=>{
+    const a=actual.split('.').map(Number),b=required.split('.').map(Number);
+    for(let i=0;i<Math.max(a.length,b.length);i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)<(b[i]||0);}
+    return false;
+  };
+  if(platform==='linux'&&minimum.glibc){
+    const glibc=Object.hasOwn(host,'glibc')?host.glibc:process.report.getReport().header.glibcVersionRuntime;
+    if(!glibc||before(glibc,minimum.glibc))return '内置GIS需要Linux glibc '+minimum.glibc+'或更新版本；当前为'+(glibc||'非glibc环境（例如Alpine/musl）')+'。请使用受支持的系统或外接GIS服务。';
+  }
+  if(platform==='darwin'&&minimum.darwin&&before(host.darwin??release(),minimum.darwin))return '内置GIS需要macOS '+minimum.macos+'或更新版本。请升级系统或外接GIS服务。';
+  return '';
+}
 
 async function freePort(){
   const server=createServer();
@@ -24,6 +40,7 @@ export async function createManagedRuntime({dataDirectory,runtimeRoot=fileURLToP
     if(manifest.format!==1||manifest.platform!==process.platform+'-'+process.arch)throw new Error('Runtime platform mismatch');
     packagePath(runtimeRoot,manifest.python);packagePath(runtimeRoot,manifest.backend);
   }catch{problem='当前插件包未包含适用于本机的GIS运行时，请安装对应平台完整包，或配置已有GIS服务地址。';}
+  if(!problem)problem=runtimeCompatibilityProblem(manifest.minimum);
   const port=problem?null:await freePort(),origin='http://127.0.0.1:'+(port||8768);
   let state=problem?'failed':'stopped',message=problem||'',child=null,boot=null,controller=null,closed=null,stopping=null;
   const info=()=>({mode:'bundled',state,platform:process.platform+'-'+process.arch,data_directory:directory,log_path:logPath,message});
@@ -48,9 +65,9 @@ export async function createManagedRuntime({dataDirectory,runtimeRoot=fileURLToP
       try{
         await mkdir(join(directory,'.service'),{recursive:true});
         const log=await open(logPath,'a');
-        const env={...process.env,GEOSPACE_STATE_DIR:directory,GEOSPACE_SERVICE_INSTANCE_ID:instance,PYTHONDONTWRITEBYTECODE:'1'};
+        const env={...process.env,GEOSPACE_STATE_DIR:directory,GEOSPACE_SERVICE_INSTANCE_ID:instance,PYTHONDONTWRITEBYTECODE:'1',PYTHONNOUSERSITE:'1'};
         for(const key of ['PYTHONHOME','PYTHONPATH','GDAL_DATA','GDAL_DRIVER_PATH','PROJ_LIB','PROJ_DATA'])delete env[key];
-        try{child=spawn(packagePath(runtimeRoot,manifest.python),['-X','utf8','-B','-m','app.managed_service','--port',String(port),'--state-dir',directory,'--instance',instance],{cwd:packagePath(runtimeRoot,manifest.backend),env,windowsHide:true,stdio:['pipe','ignore',log.fd]});}finally{await log.close();}
+        try{child=spawn(packagePath(runtimeRoot,manifest.python),['-X','utf8','-B','-s','-m','app.managed_service','--port',String(port),'--state-dir',directory,'--instance',instance],{cwd:packagePath(runtimeRoot,manifest.backend),env,windowsHide:true,stdio:['pipe','ignore',log.fd]});}finally{await log.close();}
         let spawnError;
         child.stdin.on('error',()=>{});
         child.once('error',error=>{spawnError=error;});

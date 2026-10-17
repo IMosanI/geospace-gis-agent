@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createManagedRuntime} from '../src/managed-runtime.mjs';
+import {createManagedRuntime,runtimeCompatibilityProblem} from '../src/managed-runtime.mjs';
 import {serviceSelection} from '../src/host.mjs';
 
 test('auto preserves existing service addresses and bundled selection is explicit',()=>{
@@ -42,4 +42,15 @@ test('missing platform runtime reports actionable failure without using system P
  const root=await mkdtemp(join(tmpdir(),'gis-missing-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const runtime=await createManagedRuntime({runtimeRoot:root,dataDirectory:join(root,'data')});
  assert.equal(runtime.info().state,'failed');await assert.rejects(runtime.start(),/对应平台完整包/);await runtime.stop();
+});
+
+test('native dependency minimums reject musl, old glibc and old macOS before launch',()=>{
+ const linux={glibc:'2.28'},mac={darwin:'24.0',macos:'15.0'};
+ assert.match(runtimeCompatibilityProblem(linux,{platform:'linux',glibc:undefined}),/musl/);
+ assert.match(runtimeCompatibilityProblem(linux,{platform:'linux',glibc:'2.27'}),/2.28/);
+ assert.equal(runtimeCompatibilityProblem(linux,{platform:'linux',glibc:'2.28'}),'');
+ assert.equal(runtimeCompatibilityProblem(linux,{platform:'linux',glibc:'2.40'}),'');
+ assert.match(runtimeCompatibilityProblem(mac,{platform:'darwin',darwin:'23.6.0'}),/macOS 15.0/);
+ assert.equal(runtimeCompatibilityProblem(mac,{platform:'darwin',darwin:'24.0.0'}),'');
+ assert.equal(runtimeCompatibilityProblem(mac,{platform:'darwin',darwin:'25.1.0'}),'');
 });

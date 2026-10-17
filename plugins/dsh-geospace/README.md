@@ -2,7 +2,15 @@
 
 一个可安装的组合插件：GIS地图工作台、工程上下文、主Agent工具和受控服务代理。GIS工具由浏览器或独立FastAPI服务执行，工程与持久任务统一保存到GIS服务；插件复用DSH原生Agent循环。
 
-## 0.1.30 内置GIS核心运行时（Windows x64）
+## 0.1.31 跨平台内置GIS核心
+
+同一版本按win32-x64、linux-x64、linux-arm64、darwin-x64、darwin-arm64分别发布tgz；只安装与DSH宿主操作系统和CPU一致的包。Linux要求glibc 2.28+（不支持Alpine/musl），macOS要求15+。Web使用服务器所在平台的运行包，浏览器设备无需安装Python；macOS两架构分别提供Intel和Apple Silicon原生依赖。用户端不执行pip，不借用开发环境或用户site-packages。QGIS、PostGIS、GeoServer继续是可选外部引擎。
+
+构建：npm ci、npm run build；在具备pip的构建环境运行python scripts/build-runtime.py --platform linux-x64（或其他目标），再node scripts/pack-runtime.mjs linux-x64 输出目录。runtime各平台lock固定解释器与47个wheel摘要。POSIX使用python-build-standalone 20261013 / CPython 3.14.8，Windows使用官方3.14.4嵌入式包。独立打包器保留执行权限并包含符号链接对应的实际文件，避免npm丢失解释器或共享库。各平台最低系统要求在启动前检查；不兼容时可改用受支持系统或显式配置外接服务。
+
+原生验证从tgz解压到新路径后执行，检查解释器及全部核心原生模块均来自包内，再执行真实Shapefile/TIFF导入、服务缓冲/栅格统计/制图及停止重启保持。具体已验证平台、CI与Web证据以仓库docs/阶段F3-跨平台GIS运行包.md为准；CI通过不代替各平台Desktop交互验收。
+
+## 0.1.30 内置GIS核心运行时（Windows x64，历史记录）
 
 完整包包含CPython 3.14.4、固定GIS依赖、PROJ/GDAL数据和后端代码。安装后由插件启动、检查就绪并管理停止，无需系统Python、pip或WSL；首次启动不会在线安装依赖。默认工程目录为用户主目录下.geospace/gis-data，插件升级/禁用不会删除工程和原文件。状态窗口显示“插件内置 · 自动管理”、版本、实际临时端口、数据目录和运行日志。启动中自动等待；失败可点击“重新连接”再次启动。
 
