@@ -10,6 +10,8 @@
 
 ## 当前权威范围与宿主路线
 
+**2026-10-17 F2实施进展：** Windows x64插件0.1.30自带CPython与GIS依赖，DSH主组件管理启动、就绪和退出，GIS核心仍通过统一协议以隔离进程执行。数据独立保存，明确外接地址继续复用；旧工程通过工程包迁移。Windows原生真实GIS任务、Web生命周期与恢复验证通过，[最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38988964352)四作业成功：1440后端/352插件/73旧Web及独立Windows运行包构建执行；3项GeoServer真服务跳过。计划P2.39，其他OS原生包、Desktop用户验收与研究实证继续推进。[F2记录](阶段F2-插件内置GIS运行时.md)。
+
 **2026-10-16 F1实施进展：** 按用户指定的DSH原生插件页，提供主组件和8个子系统扩展：分析与制图、数据库、GeoServer、QGIS、在线数据源、模型构建器、GIS助手、三维地图。工程/图层/文件/绘制/工程包归主组件，内部能力契约用于统一新请求接纳，已有任务和成果保持。Web大类启停、真实重启保持及QGIS独立开关通过，交付0.1.29/GIS0.15.0；[最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38923864338)1439后端/348插件/73旧Web及构建通过，3项GeoServer真服务跳过。进度P2.37，下一优先F2内置运行包与自动启动；当前GIS服务仍独立部署。[F1记录](阶段F1-DSH原生组件化扩展.md)。
 
 **2026-10-16 E3实施进展：** GeoServer发布管理已按Web优先完成，0.1.27插件/GIS0.14.0交付。工程所属管理连接、工作区、PostGIS/Shapefile发布、回读与安全下架、认证WMS/重连具备真实Web及GeoServer/PostGIS证据；管理凭据只在父服务内存，数据库凭据转交由人确认，Agent只读元数据。当前计划P2.34继续旧CCB工程、Python需求方案、47项差距和主模型/跨端实证，不能把本轮当成全部研究要求完成。[E3记录](阶段E3-GeoServer发布管理.md)。

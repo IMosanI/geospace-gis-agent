@@ -1,0 +1,86 @@
+{
+  "date": "2026-10-17",
+  "commit": "b624dda7976c840e009dcc9c4bab975787e57244",
+  "plugin_version": "0.1.30",
+  "service_version": "0.16.0",
+  "web": {
+    "host": "DSH 0.2.0-rc.2 Web",
+    "managed_runtime_kind": "Linux development wrapper, not a redistributed Linux binary",
+    "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+    "original_service_pid": 25129,
+    "restored_service_pid": 25438,
+    "original_port": 55543,
+    "restored_port": 56729,
+    "core_disable_stops_listener": true,
+    "all_layers_preserved": true,
+    "task_status": "succeeded",
+    "execution": null,
+    "assistant_model_called": false,
+    "final_all_components_enabled": true
+  },
+  "windows": {
+    "platform": "win32-x64",
+    "python": "3.14.4",
+    "runtime_mode": "native",
+    "startup_ms": 2399,
+    "system_python_used": false,
+    "native_imports": [
+      "Shapefile ZIP EPSG:3857 Chinese attributes",
+      "calibrated 2-band TIFF"
+    ],
+    "task_status": {
+      "buffer": "succeeded",
+      "raster": "succeeded",
+      "map": "succeeded"
+    },
+    "restart_preserved": true,
+    "saved_layers": 4,
+    "stop_confirmed": true,
+    "demo_resources": true,
+    "qgis_status": "optional_missing",
+    "legacy_non_utf8_locale_reproduced": true,
+    "service_and_workers_force_utf8": true
+  },
+  "ci": {
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/38988964352",
+    "conclusion": "success",
+    "backend_passed": 1440,
+    "backend_skipped_geoserver_live": 3,
+    "plugin_passed": 352,
+    "legacy_web_passed": 73,
+    "windows_bundle_rebuilt": true,
+    "windows_startup_ms": 3268,
+    "windows_tasks_succeeded": [
+      "buffer",
+      "raster",
+      "map"
+    ],
+    "windows_restart_preserved": true,
+    "windows_stopped": true
+  },
+  "desktop_installed": false,
+  "desktop_config_changed": false,
+  "default_model_changed": false,
+  "isolated_test_profile_backed_up": true,
+  "limits": [
+    "Windows x64 runtime shipped; other OS native bundles pending",
+    "Existing explicit backend URL remains external unless user selects bundled",
+    "Existing WSL data is migrated with project packages; no automatic move",
+    "QGIS/PostGIS/GeoServer optional external engines/services",
+    "Desktop user acceptance, mobile physical devices and model task experiments pending"
+  ],
+  "release": {
+    "path": "E:/geospace/releases/geospace-dsh-gis-0.1.30.tgz",
+    "bytes": 181892300,
+    "sha256": "90817db7a6b5f3ca9e5e0bb902630437a58762cbb31177d321b0b6a01ae3bcbe",
+    "members": 9376,
+    "all_members_byte_equal": true,
+    "platform": "win32-x64",
+    "unpacked_bytes": 562076983
+  },
+  "original_store": {
+    "projects": 14,
+    "ids_preserved": true,
+    "source_modified": false
+  }
+}

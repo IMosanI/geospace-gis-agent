@@ -1,5 +1,9 @@
 # GitHub 仓库建立与同步记录
 
+## 2026-10-17 F2内置GIS核心运行时
+
+方案47e7a6e、实现90fa581、Windows编码/演示资源修复c3c3bbe、诊断版本测试b624dda分步推送main。[最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38988964352)backend/frontend/dsh-plugin/windows-bundled-runtime四作业均success：1440后端含真实PostGIS、352插件、73旧Web及构建，3项真实GeoServer跳过；Windows从固定47个wheel/CPython重建并原生完成缓冲、栅格统计、PNG制图和停止/恢复。Web原生关闭/恢复及工程保持通过，原14工程ID不变。0.1.30 Windows x64包181892300字节、9376成员逐字节相同，SHA256 90817db7a6b5f3ca9e5e0bb902630437a58762cbb31177d321b0b6a01ae3bcbe。最终文档/证据独立提交，Desktop用户自行安装；未改其配置/默认模型。其他OS二进制、旧工程迁移和研究实证继续排期。
+
 ## 2026-10-16 F1 DSH原生组件化扩展
 
 方案4ca7962、后端c4d897b、原生集成44a2ef3、旧目录兼容aab7e4c及子系统分组合并dd13b07分步推送main。最终按用户要求保留主组件+8个大类，算法不占原生管理开关。[dd13b07最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38923864338)全部success：1439后端含真实PostGIS、348插件、73旧Web及构建；3项GeoServer真服务用例本轮跳过。9行原生Web启停、真实重启保持、QGIS独立开关、新操作拒绝及原图层保留通过。0.1.29包9183322字节、33成员逐字节核对，SHA256 62d3a93c35d4333b7d250e1bc1884278c4b54ba8cf447404b47b58d2b2ca11fc；原GIS0.15.0/14工程保持。最终文档和实际截图单独提交。用户Desktop配置和默认模型未改；内置运行时F2继续实施。
