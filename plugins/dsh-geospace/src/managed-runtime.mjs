@@ -50,7 +50,7 @@ export async function createManagedRuntime({dataDirectory,runtimeRoot=fileURLToP
         const log=await open(logPath,'a');
         const env={...process.env,GEOSPACE_STATE_DIR:directory,GEOSPACE_SERVICE_INSTANCE_ID:instance,PYTHONDONTWRITEBYTECODE:'1'};
         for(const key of ['PYTHONHOME','PYTHONPATH','GDAL_DATA','GDAL_DRIVER_PATH','PROJ_LIB','PROJ_DATA'])delete env[key];
-        try{child=spawn(packagePath(runtimeRoot,manifest.python),['-B','-m','app.managed_service','--port',String(port),'--state-dir',directory,'--instance',instance],{cwd:packagePath(runtimeRoot,manifest.backend),env,windowsHide:true,stdio:['pipe','ignore',log.fd]});}finally{await log.close();}
+        try{child=spawn(packagePath(runtimeRoot,manifest.python),['-X','utf8','-B','-m','app.managed_service','--port',String(port),'--state-dir',directory,'--instance',instance],{cwd:packagePath(runtimeRoot,manifest.backend),env,windowsHide:true,stdio:['pipe','ignore',log.fd]});}finally{await log.close();}
         let spawnError;
         child.stdin.on('error',()=>{});
         child.once('error',error=>{spawnError=error;});

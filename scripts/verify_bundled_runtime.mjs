@@ -13,6 +13,7 @@ const receipt={platform:process.platform+'-'+process.arch,system_python_used:fal
 try{
   const started=Date.now();await runtime.start();receipt.startup_ms=Date.now()-started;
   receipt.status=await call('/v1/system/status');
+  const demo=await call('/v1/rasters/demo',{});assert.ok(demo.rasters.length>0);assert.equal(demo.datasets.length,1);receipt.demo_resources=true;
   const project=await call('/v1/projects',{name:'F2 bundled native verification'});receipt.project_id=project.id;
   const inputs=JSON.parse(await readFile(join(evidenceDirectory,'inputs.json'),'utf8'));
   receipt.imports={};
@@ -41,4 +42,7 @@ try{
   await runtime.stop();receipt.stopped=true;
   await writeFile(join(evidenceDirectory,'native-runtime.json'),JSON.stringify(receipt,null,2));
   console.log(JSON.stringify({platform:receipt.platform,startup_ms:receipt.startup_ms,task_status:Object.fromEntries(Object.entries(receipt.tasks).map(([name,task])=>[name,task.status])),restart_preserved:receipt.restart_preserved,stopped:true}));
+}catch(error){
+  // This harness uses only synthetic input and a dedicated test data directory.
+  console.error((await readFile(runtime.info().log_path,'utf8').catch(()=>'' )).slice(-8000));throw error;
 }finally{await runtime.stop();}

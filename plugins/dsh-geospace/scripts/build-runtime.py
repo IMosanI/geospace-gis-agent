@@ -51,6 +51,7 @@ def main():
     subprocess.run([sys.executable,'-m','pip','install','--no-index','--no-deps','--no-compile','--require-hashes','--only-binary=:all:','--platform','win_amd64','--python-version','3.14','--implementation','cp','--abi','cp314','--find-links',str(wheels),'--target',str(target/'python/Lib/site-packages'),'-r',str(requirements)], check=True)
     (target/'python/python314._pth').write_text('python314.zip\n.\nLib/site-packages\n../backend\nimport site\n')
     shutil.copytree(REPO/'backend/app',target/'backend/app',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+    shutil.copytree(REPO/'examples',target/'examples')
     shutil.copyfile(PLUGIN/'runtime/win32-x64.lock.json',target/'distributions.json')
     (target/'manifest.json').write_text(json.dumps({'format':1,'platform':'win32-x64','python':'python/python.exe','backend':'backend','python_version':python['version'],'development':False},indent=2)+'\n')
     print('Built pinned Windows x64 GIS runtime:',target)

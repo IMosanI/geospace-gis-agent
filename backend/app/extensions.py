@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from .registry import ToolError
 
-DEFINITIONS = json.loads(Path(__file__).with_name('extension_contract.json').read_text())
+DEFINITIONS = json.loads(Path(__file__).with_name('extension_contract.json').read_text(encoding='utf-8'))
 BY_ID = {value['id']: value for value in DEFINITIONS}
 
 

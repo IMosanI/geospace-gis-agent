@@ -87,7 +87,7 @@ class TaskRunner:
                                     self._broker=DatabaseBroker(self.repository)
                                 env["GEOSPACE_TASK_BROKER"]=self._broker.origin
                             else:env.pop("GEOSPACE_TASK_BROKER",None)
-                            process = subprocess.Popen([sys.executable, "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
+                            process = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
                                 cwd=backend, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=os.name == "posix", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
                         except OSError:
