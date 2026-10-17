@@ -83,7 +83,7 @@ def synchronize(store, disabled):
 def request_extension(method, path):
     """Only new feature requests; existing maps, cancellation and results survive."""
     import re
-    if method == 'POST' and path == '/v1/project-packages/import' or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
+    if method == 'POST' and path in ('/v1/project-packages/import', '/v1/project-packages/legacy') or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
         return 'workspace.packages'
     if method == 'GET' and path == '/v1/model-tools':
         return 'workflow.models'

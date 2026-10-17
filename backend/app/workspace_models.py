@@ -85,6 +85,9 @@ class WmsDisplay(StrictModel):
 
 
 class LayerStyle(StrictModel):
+    line_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    point_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    point_radius: float = Field(default=5, ge=1, le=30, strict=True)
     wms: WmsDisplay | None = None
     classification: VectorClassification | None = None
     raster: RasterDisplay | None = None
@@ -112,7 +115,13 @@ class LayerCreate(StrictModel):
         return ProjectCreate.nonblank(value)
 
 
+class LegacySource(StrictModel):
+    path: str = Field(max_length=4096)
+    kind: Literal["vector", "raster", "wms"]
+
+
 class LayerRecord(LayerCreate):
+    legacy_source: LegacySource | None = None
     source_revision: int = Field(default=0, ge=0)
     id: str
     project_id: str

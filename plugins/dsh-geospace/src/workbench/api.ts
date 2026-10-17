@@ -1,5 +1,5 @@
 export type Ref = { kind: 'dataset' | 'raster' | 'artifact' | 'wms'; id: string; version: string };
-export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number; raster?: any | null; wms?:any|null; classification?:any|null } };
+export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number; raster?: any | null; wms?:any|null; classification?:any|null; line_color?:string|null; point_color?:string|null; point_radius?:number } };
 export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank'; crs: string; mode: '2d' | '3d'; bearing: number; pitch: number } };
 export type Task = { execution?:any;model_run_id?:string|null; id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string;input?:any }; updated_at: string };
 export type Tool = { id: string; version: string; name: string; description: string; input_schema: any; output_kind: string; localizations?: Record<string, { name: string; description: string; aliases: string[] }> };

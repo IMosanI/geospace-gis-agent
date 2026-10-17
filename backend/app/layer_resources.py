@@ -39,7 +39,7 @@ def availability(repo, layer):
         if error.status_code not in (404, 409):
             raise
         return {**result, 'status': 'missing' if error.status_code == 404 else 'version_mismatch',
-                'reason': str(error)}
+                'reason': ('旧CCB源文件：'+layer.legacy_source.path if layer.legacy_source else str(error))}
     except (OSError, ValueError):
         return {**result, 'status': 'missing', 'reason': 'resource file is unavailable'}
 

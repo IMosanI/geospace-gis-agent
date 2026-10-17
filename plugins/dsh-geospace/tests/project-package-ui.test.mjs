@@ -42,8 +42,8 @@ test('upload sends the File directly, uses encoded names, and preserves failed r
 test('file selection validates extension and 2 GiB limit without sending an upload', async t => {
   const view = await openImport(t); let requests = 0;
   globalThis.fetch = async () => { requests++; return response(); };
-  assert.equal(view.container.querySelector('input[type="file"]').accept, '.geospace.zip,.zip');
-  await selectFile(view, new File(['x'], 'bad.json'));
+  assert.equal(view.container.querySelector('input[type="file"]').accept, '.geospace.zip,.zip,.json');
+  await selectFile(view, new File(['x'], 'bad.txt'));
   assert.match(view.container.querySelector('[role="alert"]').textContent, /请选择/);
   const huge = new File(['zip'], 'huge.zip'); Object.defineProperty(huge, 'size', { value: MAX_PROJECT_PACKAGE_BYTES + 1 });
   await selectFile(view, huge); assert.match(view.container.textContent, /不能超过 2 GiB/);
@@ -146,4 +146,19 @@ test('export waits for current edits to be saved, and failed preparation cannot 
   await view.render(React.createElement(Dialog,{...props,onBeforeExport:async()=>{throw new Error('视图保存失败');}}));
   await view.click(view.container.querySelector('a[download]'));
   assert.equal(downloads.length,1);assert.match(view.container.querySelector('[role="alert"]').textContent,/视图保存失败/);
+});
+
+
+test('legacy JSON uses authenticated request proxy and stable import identity', async t => {
+  const saved=globalThis.fetch;t.after(()=>{globalThis.fetch=saved;});
+  const calls=[],file=new File([JSON.stringify({version:1,layers:[]})],'旧CCB.json');
+  globalThis.fetch=async(url,options)=>{calls.push({url,...options});return response({status:201,data:receipt});};
+  const upload=createProjectPackageUpload();
+  assert.deepEqual(await upload(file),receipt);await upload(file);
+  assert.equal(calls[0].url,'/api/geospace/request');
+  const first=JSON.parse(calls[0].body),second=JSON.parse(calls[1].body);
+  assert.equal(first.path,'/v1/project-packages/legacy');assert.equal(first.body.name,'旧CCB');
+  assert.equal(first.body.document.version,1);assert.equal(first.body.request_key,second.body.request_key);
+  globalThis.fetch=async()=>response({status:422,data:{detail:'旧格式无效'}});
+  await assert.rejects(upload(file),/旧格式无效/);
 });

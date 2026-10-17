@@ -68,3 +68,20 @@ async def import_project(request: Request, repo: Repo, name: str | None = Query(
             await run_in_threadpool(stream.write, chunk)
         stream.seek(0)
         return await operation(project_packages.import_package, repo, stream, digest.hexdigest(), key, name)
+
+
+@router.post('/v1/project-packages/legacy', status_code=201)
+async def import_legacy_project(request: Request, repo: Repo):
+    from .legacy_projects import LegacyImport, import_legacy
+    import json
+    from pydantic import ValidationError
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>2*1024*1024:
+            raise HTTPException(413,'旧CCB工程JSON超过2MiB')
+        body.extend(chunk)
+    try:
+        payload=LegacyImport.model_validate(json.loads(body))
+    except (ValueError,UnicodeDecodeError,ValidationError):
+        raise HTTPException(422,'旧CCB工程JSON无效') from None
+    return await operation(import_legacy,repo,payload)
