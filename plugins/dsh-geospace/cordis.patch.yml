@@ -1,8 +1,6 @@
 - insert:
     - id: geospace
       name: '@geospace/dsh-gis'
-      config:
-        backendUrl: 'http://127.0.0.1:8768'
     - id: geospace-analysis
       name: '@geospace/dsh-gis/analysis'
     - id: geospace-database

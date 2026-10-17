@@ -2,20 +2,27 @@ import Schema from '@deepseek-ai/schemastery';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {clientFor} from './gateway.mjs';
-import {probeService} from './service-status.mjs';
+import {probeService,PLUGIN_VERSION} from './service-status.mjs';
+import {createManagedRuntime} from './managed-runtime.mjs';
 import {wasmAssetRoute} from './wasm-asset-route.mjs';
 import {projectPackageRoute} from './project-package-route.mjs';
 import {wmsTileRoute} from './wms-route.mjs';
 import {NativeExtensions,createSynchronizer,coreCapabilities} from './native-extensions.mjs';
 import {registerAssistant} from './assistant-host.mjs';
 export const inject=['connection'];
-export const Config=Schema.object({backendUrl:Schema.string().default('http://127.0.0.1:8768').description('本地GeoSpace GIS服务地址'),workspaceRoot:Schema.string().default(join(homedir(),'.geospace','workspaces')).description('GIS助手独立工作目录')});
+export const Config=Schema.object({serviceMode:Schema.union(['auto','bundled','external']).default('auto').description('auto保留已有地址；bundled使用内置服务；external连接已有服务'),backendUrl:Schema.string().description('已有GIS服务地址；auto模式填写后沿用外接服务'),dataDirectory:Schema.string().default(join(homedir(),'.geospace','gis-data')).description('内置GIS工程与资源目录；升级插件时保留'),workspaceRoot:Schema.string().default(join(homedir(),'.geospace','workspaces')).description('GIS助手独立工作目录')});
+export function serviceSelection(config={},env=process.env){return env.GEOSPACE_BACKEND_URL||(config.serviceMode==='bundled'?undefined:config.backendUrl);}
 export const meta={title:'GeoSpace GIS',description:'GIS工作台与可独立启停的分析、数据和助手组件'};
-export function registerCore(ctx,api){
+export function registerCore(ctx,api,{runtime}={}){
   ctx.connection.fetch.register(projectPackageRoute(api));
   ctx.connection.fetch.register(wmsTileRoute(api));
   ctx.connection.fetch.register(wasmAssetRoute());
-  ctx.connection.fetch.register({path:'/api/geospace/status', methods:['GET'], requestBody:'buffered', async fetch(request) { return Response.json(await probeService(api, request.signal)); }});
+  ctx.connection.fetch.register({path:'/api/geospace/status', methods:['GET'], requestBody:'buffered', async fetch(request) {
+    const managed=runtime?.info();
+    if(managed&&managed.state!=='ready')return Response.json({plugin_version:PLUGIN_VERSION,backend_origin:api.origin,state:managed.state==='starting'?'starting':'unavailable',code:managed.state==='starting'?'runtime_starting':'runtime_failed',message:managed.message,runtime:managed});
+    return Response.json({...await probeService(api, request.signal),runtime:managed||{mode:'external'}});
+  }});
+  if(runtime)ctx.connection.fetch.register({path:'/api/geospace/runtime/start',methods:['POST'],requestBody:'buffered',fetch(){void runtime.start().catch(()=>{});return Response.json(runtime.info());}});
   ctx.connection.fetch.register({
     path: '/api/geospace/request', methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
@@ -45,15 +52,18 @@ export function registerCore(ctx,api){
     }catch(error){if(request.signal.aborted)throw error;return Response.json({error:error.message||'GIS download unavailable'},{status:400});}
   }});
 }
-export function apply(ctx,config={}){
+export async function apply(ctx,config={}){
   const extensions=new NativeExtensions();
   const controller=new AbortController();
   let synchronize;
-  const api=clientFor(process.env.GEOSPACE_BACKEND_URL||config.backendUrl,{beforeCall:(call,signal)=>call.path==='/v1/system/status'?undefined:synchronize(signal)});
+  const configured=serviceSelection(config);
+  const runtime=configured||config.serviceMode==='external'?null:await createManagedRuntime({dataDirectory:config.dataDirectory||join(homedir(),'.geospace','gis-data')});
+  const api=clientFor(configured||runtime?.origin,{beforeCall:async(call,signal)=>{await runtime?.ready(signal);if(call.path!=='/v1/system/status')await synchronize(signal);}});
   synchronize=createSynchronizer(extensions,api.origin,controller.signal);
   ctx.effect(()=>extensions.activateMany(coreCapabilities),'geospace core capabilities');
   ctx.provide('geospaceExtensions',{extensions,api,config,registerAssistant:child=>registerAssistant(child,config,api)});
-  registerCore(ctx,api);
+  registerCore(ctx,api,{runtime});
+  if(runtime)ctx.effect(()=>{void runtime.start().catch(()=>{});return ()=>runtime.stop();},'geospace bundled runtime');
   ctx.connection.fetch.register({path:'/api/geospace/extensions',methods:['GET'],requestBody:'buffered',fetch(){return Response.json(extensions.snapshot(),{headers:{'cache-control':'no-store'}});}});
   ctx.effect(()=>{
     const unsubscribe=extensions.subscribe(()=>{queueMicrotask(()=>{if(!controller.signal.aborted)void synchronize().catch(()=>{});});});

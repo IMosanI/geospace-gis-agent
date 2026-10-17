@@ -29,7 +29,7 @@ import {VectorStyleEditor,VectorLegend} from './VectorStyleEditor';
 import {graduatedModel} from './vectorClassification.mjs';
 import { ProjectDialog } from './ProjectDialog';
 import { ServiceDiagnostics } from './ServiceDiagnostics';
-import { serviceStatus } from './serviceConnection.mjs';
+import { connectService } from './serviceConnection.mjs';
 import { CrsDialog } from './CrsDialog';
 import { PanelResize } from './PanelResize';
 import {loadPanelLayout,savePanelLayout,fitPanelLayout,PANEL_LIMITS,DEFAULT_PANEL_LAYOUT} from './panelLayout.mjs';
@@ -120,7 +120,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
     let active = true;const abort=new AbortController();setConnecting(true);setReady(false);setError('');
     (async () => {
       try {
-        const status = await serviceStatus(abort.signal);
+        const status = await connectService(abort.signal,{restart:connectionRetry>0,onStatus:(value:any)=>{if(active)setConnectionStatus(value);}});
         if (!active) return;
         setConnectionStatus(status);
         if (status.state !== 'ready') { setError(status.message); return; }

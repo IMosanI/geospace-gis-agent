@@ -19,3 +19,9 @@ Windows x64先交付官方CPython嵌入发行版、固定wheel依赖、后端代
 验收必须区分：Linux开发环境Web生命周期、原生Windows内置依赖实际执行、用户Desktop最终安装验收。其他OS二进制、手机实机与默认主模型五类任务后置，不据此声称整个项目完成。
 
 构建依据：[CPython嵌入发行版](https://docs.python.org/3.14/using/windows.html#the-embeddable-package)。依赖随应用交付，不在用户端运行pip；保留解释器与wheel许可证/元数据。
+
+## 实施验证（进行中）
+
+已实现主组件自动管理、明确外接地址兼容、内置模式选择、启动状态自动等待、数据目录独占锁、stdin EOF优雅停止和隔离任务工作进程。Windows运行包从固定摘要的CPython与50个wheel构建，用户端不执行pip。Windows原生Node使用包内解释器完成Shapefile/TIFF导入、缓冲区/波段统计/PNG制图，服务重启后图层ID保持，停止成功。隔离Web已完成真实文件导入和GIS服务100米缓冲；禁用主组件后原临时端口关闭，子组件等待依赖。351项插件及11项服务定向检查通过，后续增加兼容模式检查并以最终CI为准。
+
+Windows负载约575MiB（未压缩）；完整包压缩大小最终记录。Windows CI新增独立运行包构建和原生执行作业。最终Web恢复、CI、打包与证据收尾继续，不提前标记交付完成。

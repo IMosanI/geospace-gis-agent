@@ -89,7 +89,7 @@ class TaskRunner:
                             else:env.pop("GEOSPACE_TASK_BROKER",None)
                             process = subprocess.Popen([sys.executable, "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
                                 cwd=backend, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                start_new_session=os.name == "posix")
+                                start_new_session=os.name == "posix", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
                         except OSError:
                             self.repository.settle(task.project_id, task.id, token, "failed", "GIS worker could not start")
                             continue

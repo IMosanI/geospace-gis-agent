@@ -1,3 +1,7 @@
+# Bundled Windows GIS runtime
+
+The Windows x64 full package embeds the official CPython 3.14.4 distribution. Its license is retained at dist/runtime/win32-x64/python/LICENSE.txt. Python and GIS library distributions, versions and SHA256 digests are listed in dist/runtime/win32-x64/distributions.json; upstream wheel metadata and license files are retained under python/Lib/site-packages. Native GEOS, GDAL, PROJ, BLAS and related library notices included in those distributions are preserved. No QGIS, PostgreSQL/PostGIS or GeoServer server distribution is included.
+
 # Browser GIS dependencies
 
 The browser geometry worker includes JSTS 2.12.1 (Björn Harrtell and contributors), a port of JTS. JSTS is dual-licensed under EDL-1.0 or EPL-1.0; this distribution uses EDL-1.0. Source: https://github.com/bjornharrtell/jsts . The library source is unmodified and bundled with esbuild.

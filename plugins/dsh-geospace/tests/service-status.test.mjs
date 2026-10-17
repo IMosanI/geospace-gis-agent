@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {probeService, PLUGIN_VERSION} from '../src/service-status.mjs';
 import {validateCall} from '../src/gateway.mjs';
-import {serviceStatus} from '../src/workbench/serviceConnection.mjs';
+import {serviceStatus,connectService} from '../src/workbench/serviceConnection.mjs';
 import {withDeadline} from '../src/workbench/requestDeadline.mjs';
 const good = {service:'geospace-gis',service_version:'0.6.0',protocol_version:1,features:['projects','persistent_tasks','model_builder','tool_search','system_status','project_sources','project_references'],ready:true,checks:{qgis:{status:'optional_missing'}}};
 const api = (reply) => ({origin:'http://127.0.0.1:18768',reply});
@@ -52,4 +52,13 @@ test('client deadline covers a stalled JSON body and cleans parent cancellation'
  await assert.rejects(()=>withDeadline(()=>new Promise(()=>{}),undefined,15),error=>error.name==='TimeoutError');
  const parent=new AbortController(),promise=withDeadline(()=>new Promise(()=>{}),parent.signal,1000);parent.abort(new Error('closed'));
  await assert.rejects(promise,/closed/);
+});
+
+test('bundled startup waits for readiness, supports explicit retry, and stays cancellable',async t=>{
+ const old=globalThis.fetch;t.after(()=>{globalThis.fetch=old;});let reads=0,starts=0;
+ globalThis.fetch=async(url)=>url.endsWith('/start')?(starts++,new Response('{}')):Response.json({state:++reads<3?'starting':'ready'});
+ const states=[];assert.equal((await connectService(undefined,{restart:true,pollMs:1,onStatus:s=>states.push(s.state)})).state,'ready');
+ assert.deepEqual(states,['starting','starting','ready']);assert.equal(starts,1);
+ globalThis.fetch=async()=>Response.json({state:'starting'});
+ await assert.rejects(connectService(undefined,{pollMs:1,timeoutMs:15}),error=>error.name==='TimeoutError');
 });

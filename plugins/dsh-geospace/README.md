@@ -2,13 +2,23 @@
 
 一个可安装的组合插件：GIS地图工作台、工程上下文、主Agent工具和受控服务代理。GIS工具由浏览器或独立FastAPI服务执行，工程与持久任务统一保存到GIS服务；插件复用DSH原生Agent循环。
 
+## 0.1.30 内置GIS核心运行时（Windows x64）
+
+完整包包含CPython 3.14.4、固定GIS依赖、PROJ/GDAL数据和后端代码。安装后由插件启动、检查就绪并管理停止，无需系统Python、pip或WSL；首次启动不会在线安装依赖。默认工程目录为用户主目录下.geospace/gis-data，插件升级/禁用不会删除工程和原文件。状态窗口显示“插件内置 · 自动管理”、版本、实际临时端口、数据目录和运行日志。启动中自动等待；失败可点击“重新连接”再次启动。
+
+新安装没有backendUrl时自动使用内置服务。已有backendUrl或GEOSPACE_BACKEND_URL继续外接原服务；要切到内置，在主组件配置将serviceMode设为bundled，GEOSPACE_BACKEND_URL环境覆盖仍优先。先将旧服务工程保存为工程包，再切换并打开工程包；不自动移动WSL数据库。serviceMode=external显式外接已有服务。不同管理profile选择独立dataDirectory；同一数据目录禁止两个内置服务同时打开。
+
+关闭主组件或退出宿主会停止内置服务，已保存成果保留，后台任务按原租约机制恢复；外接服务不由插件终止。QGIS、PostGIS和GeoServer仍按需连接独立引擎/服务；内置包包含其接入模块。其他操作系统当前使用已有服务，独立Linux开发runtime仅用于Web生命周期验证，不进入Windows交付包。Desktop由用户自行更新；本轮不修改其配置或默认模型。
+
+构建完整包：npm ci、npm run build，再使用具备pip的构建环境执行python scripts/build-runtime.py，最后npm pack。runtime/win32-x64.lock.json固定解释器和全部wheel摘要；包中保留CPython许可证及wheel的dist-info/licenses。构建器首次需联网，用户使用内置GIS核心时不下载环境。发布前必须运行原生verify_bundled_runtime脚本。
+
 ## 0.1.29 原生功能组件
 
 在DSH侧栏打开“插件 → GeoSpace GIS → 包含的组件”。一个组合包提供主工作台和8个按功能大类划分的扩展：分析与制图、数据库、GeoServer、QGIS、在线数据源、模型构建器、GIS助手、三维地图。缓冲区、坡度、NDVI等算法留在工具箱，不单独占管理开关。主组件包含工程、图层、文件、绘制、工程包和统一任务网关。无需另装8个包，各组件有中文名称和说明，默认全开。
 
 开关由DSH profile持久化，影响该profile的所有会话。每个大类统一启停所属能力：数据库管理PostGIS，GeoServer同时管理WMS接入与发布，在线数据源管理要素服务与STAC。Host同步到GIS服务后，关闭的能力从工具发现/搜索/模型目录移除并拒绝新操作；已有任务、模型续跑、地图图层及成果保留。关闭助手会卸载其Host工具、系统提示、工程绑定及引用入口；三维关闭临时按二维显示，保留原相机。关闭主组件撤销工作台，子组件等待主组件。窗口入口在数秒内响应原生开关，服务端在新操作前检查状态。
 
-需GIS服务0.15.0或更新版本。本包仍不包含Python/QGIS/GeoServer/PostGIS运行时；内置运行包与自动启动继续F2。一台个人GIS服务对应一个管理profile；不同profile需要独立服务与数据目录。用户Desktop配置和默认模型不由更新包改写。
+需GIS服务0.15.0或更新版本。0.1.29原包仍不包含Python运行时；0.1.30的Windows完整包见上节。QGIS/GeoServer/PostGIS保持外部可选。一台个人GIS服务对应一个管理profile；不同profile需要独立服务与数据目录。用户Desktop配置和默认模型不由更新包改写。
 
 ## 固定验证版本
 
@@ -21,7 +31,7 @@
 
 在插件目录执行npm ci、npm test、npm run build、npm pack。Desktop 请通过 DSH 的“插件 → 添加插件”安装生成的 tar 包；Desktop profile 由应用管理。独立 Web profile 可使用公开 CLI：
 
-    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.29.tgz
+    DSH_HOME=/path/to/isolated-dsh-home dsh plugin --profile web add /path/to/geospace-dsh-gis-0.1.30.tgz
 
 插件配置模板默认连接http://127.0.0.1:8768；按DSH配置机制修改backendUrl。C1仅接受本机HTTP origin，不接受凭据、任意服务URL或路径。当前GIS服务仅供本机使用，远程部署需在后续接入适配层加入身份与资源权限，不能直接向公网暴露该端口。
 

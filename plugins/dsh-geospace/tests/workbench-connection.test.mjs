@@ -9,6 +9,7 @@ test('unavailable service keeps project writes disabled and exposes diagnostics;
  let ready=false;const calls=[];
  globalThis.fetch=async(url,options)=>{
   calls.push(url);
+  if(url==='/api/geospace/runtime/start')return new Response('{}');
   if(url==='/api/geospace/status')return {ok:true,status:200,json:async()=>({state:ready?'ready':'unavailable',message:ready?'GIS服务已连接。':'GIS服务未监听该端口。',backend_origin:'http://127.0.0.1:18768',plugin_version:'test',...(ready?{service:{service_version:'0.5.0',protocol_version:1,runtime:{os:'Linux',mode:'wsl',python:'3.12'},catalog:{tool_count:29,enabled_module_count:9},checks:{}}}:{})})};
   const call=JSON.parse(options.body);calls.push(call.path);return {ok:true,json:async()=>({status:200,data:call.path==='/v1/projects'?{projects:[]}:{tools:[]}})};
  };
