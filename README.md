@@ -1,5 +1,7 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-10-17 DSH0.1.31 / GIS0.16.0：** 补齐Linux x64/ARM64、macOS Intel/Apple Silicon自包含GIS运行包，每个平台独立tgz，Windows包同步更新。无需系统Python或开发虚拟环境；Web按DSH服务器平台安装。Linux glibc 2.28+、macOS 15+。4个POSIX原生CI均从解压包验证真实导入、缓冲/统计/制图与重启保持，Windows回归通过；[CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447)8作业全成功，1440后端/353插件/73旧Web与构建，3项真实GeoServer跳过。独立Linux DSH Web验证原工程恢复、新建、Shapefile/TIFF和包内100米缓冲及主组件启停保持。安装包在E:/geospace/releases，按平台后缀选择；Desktop用户自行安装，macOS Desktop交互仍需实机验收。[F3验收](docs/阶段F3-跨平台GIS运行包.md) · [选择与迁移](docs/本地GIS服务运行与诊断.md)。
+
 **2026-10-17 DSH0.1.30 / GIS0.16.0：** Windows x64完整插件自带Python与GIS依赖，由主组件自动启动和停止，不需手工开WSL；工程独立保存。原有服务地址继续外接，切内置可设置serviceMode=bundled，旧工程通过工程包迁移。原生插件页按主组件+8个功能大类管理。Windows真实缓冲/栅格/制图和Web生命周期通过，[CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38988964352)四作业成功，1440后端/352插件/73旧Web及Windows运行包验证；3项GeoServer真服务跳过。完整包E:/geospace/releases/geospace-dsh-gis-0.1.30.tgz约182MB，Desktop由用户自行安装。QGIS/PostGIS/GeoServer仍为可选外部引擎。[F2验收](docs/阶段F2-插件内置GIS运行时.md) · [使用与迁移](docs/本地GIS服务运行与诊断.md)。
 
 **2026-10-16 DSH0.1.27 / GIS0.14.0：** 新增“数据 → GeoServer 发布管理”，支持工程所属认证连接、工作区、PostGIS与Shapefile ZIP发布、目录、认证WMS及完整名称确认下架。Web真实发布/二维/三维/重启重连通过，原表和其他图层保留。[CI 38833968083](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38833968083)1427后端含PostGIS、340插件、73原Web与构建通过；3项真GeoServer用例在本机通过、CI跳过。用户自行安装E:/geospace/releases/geospace-dsh-gis-0.1.27.tgz并完全退出DSH后重开，原服务与14工程保留。GeoServer是独立服务，管理写操作由人工窗口完成。[E3验收](docs/阶段E3-GeoServer发布管理.md)。

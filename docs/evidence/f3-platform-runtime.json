@@ -1,0 +1,1418 @@
+{
+  "phase": "F3",
+  "date": "2026-10-17",
+  "plugin_version": "0.1.31",
+  "gis_service_version": "0.16.0",
+  "implementation_commit": "a25234c",
+  "ci_commit": "24ad360",
+  "ci_url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447",
+  "ci": {
+    "run": 39002005447,
+    "commit": "24ad360",
+    "jobs": [
+      {
+        "name": "backend",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723366",
+        "verification": [
+          "2026-10-17T04:19:53.9837689Z 1440 passed, 3 skipped, 255 warnings in 84.48s (0:01:24)"
+        ]
+      },
+      {
+        "name": "windows-bundled-runtime",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723485",
+        "verification": [
+          "2026-10-17T04:20:01.7974223Z {\"platform\":\"win32-x64\",\"startup_ms\":2849,\"task_status\":{\"buffer\":\"succeeded\",\"raster\":\"succeeded\",\"map\":\"succeeded\"},\"restart_preserved\":true,\"stopped\":true}"
+        ]
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723565",
+        "verification": [
+          "2026-10-17T04:22:53.9446500Z {\"platform\":\"darwin-x64\",\"startup_ms\":11558,\"task_status\":{\"buffer\":\"succeeded\",\"raster\":\"succeeded\",\"map\":\"succeeded\"},\"restart_preserved\":true,\"stopped\":true}"
+        ]
+      },
+      {
+        "name": "frontend",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723582",
+        "verification": [
+          "2026-10-17T04:17:42.0595111Z ℹ tests 73"
+        ]
+      },
+      {
+        "name": "dsh-plugin",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723615",
+        "verification": [
+          "2026-10-17T04:18:05.1671795Z ℹ tests 353"
+        ]
+      },
+      {
+        "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723626",
+        "verification": [
+          "2026-10-17T04:19:49.1713513Z {\"platform\":\"linux-arm64\",\"startup_ms\":3372,\"task_status\":{\"buffer\":\"succeeded\",\"raster\":\"succeeded\",\"map\":\"succeeded\"},\"restart_preserved\":true,\"stopped\":true}"
+        ]
+      },
+      {
+        "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723659",
+        "verification": [
+          "2026-10-17T04:20:25.7272076Z {\"platform\":\"linux-x64\",\"startup_ms\":7062,\"task_status\":{\"buffer\":\"succeeded\",\"raster\":\"succeeded\",\"map\":\"succeeded\"},\"restart_preserved\":true,\"stopped\":true}"
+        ]
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-arm64, macos-15)",
+        "conclusion": "success",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447/job/117306723670",
+        "verification": [
+          "2026-10-17T04:19:12.6922830Z {\"platform\":\"darwin-arm64\",\"startup_ms\":2846,\"task_status\":{\"buffer\":\"succeeded\",\"raster\":\"succeeded\",\"map\":\"succeeded\"},\"restart_preserved\":true,\"stopped\":true}"
+        ]
+      }
+    ]
+  },
+  "releases": [
+    {
+      "platform": "linux-x64",
+      "version": "0.1.31",
+      "filename": "geospace-dsh-gis-0.1.31-linux-x64.tgz",
+      "bytes": 277573820,
+      "unpacked_bytes": 864750390,
+      "entries": 13540,
+      "sha256": "1ed850bab9873c836bbb8a3143a86da98970226374268aaf37cb0e3a467c2c72",
+      "payload_bytes_verified": true,
+      "single_platform": true,
+      "windows_mirror_verified": true
+    },
+    {
+      "platform": "linux-arm64",
+      "version": "0.1.31",
+      "filename": "geospace-dsh-gis-0.1.31-linux-arm64.tgz",
+      "bytes": 258496784,
+      "unpacked_bytes": 841619406,
+      "entries": 13538,
+      "sha256": "581527f73310ea46e07f3fc36313f8b6084c098fa5e96091da52e5db6f61908c",
+      "payload_bytes_verified": true,
+      "single_platform": true,
+      "windows_mirror_verified": true
+    },
+    {
+      "platform": "darwin-x64",
+      "version": "0.1.31",
+      "filename": "geospace-dsh-gis-0.1.31-darwin-x64.tgz",
+      "bytes": 190516912,
+      "unpacked_bytes": 585453074,
+      "entries": 10655,
+      "sha256": "0af7b04ca9394794d1ee4b3901b6714d90ec21112068cd8457b7102e64d9745d",
+      "payload_bytes_verified": true,
+      "single_platform": true,
+      "windows_mirror_verified": true
+    },
+    {
+      "platform": "darwin-arm64",
+      "version": "0.1.31",
+      "filename": "geospace-dsh-gis-0.1.31-darwin-arm64.tgz",
+      "bytes": 181974990,
+      "unpacked_bytes": 566439407,
+      "entries": 10657,
+      "sha256": "304fedf3c89ccd34154fc6814d719622505d5f1db7da56ba1dab596f34aa3d62",
+      "payload_bytes_verified": true,
+      "single_platform": true,
+      "windows_mirror_verified": true
+    },
+    {
+      "platform": "win32-x64",
+      "version": "0.1.31",
+      "filename": "geospace-dsh-gis-0.1.31-win32-x64.tgz",
+      "bytes": 181891132,
+      "unpacked_bytes": 562080506,
+      "entries": 9376,
+      "sha256": "240b20044bb0914c8855cf6276238f72a0a55ee9bb0dcc887063a1a7fcfed64e",
+      "payload_bytes_verified": true,
+      "single_platform": true,
+      "windows_mirror_verified": true
+    }
+  ],
+  "local_linux_native": {
+    "platform": "linux-x64",
+    "system_python_used": false,
+    "interpreter": {
+      "executable": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14",
+      "prefix": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python",
+      "user_site": false,
+      "utf8": 1,
+      "modules": {
+        "_sqlite3": "built-in",
+        "ssl": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/ssl.py",
+        "numpy": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/numpy/__init__.py",
+        "rasterio": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/rasterio/__init__.py",
+        "pyogrio": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/pyogrio/__init__.py",
+        "pyproj": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/pyproj/__init__.py",
+        "shapely": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/shapely/__init__.py",
+        "matplotlib": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/matplotlib/__init__.py",
+        "scipy": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/scipy/__init__.py",
+        "sklearn": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/sklearn/__init__.py",
+        "psycopg": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/psycopg/__init__.py"
+      }
+    },
+    "startup_ms": 3565,
+    "status": {
+      "service": "geospace-gis",
+      "service_version": "0.16.0",
+      "protocol_version": 1,
+      "features": [
+        "projects",
+        "persistent_tasks",
+        "model_builder",
+        "tool_search",
+        "system_status",
+        "project_sources",
+        "project_references",
+        "browser_results",
+        "browser_rasters",
+        "browser_tasks",
+        "project_packages",
+        "layer_resource_rebind",
+        "stac_pixels",
+        "wms",
+        "vector_classification",
+        "geoserver_publishing",
+        "native_extensions"
+      ],
+      "ready": true,
+      "runtime": {
+        "os": "Linux",
+        "python": "3.14.8",
+        "mode": "wsl",
+        "pid": 2605,
+        "instance_id": "49a0a16e-2cdc-4f5e-8292-b4ea585d6f70",
+        "uptime_seconds": 1.3
+      },
+      "catalog": {
+        "tool_count": 35,
+        "enabled_module_count": 10,
+        "version": "sha256:9b98d9408d1b0b4427626b93837e7dc72eacb97170d5df71797255d887eee4d1"
+      },
+      "checks": {
+        "storage": {
+          "status": "ok",
+          "readable": true,
+          "write_access": true,
+          "write_access_is_permission_check": true,
+          "journal_mode": "delete",
+          "message": "工程存储可读取，写入权限检查通过。"
+        },
+        "python_gis": {
+          "status": "ok",
+          "versions": {
+            "fastapi": "0.143.3",
+            "uvicorn": "0.54.0",
+            "shapely": "2.2.0",
+            "pyproj": "3.8.0",
+            "httpx": "0.28.1",
+            "numpy": "2.5.3",
+            "rasterio": "1.5.2",
+            "pyogrio": "0.13.0",
+            "matplotlib": "3.11.2",
+            "mapclassify": "2.11.0",
+            "psycopg": "3.3.6",
+            "sqlglot": "30.21.0"
+          },
+          "missing": [],
+          "message": "内置 GIS 依赖已安装。"
+        },
+        "qgis": {
+          "status": "configured",
+          "execution_verified": false,
+          "message": "已找到 QGIS 程序；版本和算法以工具库实际检查为准。"
+        },
+        "postgis": {
+          "status": "project_connection_required",
+          "message": "数据库在工程中连接；本检查不读取凭据或连接外部数据库。"
+        }
+      },
+      "execution": {
+        "mode": "single-service",
+        "remote_workers": false,
+        "configured_concurrency": 2,
+        "task_timeout_seconds": 180
+      },
+      "security": {
+        "deployment": "personal-loopback",
+        "direct_api_user_auth": false,
+        "message": "当前 GIS API 供本机服务使用；Web/桌面通过经过认证的宿主网关接入。"
+      }
+    },
+    "demo_resources": true,
+    "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+    "imports": {
+      "shape": {
+        "kind": "dataset",
+        "descriptor": {
+          "id": "6fe98ad9-7e6b-4475-84ca-5abf4989a65b",
+          "name": "schools",
+          "version": "sha256:931f890ea5c8e6dc41fb4f335042ecc2f8531d7a706b10f4815db85b63510757",
+          "feature_count": 2,
+          "geometry_types": [
+            "Point"
+          ],
+          "fields": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "pupils",
+              "type": "number"
+            }
+          ],
+          "bbox": [
+            114.16999999999999,
+            22.32,
+            114.17999999999999,
+            22.32
+          ],
+          "byte_size": 592,
+          "created_at": "2026-10-17T04:06:00.325130Z",
+          "source": null,
+          "provenance": {
+            "kind": "uploaded_file",
+            "filename": "schools.zip",
+            "source_sha256": "23458e18b6e2d265383123206ec3933a029540a4487fe1ab82105025a81a6d93",
+            "driver": "ESRI Shapefile",
+            "layer": "schools",
+            "source_crs": "EPSG:3857",
+            "output_crs": "EPSG:4326",
+            "encoding": "UTF-8"
+          }
+        },
+        "resource": {
+          "kind": "dataset",
+          "id": "6fe98ad9-7e6b-4475-84ca-5abf4989a65b",
+          "version": "sha256:931f890ea5c8e6dc41fb4f335042ecc2f8531d7a706b10f4815db85b63510757"
+        }
+      },
+      "raster": {
+        "kind": "raster",
+        "descriptor": {
+          "id": "662e79f4-f349-4201-afc1-690a6f44f690",
+          "name": "spectral",
+          "version": "sha256:42e77305b5b457e6d142ea7554da6b74cde79136edcacc6495a0b5210fffbd57",
+          "created_at": "2026-10-17T04:06:00.357839Z",
+          "width": 2,
+          "height": 2,
+          "count": 2,
+          "crs": "EPSG:3857",
+          "transform": [
+            100,
+            0,
+            12700000,
+            0,
+            -100,
+            2550000
+          ],
+          "bounds": [
+            114.08604108317923,
+            22.31843213885899,
+            114.08783771374746,
+            22.320094169621488
+          ],
+          "byte_size": 729,
+          "bands": [
+            {
+              "index": 1,
+              "name": "Band 1",
+              "dtype": "float64",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 0.1,
+              "offset": -1,
+              "unit": null,
+              "valid_count": 3,
+              "minimum": -1,
+              "maximum": 1,
+              "mean": 0
+            },
+            {
+              "index": 2,
+              "name": "Band 2",
+              "dtype": "float64",
+              "nodata": null,
+              "nodata_is_nan": true,
+              "scale": 0.2,
+              "offset": 2,
+              "unit": null,
+              "valid_count": 3,
+              "minimum": 8,
+              "maximum": 12,
+              "mean": 10
+            }
+          ],
+          "role": "generic",
+          "provenance": {
+            "kind": "uploaded_file",
+            "filename": "spectral.tif",
+            "source_sha256": "c5232ad84660826111341adedf5072935064d4c89bdad31f9804558ecca4de14",
+            "driver": "GTiff",
+            "source_crs": "EPSG:3857",
+            "normalization": "float64 GeoTIFF with per-band NoData masks"
+          }
+        },
+        "resource": {
+          "kind": "raster",
+          "id": "662e79f4-f349-4201-afc1-690a6f44f690",
+          "version": "sha256:42e77305b5b457e6d142ea7554da6b74cde79136edcacc6495a0b5210fffbd57"
+        }
+      }
+    },
+    "tasks": {
+      "buffer": {
+        "execution": null,
+        "model_run_id": null,
+        "publish_layer": true,
+        "id": "cb26f47f-e6e5-4e5d-87ac-4f3822cd1299",
+        "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+        "request": {
+          "request_key": "native-buffer",
+          "tool_id": "vector.buffer",
+          "implementation_id": null,
+          "input": {
+            "source": {
+              "kind": "dataset",
+              "id": "6fe98ad9-7e6b-4475-84ca-5abf4989a65b"
+            },
+            "distance": 100,
+            "unit": "m"
+          },
+          "context": {
+            "client": "web",
+            "crs": "EPSG:4326",
+            "extent": null,
+            "selected_layer_id": null
+          },
+          "prompt": null,
+          "output_name": "Native buffer"
+        },
+        "status": "succeeded",
+        "created_at": "2026-10-17T04:06:00.377433Z",
+        "updated_at": "2026-10-17T04:06:02.444436Z",
+        "attempt": 1,
+        "run_id": "89c914ad-049a-4b86-861f-0131a15919a1",
+        "artifact_id": "a71a3efa-0014-4c6d-94c4-ab5c2266efd1",
+        "output_layer_id": "5c152d05-d005-4616-af35-1c02e6e9f992",
+        "error": null
+      },
+      "raster": {
+        "execution": null,
+        "model_run_id": null,
+        "publish_layer": true,
+        "id": "e2b0b384-0a23-488a-a9e6-cc894feee2b8",
+        "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+        "request": {
+          "request_key": "native-raster",
+          "tool_id": "raster.stats",
+          "implementation_id": null,
+          "input": {
+            "source": {
+              "kind": "raster",
+              "id": "662e79f4-f349-4201-afc1-690a6f44f690"
+            },
+            "band": 1
+          },
+          "context": {
+            "client": "web",
+            "crs": "EPSG:4326",
+            "extent": null,
+            "selected_layer_id": null
+          },
+          "prompt": null,
+          "output_name": "Native raster"
+        },
+        "status": "succeeded",
+        "created_at": "2026-10-17T04:06:02.489646Z",
+        "updated_at": "2026-10-17T04:06:04.575528Z",
+        "attempt": 1,
+        "run_id": "a0e265b5-6f0e-4c1d-b3a3-b8555ab4615b",
+        "artifact_id": "56d2ac33-819b-4198-a4f4-3585322bef2c",
+        "output_layer_id": "c86938ad-26ab-4959-83d9-9e9eb506d55b",
+        "error": null
+      },
+      "map": {
+        "execution": null,
+        "model_run_id": null,
+        "publish_layer": true,
+        "id": "ce45c0a4-6f50-4dac-9183-fc3c4c50c6cb",
+        "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+        "request": {
+          "request_key": "native-map",
+          "tool_id": "map.thematic",
+          "implementation_id": null,
+          "input": {
+            "source": {
+              "kind": "dataset",
+              "id": "6fe98ad9-7e6b-4475-84ca-5abf4989a65b"
+            },
+            "field": "pupils",
+            "scheme": "equal",
+            "classes": 2,
+            "preset": "thumbnail",
+            "fmt": "png",
+            "title": "Bundled native GIS"
+          },
+          "context": {
+            "client": "web",
+            "crs": "EPSG:4326",
+            "extent": null,
+            "selected_layer_id": null
+          },
+          "prompt": null,
+          "output_name": "Native map"
+        },
+        "status": "succeeded",
+        "created_at": "2026-10-17T04:06:04.602709Z",
+        "updated_at": "2026-10-17T04:06:13.521871Z",
+        "attempt": 1,
+        "run_id": "2b09e7db-a72a-4142-b4bf-4bc8d3024630",
+        "artifact_id": "f6c427f7-2cc6-4115-8a15-aaefd7fe356f",
+        "output_layer_id": null,
+        "error": null
+      }
+    },
+    "recovered": {
+      "id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+      "name": "Bundled native verification",
+      "revision": 5,
+      "created_at": "2026-10-17T04:06:00.288979Z",
+      "updated_at": "2026-10-17T04:06:04.575377Z",
+      "view": {
+        "center": [
+          104.07,
+          30.67
+        ],
+        "zoom": 9,
+        "basemap": "osm",
+        "crs": "EPSG:3857",
+        "mode": "2d",
+        "bearing": 0,
+        "pitch": 0
+      },
+      "layers": [
+        {
+          "name": "shape",
+          "resource": {
+            "kind": "dataset",
+            "id": "6fe98ad9-7e6b-4475-84ca-5abf4989a65b",
+            "version": "sha256:931f890ea5c8e6dc41fb4f335042ecc2f8531d7a706b10f4815db85b63510757"
+          },
+          "visible": true,
+          "style": {
+            "wms": null,
+            "classification": null,
+            "raster": null,
+            "color": "#c98a45",
+            "opacity": 0.7,
+            "outline": "#e2c8a8",
+            "width": 1
+          },
+          "source_revision": 0,
+          "id": "a04f4959-d036-4269-91a0-2560290a5dcd",
+          "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+          "created_at": "2026-10-17T04:06:00.335092Z"
+        },
+        {
+          "name": "raster",
+          "resource": {
+            "kind": "raster",
+            "id": "662e79f4-f349-4201-afc1-690a6f44f690",
+            "version": "sha256:42e77305b5b457e6d142ea7554da6b74cde79136edcacc6495a0b5210fffbd57"
+          },
+          "visible": true,
+          "style": {
+            "wms": null,
+            "classification": null,
+            "raster": null,
+            "color": "#c98a45",
+            "opacity": 0.7,
+            "outline": "#e2c8a8",
+            "width": 1
+          },
+          "source_revision": 0,
+          "id": "08ae6428-f3c8-4a7d-9f72-79e1a5fd1bea",
+          "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+          "created_at": "2026-10-17T04:06:00.367267Z"
+        },
+        {
+          "name": "Native buffer",
+          "resource": {
+            "kind": "artifact",
+            "id": "a71a3efa-0014-4c6d-94c4-ab5c2266efd1",
+            "version": "e1054aaa8688dbf6602bc012dbba6b724c7ff9aedb0d9a83719eb9b42c5231a6"
+          },
+          "visible": true,
+          "style": {
+            "wms": null,
+            "classification": null,
+            "raster": null,
+            "color": "#c98a45",
+            "opacity": 0.7,
+            "outline": "#e2c8a8",
+            "width": 1
+          },
+          "source_revision": 0,
+          "id": "5c152d05-d005-4616-af35-1c02e6e9f992",
+          "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+          "created_at": "2026-10-17T04:06:02.444279Z"
+        },
+        {
+          "name": "Native raster",
+          "resource": {
+            "kind": "artifact",
+            "id": "56d2ac33-819b-4198-a4f4-3585322bef2c",
+            "version": "600d9c0541ef48eac465baa50792a6a4173afec7366b2ba3bb37df2e6bdd840f"
+          },
+          "visible": true,
+          "style": {
+            "wms": null,
+            "classification": null,
+            "raster": null,
+            "color": "#c98a45",
+            "opacity": 0.7,
+            "outline": "#e2c8a8",
+            "width": 1
+          },
+          "source_revision": 0,
+          "id": "c86938ad-26ab-4959-83d9-9e9eb506d55b",
+          "project_id": "ad04ae88-c335-4b50-ae44-51f2be60097b",
+          "created_at": "2026-10-17T04:06:04.575307Z"
+        }
+      ]
+    },
+    "restart_preserved": true,
+    "stopped": true
+  },
+  "web": {
+    "previous": {
+      "origin": "http://127.0.0.1:55639",
+      "status": {
+        "service": "geospace-gis",
+        "service_version": "0.16.0",
+        "protocol_version": 1,
+        "features": [
+          "projects",
+          "persistent_tasks",
+          "model_builder",
+          "tool_search",
+          "system_status",
+          "project_sources",
+          "project_references",
+          "browser_results",
+          "browser_rasters",
+          "browser_tasks",
+          "project_packages",
+          "layer_resource_rebind",
+          "stac_pixels",
+          "wms",
+          "vector_classification",
+          "geoserver_publishing",
+          "native_extensions"
+        ],
+        "ready": true,
+        "runtime": {
+          "os": "Linux",
+          "python": "3.14.8",
+          "mode": "wsl",
+          "pid": 2792,
+          "instance_id": "165e1a8d-097a-4085-aeae-cab52b6ee5a4",
+          "uptime_seconds": 301.6
+        },
+        "catalog": {
+          "tool_count": 35,
+          "enabled_module_count": 10,
+          "version": "sha256:9b98d9408d1b0b4427626b93837e7dc72eacb97170d5df71797255d887eee4d1"
+        },
+        "checks": {
+          "storage": {
+            "status": "ok",
+            "readable": true,
+            "write_access": true,
+            "write_access_is_permission_check": true,
+            "journal_mode": "delete",
+            "message": "工程存储可读取，写入权限检查通过。"
+          },
+          "python_gis": {
+            "status": "ok",
+            "versions": {
+              "fastapi": "0.143.3",
+              "uvicorn": "0.54.0",
+              "shapely": "2.2.0",
+              "pyproj": "3.8.0",
+              "httpx": "0.28.1",
+              "numpy": "2.5.3",
+              "rasterio": "1.5.2",
+              "pyogrio": "0.13.0",
+              "matplotlib": "3.11.2",
+              "mapclassify": "2.11.0",
+              "psycopg": "3.3.6",
+              "sqlglot": "30.21.0"
+            },
+            "missing": [],
+            "message": "内置 GIS 依赖已安装。"
+          },
+          "qgis": {
+            "status": "configured",
+            "execution_verified": false,
+            "message": "已找到 QGIS 程序；版本和算法以工具库实际检查为准。"
+          },
+          "postgis": {
+            "status": "project_connection_required",
+            "message": "数据库在工程中连接；本检查不读取凭据或连接外部数据库。"
+          }
+        },
+        "execution": {
+          "mode": "single-service",
+          "remote_workers": false,
+          "configured_concurrency": 2,
+          "task_timeout_seconds": 180
+        },
+        "security": {
+          "deployment": "personal-loopback",
+          "direct_api_user_auth": false,
+          "message": "当前 GIS API 供本机服务使用；Web/桌面通过经过认证的宿主网关接入。"
+        }
+      },
+      "projects": {
+        "projects": [
+          {
+            "id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+            "name": "F2 内置服务 Web验收",
+            "revision": 6,
+            "created_at": "2026-10-17T00:32:05.577918Z",
+            "updated_at": "2026-10-17T00:40:58.235454Z",
+            "view": {
+              "center": [
+                114.17000000000007,
+                22.319999999999993
+              ],
+              "zoom": 16.0,
+              "basemap": "blank",
+              "crs": "EPSG:3857",
+              "mode": "2d",
+              "bearing": 0.0,
+              "pitch": 0.0
+            },
+            "layers": [
+              {
+                "name": "web-point",
+                "resource": {
+                  "kind": "dataset",
+                  "id": "367c47a8-92a9-4884-95a6-ce6123768684",
+                  "version": "sha256:7b859016292e2fbba426f0f0f72411fb2e39766ffb4355b2304f1827e91cb4b8"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "16dcd62d-727f-4690-b293-f1d4df9cd398",
+                "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+                "created_at": "2026-10-17T00:40:00.442107Z"
+              },
+              {
+                "name": "F2 内置GIS 100米缓冲",
+                "resource": {
+                  "kind": "artifact",
+                  "id": "f8154489-8e45-469f-87cf-64ce33169f10",
+                  "version": "faf613dc4683b32869973284a6ee0ef796279d6ecbe43485ebaa6ccf52874648"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "ea46c4c3-61e0-4bfb-93b1-5f567b582efa",
+                "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+                "created_at": "2026-10-17T00:40:58.235411Z"
+              }
+            ]
+          }
+        ]
+      },
+      "executable": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14"
+    },
+    "disabled": {
+      "port": 56068,
+      "closed": true,
+      "connect_code": 111
+    },
+    "restored": {
+      "origin": "http://127.0.0.1:55564",
+      "status": {
+        "service": "geospace-gis",
+        "service_version": "0.16.0",
+        "protocol_version": 1,
+        "features": [
+          "projects",
+          "persistent_tasks",
+          "model_builder",
+          "tool_search",
+          "system_status",
+          "project_sources",
+          "project_references",
+          "browser_results",
+          "browser_rasters",
+          "browser_tasks",
+          "project_packages",
+          "layer_resource_rebind",
+          "stac_pixels",
+          "wms",
+          "vector_classification",
+          "geoserver_publishing",
+          "native_extensions"
+        ],
+        "ready": true,
+        "runtime": {
+          "os": "Linux",
+          "python": "3.14.8",
+          "mode": "wsl",
+          "pid": 1037,
+          "instance_id": "0e94e1e6-b38b-42b6-a8ed-d3faa115190a",
+          "uptime_seconds": 56.7
+        },
+        "catalog": {
+          "tool_count": 35,
+          "enabled_module_count": 10,
+          "version": "sha256:9b98d9408d1b0b4427626b93837e7dc72eacb97170d5df71797255d887eee4d1"
+        },
+        "checks": {
+          "storage": {
+            "status": "ok",
+            "readable": true,
+            "write_access": true,
+            "write_access_is_permission_check": true,
+            "journal_mode": "delete",
+            "message": "工程存储可读取，写入权限检查通过。"
+          },
+          "python_gis": {
+            "status": "ok",
+            "versions": {
+              "fastapi": "0.143.3",
+              "uvicorn": "0.54.0",
+              "shapely": "2.2.0",
+              "pyproj": "3.8.0",
+              "httpx": "0.28.1",
+              "numpy": "2.5.3",
+              "rasterio": "1.5.2",
+              "pyogrio": "0.13.0",
+              "matplotlib": "3.11.2",
+              "mapclassify": "2.11.0",
+              "psycopg": "3.3.6",
+              "sqlglot": "30.21.0"
+            },
+            "missing": [],
+            "message": "内置 GIS 依赖已安装。"
+          },
+          "qgis": {
+            "status": "configured",
+            "execution_verified": false,
+            "message": "已找到 QGIS 程序；版本和算法以工具库实际检查为准。"
+          },
+          "postgis": {
+            "status": "project_connection_required",
+            "message": "数据库在工程中连接；本检查不读取凭据或连接外部数据库。"
+          }
+        },
+        "execution": {
+          "mode": "single-service",
+          "remote_workers": false,
+          "configured_concurrency": 2,
+          "task_timeout_seconds": 180
+        },
+        "security": {
+          "deployment": "personal-loopback",
+          "direct_api_user_auth": false,
+          "message": "当前 GIS API 供本机服务使用；Web/桌面通过经过认证的宿主网关接入。"
+        }
+      },
+      "projects": {
+        "projects": [
+          {
+            "id": "787e6982-400a-4786-be75-287d23039620",
+            "name": "F3 Linux 自包含 Web验收",
+            "revision": 7,
+            "created_at": "2026-10-17T04:18:22.411744Z",
+            "updated_at": "2026-10-17T04:38:58.607758Z",
+            "view": {
+              "center": [
+                114.17499999999995,
+                22.319999999999993
+              ],
+              "zoom": 15.68260374599108,
+              "basemap": "osm",
+              "crs": "EPSG:3857",
+              "mode": "2d",
+              "bearing": 0.0,
+              "pitch": 0.0
+            },
+            "layers": [
+              {
+                "name": "schools",
+                "resource": {
+                  "kind": "dataset",
+                  "id": "c0b498d4-4417-40ca-a1c3-3191ffdf733e",
+                  "version": "sha256:931f890ea5c8e6dc41fb4f335042ecc2f8531d7a706b10f4815db85b63510757"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "b55f4a9d-9b7e-4bcb-8f09-6240ae2cc000",
+                "project_id": "787e6982-400a-4786-be75-287d23039620",
+                "created_at": "2026-10-17T04:19:04.291506Z"
+              },
+              {
+                "name": "F3 包内GIS 100米缓冲",
+                "resource": {
+                  "kind": "artifact",
+                  "id": "5cb5d02a-8b93-43fd-b5ae-bc73e2a18acc",
+                  "version": "26a136839bfbdedfcff36f72c32bcbca74af71fa3daab3609c0fb5ae47b63fad"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "3aac67e4-d7ec-4f97-af69-2c6203b003d8",
+                "project_id": "787e6982-400a-4786-be75-287d23039620",
+                "created_at": "2026-10-17T04:19:34.547703Z"
+              }
+            ]
+          },
+          {
+            "id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+            "name": "F2 内置服务 Web验收",
+            "revision": 6,
+            "created_at": "2026-10-17T00:32:05.577918Z",
+            "updated_at": "2026-10-17T00:40:58.235454Z",
+            "view": {
+              "center": [
+                114.17000000000007,
+                22.319999999999993
+              ],
+              "zoom": 16.0,
+              "basemap": "blank",
+              "crs": "EPSG:3857",
+              "mode": "2d",
+              "bearing": 0.0,
+              "pitch": 0.0
+            },
+            "layers": [
+              {
+                "name": "web-point",
+                "resource": {
+                  "kind": "dataset",
+                  "id": "367c47a8-92a9-4884-95a6-ce6123768684",
+                  "version": "sha256:7b859016292e2fbba426f0f0f72411fb2e39766ffb4355b2304f1827e91cb4b8"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "16dcd62d-727f-4690-b293-f1d4df9cd398",
+                "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+                "created_at": "2026-10-17T00:40:00.442107Z"
+              },
+              {
+                "name": "F2 内置GIS 100米缓冲",
+                "resource": {
+                  "kind": "artifact",
+                  "id": "f8154489-8e45-469f-87cf-64ce33169f10",
+                  "version": "faf613dc4683b32869973284a6ee0ef796279d6ecbe43485ebaa6ccf52874648"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "ea46c4c3-61e0-4bfb-93b1-5f567b582efa",
+                "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+                "created_at": "2026-10-17T00:40:58.235411Z"
+              }
+            ]
+          }
+        ]
+      },
+      "tasks": {
+        "tasks": [
+          {
+            "execution": null,
+            "model_run_id": null,
+            "publish_layer": true,
+            "id": "247fe644-4af4-42d9-94a5-8ce1a2e3a26d",
+            "project_id": "787e6982-400a-4786-be75-287d23039620",
+            "request": {
+              "request_key": "13d72af8-128e-4a9b-b9a2-47c51e7c73a9",
+              "tool_id": "vector.buffer",
+              "implementation_id": "python",
+              "input": {
+                "source": {
+                  "kind": "dataset",
+                  "id": "c0b498d4-4417-40ca-a1c3-3191ffdf733e"
+                },
+                "dissolve": true,
+                "unit": "m",
+                "distance": 100
+              },
+              "context": {
+                "client": "web",
+                "crs": "EPSG:4326",
+                "extent": null,
+                "selected_layer_id": null
+              },
+              "prompt": null,
+              "output_name": "F3 包内GIS 100米缓冲"
+            },
+            "status": "succeeded",
+            "created_at": "2026-10-17T04:19:31.523723Z",
+            "updated_at": "2026-10-17T04:19:34.547858Z",
+            "attempt": 1,
+            "run_id": "caf5bf59-f9cd-495f-96ef-a96fbc2ee778",
+            "artifact_id": "5cb5d02a-8b93-43fd-b5ae-bc73e2a18acc",
+            "output_layer_id": "3aac67e4-d7ec-4f97-af69-2c6203b003d8",
+            "error": null
+          }
+        ]
+      },
+      "ids_preserved": true
+    },
+    "final": {
+      "origin": "http://127.0.0.1:55564",
+      "status": {
+        "service": "geospace-gis",
+        "service_version": "0.16.0",
+        "protocol_version": 1,
+        "features": [
+          "projects",
+          "persistent_tasks",
+          "model_builder",
+          "tool_search",
+          "system_status",
+          "project_sources",
+          "project_references",
+          "browser_results",
+          "browser_rasters",
+          "browser_tasks",
+          "project_packages",
+          "layer_resource_rebind",
+          "stac_pixels",
+          "wms",
+          "vector_classification",
+          "geoserver_publishing",
+          "native_extensions"
+        ],
+        "ready": true,
+        "runtime": {
+          "os": "Linux",
+          "python": "3.14.8",
+          "mode": "wsl",
+          "pid": 1037,
+          "instance_id": "0e94e1e6-b38b-42b6-a8ed-d3faa115190a",
+          "uptime_seconds": 424.6
+        },
+        "catalog": {
+          "tool_count": 35,
+          "enabled_module_count": 10,
+          "version": "sha256:9b98d9408d1b0b4427626b93837e7dc72eacb97170d5df71797255d887eee4d1"
+        },
+        "checks": {
+          "storage": {
+            "status": "ok",
+            "readable": true,
+            "write_access": true,
+            "write_access_is_permission_check": true,
+            "journal_mode": "delete",
+            "message": "工程存储可读取，写入权限检查通过。"
+          },
+          "python_gis": {
+            "status": "ok",
+            "versions": {
+              "fastapi": "0.143.3",
+              "uvicorn": "0.54.0",
+              "shapely": "2.2.0",
+              "pyproj": "3.8.0",
+              "httpx": "0.28.1",
+              "numpy": "2.5.3",
+              "rasterio": "1.5.2",
+              "pyogrio": "0.13.0",
+              "matplotlib": "3.11.2",
+              "mapclassify": "2.11.0",
+              "psycopg": "3.3.6",
+              "sqlglot": "30.21.0"
+            },
+            "missing": [],
+            "message": "内置 GIS 依赖已安装。"
+          },
+          "qgis": {
+            "status": "configured",
+            "execution_verified": false,
+            "message": "已找到 QGIS 程序；版本和算法以工具库实际检查为准。"
+          },
+          "postgis": {
+            "status": "project_connection_required",
+            "message": "数据库在工程中连接；本检查不读取凭据或连接外部数据库。"
+          }
+        },
+        "execution": {
+          "mode": "single-service",
+          "remote_workers": false,
+          "configured_concurrency": 2,
+          "task_timeout_seconds": 180
+        },
+        "security": {
+          "deployment": "personal-loopback",
+          "direct_api_user_auth": false,
+          "message": "当前 GIS API 供本机服务使用；Web/桌面通过经过认证的宿主网关接入。"
+        }
+      },
+      "projects": {
+        "projects": [
+          {
+            "id": "787e6982-400a-4786-be75-287d23039620",
+            "name": "F3 Linux 自包含 Web验收",
+            "revision": 10,
+            "created_at": "2026-10-17T04:18:22.411744Z",
+            "updated_at": "2026-10-17T04:44:04.940775Z",
+            "view": {
+              "center": [
+                114.17499999999995,
+                22.319999999999993
+              ],
+              "zoom": 15.68260374599108,
+              "basemap": "osm",
+              "crs": "EPSG:3857",
+              "mode": "2d",
+              "bearing": 0.0,
+              "pitch": 0.0
+            },
+            "layers": [
+              {
+                "name": "schools",
+                "resource": {
+                  "kind": "dataset",
+                  "id": "c0b498d4-4417-40ca-a1c3-3191ffdf733e",
+                  "version": "sha256:931f890ea5c8e6dc41fb4f335042ecc2f8531d7a706b10f4815db85b63510757"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "b55f4a9d-9b7e-4bcb-8f09-6240ae2cc000",
+                "project_id": "787e6982-400a-4786-be75-287d23039620",
+                "created_at": "2026-10-17T04:19:04.291506Z"
+              },
+              {
+                "name": "F3 包内GIS 100米缓冲",
+                "resource": {
+                  "kind": "artifact",
+                  "id": "5cb5d02a-8b93-43fd-b5ae-bc73e2a18acc",
+                  "version": "26a136839bfbdedfcff36f72c32bcbca74af71fa3daab3609c0fb5ae47b63fad"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "3aac67e4-d7ec-4f97-af69-2c6203b003d8",
+                "project_id": "787e6982-400a-4786-be75-287d23039620",
+                "created_at": "2026-10-17T04:19:34.547703Z"
+              },
+              {
+                "name": "spectral",
+                "resource": {
+                  "kind": "raster",
+                  "id": "ec9eb0ef-e17c-4d40-acfa-063719cd8145",
+                  "version": "sha256:c5232ad84660826111341adedf5072935064d4c89bdad31f9804558ecca4de14"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "7dc3e38f-3fab-4e82-bc5e-ef588fdb9655",
+                "project_id": "787e6982-400a-4786-be75-287d23039620",
+                "created_at": "2026-10-17T04:42:10.456746Z"
+              }
+            ]
+          },
+          {
+            "id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+            "name": "F2 内置服务 Web验收",
+            "revision": 6,
+            "created_at": "2026-10-17T00:32:05.577918Z",
+            "updated_at": "2026-10-17T00:40:58.235454Z",
+            "view": {
+              "center": [
+                114.17000000000007,
+                22.319999999999993
+              ],
+              "zoom": 16.0,
+              "basemap": "blank",
+              "crs": "EPSG:3857",
+              "mode": "2d",
+              "bearing": 0.0,
+              "pitch": 0.0
+            },
+            "layers": [
+              {
+                "name": "web-point",
+                "resource": {
+                  "kind": "dataset",
+                  "id": "367c47a8-92a9-4884-95a6-ce6123768684",
+                  "version": "sha256:7b859016292e2fbba426f0f0f72411fb2e39766ffb4355b2304f1827e91cb4b8"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "16dcd62d-727f-4690-b293-f1d4df9cd398",
+                "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+                "created_at": "2026-10-17T00:40:00.442107Z"
+              },
+              {
+                "name": "F2 内置GIS 100米缓冲",
+                "resource": {
+                  "kind": "artifact",
+                  "id": "f8154489-8e45-469f-87cf-64ce33169f10",
+                  "version": "faf613dc4683b32869973284a6ee0ef796279d6ecbe43485ebaa6ccf52874648"
+                },
+                "visible": true,
+                "style": {
+                  "wms": null,
+                  "classification": null,
+                  "raster": null,
+                  "color": "#c98a45",
+                  "opacity": 0.7,
+                  "outline": "#e2c8a8",
+                  "width": 1.0
+                },
+                "source_revision": 0,
+                "id": "ea46c4c3-61e0-4bfb-93b1-5f567b582efa",
+                "project_id": "7f26d0ac-ced4-4478-a3ea-dd7eb5dfee6f",
+                "created_at": "2026-10-17T00:40:58.235411Z"
+              }
+            ]
+          }
+        ]
+      },
+      "raster": {
+        "id": "ec9eb0ef-e17c-4d40-acfa-063719cd8145",
+        "name": "spectral",
+        "version": "sha256:c5232ad84660826111341adedf5072935064d4c89bdad31f9804558ecca4de14",
+        "created_at": "2026-10-17T04:42:10.429095Z",
+        "width": 2,
+        "height": 2,
+        "count": 2,
+        "crs": "EPSG:3857",
+        "transform": [
+          100.0,
+          0.0,
+          12700000.0,
+          0.0,
+          -100.0,
+          2550000.0
+        ],
+        "bounds": [
+          114.08604108317923,
+          22.31843213885899,
+          114.08783771374746,
+          22.320094169621488
+        ],
+        "byte_size": 1097,
+        "bands": [
+          {
+            "index": 1,
+            "name": "Band 1",
+            "dtype": "int16",
+            "nodata": -9999.0,
+            "nodata_is_nan": false,
+            "scale": 0.1,
+            "offset": -1.0,
+            "unit": null,
+            "valid_count": -1,
+            "minimum": -1.0,
+            "maximum": 1.0,
+            "mean": 0.0
+          },
+          {
+            "index": 2,
+            "name": "Band 2",
+            "dtype": "int16",
+            "nodata": -9999.0,
+            "nodata_is_nan": false,
+            "scale": 0.2,
+            "offset": 2.0,
+            "unit": null,
+            "valid_count": -1,
+            "minimum": 8.0,
+            "maximum": 12.0,
+            "mean": 10.0
+          }
+        ],
+        "role": "generic",
+        "provenance": {
+          "kind": "uploaded_file",
+          "filename": "spectral.tif",
+          "source_sha256": "c5232ad84660826111341adedf5072935064d4c89bdad31f9804558ecca4de14",
+          "source_crs": "EPSG:3857",
+          "declared_source_crs": "EPSG:3857",
+          "storage": "managed_original_tiff",
+          "normalization": "none; original pixels retained",
+          "band_statistics": "sampled; 64-bit integer display/statistics may be approximate; valid_count=-1 means full count is unknown",
+          "statistics_sample_shape": [
+            2,
+            2
+          ],
+          "full_resolution_analysis_supported": true
+        }
+      },
+      "tasks": {
+        "tasks": [
+          {
+            "execution": null,
+            "model_run_id": null,
+            "publish_layer": true,
+            "id": "247fe644-4af4-42d9-94a5-8ce1a2e3a26d",
+            "project_id": "787e6982-400a-4786-be75-287d23039620",
+            "request": {
+              "request_key": "13d72af8-128e-4a9b-b9a2-47c51e7c73a9",
+              "tool_id": "vector.buffer",
+              "implementation_id": "python",
+              "input": {
+                "source": {
+                  "kind": "dataset",
+                  "id": "c0b498d4-4417-40ca-a1c3-3191ffdf733e"
+                },
+                "dissolve": true,
+                "unit": "m",
+                "distance": 100
+              },
+              "context": {
+                "client": "web",
+                "crs": "EPSG:4326",
+                "extent": null,
+                "selected_layer_id": null
+              },
+              "prompt": null,
+              "output_name": "F3 包内GIS 100米缓冲"
+            },
+            "status": "succeeded",
+            "created_at": "2026-10-17T04:19:31.523723Z",
+            "updated_at": "2026-10-17T04:19:34.547858Z",
+            "attempt": 1,
+            "run_id": "caf5bf59-f9cd-495f-96ef-a96fbc2ee778",
+            "artifact_id": "5cb5d02a-8b93-43fd-b5ae-bc73e2a18acc",
+            "output_layer_id": "3aac67e4-d7ec-4f97-af69-2c6203b003d8",
+            "error": null
+          }
+        ]
+      },
+      "owned_executable": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14"
+    },
+    "legacy_f2_restored": true,
+    "ui_created_project": true,
+    "ui_uploaded_shapefile": true,
+    "ui_uploaded_tiff": true,
+    "ui_service_buffer_succeeded": true,
+    "desktop_config_modified": false,
+    "test_profile_change": {
+      "path": ".state/dsh-web-b1/profiles/web/package.json",
+      "line": 5,
+      "backup_suffix": ".f3-before-20261017"
+    },
+    "screenshot": "assets/f3-linux-managed-service.png",
+    "installed_release_payload_verified": true,
+    "release_doc_alignment": [
+      "README.md",
+      "THIRD_PARTY_NOTICES.md"
+    ]
+  },
+  "original_store": {
+    "projects": 14,
+    "ids_preserved": true,
+    "source_modified": false
+  },
+  "limits": {
+    "linux": "glibc >= 2.28, not musl",
+    "macos": ">= 15.0",
+    "macos_desktop_interaction_verified": false,
+    "mobile_device_verified": false
+  }
+}

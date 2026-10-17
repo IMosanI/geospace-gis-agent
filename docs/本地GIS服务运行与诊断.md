@@ -1,16 +1,18 @@
 # 本地 GIS 服务运行与诊断
 
-适用于GIS服务0.16.0＋DSH插件0.1.30。Windows x64完整包已包含CPython、固定GIS依赖和后端代码，由插件管理生命周期。下面WSL章节保留给已有开发部署和旧工程导出，不再是Windows完整包的必需安装步骤。
+适用于GIS服务0.16.0＋DSH插件0.1.31。Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon完整包均包含CPython、固定GIS依赖和后端代码，由插件管理生命周期。下面WSL章节保留给已有开发部署和旧工程导出，不是完整包的必需安装步骤。
 
-## Windows完整包自动运行
+## 选择宿主平台并自动运行
 
-通过DSH插件页安装geospace-dsh-gis-0.1.30.tgz，完全退出宿主（包括托盘）后重开。新配置自动启动内置核心；已有backendUrl继续原服务。切换时，在主组件配置把serviceMode设为bundled；GEOSPACE_BACKEND_URL显式环境覆盖仍优先，若设置了该变量需按实际用途调整。工作台会等待启动完成，状态显示“插件内置 · 自动管理”，不需要手工启动Python或WSL。
+通过DSH插件页安装geospace-dsh-gis-0.1.31-平台.tgz，完全退出宿主（包括托盘）后重开。平台取win32-x64、linux-x64、linux-arm64、darwin-x64或darwin-arm64。Web按DSH服务器的平台选择，浏览器所在手机/电脑不需要安装运行包。Linux要求glibc 2.28+，不支持Alpine/musl；macOS要求15+，Intel/Apple Silicon分别安装原生架构包。错平台由安装元数据与运行清单检查拒绝，旧系统会显示原因。
 
-默认数据目录为Windows用户目录下.geospace/gis-data，dataDirectory可指定另一Windows本地目录。运行日志在该目录.service/bundled.log，工作台“工程 → GIS服务检查”可查看实际地址、模式、目录和依赖。不要把插件安装目录作为数据目录。同一目录不允许两个内置实例同时打开；不同profile分别选目录。
+新配置自动启动内置核心；已有backendUrl继续原服务。切换时，在主组件配置把serviceMode设为bundled；GEOSPACE_BACKEND_URL显式环境覆盖仍优先，若设置了该变量需按实际用途调整。工作台会等待启动完成，状态显示“插件内置 · 自动管理”，不需要手工启动Python或WSL。用户端不运行pip或在线安装GIS依赖。
+
+默认数据目录为DSH宿主用户主目录下.geospace/gis-data，dataDirectory可指定该宿主上的另一可写目录。Windows填写Windows路径，Linux/macOS填写POSIX路径。运行日志在该目录.service/bundled.log，工作台“工程 → GIS服务检查”可查看实际地址、模式、目录和依赖。不要把插件安装目录作为数据目录。同一目录不允许两个内置实例同时打开；不同profile分别选目录。
 
 已有WSL工程：先连接原服务，逐工程保存工程包；切换内置服务后打开工程包。原数据库和资源不会自动搬迁或删除，也不会通过修改源CRS来冒充恢复。关闭主组件或退出宿主会停止内置进程并保留工程；重新开启恢复同一目录。意外退出后，持久任务按原租约恢复。点击“重新连接”可重试启动失败，日志保留具体原因。
 
-此完整包当前仅内置Windows x64核心运行时。QGIS、PostGIS和GeoServer为可选独立引擎/服务；浏览器和内置GIS分析不要求安装QGIS。其他OS使用原外接部署；Linux开发runtime的Web验证不能代替Linux免环境安装。详见[阶段F2](阶段F2-插件内置GIS运行时.md)。
+QGIS、PostGIS和GeoServer为可选独立引擎/服务；浏览器和内置GIS分析不要求安装QGIS。四个POSIX目标均已从tgz解压后在原生CI完成导入、缓冲/统计/制图和重启保持，Linux自包含包另完成DSH Web交互。macOS的Desktop交互及系统签名提示仍待用户实机验收，不通过自动关闭系统保护来跳过。详见[阶段F2](阶段F2-插件内置GIS运行时.md)与[跨平台验收](阶段F3-跨平台GIS运行包.md)。
 
 ## 原开发机外接模式（历史部署）
 
