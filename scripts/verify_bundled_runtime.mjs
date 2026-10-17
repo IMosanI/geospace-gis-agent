@@ -37,11 +37,12 @@ try{
     ['raster','raster.stats',{source:{kind:'raster',id:receipt.imports.raster.resource.id},band:1}],
     ['map','map.thematic',{source,field:'pupils',scheme:'equal',classes:2,preset:'thumbnail',fmt:'png',title:'Bundled native GIS'}],
   ]){
+    const taskStarted=Date.now(),deadline=taskStarted+195000; // Service workers have a 180 s limit, including first-use font indexing.
     let task=await call('/v1/projects/'+project.id+'/tasks',{request_key:'native-'+name,tool_id,input,output_name:'Native '+name});
-    for(let count=0;count<300&&!['succeeded','failed'].includes(task.status);count++){
-      await new Promise(resolve=>setTimeout(resolve,100));task=await call('/v1/projects/'+project.id+'/tasks/'+task.id);
+    while(Date.now()<deadline&&!['succeeded','failed'].includes(task.status)){
+      await new Promise(resolve=>setTimeout(resolve,250));task=await call('/v1/projects/'+project.id+'/tasks/'+task.id);
     }
-    assert.equal(task.status,'succeeded',JSON.stringify(task));receipt.tasks[name]=task;
+    assert.equal(task.status,'succeeded',JSON.stringify(task));receipt.tasks[name]={...task,verification_duration_ms:Date.now()-taskStarted};
   }
   const before=await call('/v1/projects/'+project.id);
   await runtime.stop();assert.equal(runtime.info().state,'stopped');

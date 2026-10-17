@@ -19,3 +19,13 @@
 运行包必须保存解释器、原生库及wheel许可证，不能遗漏POSIX执行位或打包器跳过的符号链接目标。工程数据独立于插件安装目录，升级/停用不删除。既有显式地址继续外接，bundled模式明确使用内置。
 
 来源：[python-build-standalone分发说明](https://gregoryszorc.com/docs/python-build-standalone/main/distributions.html)、[20261013发行版](https://github.com/astral-sh/python-build-standalone/releases/tag/20261013)、[GitHub原生runner架构](https://github.com/actions/runner-images#available-images)。
+
+## 第一批实施记录
+
+方案8ef27de、实现a25234c已提交推送。4个平台均已固定47个wheel与解释器，构建器、按平台独立tgz及最低系统检查完成。插件0.1.31；GIS协议/服务仍0.16.0。POSIX执行位保留、内部符号链接转实际文件，运行时禁用用户site-packages。353项插件测试与构建通过。
+
+Linux x64真实包解压到包含空格的新目录后启动约3.6秒；解释器、标准库和GIS模块均来自包内，Shapefile/TIFF导入、缓冲/统计/PNG制图及停止/重启保持通过。独立Web已自动恢复原F2工程两图层，诊断显示CPython3.14.8和插件内置模式，进程可执行文件核对指向解压包。Web完整交互和最终包仍在验证中。
+
+首轮[原生CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/39001541961)的Linux两架构、Apple Silicon、Windows、后端及前端通过；Intel macOS制图仍运行时被验证脚本30秒阈值提前结束。验证等待调整到服务现有180秒任务上限之后，不改变实际任务时限；需重跑确认，不能把该平台提前标通过。
+
+仅测试profile package.json第5行改为真实Linux包，并更新其node_modules符号链接；配置/overlay/cordis.patch修改前备份为.f3-before-20261017，测试数据库也已快照。用户Desktop配置和默认模型未改。
