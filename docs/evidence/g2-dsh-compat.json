@@ -31,5 +31,121 @@
     },
     "legacy_ccb_import": true,
     "restart_preserved": true
+  },
+  "ci": {
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/39102747705",
+    "head": "ba74ff0ad04bc63bc3e55b50d593ed14f9365de3",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "name": "backend",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin",
+        "conclusion": "success"
+      },
+      {
+        "name": "windows-bundled-runtime",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-arm64, macos-15)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)",
+        "conclusion": "success"
+      },
+      {
+        "name": "frontend",
+        "conclusion": "success"
+      }
+    ],
+    "backend_passed": 1468,
+    "backend_skipped": 3,
+    "frontend_passed": 73
+  },
+  "native_windows": {
+    "startup_ms": 9898,
+    "tasks": {
+      "buffer": "succeeded",
+      "raster": "succeeded",
+      "map": "succeeded",
+      "python-report": "succeeded",
+      "python-vector": "succeeded",
+      "python-raster": "succeeded"
+    },
+    "restart_preserved": true,
+    "stopped": true
+  },
+  "packages": [
+    {
+      "platform": "darwin-arm64",
+      "version": "0.1.33",
+      "filename": "geospace-dsh-gis-0.1.33-darwin-arm64.tgz",
+      "bytes": 181977458,
+      "unpacked_bytes": 566488854,
+      "entries": 10659,
+      "sha256": "51535f3a20d578ab9973998a7ef3359e996de11314792fbf58f97c6fa99ba7e5"
+    },
+    {
+      "platform": "darwin-x64",
+      "version": "0.1.33",
+      "filename": "geospace-dsh-gis-0.1.33-darwin-x64.tgz",
+      "bytes": 190541447,
+      "unpacked_bytes": 585502521,
+      "entries": 10657,
+      "sha256": "eb81538f897f355c4e226eb7a8983031512cb225c061acda0ea4aa986d512793"
+    },
+    {
+      "platform": "linux-arm64",
+      "version": "0.1.33",
+      "filename": "geospace-dsh-gis-0.1.33-linux-arm64.tgz",
+      "bytes": 258518700,
+      "unpacked_bytes": 841668853,
+      "entries": 13540,
+      "sha256": "06ed65261e3f20c2257069feb0f38c78aa6e8bc93aba37b3878703ebb5115a33"
+    },
+    {
+      "platform": "linux-x64",
+      "version": "0.1.33",
+      "filename": "geospace-dsh-gis-0.1.33-linux-x64.tgz",
+      "bytes": 277569678,
+      "unpacked_bytes": 864799837,
+      "entries": 13542,
+      "sha256": "cacd0c029641cc1f06a681f14cd7eb09c6729b87f2ef0594c5a289e5cf94b931"
+    },
+    {
+      "platform": "win32-x64",
+      "version": "0.1.33",
+      "filename": "geospace-dsh-gis-0.1.33-win32-x64.tgz",
+      "bytes": 181911218,
+      "unpacked_bytes": 562129970,
+      "entries": 9378,
+      "sha256": "d0e7851bdc889086fa2019e4ab795c0fd95b95fb08d6852cd139c54e197263ae"
+    }
+  ],
+  "legacy_ccb_web": {
+    "project_id": "8e0b2d8f-64f0-4dea-be89-3bb57cd5ba1b",
+    "layer_ids": [
+      "bd7e413a-4c92-4021-a33c-14762998d270",
+      "fca5d5e0-9cdd-48aa-a995-829e02436f59"
+    ],
+    "source_rebinds": 2,
+    "shapefile_zip": true,
+    "tiff": true,
+    "point_radius": 7,
+    "raster_band": 2,
+    "palette": "heat",
+    "opacity": 0.65
   }
 }
