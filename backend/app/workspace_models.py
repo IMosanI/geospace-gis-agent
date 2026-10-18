@@ -59,7 +59,7 @@ class RasterDisplay(StrictModel):
     red: int = Field(default=1, ge=1, le=16, strict=True)
     green: int = Field(default=2, ge=1, le=16, strict=True)
     blue: int = Field(default=3, ge=1, le=16, strict=True)
-    palette: Literal["gray", "viridis", "terrain", "blue-red"] = "gray"
+    palette: Literal["gray", "viridis", "terrain", "blue-red", "heat"] = "gray"
     stretch: Literal["minmax", "percentile", "manual"] = "minmax"
     minimum: float | None = Field(default=None, allow_inf_nan=False, strict=True)
     maximum: float | None = Field(default=None, allow_inf_nan=False, strict=True)

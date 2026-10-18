@@ -18,5 +18,6 @@ def module_definitions():
     from ..spectral_tools import module_definition as spectral_module
     from ..qgis_processing import module_definition as qgis_module
     from ..database import module_definition as database_module
+    from ..python_gis import module_definition as python_module
     from .localization import localize_definition
-    return [localize_definition(value) for value in [database_module(), vector_module(), catalog_module(), operation_module(), *raster_modules(), map_module(), terrain_module(), spectral_module(), qgis_module()]]
+    return [localize_definition(value) for value in [python_module(), database_module(), vector_module(), catalog_module(), operation_module(), *raster_modules(), map_module(), terrain_module(), spectral_module(), qgis_module()]]

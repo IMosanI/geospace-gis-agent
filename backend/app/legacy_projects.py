@@ -48,7 +48,7 @@ def style_for(layer):
         if type(band) is not int:
             raise ToolError('旧工程波段必须为整数')
         if band:
-            palettes = {'gray':'gray','grey':'gray','viridis':'viridis','terrain':'terrain','RdBu':'blue-red','coolwarm':'blue-red'}
+            palettes = {'gray':'gray','grey':'gray','viridis':'viridis','terrain':'terrain','RdBu':'blue-red','coolwarm':'blue-red','heat':'heat'}
             if layer.get('colormap','viridis') not in palettes:
                 raise ToolError('旧栅格色带不支持，请先改为gray、viridis或terrain后保存')
             style.raster = RasterDisplay(band=band,palette=palettes[layer.get('colormap','viridis')])

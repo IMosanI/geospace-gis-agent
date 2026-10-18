@@ -119,10 +119,11 @@ export function registerAssistant(ctx,config,api){
       const validation=await api.data({method:'POST',path:root+'/models/validate',body:model.graph},signal);
       return {model,validation,review_required:true,next_step:'Open GIS workbench > Analysis > Model Builder, load this saved model and review before Run.'};
     });
-  tool('gis_run', 'Submit a validated GIS task. Inspect gis_tools schema and gis_context first; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Ask for missing semantics. Jev is not required.',
+  tool('gis_run', 'Submit a validated GIS task. Inspect gis_tools schema and gis_context first; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Ask for missing semantics. Jev is not required. Python.run submits a review-required script task; tell the user to open Analysis > Python GIS, inspect the code/inputs and confirm execution. Never claim a queued script executed. Code uses inputs (ordered file paths), input_metadata and output_path; GeoJSON is EPSG:4326. No package installation; inspect python.env for available libraries.',
     { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching the inspected tool schema.' }, implementation_id: text('Optional registered implementation from gis_tools; omit for the registered default provider.', false), output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false) },
     async (a, signal) => {
       const task = await api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/tasks', body: { request_key: a.request_key || randomUUID(), tool_id: a.tool_id, input: a.input, ...(a.implementation_id ? { implementation_id: a.implementation_id } : {}), ...(a.output_name ? { output_name: a.output_name } : {}) } }, signal);
+      if(a.tool_id==='python.run')return {task,review_required:true,next_step:'Open Analysis > Python GIS to review and confirm this exact code and inputs.'};
       return waitTask(api, a.project_id, task.id, signal, 20);
     });
   tool('gis_task', 'Observe, wait for or cancel an existing GIS task. Closing the map or stopping this observation does not cancel computation; use action cancel explicitly.',

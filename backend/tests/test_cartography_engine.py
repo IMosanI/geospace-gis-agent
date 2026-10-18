@@ -447,7 +447,7 @@ def test_capabilities_are_executable_metadata_and_formats_are_registered(api):
     assert response.json()["sources"] == []
     modules = api.get("/v1/modules").json()["modules"]
     tools = api.get("/v1/tools").json()["tools"]
-    assert len(modules) == 10 and len(tools) == 35
+    assert len(modules) == 11 and len(tools) == 37
     assert {t["module_id"] for t in tools if t["id"] in {"map.compose", "map.thematic", "map.raster", "map.capabilities"}} == {"map.cartography"}
 
 

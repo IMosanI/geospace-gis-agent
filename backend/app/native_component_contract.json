@@ -1,5 +1,5 @@
 [
-  {"id":"analysis","name":"分析与制图","description":"矢量、栅格、遥感、地形、InSAR分析与专题制图","capabilities":["data.catalog","vector.analysis","vector.operations","raster.analysis","spectral.analysis","terrain.analysis","insar.analysis","map.cartography"]},
+  {"id":"analysis","name":"分析与制图","description":"矢量、栅格、遥感、地形、InSAR、Python GIS与专题制图","capabilities":["data.catalog","vector.analysis","vector.operations","raster.analysis","spectral.analysis","terrain.analysis","insar.analysis","map.cartography","python.gis"]},
   {"id":"database","name":"数据库","description":"PostGIS连接、空间查询、表浏览与数据导入","capabilities":["data.postgis"]},
   {"id":"geoserver","name":"GeoServer","description":"WMS地图接入、工作区与图层发布管理","capabilities":["map.wms","publish.geoserver"]},
   {"id":"qgis","name":"QGIS","description":"QGIS Processing工具库与可替换计算引擎","capabilities":["qgis.processing"]},

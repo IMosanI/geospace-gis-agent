@@ -1,7 +1,7 @@
 """Controlled registration couples version, contracts, output and handler.
 
-Only application code can register handlers. No HTTP or model input can register
-Python, scripts or expression evaluators. Both API entry points use dispatch().
+Only application code can register handlers. Python scripts use one explicit
+reviewed task capability; input cannot register handlers. All tools use dispatch().
 """
 
 from dataclasses import dataclass, replace, field
@@ -81,6 +81,11 @@ def resolve_raster(store,reference):
 
 
 def resolve_reference(store,reference,kind='geometry'):
+    if kind=='resource':
+        from .workspace_store import WorkspaceStore
+        repo=getattr(store,'repository',None) or WorkspaceStore(store)
+        info=repo.resource_info(reference,metadata_only=True)
+        return info['descriptor'],None,reference.model_dump(mode='json')
     if kind=='connection':
         from .database.storage import get
         if reference.kind!='connection':raise ToolError('reference must be a database connection')

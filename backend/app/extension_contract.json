@@ -7,6 +7,7 @@
   {"id":"terrain.analysis","slug":"terrain-analysis","name":"地形分析","description":"DEM坡度、坡向与地形处理","group":"分析"},
   {"id":"insar.analysis","slug":"insar-analysis","name":"InSAR结果解析","description":"形变结果单位、方向与统计解析","group":"分析"},
   {"id":"map.cartography","slug":"cartography","name":"专题制图","description":"矢量和栅格专题地图输出","group":"制图"},
+  {"id":"python.gis","slug":"python-gis","name":"Python GIS","description":"包内Python GIS环境与人工确认脚本执行","group":"分析"},
   {"id":"qgis.processing","slug":"qgis","name":"QGIS工具库","description":"接入已配置的QGIS Processing引擎","group":"引擎"},
   {"id":"data.postgis","slug":"postgis","name":"PostGIS数据库","description":"数据库连接、空间查询与快照导入","group":"数据"},
   {"id":"data.online","slug":"online-sources","name":"在线要素服务","description":"OGC API、WFS与ArcGIS要素服务","group":"数据"},

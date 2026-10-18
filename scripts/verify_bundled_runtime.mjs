@@ -44,6 +44,32 @@ try{
     }
     assert.equal(task.status,'succeeded',JSON.stringify(task));receipt.tasks[name]={...task,verification_duration_ms:Date.now()-taskStarted};
   }
+  const legacy=await call('/v1/project-packages/legacy',{request_key:'native-legacy',name:'Legacy CCB native',document:{version:1,view:{center:[474.17,22.32],zoom:10},layers:[{id:'old',name:'Old school',path:'C:/old/schools.geojson',kind:'vector',visible:true,fillColor:'#556677',circleColor:'#abcdef',circleRadius:7}]}});
+  assert.equal(legacy.project.layers.length,1);assert.equal(legacy.project.layers[0].style.point_radius,7);
+  assert.ok(Math.abs(legacy.project.view.center[0]-114.17)<0.000001);assert.equal(legacy.project.view.zoom,11);
+  receipt.legacy={project_id:legacy.project.id,missing_resources:legacy.summary.missing_resources};
+  receipt.python_environment=await call('/v1/projects/'+project.id+'/python/environment');
+  assert.equal(receipt.python_environment.os_sandbox,false);
+  for(const [name,output_kind,inputs,code] of [
+    ['python-report','report',[],"import shapely, rasterio; result={'native':True}; print('Python GIS ready')"],
+    ['python-vector','vector',[receipt.imports.shape.resource],"import json; from pathlib import Path; source=json.loads(Path(inputs[0]).read_text(encoding='utf-8')); Path(output_path).write_text(json.dumps(source),encoding='utf-8'); print('vector copied')"],
+    ['python-raster','raster',[receipt.imports.raster.resource],"import shutil; shutil.copyfile(inputs[0],output_path); print('raster copied')"],
+  ]){
+    let task=await call('/v1/projects/'+project.id+'/tasks',{request_key:'native-'+name,tool_id:'python.run',input:{code,inputs,output_kind,timeout:120},output_name:name});
+    await new Promise(resolve=>setTimeout(resolve,500));
+    task=await call('/v1/projects/'+project.id+'/tasks/'+task.id);
+    assert.equal(task.status,'queued');assert.equal(task.execution.confirmed,false);
+    await call('/v1/projects/'+project.id+'/tasks/'+task.id+'/confirm-python',{review_hash:task.execution.review_hash});
+    const deadline=Date.now()+130000;
+    while(Date.now()<deadline&&!['succeeded','failed'].includes(task.status)){
+      await new Promise(resolve=>setTimeout(resolve,250));task=await call('/v1/projects/'+project.id+'/tasks/'+task.id);
+    }
+    assert.equal(task.status,'succeeded',JSON.stringify(task));
+    const artifact=await call('/v1/artifacts/'+task.artifact_id);
+    assert.equal(artifact.metadata.python.exit_code,0);
+    if(output_kind!=='report')assert.ok(task.output_layer_id);
+    receipt.tasks[name]=task;
+  }
   const before=await call('/v1/projects/'+project.id);
   await runtime.stop();assert.equal(runtime.info().state,'stopped');
   await runtime.start();receipt.recovered=await call('/v1/projects/'+project.id);

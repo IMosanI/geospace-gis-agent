@@ -134,3 +134,26 @@ def cancel_task(project_id: str, task_id: str, repo: Repo):
 @router.get("/{project_id}/tasks/{task_id}/events")
 def events(project_id: str, task_id: str, repo: Repo, after: int = Query(default=0, ge=0)):
     return {"events": call(repo.task_events, project_id, task_id, after)}
+
+
+from .schemas import StrictModel
+from pydantic import Field
+
+
+class PythonConfirmation(StrictModel):
+    review_hash: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+@router.post('/{project_id}/tasks/{task_id}/confirm-python')
+def confirm_python(project_id: str,task_id: str,request: PythonConfirmation,repo: Repo):
+    from .python_gis import confirm
+    return call(confirm,repo,project_id,task_id,request.review_hash)
+
+
+@router.get('/{project_id}/python/environment')
+def python_environment(project_id: str,repo: Repo):
+    from .extensions import require_tool
+    from .python_gis import environment
+    call(repo.get_project,project_id)
+    call(require_tool,'python.env',repo.store)
+    return environment(None,repo.store)[0]

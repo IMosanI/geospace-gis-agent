@@ -386,6 +386,10 @@ class WorkspaceStore:
         dataset_id = getattr(data, "dataset_id", None)
         if dataset_id is not None and ("dataset", dataset_id) not in allowed:
             raise ToolError("input dataset must belong to this project", 422)
+        if request.tool_id=='python.run':
+            if model_run_id is not None:raise ToolError('Python scripts require a dedicated reviewed task',409)
+            from .python_gis import freeze
+            execution=freeze(self,c,project,request,data)
         task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=model_run_id is None, execution=execution)
         c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
         self._save_task(c, task, "accepted")
@@ -424,6 +428,8 @@ class WorkspaceStore:
             for row in stale:
                 task = TaskRecord.model_validate_json(row[0])
                 task.status = "cancelled" if task.status == "cancelling" else "queued"
+                if task.request.tool_id=='python.run' and task.status=='queued':
+                    task.status='failed';task.error='Python执行中断；未自动重放，请检查输出后重新提交。'
                 self._save_task(c, task, "expired execution lease; retrying validated GIS computation" if task.status == "queued" else "cancelled after interrupted worker")
 
     def claim_task(self, lease_seconds=30):
@@ -431,7 +437,7 @@ class WorkspaceStore:
         current = now().timestamp()
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
-            row = c.execute("SELECT record FROM gis_tasks WHERE status='queued' AND COALESCE(json_extract(record,'$.execution.location'),'gis-service')!='browser' ORDER BY rowid LIMIT 1").fetchone()
+            row = c.execute("SELECT record FROM gis_tasks WHERE status='queued' AND COALESCE(json_extract(record,'$.execution.location'),'gis-service')!='browser' AND (COALESCE(json_extract(record,'$.request.tool_id'),'')!='python.run' OR json_extract(record,'$.execution.confirmed')=1) ORDER BY rowid LIMIT 1").fetchone()
             if row is None:
                 return None
             task = TaskRecord.model_validate_json(row[0])

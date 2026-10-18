@@ -58,14 +58,23 @@ class TaskRunner:
                     for task_id, (task, token, process, started) in list(active.items()):
                         if process.poll() is not None:
                             self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exited without committing a result")
+                            if task.request.tool_id=='python.run':
+                                from .python_gis import cleanup
+                                cleanup(self.repository.store,task_id)
                             del active[task_id]
                         elif not self.repository.heartbeat(task_id, token):
                             self._terminate(process)
                             self.repository.settle(task.project_id, task_id, token, "cancelled")
+                            if task.request.tool_id=='python.run':
+                                from .python_gis import cleanup
+                                cleanup(self.repository.store,task_id)
                             del active[task_id]
-                        elif time.monotonic() - started > self.timeout:
+                        elif time.monotonic() - started > (min(self.timeout,task.request.input.get('timeout',30)) if task.request.tool_id=='python.run' else self.timeout):
                             self._terminate(process)
                             self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exceeded execution timeout")
+                            if task.request.tool_id=='python.run':
+                                from .python_gis import cleanup
+                                cleanup(self.repository.store,task_id)
                             del active[task_id]
                     self.repository.recover_leases()
                     from .model_builder.runtime import advance_models
@@ -106,7 +115,10 @@ class TaskRunner:
                 finally:
                     try:
                         # Requeue validated computations, never publication side effects.
-                        self.repository.settle(task.project_id, task.id, token, "queued")
+                        self.repository.settle(task.project_id, task.id, token, 'failed' if task.request.tool_id=='python.run' else 'queued', 'Python执行因服务停止而中断；请检查后重新提交。' if task.request.tool_id=='python.run' else None)
+                        if task.request.tool_id=='python.run':
+                            from .python_gis import cleanup
+                            cleanup(self.repository.store,task.id)
                     except sqlite3.Error:
                         # The expired durable lease remains the recovery path.
                         pass

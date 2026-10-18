@@ -20,7 +20,7 @@ def model_catalog(store=None):
     tools, excluded = [], []
     for spec in list_tools(store):
         registration = get_registration(spec.id)
-        if registration.provider == 'postgis' or spec.id == 'qgis.run':
+        if registration.provider == 'postgis' or spec.id in ('qgis.run','python.run','python.env'):
             excluded.append({'id': spec.id, 'reason': 'Import a database snapshot first; dynamic QGIS ports use the dedicated tool window.'})
             continue
         schema = spec.input_schema
@@ -49,7 +49,7 @@ def compile_model(repo, project_id, graph):
             inputs[node.id] = layer.resource.model_dump(mode='json')
         elif node.kind == 'tool':
             reg = get_registration(node.tool_id)
-            if reg is None or reg.provider == 'postgis' or node.tool_id == 'qgis.run':
+            if reg is None or reg.provider == 'postgis' or node.tool_id in ('qgis.run','python.run','python.env'):
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
             require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             from ..browser_tasks import engine_for

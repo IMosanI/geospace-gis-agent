@@ -1,5 +1,5 @@
 export const EXTENSION_DISABLED_MESSAGE = '此组件已停用，请在 DSH 的 Plugins 页面启用。';
-const extensionIds=new Set(['data.catalog','data.online','data.stac','data.postgis','vector.analysis','vector.operations','raster.analysis','insar.analysis','map.cartography','terrain.analysis','spectral.analysis','qgis.processing','map.globe','map.wms','publish.geoserver','workflow.models','workspace.packages','workspace.drawing','assistant.gis']);
+const extensionIds=new Set(['python.gis','data.catalog','data.online','data.stac','data.postgis','vector.analysis','vector.operations','raster.analysis','insar.analysis','map.cartography','terrain.analysis','spectral.analysis','qgis.processing','map.globe','map.wms','publish.geoserver','workflow.models','workspace.packages','workspace.drawing','assistant.gis']);
 
 export function extensionSnapshot(value) {
   return value && Number.isSafeInteger(value.revision) && Array.isArray(value.extensions) && value.extensions.every(item => item && typeof item.id === 'string' && typeof item.enabled === 'boolean') && value.extensions.some(item=>extensionIds.has(item.id)) ? value : null;

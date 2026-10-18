@@ -46,7 +46,7 @@ test('one sync serializes changed native selections before allowing requests and
 test('the bundle exposes eight subsystem rows and assigns each capability once',async()=>{
   const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
   const patch=await readFile(new URL('../cordis.patch.yml',import.meta.url),'utf8');
-  assert.equal(definitions.length,19);
+  assert.equal(definitions.length,20);
   assert.equal(components.length,8);
   const assigned=[...coreCapabilities,...components.flatMap(value=>value.capabilities)];
   assert.deepEqual(assigned.toSorted(),definitions.map(value=>value.id).toSorted());

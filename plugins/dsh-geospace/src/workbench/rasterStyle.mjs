@@ -2,6 +2,7 @@ export const RASTER_PALETTES = Object.freeze([
   {value:"gray",label:"灰度"},
   {value:"viridis",label:"Viridis"},
   {value:"terrain",label:"地形"},
+  {value:"heat",label:"热力"},
   {value:"blue-red",label:"蓝 — 红"},
 ]);
 export function rasterBands(descriptor) {
