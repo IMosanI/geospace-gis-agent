@@ -82,11 +82,21 @@ test('persistent reference errors are scoped to the owning composer and clear on
 test('restored drafts use public span CAS, validate the receiving Session and respect existing composer blocks',async()=>{
  const encoded=JSON.stringify({session_id:'old-session',project_id:'p',type:'layer',id:'l',version:productionVersion}),draft='分析 @GIS('+encoded+') 的缓冲区';
  let block,captured;const changes=[];
- const ctx={sessions:{scope:id=>({bail:(event,value)=>{captured={id,event,value};return true;}})},conversation:{blocks:{storeFor:()=>({getSnapshot:()=>block}),set:(_id,value)=>{block=value;changes.push(value);}}}};
+ const ctx={sessions:{scope:id=>({bail:(subject,event,value)=>{assert.ok(subject);captured={id,event,value};return true;}})},conversation:{blocks:{storeFor:()=>({getSnapshot:()=>block}),set:(_id,value)=>{block=value;changes.push(value);}}}};
  const fetcher=async()=>({ok:true,json:async()=>({references:[ref]})});
  await restoreGisDraftReferences(ctx,'current-session',{draft,draftRev:9,phase:'plain',occurrences:[]},signal(),fetcher);
  assert.equal(captured.event,'slash/input-insert-reference');assert.equal(captured.value.reference.label,'河流');assert.equal(JSON.parse(captured.value.reference.ref).session_id,'current-session');assert.deepEqual(captured.value.span,{start:3,end:3+('@GIS('+encoded+')').length,draftRev:9});assert.equal(changes.length,2);assert.equal(block,undefined);
  const otherBlock={reason:'another plugin'};block=otherBlock;changes.length=0;
  await restoreGisDraftReferences(ctx,'current-session',{draft,draftRev:9,phase:'plain',occurrences:[]},signal(),fetcher);assert.equal(block,otherBlock);assert.equal(changes.length,0);
  captured=undefined;await restoreGisDraftReferences(ctx,'current-session',{draft,draftRev:9,phase:'plain',occurrences:[{source:'geospace',offset:3,ref:JSON.stringify({...JSON.parse(encoded),session_id:'current-session'})}]},signal(),fetcher);assert.equal(captured,undefined);
+});
+
+test('reference restoration dispatches only to the owning real Cordis Session and converts chip coordinates',async()=>{
+ const {Context}=await import('@deepseek-ai/cordis');const root=new Context(),current=root.extend({session:'current'}),other=root.extend({session:'other'});
+ current[Context.filter]=listener=>listener.session==='current';
+ const encoded=JSON.stringify({session_id:'old',project_id:'p',type:'layer',id:'l',version:productionVersion}),prefix='@GIS(existing)',token='@GIS('+encoded+')';
+ const events=[];other.on('slash/input-insert-reference',()=>{events.push('foreign');return true;});current.on('slash/input-insert-reference',value=>{events.push(value);return true;});
+ let block;const ctx={sessions:{scope:()=>current},conversation:{blocks:{storeFor:()=>({getSnapshot:()=>block}),set:(_id,value)=>block=value}}};
+ await restoreGisDraftReferences(ctx,'current',{draft:prefix+' '+token,draftRev:7,phase:'plain',occurrences:[{offset:0,length:prefix.length,source:'another',ref:'other'}]},signal(),async()=>({ok:true,json:async()=>({references:[ref]})}));
+ assert.equal(events.length,1);assert.equal(events[0].span.start,2);assert.equal(events[0].span.end,2+token.length);assert.equal(block,undefined);
 });

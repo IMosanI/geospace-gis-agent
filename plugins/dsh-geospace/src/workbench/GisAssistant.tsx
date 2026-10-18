@@ -1,7 +1,16 @@
 import React,{useEffect,useState} from 'react';
 import type {Project} from './api';
 import {openProjectSession} from '../projectSession.mjs';
-export function EmbeddedChatView({renderSlot}:any){return renderSlot('conversation.session',{view:'chat'});}
+export function EmbeddedChatView({renderSlot,inputActions,actions,bindDraftPersistence,bindDraftMirror,useInput,useStore}:any){
+ // The replacement View owns the same draft binding as the native View.
+ // New DSH persists semantic reference chips; older DSH mirrors plain text.
+ const input=useInput?.((value:any)=>value),stored=useStore?.((value:any)=>value.draft);
+ useEffect(()=>{
+  if(bindDraftPersistence){const dispose=bindDraftPersistence(actions.setDraft);inputActions.persistDraft();return dispose;}
+  if(bindDraftMirror){if(input?.draft===''&&stored)inputActions.setDraft(stored);return bindDraftMirror(actions.setDraft);}
+ },[inputActions]);
+ return <div className="gs-native-chat-view">{renderSlot('conversation.session',{view:'chat'})}</div>;
+}
 function NoWidthControls(){return null;}
 // Called by the DSH renderer in the explicit GIS SessionProvider, never the global current session.
 export function ScopedGisConversation({useSession,useInput,inputActions,renderFactorySlot,sessionId,onOpenFull,onReference,subscribeReferenceError,restoreDraftReferences}:any){

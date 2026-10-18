@@ -86,7 +86,8 @@ export async function restoreGisDraftReferences(ctx,sessionId,input,signal,fetch
    ref.session_id=sessionId; // Pasted references must validate against the receiving Session.
    const item=(catalog.references||[]).find(value=>value.project_id===ref.project_id&&value.type===ref.type&&value.id===ref.id&&value.version===ref.version);
    const encoded=JSON.stringify(ref);
-   const applied=scoped.bail('slash/input-insert-reference',{reference:{source:sourceName,ref:encoded,label:item?.name||'失效的工程引用',appearance:'file',clipboardText:'@GIS('+encoded+')'},span:{start:match.index,end:match.index+match[0].length,draftRev:input.draftRev}});
+   const start=match.index-(input.occurrences||[]).filter(item=>item.offset<match.index).reduce((count,item)=>count+item.length-1,0);
+   const applied=scoped.bail(scoped,'slash/input-insert-reference',{reference:{source:sourceName,ref:encoded,label:item?.name||'失效的工程引用',appearance:'file',clipboardText:'@GIS('+encoded+')'},span:{start,end:start+match[0].length,draftRev:input.draftRev}});
    // One edit advances the revision. The next hook invocation restores the rest.
    if(applied)break;
   }

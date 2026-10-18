@@ -1,0 +1,35 @@
+{
+  "date": "2026-10-18",
+  "desktop_version": "0.2.1-rc.2",
+  "desktop_build": "332895e0f7c9d4dbfb29729f5eb367fa263ff986",
+  "web_version": "0.2.1-rc.2",
+  "plugin_version": "0.1.33",
+  "service_version": "0.17.0",
+  "test_profile": "isolated .state/dsh-web-021",
+  "checks": {
+    "backend_passed": 1453,
+    "backend_skipped": 18,
+    "plugin_passed": 360,
+    "build": true,
+    "web_existing_layers": 3,
+    "native_components": 9,
+    "reference_picker_mouse": true,
+    "reference_picker_keyboard": true,
+    "semantic_draft_reload_two_references": true,
+    "main_component_disable_and_enable": true,
+    "python_report_feature_count": 2,
+    "real_llm_turn": false
+  },
+  "native_linux": {
+    "tasks": {
+      "buffer": "succeeded",
+      "raster": "succeeded",
+      "map": "succeeded",
+      "python-report": "succeeded",
+      "python-vector": "succeeded",
+      "python-raster": "succeeded"
+    },
+    "legacy_ccb_import": true,
+    "restart_preserved": true
+  }
+}

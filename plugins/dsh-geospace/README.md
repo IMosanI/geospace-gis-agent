@@ -2,7 +2,15 @@
 
 一个可安装的组合插件：GIS地图工作台、工程上下文、主Agent工具和受控服务代理。GIS工具由浏览器或独立FastAPI服务执行，工程与持久任务统一保存到GIS服务；插件复用DSH原生Agent循环。
 
-## 0.1.31 跨平台内置GIS核心
+## 0.1.33 DSH 0.2.1-rc.2适配
+
+对应2026-10-17构建的新版Desktop，更新Cordis/Schemastery兼容约束及DSH工具/插槽SDK。工作台内嵌对话适配新版语义草稿持久化，保留GIS引用，修复引用菜单被滚动区域裁切；旧草稿引用恢复按会话过滤事件并转换已有引用的坐标。仍支持DSH 0.2.0-rc.2的普通文本草稿绑定。安装前完全退出DSH及托盘，安装后重新打开。
+
+本包承接G1：工程菜单支持旧CCB version=1 JSON，恢复视角、图层顺序/可见性/样式，缺失矢量/栅格通过原文件重绑定，WMS定义先断开后重连。旧JSON不含原始数据，不会直接读取其中的任意旧路径。分析菜单新增Python GIS环境、脚本、输入顺序、日志及人工确认。报告/GeoJSON/GeoTIFF成果可继续在工程中使用；当前用户权限下的独立任务进程不是OS沙箱，不提供在线pip安装。最多8个输入/128MiB、120秒、32MiB空间输出。Python归分析与制图子系统，仍是主组件+8个粗粒度子系统。
+
+具体Web、运行包与版本验证见docs/阶段G2-DSH新版适配.md；主模型仍使用用户DSH配置。更新包不改写Desktop配置或默认模型。
+
+## 0.1.31 跨平台内置GIS核心（历史记录）
 
 同一版本按win32-x64、linux-x64、linux-arm64、darwin-x64、darwin-arm64分别发布tgz；只安装与DSH宿主操作系统和CPU一致的包。Linux要求glibc 2.28+（不支持Alpine/musl），macOS要求15+。Web使用服务器所在平台的运行包，浏览器设备无需安装Python；macOS两架构分别提供Intel和Apple Silicon原生依赖。用户端不执行pip，不借用开发环境或用户site-packages。QGIS、PostGIS、GeoServer继续是可选外部引擎。
 
@@ -30,8 +38,8 @@
 
 ## 固定验证版本
 
-- DSH：@deepseek-ai/dsh 0.2.0-rc.2（已实际安装和启动）
-- Cordis 4.0.4、Schemastery 3.18.4、dsh-tools 0.2.0-rc.2
+- DSH：0.2.1-rc.2（当前用户Desktop对应版本）；保留0.2.0-rc.2兼容分支。
+- 当前SDK：Cordis 4.0.5、Schemastery 3.18.5、dsh-tools/ui-slots 0.2.1-rc.2；Cordis/Schemastery允许同minor补丁，DSH工具限定两个已核对版本。
 - Node.js 24；共享宿主React；OpenLayers 10.11.0 + Proj4 2.20.9（二维EPSG）+ MapLibre GL 6.11.2（三维地球）
 - GIS服务：Python 3.12及仓库backend/requirements-dev.txt
 

@@ -34,6 +34,20 @@ test('native factory uses embedded variant and actual scoped identity; full view
  const v=await domHarness();t.after(()=>v.cleanup());let input,options,open=[];const snapshot={running:true,removed:false};
  const props={sessionId:'gis-session',useSession:select=>select(snapshot),onOpenFull:id=>open.push(id),renderFactorySlot:(name,values,opts)=>{assert.equal(name,'conversation.content');input=values;options=opts;return React.createElement('div',{'data-native-factory':name},'native');}};
  await v.render(React.createElement(Scoped,props));assert.deepEqual(input,{variant:'embedded',phase:'active',hero:false});assert.match(v.container.textContent,/处理中/);assert.deepEqual(open,[]);
- let selected;options.slots.views({renderSlot:(name,owner)=>{selected=[name,owner];return null;}});assert.deepEqual(selected,['conversation.session',{view:'chat'}]);assert.equal(options.slots.widthControls(),null);
- await act(async()=>v.container.querySelector('button').click());assert.deepEqual(open,['gis-session']);
+ let selected;await v.render(React.createElement(options.slots.views,{renderSlot:(name,owner)=>{selected=[name,owner];return null;}}));assert.deepEqual(selected,['conversation.session',{view:'chat'}]);assert.equal(options.slots.widthControls(),null);
+ await v.render(React.createElement(Scoped,props));await act(async()=>v.container.querySelector('button').click());assert.deepEqual(open,['gis-session']);
+});
+
+test('embedded View persists the DSH 0.2.1 semantic draft and releases the binding',async t=>{
+ const Embedded=await compileComponent(entry,'EmbeddedChatView'),v=await domHarness();t.after(()=>v.cleanup());
+ const draft={text:'@GIS(ref)',references:[{offset:0,length:9,source:'geospace',ref:'ref',clipboardText:'@GIS(ref)',label:'学校'}]},saved=[];let writer,disposed=0;
+ const props={renderSlot:()=>null,actions:{setDraft:value=>saved.push(value)},inputActions:{persistDraft:()=>writer(draft)},bindDraftPersistence:write=>{writer=write;return()=>disposed++;}};
+ await v.render(React.createElement(Embedded,props));assert.deepEqual(saved,[draft]);assert.equal(saved[0],draft);
+ await v.render(React.createElement(Embedded,{...props}));assert.equal(saved.length,1);
+ await v.render(null);assert.equal(disposed,1);
+});
+test('embedded View still restores and mirrors the older DSH plain draft',async t=>{
+ const Embedded=await compileComponent(entry,'EmbeddedChatView'),v=await domHarness();t.after(()=>v.cleanup());let writer,disposed=0;const restored=[],saved=[];
+ await v.render(React.createElement(Embedded,{renderSlot:()=>null,useInput:select=>select({draft:''}),useStore:select=>select({draft:'旧工程草稿'}),actions:{setDraft:value=>saved.push(value)},inputActions:{setDraft:value=>restored.push(value)},bindDraftMirror:write=>{writer=write;return()=>disposed++;}}));
+ assert.deepEqual(restored,['旧工程草稿']);writer('新文本');assert.deepEqual(saved,['新文本']);await v.render(null);assert.equal(disposed,1);
 });
