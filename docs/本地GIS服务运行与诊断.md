@@ -1,10 +1,20 @@
 # 本地 GIS 服务运行与诊断
 
-适用于GIS服务0.16.0＋DSH插件0.1.31。Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon完整包均包含CPython、固定GIS依赖和后端代码，由插件管理生命周期。下面WSL章节保留给已有开发部署和旧工程导出，不是完整包的必需安装步骤。
+适用于GIS服务0.17.0＋DSH插件0.1.33。Windows x64、Linux x64/ARM64、macOS Intel/Apple Silicon完整包均包含CPython、固定GIS依赖和后端代码，由插件管理生命周期。下面WSL章节保留给已有开发部署和旧工程导出，不是完整包的必需安装步骤。
+
+## 当前开发机：Desktop 已切换插件内置服务（2026-10-20）
+
+本机DSH Desktop已安装0.1.33，但旧配置仍有backendUrl=http://127.0.0.1:18768。auto模式按约定继续使用此地址；原WSL服务未运行，因此重新打开宿主仍显示未连接。完整包安装成功不代表既有外接配置已迁移。
+
+本次先备份Desktop配置，将原SQLite以在线备份接口复制到E:/geospace/gis-data，并复制校验托管栅格与上传目录；14个工程ID一致，数据库完整性及文件摘要检查通过，原目录保留。然后在主组件配置新增serviceMode=bundled和dataDirectory=E:/geospace/gis-data。既有backendUrl保留，但bundled模式忽略它；Agent的workspaceRoot保持原值。配置备份和私有迁移记录保存在用户.dsh目录，不进仓库。
+
+DSH已自动重载并从插件内启动Windows Python，实际GIS版本0.17.0、ready=true、工程列表14项。Desktop实操观察到右上角“GIS 服务在线”，原工程的3个图层与栅格地图正常显示。本机现在无需运行下面历史WSL启动入口，也无需重装插件或再重启DSH。
+
+内置服务由宿主分配回环端口，重启后可能改变；不要把本次临时端口固化到backendUrl。需要查看当前模式、地址和数据目录时，使用“工程 → GIS服务检查”。同类旧外接部署切换前，应先备份并迁移完整工程数据；本次人工迁移不是插件自动迁移功能。详见[阶段G3记录](阶段G3-Desktop内置服务切换.md)。
 
 ## 选择宿主平台并自动运行
 
-通过DSH插件页安装geospace-dsh-gis-0.1.31-平台.tgz，完全退出宿主（包括托盘）后重开。平台取win32-x64、linux-x64、linux-arm64、darwin-x64或darwin-arm64。Web按DSH服务器的平台选择，浏览器所在手机/电脑不需要安装运行包。Linux要求glibc 2.28+，不支持Alpine/musl；macOS要求15+，Intel/Apple Silicon分别安装原生架构包。错平台由安装元数据与运行清单检查拒绝，旧系统会显示原因。
+通过DSH插件页安装geospace-dsh-gis-0.1.33-平台.tgz，完全退出宿主（包括托盘）后重开。平台取win32-x64、linux-x64、linux-arm64、darwin-x64或darwin-arm64。Web按DSH服务器的平台选择，浏览器所在手机/电脑不需要安装运行包。Linux要求glibc 2.28+，不支持Alpine/musl；macOS要求15+，Intel/Apple Silicon分别安装原生架构包。错平台由安装元数据与运行清单检查拒绝，旧系统会显示原因。
 
 新配置自动启动内置核心；已有backendUrl继续原服务。切换时，在主组件配置把serviceMode设为bundled；GEOSPACE_BACKEND_URL显式环境覆盖仍优先，若设置了该变量需按实际用途调整。工作台会等待启动完成，状态显示“插件内置 · 自动管理”，不需要手工启动Python或WSL。用户端不运行pip或在线安装GIS依赖。
 
@@ -16,11 +26,11 @@ QGIS、PostGIS和GeoServer为可选独立引擎/服务；浏览器和内置GIS�
 
 ## 原开发机外接模式（历史部署）
 
-本轮已恢复 http://127.0.0.1:18768，保留原来的14个工程及资源目录。更新后，在“工程 → GIS 服务检查”查看实际加载的插件/服务版本、地址、环境与错误。新版插件需要完全退出DSH，包括托盘，再打开。
+以下为切换内置服务前的外接部署记录。当时恢复 http://127.0.0.1:18768，保留原来的14个工程及资源目录。更新后，在“工程 → GIS 服务检查”查看实际加载的插件/服务版本、地址、环境与错误。新版插件需要完全退出DSH，包括托盘，再打开。
 
-GIS服务与DSH插件是两个进程/交付物：只安装tgz不会安装Python/QGIS。当前宿主地址仍使用原配置，不修改默认模型、密钥或DSH配置；若显示8768而实际服务为18768，应在DSH既有插件配置中核对backendUrl，或用GEOSPACE_BACKEND_URL显式覆盖该宿主进程。地址仅允许本机回环HTTP；当前版本不是远端多用户部署。
+旧薄插件包依赖独立Python服务；0.1.30起完整运行包已包含Python/GIS核心，由宿主管理独立进程。外接模式仍需单独维护服务版本，若配置地址与实际监听端口不同，应在DSH插件配置中核对backendUrl或GEOSPACE_BACKEND_URL。地址仅允许本机回环HTTP；当前版本不是远端多用户部署。
 
-## Windows Desktop 双击启动（当前开发机）
+## Windows Desktop 双击启动（历史外接模式）
 
 双击 `E:\geospace\启动GIS服务.cmd`，等待数秒，在工作台点“重新连接”，无需重装插件或重新启动DSH。该文件对应仓库的 `scripts/start_desktop_gis.cmd`，显式调用Ubuntu里的 `scripts/gis_service_wsl.sh`，沿用18768端口、原来的 `.state/c1-api-evidence` 工程目录及本机QGIS路径。
 

@@ -1,0 +1,47 @@
+{
+  "date": "2026-10-20",
+  "scope": "actual Windows DSH Desktop",
+  "desktop_version": "0.2.1-rc.2",
+  "plugin_version": "0.1.33",
+  "service_version": "0.17.0",
+  "root_cause": "Legacy backendUrl kept auto mode on a stopped WSL service.",
+  "fix": {
+    "serviceMode": "bundled",
+    "dataDirectory": "E:/geospace/gis-data",
+    "configuration_backup_created": true,
+    "configuration_lines_added": [
+      1516,
+      1517
+    ],
+    "old_backend_url_retained": true,
+    "agent_workspace_root_unchanged": true,
+    "package_reinstall": false,
+    "host_manual_restart": false,
+    "host_configuration_hot_reload": true
+  },
+  "migration": {
+    "sqlite_backup_api": true,
+    "sqlite_integrity_check": "ok",
+    "project_ids_match": true,
+    "projects_preserved": 14,
+    "managed_files_copied": 1,
+    "managed_file_sha256_match": true,
+    "source_data_retained": true
+  },
+  "checks": {
+    "api_ready": true,
+    "api_projects_count": 14,
+    "service_os": "Windows",
+    "service_python": "3.14.4",
+    "python_from_installed_runtime": true,
+    "parent_process_is_dsh_host": true,
+    "storage": "ok",
+    "python_gis_dependencies": "ok",
+    "desktop_ui_observed_with": "computer-use @oai/sky",
+    "desktop_ui_status": "GIS 服务在线",
+    "existing_project_layers": 3,
+    "map_raster_visible": true,
+    "existing_assistant_conversation_visible": true
+  },
+  "validation_boundary": "Deployment repair; no new GIS algorithm, real model execution, or optional QGIS-engine validation."
+}
