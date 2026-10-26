@@ -32,7 +32,7 @@ function packagePath(root,value){
   return resolve(root,value);
 }
 
-export async function createManagedRuntime({dataDirectory,runtimeRoot=fileURLToPath(new URL('./runtime/'+process.platform+'-'+process.arch+'/',import.meta.url)),startupTimeout=45000}={}){
+export async function createManagedRuntime({dataDirectory,qgisExecutable,runtimeRoot=fileURLToPath(new URL('./runtime/'+process.platform+'-'+process.arch+'/',import.meta.url)),startupTimeout=45000}={}){
   const directory=resolve(dataDirectory),logPath=join(directory,'.service','bundled.log');
   let manifest,problem;
   try{
@@ -66,6 +66,7 @@ export async function createManagedRuntime({dataDirectory,runtimeRoot=fileURLToP
         await mkdir(join(directory,'.service'),{recursive:true});
         const log=await open(logPath,'a');
         const env={...process.env,GEOSPACE_STATE_DIR:directory,GEOSPACE_SERVICE_INSTANCE_ID:instance,PYTHONDONTWRITEBYTECODE:'1',PYTHONNOUSERSITE:'1'};
+        if(qgisExecutable)env.GEOSPACE_QGIS_EXECUTABLE=qgisExecutable;
         for(const key of ['PYTHONHOME','PYTHONPATH','GDAL_DATA','GDAL_DRIVER_PATH','PROJ_LIB','PROJ_DATA'])delete env[key];
         try{child=spawn(packagePath(runtimeRoot,manifest.python),['-X','utf8','-B','-s','-m','app.managed_service','--port',String(port),'--state-dir',directory,'--instance',instance],{cwd:packagePath(runtimeRoot,manifest.backend),env,windowsHide:true,stdio:['pipe','ignore',log.fd]});}finally{await log.close();}
         let spawnError;

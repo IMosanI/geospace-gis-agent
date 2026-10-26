@@ -17,7 +17,7 @@ from http.server import HTTPServer,BaseHTTPRequestHandler
 p=argparse.ArgumentParser();p.add_argument('--port',type=int);p.add_argument('--state-dir');p.add_argument('--instance');a=p.parse_args()
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
-  self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'service':'geospace-gis','ready':True,'runtime':{'pid':os.getpid(),'instance_id':a.instance}}).encode())
+  self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'service':'geospace-gis','ready':True,'runtime':{'pid':os.getpid(),'instance_id':a.instance,'qgis_executable':os.environ.get('GEOSPACE_QGIS_EXECUTABLE')}}).encode())
  def log_message(self,*args):pass
 s=HTTPServer(('127.0.0.1',a.port),Handler)
 def lifetime():
@@ -30,9 +30,10 @@ test('managed runtime starts once, stops its owned child, and can restart on the
  await mkdir(join(root,'backend/app'),{recursive:true});await writeFile(join(root,'backend/app/managed_service.py'),fixture);
  await symlink('/usr/bin/python3',join(root,'python'));
  await writeFile(join(root,'manifest.json'),JSON.stringify({format:1,platform:process.platform+'-'+process.arch,python:'python',backend:'backend'}));
- const runtime=await createManagedRuntime({runtimeRoot:root,dataDirectory:join(root,'data'),startupTimeout:5000});t.after(()=>runtime.stop());
+ const runtime=await createManagedRuntime({runtimeRoot:root,dataDirectory:join(root,'data'),qgisExecutable:'/test/QGIS with spaces/bin/qgis_process',startupTimeout:5000});t.after(()=>runtime.stop());
  await Promise.all([runtime.start(),runtime.start(),runtime.ready()]);assert.equal(runtime.info().state,'ready');
  const first=await (await fetch(runtime.origin+'/v1/system/status')).json();
+ assert.equal(first.runtime.qgis_executable,'/test/QGIS with spaces/bin/qgis_process');
  await runtime.stop();assert.equal(runtime.info().state,'stopped');await assert.rejects(fetch(runtime.origin));
  await runtime.start();const next=await (await fetch(runtime.origin+'/v1/system/status')).json();
  assert.notEqual(first.runtime.pid,next.runtime.pid);assert.equal(runtime.info().data_directory,join(root,'data'));

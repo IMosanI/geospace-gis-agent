@@ -223,3 +223,10 @@ WASM二进制随插件打包，首次使用通过DSH已认证连接加载约24 M
 工程菜单可保存和打开自包含.geospace.zip，携带当前矢量/原始TIFF、分析成果快照、图层顺序/名称/显隐/样式及二维三维视图。打开时创建新工程，保留CRS、波段、NoData、标定和单位，支持同请求重试去重。数据在浏览器和Host间直接流式传输，不将大文件整体转base64；最多100图层/100资源，包及展开总量2GiB，单TIFF1GiB。
 
 需要GIS服务0.11.0，较旧服务的工程包菜单保持不可用。工程包不包含DSH会话、任务/模型历史和连接密码，在线/数据库数据只携带已导入的快照。缺源重绑定、旧CCB工程和WMS仍是后续增量；本包不代表47项全部迁移完成。安装更新后完全退出DSH再打开。
+
+
+## 0.1.34：本机 QGIS 路径
+
+内置 GIS 核心不包含完整 QGIS。需要 QGIS 算法时，在主组件配置中设置 qgisExecutable 为宿主的 qgis_process 或官方启动脚本绝对路径。例如本机 Windows 为 E:/QGIS/bin/qgis_process-qgis.bat；Linux 为其实际 qgis_process 路径。配置传入内置服务；外接服务仍由其管理员设置 GEOSPACE_QGIS_EXECUTABLE。WSL 访问 Windows 安装时使用 /mnt/e/QGIS/bin/qgis_process-qgis.bat。
+
+工具目录加载成功不等于全部算法输入输出均已支持；以具体算法的执行参数说明为准。路径变更后重新加载插件，使内置服务使用新配置。本批未更改用户 Desktop 配置。

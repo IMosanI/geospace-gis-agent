@@ -88,3 +88,10 @@ PostGIS密码只在服务内存中，重启后需要在工程数据库窗口重�
 
 
 2026-10-15 B2.1：原18768已升级GIS0.11.0，14工程ID保留；工程包需插件0.1.24与project_packages能力。仍可使用双击启动入口，不需要改DSH默认模型或密钥。新功能与边界见阶段B2-工程图层快照包。
+
+
+## 0.1.34：本机 QGIS 路径
+
+内置 GIS 核心不包含完整 QGIS。需要 QGIS 算法时，在主组件配置中设置 qgisExecutable 为宿主的 qgis_process 或官方启动脚本绝对路径。例如本机 Windows 为 E:/QGIS/bin/qgis_process-qgis.bat；Linux 为其实际 qgis_process 路径。配置传入内置服务；外接服务仍由其管理员设置 GEOSPACE_QGIS_EXECUTABLE。WSL 访问 Windows 安装时使用 /mnt/e/QGIS/bin/qgis_process-qgis.bat。
+
+工具目录加载成功不等于全部算法输入输出均已支持；以具体算法的执行参数说明为准。路径变更后重新加载插件，使内置服务使用新配置。本批未更改用户 Desktop 配置。
