@@ -6,6 +6,8 @@ const wasm=await readFile(new URL('../node_modules/geolibre-wasm/geolibre-cli.wa
 if(wasm.length!==engine.asset.bytes||createHash('sha256').update(wasm).digest('hex')!==engine.asset.sha256)throw new Error('WASM dependency does not match pinned contract');
 await mkdir(new URL('../dist/engines',import.meta.url),{recursive:true});
 await copyFile(new URL('../node_modules/geolibre-wasm/geolibre-cli.wasm',import.meta.url),new URL('../dist/engines/'+engine.asset.file,import.meta.url));
+await mkdir(new URL('../dist/skills/geoagent',import.meta.url),{recursive:true});
+await copyFile(new URL('../src/skills/geoagent/SKILL.md',import.meta.url),new URL('../dist/skills/geoagent/SKILL.md',import.meta.url));
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 await mkdir(new URL('../dist', import.meta.url), { recursive: true });
 await build({ entryPoints: ['src/host.mjs'], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: 'dist/host.js', packages: 'external' });

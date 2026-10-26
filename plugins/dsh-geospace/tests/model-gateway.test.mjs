@@ -18,7 +18,7 @@ test('GIS agent author saves validated review drafts without running a model',as
  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});const calls=[];
  globalThis.fetch=async(url,request)=>{calls.push({url,method:request.method,body:JSON.parse(request.body)});return {status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>url.endsWith('/validate')?{valid:true,issues:[]}:{id:'m',revision:1,graph:{version:1,name:'Draft',nodes:[],edges:[]}}};};
  const result=await tool.execute({project_id:'p',action:'save',graph:{version:1,name:'Draft',nodes:[],edges:[]}},{signal:new AbortController().signal});
- assert.equal(result.review_required,true);assert.equal(calls.length,2);assert.ok(calls.every(c=>!c.url.includes('model-runs')));
+ assert.equal(result.review_required,true);assert.equal(calls.length,2);assert.ok(calls[0].url.endsWith('/validate'));assert.ok(calls.every(c=>!c.url.includes('model-runs')));
  await assert.rejects(()=>tool.execute({project_id:'p',action:'save',model_id:'m',graph:{}},{signal:new AbortController().signal}),/revision/);
  await assert.rejects(()=>tool.execute({project_id:'p',action:'run',graph:{}},{signal:new AbortController().signal}),/action.*must be one of/);
  assert.equal(calls.length,2);
@@ -28,4 +28,17 @@ test('Python export compiles model names as data and includes no credentials',()
  const source=pythonModelScript(graph,'p');
  const result=spawnSync('python3',['-c','import sys; compile(sys.stdin.read(), "model.py", "exec")'],{input:source,encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);assert.ok(source.includes('/models/validate'));assert.ok(source.includes('ProxyHandler({})'));assert.ok(!source.includes('apikey_'));
+});
+
+test('invalid AI model never writes or overwrites a saved draft',async t=>{
+ const tools=[],ctx={on(){},tools:{register:tool=>tools.push(tool)},connection:{fetch:{register(){}}},systemPrompt:{context(){},section(){}},sessionController:{}};
+ apply(ctx,{backendUrl:'http://127.0.0.1:8768'});
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});const calls=[];
+ globalThis.fetch=async(url,request)=>{calls.push(url);assert.ok(url.endsWith('/validate'));return {status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>({valid:false,issues:[{message:'Missing input layer'}]})};};
+ const tool=tools.find(t=>t.name==='gis_model');
+ for(const update of [{},{model_id:'existing',revision:2}]){
+  const result=await tool.execute({project_id:'p',action:'save',graph:{version:1,name:'Invalid',nodes:[],edges:[]},...update},{signal:new AbortController().signal});
+  assert.equal(result.saved,false);assert.equal(result.validation.valid,false);assert.equal(result.model,undefined);
+ }
+ assert.equal(calls.length,2);
 });

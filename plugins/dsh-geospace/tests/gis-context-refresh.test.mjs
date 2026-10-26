@@ -44,3 +44,10 @@ test('friendly chat labels preserve verified metadata in only the bound model co
  f.setRevision(2);await f.handlers['system-prompt/assemble'](assembly,{scope},async()=>assembly);
  const invalid=JSON.parse(assembly.contexts[0].text).conversation_references[0];assert.equal(invalid.status,'removed_or_changed');assert.equal(invalid.reference,undefined);
 });
+
+test('analysis skill is supplied to the bound GIS session only',async t=>{
+ const f=await fixture(t);const skill=f.contexts.find(c=>c.name==='geospace:analysis-skill');
+ assert.ok(skill);assert.equal(skill.text({}), '');assert.equal(skill.text({scope:f.agents.other}), '');
+ await f.bind();const content=skill.text({scope:f.agents.session});assert.ok(content.length>0);
+ assert.equal(skill.text({scope:f.agents.other}), '');
+});

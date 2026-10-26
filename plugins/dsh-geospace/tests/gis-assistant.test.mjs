@@ -51,3 +51,14 @@ test('embedded View still restores and mirrors the older DSH plain draft',async 
  await v.render(React.createElement(Embedded,{renderSlot:()=>null,useInput:select=>select({draft:''}),useStore:select=>select({draft:'旧工程草稿'}),actions:{setDraft:value=>saved.push(value)},inputActions:{setDraft:value=>restored.push(value)},bindDraftMirror:write=>{writer=write;return()=>disposed++;}}));
  assert.deepEqual(restored,['旧工程草稿']);writer('新文本');assert.deepEqual(saved,['新文本']);await v.render(null);assert.equal(disposed,1);
 });
+
+test('model request creates a draft without sending or replacing existing input',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const written=[];
+ const state={draft:''},session={running:false,removed:false};
+ const props={sessionId:'s',useSession:select=>select(session),useInput:select=>select(state),inputActions:{setDraft:text=>written.push(text)},onReference(){},renderFactorySlot:()=>null};
+ await v.render(React.createElement(Scoped,props));
+ const button=()=>[...v.container.querySelectorAll('button')].find(b=>b.textContent==='生成分析模型');
+ await act(async()=>button().click());assert.equal(written.length,1);assert.ok(written[0].length>0);
+ state.draft='User draft';await v.render(React.createElement(Scoped,props));assert.equal(button().disabled,true);await act(async()=>button().click());assert.equal(written.length,1);
+ state.draft='';session.running=true;await v.render(React.createElement(Scoped,props));assert.equal(button().disabled,true);
+});
