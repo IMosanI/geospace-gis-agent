@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {defineTool} from '@deepseek-ai/dsh-tools';
 import {randomUUID} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {resolve,join} from 'node:path';
 import {probeService} from './service-status.mjs';
@@ -111,7 +111,7 @@ export function registerAssistant(ctx,config,api){
     {project_id:project,action:{type:'string',enum:['catalog','list','read','validate','save'],required:true},model_id:text('Existing model ID for read or explicit update.',false),revision:{type:'number',description:'Current model revision required for update.'},graph:{type:'object',additionalProperties:true,description:'Portable version 1 graph with name, nodes and edges. Required for validate/save.'}},
     async(a,signal)=>{
       const root='/v1/projects/'+a.project_id;
-      if(a.action==='catalog')return api.data({path:'/v1/model-tools'},signal);
+      if(a.action==='catalog')return {...await api.data({path:'/v1/model-tools'},signal),graph_format:{version:1,node_discriminator:'kind',nodes:{input:{required:['id','kind','layer_id'],kind:'input',layer_id:'Bind an existing layer_id in this project'},tool:{required:['id','kind','tool_id','parameters'],kind:'tool',parameters:'Scalars only; connected resource inputs come from edges'},output:{required:['id','kind','label'],kind:'output',label:'Final published result name'}},edges:{required:['id','source','target','target_port'],target_port:'Use the exact tool catalog port name. Output nodes also require target_port=source.'},note:'Use kind, never type, on every node. All edges, including edges into output nodes, require target_port.'}};
       if(a.action==='list')return api.data({path:root+'/models'},signal);
       if(a.action==='read'){if(!a.model_id)throw new Error('model_id is required');return api.data({path:root+'/models/'+a.model_id},signal);}
       if(!a.graph)throw new Error('graph is required');
@@ -123,7 +123,7 @@ export function registerAssistant(ctx,config,api){
       const model=await api.data({method:a.model_id?'PATCH':'POST',path:root+'/models'+(a.model_id?'/'+a.model_id:''),body:{graph:a.graph,...(a.model_id?{revision:a.revision}:{})}},signal);
       return {model,validation,review_required:true,next_step:'Open GIS workbench > Analysis > Model Builder, load this saved model and review before Run.'};
     });
-  tool('gis_run', 'Submit a validated GIS task. Use verified current context and tool schema, fetching missing or stale information only; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Ask for missing semantics. Jev is not required. Python.run submits a review-required script task; tell the user to open Analysis > Python GIS, inspect the code/inputs and confirm execution. Never claim a queued script executed. Code uses inputs (ordered file paths), input_metadata and output_path; GeoJSON is EPSG:4326. No package installation; inspect python.env for available libraries.',
+  tool('gis_run', 'Submit a validated GIS task. Use verified current context and tool schema, fetching missing or stale information only; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Reuse the returned output_resource {kind,id} as downstream tool input; a nested raster.id or output_layer_id is not that artifact reference. Ask for missing semantics. Jev is not required. Python.run submits a review-required script task; tell the user to open Analysis > Python GIS, inspect the code/inputs and confirm execution. Never claim a queued script executed. Code uses inputs (ordered file paths), input_metadata and output_path; GeoJSON is EPSG:4326. No package installation; inspect python.env for available libraries.',
     { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching the inspected tool schema.' }, implementation_id: text('Optional registered implementation from gis_tools; omit for the registered default provider.', false), output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false) },
     async (a, signal) => {
       const task = await api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/tasks', body: { request_key: a.request_key || randomUUID(), tool_id: a.tool_id, input: a.input, ...(a.implementation_id ? { implementation_id: a.implementation_id } : {}), ...(a.output_name ? { output_name: a.output_name } : {}) } }, signal);
@@ -139,13 +139,25 @@ export function registerAssistant(ctx,config,api){
       const p = await api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/layers', body: { name: a.name, resource: { kind: 'dataset', id: dataset.id, version: dataset.version } } }, signal);
       return { project_id: p.id, layer: p.layers.at(-1), descriptor: dataset };
     });
-  tool('gis_result', 'Read the verified result summary of a project task. Geometry is summarized, not replaced by model-generated features.',
-    { project_id: project, task_id: text('Task ID.') }, async (a, signal) => {
+  tool('gis_result', 'Read the verified result summary of a project task. Geometry is summarized. For an existing MapLayout set save_map=true to download the registered map directly into this GIS project workspace and return its file_path for read_image/present. Use this instead of searching the filesystem or guessing service URLs. Never use shell commands to locate GIS artifacts.',
+    { project_id: project, task_id: text('Task ID.'), save_map:{type:'boolean',description:'Save a completed MapLayout file to the bound GIS workspace; no arbitrary URL or path.'} }, async (a, signal) => {
       const task = await api.data({ path: '/v1/projects/' + a.project_id + '/tasks/' + a.task_id }, signal);
       if (!task.artifact_id) return { task };
       const artifact = await api.data({ path: '/v1/artifacts/' + task.artifact_id }, signal);
+      let exported_map;
+      if(a.save_map){
+        if(task.status!=='succeeded'||artifact.type!=='MapLayout'||!['png','svg','pdf','jpg'].includes(artifact.format))throw new Error('Only a completed MapLayout can be saved as a map file');
+        const path='/v1/artifacts/'+task.artifact_id+'/assets/map.'+artifact.format;
+        const file=await api.reply({path},signal);
+        if(file.status>=400||file.encoding!=='base64')throw new Error('Map file download failed');
+        const bytes=Buffer.from(file.data,'base64');if(!bytes.length)throw new Error('Map file is empty');
+        const directory=resolve(config.workspaceRoot||join(homedir(),'.geospace','workspaces'),a.project_id,'gis-results');
+        await mkdir(directory,{recursive:true});const file_path=join(directory,a.task_id+'.'+artifact.format);
+        await writeFile(file_path,bytes);
+        exported_map={file_path,bytes:bytes.length,media_type:file.media_type,note:'Use this returned path with read_image or present; no filesystem search is needed.'};
+      }
       const { features, geometry, ...rest } = artifact;
-      return { task, artifact: { ...rest, ...(features ? { feature_count: features.length, property_sample: features.slice(0, 5).map(f => f.properties) } : {}), ...(geometry ? { geometry_type: geometry.type } : {}) } };
+      return { task, ...(exported_map?{exported_map}:{}), artifact: { ...rest, ...(features ? { feature_count: features.length, property_sample: features.slice(0, 5).map(f => f.properties) } : {}), ...(geometry ? { geometry_type: geometry.type } : {}) }, ...(task.output_layer_id?{output_resource:{kind:'artifact',id:task.artifact_id},presentation:{output_layer_id:task.output_layer_id,empty_vector:Array.isArray(features)&&features.length===0,location:'GIS工作台 → GIS助手 → GIS任务与成果',action:Array.isArray(features)&&features.length===0?'查看空结果说明':'查看结果',effect:'非空成果会恢复显示、置顶并定位；空要素结果仅显示说明。',visual_verification:'not_performed_by_tool',note:'Do not infer current screen visibility, layer ordering or right-click menus from this tool response.'}}:{}) };
     });
 }
 
@@ -154,7 +166,7 @@ async function waitTask(api, projectId, taskId, signal, seconds) {
   for (;;) {
     const task = await api.data({ path: '/v1/projects/' + projectId + '/tasks/' + taskId }, signal);
     if(task.status==='queued'&&task.execution?.location==='browser')return {...task,workbench_action_required:true,next_step:'Open GIS workbench and confirm browser execution in the task queue.'};
-    if (!['queued', 'running', 'cancelling'].includes(task.status) || Date.now() >= end) return task;
+    if (!['queued', 'running', 'cancelling'].includes(task.status) || Date.now() >= end) return task.status==='succeeded'&&task.output_layer_id&&task.artifact_id?{...task,output_resource:{kind:'artifact',id:task.artifact_id}}:task;
     await new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(signal.reason || new Error('observation cancelled'));
       const timer = setTimeout(done, 300);

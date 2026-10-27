@@ -42,3 +42,11 @@ test('invalid AI model never writes or overwrites a saved draft',async t=>{
  }
  assert.equal(calls.length,2);
 });
+
+test('AI model catalog explains node discriminator and required final output port',async t=>{
+ const tools=[],ctx={on(){},tools:{register:tool=>tools.push(tool)},connection:{fetch:{register(){}}},systemPrompt:{context(){},section(){}},sessionController:{}};
+ apply(ctx,{backendUrl:'http://127.0.0.1:8768'});const old=globalThis.fetch;t.after(()=>{globalThis.fetch=old;});
+ globalThis.fetch=async()=>({status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>({tools:[{id:'vector.buffer'}]})});
+ const catalog=await tools.find(tool=>tool.name==='gis_model').execute({project_id:'p',action:'catalog'},{signal:new AbortController().signal});
+ assert.equal(catalog.tools[0].id,'vector.buffer');assert.equal(catalog.graph_format.node_discriminator,'kind');assert.ok(catalog.graph_format.edges.required.includes('target_port'));assert.ok(catalog.graph_format.edges.target_port.includes('target_port=source'));
+});
