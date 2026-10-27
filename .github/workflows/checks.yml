@@ -60,6 +60,10 @@ jobs:
       - run: npm run build
 
   dsh-plugin:
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3']
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -76,6 +80,8 @@ jobs:
           cache: npm
           cache-dependency-path: plugins/dsh-geospace/package-lock.json
       - run: npm ci
+      - name: Install exact DSH contracts
+        run: npm install --no-save --package-lock=false @deepseek-ai/dsh-tools@${{ matrix.dsh }} @deepseek-ai/dsh-client-ui-slots@${{ matrix.dsh }}
       - run: npm test
       - run: npm run build
 

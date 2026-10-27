@@ -1,0 +1,56 @@
+{
+  "date": "2026-10-27",
+  "desktop_version": "0.2.1-rc.3",
+  "desktop_build": "be72761",
+  "plugin_version": "0.1.36",
+  "service_version": "0.17.1",
+  "contracts": [
+    {
+      "package": "dsh-tools",
+      "file": "lib/index.js",
+      "identical_to_rc2": true
+    },
+    {
+      "package": "dsh-api-session-controller",
+      "file": "lib/client.js",
+      "identical_to_rc2": true
+    },
+    {
+      "package": "dsh-client-ui-reference",
+      "file": "lib/client.js",
+      "identical_to_rc2": true
+    },
+    {
+      "package": "dsh-client-ui-session",
+      "file": "lib/client.js",
+      "identical_to_rc2": true
+    }
+  ],
+  "tests": [
+    {
+      "dsh": "0.2.0-rc.2",
+      "passed": 367
+    },
+    {
+      "dsh": "0.2.1-rc.2",
+      "passed": 367
+    },
+    {
+      "dsh": "0.2.1-rc.3",
+      "passed": 367
+    }
+  ],
+  "web": {
+    "version": "0.2.1-rc.3",
+    "isolated_profile": true,
+    "bundled_service_online": true,
+    "existing_project_layers": 3,
+    "embedded_session": true,
+    "reference_picker": true,
+    "draft_reference_restored": true,
+    "globe_locate": true,
+    "main_component_restart": true,
+    "real_llm_tested": false
+  },
+  "desktop_config_modified": false
+}
