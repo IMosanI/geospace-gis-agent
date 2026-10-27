@@ -15,3 +15,5 @@
 @media(max-width:900px){.gs-model-builder{left:0;top:0;width:100%;height:100%;border-radius:0}.gs-model-palette{max-width:180px}.gs-model-inspector{max-width:240px}.gs-model-toolbar{gap:3px}.gs-model-toolbar button{font-size:11px!important;padding:4px 6px!important}.gs-model-saved>small{display:none}}
 
 .gs-model-builder.compact .gs-model-palette,.gs-model-builder.compact .gs-model-inspector{position:absolute;top:0;bottom:0;z-index:4;width:260px!important;max-width:80%;box-shadow:0 4px 18px #0004}.gs-model-builder.compact .gs-model-palette{left:0}.gs-model-builder.compact .gs-model-inspector{right:0}.gs-model-builder.compact .gs-model-saved select{max-width:190px}.gs-model-builder.compact .gs-model-scroll{min-width:0}
+
+.gs-model-confirm{width:min(420px,calc(100vw - 48px));padding:20px;border:1px solid var(--gs-line);border-radius:10px;background:var(--gs-raised);color:var(--gs-text)}.gs-model-confirm::backdrop{background:#0006}.gs-model-confirm h2{margin:0 0 12px;font-size:15px}.gs-model-confirm p{font-size:13px;line-height:1.7}.gs-model-confirm footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
