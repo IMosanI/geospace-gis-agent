@@ -130,9 +130,18 @@ export function registerAssistant(ctx,config,api){
       if(a.tool_id==='python.run')return {task,review_required:true,next_step:'Open Analysis > Python GIS to review and confirm this exact code and inputs.'};
       return waitTask(api, a.project_id, task.id, signal, 20);
     });
-  tool('gis_task', 'Observe, wait for or cancel an existing GIS task. Closing the map or stopping this observation does not cancel computation; use action cancel explicitly.',
-    { project_id: project, task_id: text('Task ID returned by gis_run.'), action: { type: 'string', enum: ['status', 'wait', 'cancel'], description: 'Defaults to status.' } },
-    (a, signal) => a.action === 'cancel' ? api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/tasks/' + a.task_id + '/cancel' }, signal) : waitTask(api, a.project_id, a.task_id, signal, a.action === 'wait' ? 25 : 0));
+  tool('gis_task', 'Find existing tasks in this project by output name or tool ID using action=list and optional search; returns bounded metadata, never geometry/code. Use this to find a historical result ID instead of asking the user or searching disk. Other actions observe, wait or cancel a task. Closing observation does not cancel computation.',
+    { project_id: project, task_id: text('Task ID required for status/wait/cancel; omit for list.',false), action: { type: 'string', enum: ['list','status', 'wait', 'cancel'], description: 'Defaults to status.' },search:text('Output name or tool ID to find in this project when action=list.',false) },
+    async(a,signal)=>{
+      if(a.action==='list'){
+        const {tasks}=await api.data({path:'/v1/projects/'+a.project_id+'/tasks'},signal);
+        const words=(a.search||'').normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+        const matches=tasks.filter(t=>words.every(word=>((t.request.output_name||'')+' '+t.request.tool_id).normalize('NFKC').toLowerCase().includes(word)));
+        return {tasks:matches.slice(0,20).map(t=>({id:t.id,status:t.status,tool_id:t.request.tool_id,output_name:t.request.output_name,artifact_id:t.artifact_id,output_layer_id:t.output_layer_id})),matching_count:matches.length,truncated:matches.length>20};
+      }
+      if(!a.task_id)throw new Error('task_id is required for status/wait/cancel; use action=list to find it');
+      return a.action==='cancel'?api.data({method:'POST',path:'/v1/projects/'+a.project_id+'/tasks/'+a.task_id+'/cancel'},signal):waitTask(api,a.project_id,a.task_id,signal,a.action==='wait'?25:0);
+    });
   tool('gis_import_geojson', 'Import explicitly supplied WGS84 GeoJSON into a GIS project as a new layer. File conversions and large resources are handled by GIS providers; never fabricate data.',
     { project_id: project, name: text('Dataset/layer name.'), geojson: { type: 'object', additionalProperties: true, required: true, description: 'An actual GeoJSON FeatureCollection.' } }, async (a, signal) => {
       const dataset = await api.data({ method: 'POST', path: '/v1/datasets', body: { name: a.name, geojson: a.geojson } }, signal);
