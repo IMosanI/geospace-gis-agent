@@ -501,7 +501,7 @@ class TaskOutputStore(Store):
                 layer = LayerRecord(id=str(uuid4()), project_id=project.id,
                     name=task.request.output_name or get_registration(task.request.tool_id).spec.name,
                     resource=ResourceRef(kind="artifact", id=record.artifact_id, version=version(artifact)), created_at=now())
-                project.layers.append(layer)
+                project.layers.insert(0, layer)
                 task.output_layer_id = layer.id
                 self.repository._save_project(c, project)
             self.repository._save_task(c, task, "result published" if task.status == "succeeded" else task.error)

@@ -1,0 +1,16 @@
+{
+  "date": "2026-10-27",
+  "service_version": "0.17.1",
+  "project_id": "1965c9d7-e2fd-49dc-b0ed-1f7190828460",
+  "task_id": "364f8720-14a4-444f-82f0-bcfba6452084",
+  "output_layer_id": "ffeed9dd-ac3a-4a96-81d8-fd8e7931fbd8",
+  "task_topmost": true,
+  "empty_query_id": "4c653e68-6397-448f-b46f-ff1dcffe5760",
+  "empty_query_features": 0,
+  "model_id": "91f9af5f-52ab-4e8c-a871-89eb6d0ef90e",
+  "run_id": "41e5c66c-fb67-4028-a456-621b4024b1d3",
+  "model_status": "succeeded",
+  "model_topmost": true,
+  "model_output_features": 1,
+  "real_llm_used": false
+}

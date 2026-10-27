@@ -61,7 +61,7 @@ def test_real_chain_persists_only_named_output_and_survives_reload(setup):
     assert result.status=='succeeded' and len(result.outputs)==1
     assert [step.status for step in result.steps]==['succeeded']*4
     assert len(reloaded.get_project(p.id).layers)==2
-    assert reloaded.get_project(p.id).layers[-1].name=='Final buffer'
+    assert reloaded.get_project(p.id).layers[0].name=='Final buffer'
     tasks=reloaded.list_tasks(p.id)
     assert len(tasks)==2 and all(t.model_run_id==run.id and not t.publish_layer and not t.output_layer_id for t in tasks)
     assert reloaded.store.get_artifact(result.outputs[0]['artifact_id'])[0]['features'][0]['geometry']['type']=='Polygon'

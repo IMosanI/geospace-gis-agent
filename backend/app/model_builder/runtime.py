@@ -92,5 +92,5 @@ def advance_run(models,c,run):
         project=repo._project(c,run.project_id)
         if len(project.layers)>=100:raise ToolError('工程最多保存 100 个图层；请清理后重新运行')
         layer=LayerRecord(id=str(uuid4()),project_id=project.id,name=entry['name'],resource=ref,created_at=now())
-        project.layers.append(layer);repo._save_project(c,project);entry['layer_id']=layer.id
+        project.layers.insert(0, layer);repo._save_project(c,project);entry['layer_id']=layer.id
     run.outputs.append(entry);selected.status='succeeded'

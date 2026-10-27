@@ -1,3 +1,4 @@
+import {emptyVector,revealResult} from './resultPresentation.mjs';
 import {PythonGisDialog} from './PythonGisDialog';
 import {BrowserTaskQueue} from './BrowserTaskQueue';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -56,6 +57,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
   const [createOpen,setCreateOpen]=useState(false),[crsOpen,setCrsOpen]=useState(false),[connectionRetry,setConnectionRetry]=useState(0),[connecting,setConnecting]=useState(true);
   const [packageMode,setPackageMode]=useState<'import'|'export'|null>(null);
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false),[connectionStatus,setConnectionStatus]=useState<any>(null);
+  const [resultNotice,setResultNotice]=useState('');
   const [error, setError] = useState(''), [ready, setReady] = useState(false), [tab, setTab] = useState<'assistant' | 'style'>('assistant');
   const [exporting,setExporting]=useState(false),mapExport=useRef<(()=>Promise<Blob>)|null>(null),exportEpoch=useRef(0),latestView=useRef<any>(null);
   const registerMapExport=useCallback((handler:(()=>Promise<Blob>)|null)=>{mapExport.current=handler;},[]);
@@ -110,6 +112,7 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
     try { await operation; } finally { if (pending.current[id]?.promise === operation) delete pending.current[id]; }
   }, []);
   async function choose(id: string) {
+    setResultNotice('');
     setPackageMode(null);setPythonOpen(false);
     setRebindTarget(null);setUnavailable({});
     clearTimeout(viewTimer.current); Object.values(styleTimers.current).forEach(clearTimeout); styleTimers.current = {}; loadToken.current++; requested.current = id;
@@ -313,6 +316,17 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
     const token=++exportEpoch.current;setExporting(true);setError('');
     try{const blob=await handler();if(token!==exportEpoch.current||requested.current!==p.id)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=mapFilename(p.name);link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){if(token===exportEpoch.current&&requested.current===p.id)failure(e);}finally{if(token===exportEpoch.current)setExporting(false);}
   }
+  async function showResult(layerId:string){
+    const id=current.current?.id;if(!id)return;
+    setResultNotice('');
+    try{
+      const result=await revealResult(api,id,layerId,()=>requested.current===id);
+      if(result.empty){setResultNotice('查询已完成，结果为 0 个要素；没有可显示的几何。请检查筛选条件、研究范围与源坐标系。');return;}
+      await refresh(id);if(requested.current!==id)return;
+      setSelected(layerId);layoutValue('leftVisible',true);locate(layerId);setError('');
+      setResultNotice('成果已显示、置顶并定位。');
+    }catch(e){if(requested.current===id)failure(e);}
+  }
   function locate(id: string) { setFit(null); requestAnimationFrame(() => setFit(id)); }
   const active = project?.layers.find(l => l.id === selected), content = contents[selected];
   const displayStyle = active ? styleDrafts[active.id] || active.style : undefined;
@@ -342,11 +356,11 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
         {qgisOpen && enabled('qgis.processing') && <QgisCatalog onRun={setQgisAlgorithm} onClose={() => setQgisOpen(false)} onBuffer={() => { setPreferred(v => ({ ...v, 'vector.buffer': 'qgis' })); setWindows(v => v.includes('vector.buffer') ? v : [...v, 'vector.buffer']); setQgisOpen(false); }} />}
       </section>
       <>{visibleLayout.rightVisible&&<PanelResize axis="horizontal" direction={-1} label="调整助手栏宽度" value={visibleLayout.rightWidth} min={PANEL_LIMITS.rightWidth.min} max={rightMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.rightWidth} onChange={value=>layoutValue('rightWidth',value)}/>}<aside className="gs-right gs-right-conversation" style={{width:visibleLayout.rightWidth,display:visibleLayout.rightVisible?'flex':'none'}}><div className="gs-tabs"><button className={tab === 'assistant' ? 'active' : ''} onClick={() => setTab('assistant')}>GIS 助手</button><button className={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>图层样式</button><button className="gs-panel-close" aria-label="隐藏GIS助手栏" onClick={()=>layoutValue('rightVisible',false)}>×</button></div>
-        <div className="gs-assistant-content" hidden={tab!=='assistant'}>{enabled('assistant.gis')?renderAssistant(project):<p className="gs-muted">{EXTENSION_DISABLED_MESSAGE}</p>}{project&&<details className="gs-assistant-tasks"><summary>GIS 任务与成果 ({tasks.length})</summary><div className="gs-task-list">{!tasks.length && <p className="gs-empty">分析任务与成果将保存在当前工程。</p>}{tasks.map(t => <article className="gs-task" key={t.id}><div><strong>{t.request.output_name || (tools.find(x => x.id === t.request.tool_id) ? toolName(tools.find(x => x.id === t.request.tool_id)!) : '') || 'GIS 分析'}</strong><span className={'gs-state ' + t.status}>{states[t.status] || t.status}</span></div>{t.error && <p className="gs-error">{t.error}</p>}<footer>{t.request.tool_id==='python.run'&&enabled('python.gis')&&<button onClick={()=>{setPythonTaskId(t.id);setPythonOpen(true);}}>{t.status==='queued'&&!t.execution?.confirmed?'查看代码并确认':'查看Python输出'}</button>}{t.output_layer_id && <button onClick={() => { setSelected(t.output_layer_id!); locate(t.output_layer_id!); }}>查看结果</button>}{t.artifact_id && t.request.tool_id.startsWith('db.') && <button onClick={()=>{setDatabaseTaskId(t.id);setDatabaseOpen(true);}}>查看表格</button>}{t.artifact_id && ['map.thematic','map.raster'].includes(t.request.tool_id) && <button onClick={() => setMapPreview(t.artifact_id!)}>查看地图</button>}{t.artifact_id && <button onClick={() => download('/v1/artifacts/' + t.artifact_id, (t.request.output_name || 'GIS成果') + '.json').catch(failure)}>下载成果</button>}{['queued', 'running'].includes(t.status) && <button onClick={async () => { try { await api('POST', '/v1/projects/' + project!.id + '/tasks/' + t.id + '/cancel'); await refresh(project!.id); } catch (e) { failure(e); } }}>取消任务</button>}</footer></article>)}</div></details>}</div>
+        <div className="gs-assistant-content" hidden={tab!=='assistant'}>{enabled('assistant.gis')?renderAssistant(project):<p className="gs-muted">{EXTENSION_DISABLED_MESSAGE}</p>}{project&&<details className="gs-assistant-tasks"><summary>GIS 任务与成果 ({tasks.length})</summary><div className="gs-task-list">{resultNotice&&<p role="status">{resultNotice}</p>}{!tasks.length && <p className="gs-empty">分析任务与成果将保存在当前工程。</p>}{tasks.map(t => <article className="gs-task" key={t.id}><div><strong>{t.request.output_name || (tools.find(x => x.id === t.request.tool_id) ? toolName(tools.find(x => x.id === t.request.tool_id)!) : '') || 'GIS 分析'}</strong><span className={'gs-state ' + t.status}>{states[t.status] || t.status}</span></div>{t.error && <p className="gs-error">{t.error}</p>}<footer>{t.request.tool_id==='python.run'&&enabled('python.gis')&&<button onClick={()=>{setPythonTaskId(t.id);setPythonOpen(true);}}>{t.status==='queued'&&!t.execution?.confirmed?'查看代码并确认':'查看Python输出'}</button>}{t.output_layer_id && <button onClick={() => void showResult(t.output_layer_id!)}>{emptyVector(contents[t.output_layer_id!])?'查看空结果说明':'查看结果'}</button>}{t.artifact_id && t.request.tool_id.startsWith('db.') && <button onClick={()=>{setDatabaseTaskId(t.id);setDatabaseOpen(true);}}>查看表格</button>}{t.artifact_id && ['map.thematic','map.raster'].includes(t.request.tool_id) && <button onClick={() => setMapPreview(t.artifact_id!)}>查看地图</button>}{t.artifact_id && <button onClick={() => download('/v1/artifacts/' + t.artifact_id, (t.request.output_name || 'GIS成果') + '.json').catch(failure)}>下载成果</button>}{['queued', 'running'].includes(t.status) && <button onClick={async () => { try { await api('POST', '/v1/projects/' + project!.id + '/tasks/' + t.id + '/cancel'); await refresh(project!.id); } catch (e) { failure(e); } }}>取消任务</button>}</footer></article>)}</div></details>}</div>
         {tab==='style'&&(active ? <div className="gs-style"><h2>{active.name}</h2>{!content?<p className="gs-muted">源数据不可用，请重新绑定后编辑样式。</p>:content.kind==='raster'?<RasterStyleEditor descriptor={content.descriptor} value={displayStyle?.raster} opacity={displayStyle!.opacity} onChange={patch=>editStyle(active,patch)}/>:content.kind==='wms'?<WmsStyleEditor descriptor={content.descriptor} value={displayStyle} onChange={patch=>editStyle(active,patch)}/>:<VectorStyleEditor geojson={content.geojson} value={displayStyle} onChange={patch=>editStyle(active,patch)}/>}</div> : <p className="gs-empty">先选择一个图层。</p>)}
       </aside></>
     </div>
-    {modelBuilderOpen&&enabled('workflow.models')&&project&&<ModelBuilder key={project.id} project={project} contents={contents} onAuthorizeBrowserRun={(id:string)=>setAuthorizedBrowserRuns(old=>new Set([...old,id]))} onClose={()=>setModelBuilderOpen(false)} onAccepted={()=>void refresh(project.id)}/>}
+    {modelBuilderOpen&&enabled('workflow.models')&&project&&<ModelBuilder key={project.id} project={project} contents={contents} onAuthorizeBrowserRun={(id:string)=>setAuthorizedBrowserRuns(old=>new Set([...old,id]))} onClose={()=>setModelBuilderOpen(false)} onAccepted={()=>void refresh(project.id)} onShowResult={showResult}/>}
     {visibleLayout.tableVisible && active && content && content.kind!=='wms' && <AttributeTable key={active.id} name={active.name} geojson={content?.geojson} kind={content?.kind||'vector'} onClose={()=>setTable(false)} height={visibleLayout.tableHeight} maxHeight={Math.min(640,viewportSize.height-120)} onHeightChange={value=>layoutValue('tableHeight',value)}/>}
     </div>
     <footer className="gs-status"><span>{active ? active.name : '未选择图层'}</span><span>{tasks.filter(t => ['queued', 'running', 'cancelling'].includes(t.status)).length} 项活动任务</span><span className="gs-map-scale" ref={setScaleTarget} aria-label="地图比例尺"/><span>{renderProject?.view.mode==='3d'?'三维地球 EPSG:4326':('二维地图 '+(renderProject?.view.crs||'EPSG:3857'))} · 分析使用明确单位</span></footer>

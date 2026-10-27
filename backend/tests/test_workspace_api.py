@@ -608,7 +608,7 @@ def test_raster_task_layer_preserves_selected_band_two_preview(api, repo):
     assert response.status_code == 200
     layers = response.json()["layers"]
     assert [layer["kind"] for layer in layers] == ["raster", "raster"]
-    assert [layer["resource"]["kind"] for layer in layers] == ["raster", "artifact"]
+    assert [layer["resource"]["kind"] for layer in layers] == ["artifact", "raster"]
     for layer in layers:
         assert layer["descriptor"] == descriptor.model_dump(mode="json")
         assert layer["descriptor"]["count"] == 2
@@ -684,3 +684,16 @@ def test_runner_recovers_after_one_transient_sqlite_claim_error(repo, monkeypatc
     finally:
         runner.stop()
     assert not runner._thread.is_alive()
+
+
+def test_task_output_is_above_existing_layers(repo):
+    state = project(repo)
+    first, _, _ = dataset_layer(repo, state.id, 'Opaque cover')
+    second, _, _ = dataset_layer(repo, state.id, 'Existing layer')
+    task = repo.create_task(state.id, buffer_request())
+    task, token = repo.claim_task()
+    execute(task, TaskOutputStore(repo, state.id, task.id, token))
+    result = repo.get_task(state.id, task.id)
+    layers = repo.get_project(state.id).layers
+    assert [layer.id for layer in layers] == [result.output_layer_id, first.id, second.id]
+    assert layers[0].visible
