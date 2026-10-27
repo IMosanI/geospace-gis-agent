@@ -82,7 +82,7 @@ export function validateForm(schema, values, toolId, queryFields = [], available
       if (typeof values.value === 'number' && !Number.isFinite(values.value)) return 'value：请输入有限数值';
       if (field.type !== 'mixed' && (field.type === 'null' ? values.value !== null : typeof values.value !== field.type)) return 'value：比较值类型须与字段类型一致';
       if (values.operator === 'contains' && (typeof values.value !== 'string' || !['string', 'mixed'].includes(field.type))) return 'value：包含比较需要字符串字段和字符串值';
-      if (['gte', 'lte'].includes(values.operator) && (typeof values.value !== 'number' || !['number', 'mixed'].includes(field.type))) return 'value：大小比较需要数值字段和数值';
+      if (['gt', 'gte', 'lt', 'lte'].includes(values.operator) && (typeof values.value !== 'number' || !['number', 'mixed'].includes(field.type))) return 'value：大小比较需要数值字段和数值';
     } else if (Object.hasOwn(values, 'operator') || Object.hasOwn(values, 'value')) return 'field：请先选择字段';
   }
   return '';

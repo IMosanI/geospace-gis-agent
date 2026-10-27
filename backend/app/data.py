@@ -153,7 +153,7 @@ def query_collection(descriptor: DatasetDescriptor, collection: dict, query: Que
         if query.field not in {field.name for field in descriptor.fields}:
             raise ValueError(f"unknown field: {query.field}")
         actual_types = {value_type(feature["properties"][query.field]) for feature in collection["features"] if feature["properties"] and query.field in feature["properties"]}
-        required = "number" if query.operator in ("gte", "lte") else "string" if query.operator == "contains" else None
+        required = "number" if query.operator in ("gt", "gte", "lt", "lte") else "string" if query.operator == "contains" else None
         if required and required not in actual_types:
             raise ValueError(f"{query.operator} requires a field containing {required} values")
     region = box(*query.bbox) if query.bbox else None
@@ -170,6 +170,10 @@ def query_collection(descriptor: DatasetDescriptor, collection: dict, query: Que
                 matched = typed_equal(value, query.value)
             elif query.operator == "contains":
                 matched = isinstance(value, str) and query.value.casefold() in value.casefold()
+            elif query.operator == "gt":
+                matched = value_type(value) == "number" and value > query.value
+            elif query.operator == "lt":
+                matched = value_type(value) == "number" and value < query.value
             elif query.operator == "gte":
                 matched = value_type(value) == "number" and value >= query.value
             else:

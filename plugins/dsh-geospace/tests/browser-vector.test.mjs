@@ -35,7 +35,7 @@ test('engine capability is pinned to the logical tool version, and preserves ser
   assert.equal(supportsBrowser({ id: 'vector.buffer', version: '2.0.0' }), true);
   assert.equal(supportsBrowser({ id: 'vector.buffer', version: '3.0.0' }), false);
   assert.equal(supportsBrowser({ id: 'qgis.run', version: '2.0.0' }), false);
-  assert.deepEqual(engineOptions({ id: 'vector.query', version: '2.0.0' }, [{ id: 'python', available: true }]).map(x => x.id), ['browser-jsts', 'python']);
+  assert.deepEqual(engineOptions({ id: 'vector.query', version: '2.1.0' }, [{ id: 'python', available: true }]).map(x => x.id), ['browser-jsts', 'python']);
 });
 test('Unicode contains uses case folding without equating booleans and numbers', () => {
   assert.equal(caseFold('Straße Σςσ Ꭰ'), 'strasse σσσ Ꭰ');
@@ -88,4 +88,10 @@ test('query preserves zero altitude, buffer uses 2D metric output, and clip expl
   assert.equal(executeVector(buffer).features[0].geometry.coordinates[0][0].length, 2);
   const clip = structuredClone(cases.find(x => x.name === 'mixed clip')); clip.collections.left.features[0].geometry.coordinates.push(0);
   assert.throws(() => executeVector(clip), /保留高程/);
+});
+
+for(const [operator,expected] of [['gt',[120]],['gte',[100,120]],['lt',[80]],['lte',[80,100]]])test('browser strict query respects equality boundary for '+operator,()=>{
+ const source={type:'FeatureCollection',features:[80,100,120,true,'120',null].map((value,i)=>({type:'Feature',geometry:{type:'Point',coordinates:[i,0]},properties:{pupils:value}}))};
+ const result=executeVector({tool_id:'vector.query',tool_version:'2.1.0',input:{source:{kind:'dataset',id:'x'},field:'pupils',operator,value:100},collections:{source}});
+ assert.deepEqual(result.features.map(f=>f.properties.pupils),expected);
 });

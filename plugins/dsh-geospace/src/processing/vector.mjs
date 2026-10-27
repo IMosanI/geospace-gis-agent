@@ -83,11 +83,11 @@ function typedEqual(a, b) {
 }
 function query(input, source) {
   const supplied = input.field != null;
-  if (supplied && (typeof input.field !== 'string' || !['eq', 'contains', 'gte', 'lte'].includes(input.operator) || !Object.hasOwn(input, 'value'))) fail('字段、比较方式和比较值必须同时提供');
+  if (supplied && (typeof input.field !== 'string' || !['eq', 'contains', 'gt', 'gte', 'lt', 'lte'].includes(input.operator) || !Object.hasOwn(input, 'value'))) fail('字段、比较方式和比较值必须同时提供');
   if (!supplied && (Object.hasOwn(input, 'operator') || Object.hasOwn(input, 'value'))) fail('请先选择属性字段');
   const values = source.features.filter(f => f.properties && Object.hasOwn(f.properties, input.field)).map(f => f.properties[input.field]);
   if (supplied && !values.length) fail('字段不属于当前图层');
-  if (['gte', 'lte'].includes(input.operator) && (!finite(input.value) || !values.some(v => typeof v === 'number'))) fail('数值比较需要数值字段和有限数值');
+  if (['gt', 'gte', 'lt', 'lte'].includes(input.operator) && (!finite(input.value) || !values.some(v => typeof v === 'number'))) fail('数值比较需要数值字段和有限数值');
   if (input.operator === 'contains' && (typeof input.value !== 'string' || !values.some(v => typeof v === 'string'))) fail('包含比较需要字符串字段和值');
   let region;
   if (input.bbox != null) {
@@ -100,7 +100,7 @@ function query(input, source) {
     if (!supplied) return true;
     if (!feature.properties || !Object.hasOwn(feature.properties, input.field)) return false;
     const v = feature.properties[input.field];
-    return input.operator === 'eq' ? typedEqual(v, input.value) : input.operator === 'contains' ? typeof v === 'string' && caseFold(v).includes(caseFold(input.value)) : typeof v === 'number' && (input.operator === 'gte' ? v >= input.value : v <= input.value);
+    return input.operator === 'eq' ? typedEqual(v, input.value) : input.operator === 'contains' ? typeof v === 'string' && caseFold(v).includes(caseFold(input.value)) : typeof v === 'number' && (input.operator === 'gt' ? v > input.value : input.operator === 'lt' ? v < input.value : input.operator === 'gte' ? v >= input.value : v <= input.value);
   });
   const filters = { ...(input.bbox == null ? {} : { bbox: input.bbox }), ...(supplied ? { field: input.field, operator: input.operator, value: input.value } : {}) };
   return { type: 'FeatureCollection', features: structuredClone(features), metadata: { total_count: source.features.length, matched_count: features.length, filters, source: input.source || { kind: 'dataset', id: input.dataset_id }, ...(input.source?.kind === 'artifact' ? {} : { dataset_id: input.source?.id || input.dataset_id }) } };

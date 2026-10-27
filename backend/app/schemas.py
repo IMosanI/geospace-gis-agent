@@ -230,7 +230,7 @@ class IntersectionInput(StrictModel):
 class QueryInput(DescribeInput):
     bbox: tuple[float, float, float, float] | None = None
     field: str | None = None
-    operator: Literal["eq", "contains", "gte", "lte"] | None = None
+    operator: Literal["eq", "contains", "gt", "gte", "lt", "lte"] | None = None
     value: Any = None
 
     @field_validator("bbox", mode="before")
@@ -259,7 +259,7 @@ class QueryInput(DescribeInput):
                 raise ValueError("field, operator and value must be provided together")
         elif "operator" in supplied or "value" in supplied:
             raise ValueError("operator and value require a field")
-        if self.operator in ("gte", "lte"):
+        if self.operator in ("gt", "gte", "lt", "lte"):
             if not finite_web_number(self.value):
                 raise ValueError("numeric comparisons require a finite number value; boolean is not a number")
         if self.operator == "contains" and not isinstance(self.value, str):

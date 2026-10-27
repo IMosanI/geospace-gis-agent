@@ -116,7 +116,7 @@ def publish(repo, project_id, payload, *, lease=None):
             values = [f['properties'][data.field] for f in bodies['source']['features'] if f['properties'] and data.field in f['properties']]
             if not values:
                 raise ToolError('unknown field in browser query')
-            required = 'number' if data.operator in ('gte', 'lte') else 'string' if data.operator == 'contains' else None
+            required = 'number' if data.operator in ('gt', 'gte', 'lt', 'lte') else 'string' if data.operator == 'contains' else None
             if required and not any(value_type(value) == required for value in values):
                 raise ToolError('query operator is incompatible with the source field')
         if request.tool_id in ('vector.centroid', 'vector.convex_hull', 'vector.envelope', 'vector.explode', 'vector.dissolve', 'vector.difference'):

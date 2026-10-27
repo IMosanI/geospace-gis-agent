@@ -62,7 +62,7 @@ def test_four_steps_true_results_and_restart(isolated_store):
     assert outputs[2]['metadata']['calculation_crs'] == 'EPSG:32650'
     for step in graph['nodes']:
         record = client.get('/v1/runs/' + step['run_id']).json()
-        assert record['tool_version'] == '2.0.0'
+        assert record['tool_version'] == ('2.1.0' if record['tool_id']=='vector.query' else '2.0.0')
         assert record['sources']
         assert record['artifact_id'] == step['artifact_id']
     actual = client.get('/v1/runs/' + graph['nodes'][2]['run_id']).json()['input']

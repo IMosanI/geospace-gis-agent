@@ -56,7 +56,7 @@ def request_for_point(project, key='service', implementation=None):
 def browser_payload(project, key='direct-browser'):
     layer = project.layers[0]
     return {'request': request_for_point(project, key, 'browser-jsts').model_dump(mode='json'),
-        'tool_version': '2.0.0', 'engine_version': '1.0.0',
+        'tool_version': '2.1.0', 'engine_version': '1.0.0',
         'sources': {'source': {'layer_id': layer.id, 'resource': layer.resource.model_dump(mode='json')}},
         'geojson': deepcopy(FC)}
 

@@ -91,7 +91,7 @@ def test_filters_do_not_coerce_booleans_numbers_or_strings_and_empty_is_success(
         assert [f["id"] for f in artifact["features"]] == ids
         assert {key: artifact["metadata"][key] for key in ("dataset_id", "total_count", "matched_count", "filters")} == {"dataset_id": descriptor["id"], "total_count": 5, "matched_count": len(ids), "filters": filters}
         assert artifact["metadata"]["source"] == {"kind": "dataset", "id": descriptor["id"]}
-        assert artifact["metadata"]["tool_version"] == "2.0.0"
+        assert artifact["metadata"]["tool_version"] == "2.1.0"
     assert len(query(descriptor["id"])[1]["features"]) == 5
 
 
@@ -322,3 +322,17 @@ def test_safe_numbers_pass_direct_coordinate_query_guard(value):
                                    -1e20, float("nan"), float("inf"), -float("inf")])
 def test_unsafe_numbers_fail_direct_coordinate_query_guard(value):
     assert not finite_web_number(value)
+
+
+@pytest.mark.parametrize('operator,expected', [('gt',[120]),('gte',[100,120]),('lt',[80]),('lte',[80,100])])
+def test_numeric_query_preserves_strict_threshold_semantics(operator,expected):
+    source=imported([point(i,0,{'pupils':value}) for i,value in enumerate([80,100,120,True,'120',None])])
+    _,result=query(source['id'],field='pupils',operator=operator,value=100)
+    assert [f['properties']['pupils'] for f in result['features']]==expected
+
+
+@pytest.mark.parametrize('operator',['gt','lt'])
+@pytest.mark.parametrize('value',[True,'100',None])
+def test_strict_comparison_rejects_non_numeric_threshold(operator,value):
+    from app.schemas import QueryInput
+    with pytest.raises(ValueError):QueryInput(dataset_id='x',field='pupils',operator=operator,value=value)

@@ -85,7 +85,7 @@ def definitions():
         ("vector.query", "Vector query", "Filter a selected dataset or geometry artifact by attributes and/or WGS84 bbox intersection.", QueryInput, "FeatureCollection", _query, ("source",), preflight_query, _primary, False),
         ("vector.intersection", "Polygon mask intersection", "Clip left vector data against a selected right Polygon/MultiPolygon mask, merging overlapping masks before clipping. Requires both input datasets and an eligible polygon mask.", IntersectionInput, "FeatureCollection", _intersection, ("left", "right"), preflight_intersection, _mask, False),
     ]
-    return [Registration(GeoToolSpec(id=id, name=name, description=description, input_schema=model.model_json_schema(), version="2.0.0", output_kind=output, output_media_type="application/json" if output == "DatasetSummary" else "application/geo+json"), model, handler, slots, preflight, eligible, feature_id) for id,name,description,model,output,handler,slots,preflight,eligible,feature_id in items]
+    return [Registration(GeoToolSpec(id=id, name=name, description=description, input_schema=model.model_json_schema(), version="2.1.0" if id=="vector.query" else "2.0.0", output_kind=output, output_media_type="application/json" if output == "DatasetSummary" else "application/geo+json"), model, handler, slots, preflight, eligible, feature_id) for id,name,description,model,output,handler,slots,preflight,eligible,feature_id in items]
 
 
 def module_definition():

@@ -5,7 +5,7 @@ const Queue=await compileComponent(new URL('../src/workbench/BrowserTaskQueue.ts
 async function environment(t,{model=false,authorized=false,paused=false}={}){
  const v=await domHarness(),saved={Worker:globalThis.Worker,create:URL.createObjectURL,revoke:URL.revokeObjectURL},calls=[],workers=[],changed=[];
  const source={kind:'dataset',id:'d',version:'v'},task={id:'task',status:'queued',model_run_id:model?'run':null,request:{tool_id:'vector.query',input:{source:{kind:'dataset',id:'d'}},output_name:'学校查询'},execution:{location:'browser',sources:{source:{layer_id:'layer',resource:source}}}};
- const job={engine_id:'browser-jsts',engine_version:'1.0.0',computation:{tool_id:'vector.query',tool_version:'2.0.0',input:task.request.input,collections:{source:{type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:[114,22]},properties:{name:'学校'}}]}}}};
+ const job={engine_id:'browser-jsts',engine_version:'1.0.0',computation:{tool_id:'vector.query',tool_version:'2.1.0',input:task.request.input,collections:{source:{type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:[114,22]},properties:{name:'学校'}}]}}}};
  globalThis.fetch=async(_u,o)=>{const c=JSON.parse(o.body);calls.push(c);let data={};if(c.path.endsWith('/claim'))data={lease_token:'token'};else if(c.path.endsWith('/input'))data=job;else if(c.path.endsWith('/result'))data={id:'task',status:'succeeded'};return {ok:true,json:async()=>({data})};};
  class Worker{constructor(){workers.push(this);}postMessage(p){this.payload=p;if(!paused)this.onmessage({data:{result:executeVector(p)}});}terminate(){this.terminated=true;}}
  globalThis.Worker=Worker;URL.createObjectURL=()=> 'blob:test';URL.revokeObjectURL=()=>{};

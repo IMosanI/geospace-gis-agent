@@ -190,7 +190,7 @@ def test_extension_executes_workflow_right_point_and_downstream_field_query(inst
     assert response.json()["status"] == "succeeded"
     body = client.get("/v1/artifacts/"+response.json()["final_artifact_id"]).json()
     assert body["features"][0]["id"] == "source-id"
-    assert body["metadata"]["tool_version"] == "2.0.0"
+    assert body["metadata"]["tool_version"] == "2.1.0"
     echo_run = client.get("/v1/runs/"+response.json()["nodes"][0]["run_id"]).json()
     assert echo_run["tool_version"] == "1.0.0" and echo_run["sources"][0]["id"] == source["id"]
 

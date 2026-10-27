@@ -23,7 +23,7 @@ test('worker initialization and message decoding failures also release resources
   await assert.rejects(executeInWorker('', {}, { WorkerCtor: class { constructor() { throw new Error('CSP'); } }, urlApi: { createObjectURL: () => 'blob:1', revokeObjectURL: () => { revoked = true; } } }), /CSP/);
   assert.equal(revoked, true);
 });
-const tool = { id: 'vector.query', version: '2.0.0' }, input = { source: { kind: 'dataset', id: 'd' } };
+const tool = { id: 'vector.query', version: '2.1.0' }, input = { source: { kind: 'dataset', id: 'd' } };
 const layer = { id: 'l', resource: { kind: 'dataset', id: 'd', version: 'v' } }, project = { id: 'p', layers: [layer] };
 const contents = { l: { kind: 'vector', descriptor: { feature_count: 0 }, geojson: { type: 'FeatureCollection', features: [] } } };
 test('job snapshot binds full data and exact project resource versions, refusing partial data', () => {

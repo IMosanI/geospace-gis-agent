@@ -24,7 +24,7 @@ def setup(isolated_store, monkeypatch):
     project = repo.add_layer(project.id, LayerCreate(name='Synthetic', resource=ResourceRef(kind='dataset', id=d.id, version=d.version)))
     layer = project.layers[0]
     payload = {'request': {'request_key': 'browser-key', 'tool_id': 'vector.query', 'implementation_id': 'browser-jsts', 'input': {'source': {'kind': 'dataset', 'id': d.id}, 'field': 'n', 'operator': 'eq', 'value': 0}, 'output_name': 'Browser output'},
-               'engine_version': '1.0.0', 'tool_version': '2.0.0', 'sources': {'source': {'layer_id': layer.id, 'resource': layer.resource.model_dump()}}, 'geojson': body}
+               'engine_version': '1.0.0', 'tool_version': '2.1.0', 'sources': {'source': {'layer_id': layer.id, 'resource': layer.resource.model_dump()}}, 'geojson': body}
     with TestClient(app) as client:
         yield repo, project, payload, client
 
