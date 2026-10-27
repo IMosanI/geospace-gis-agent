@@ -1,0 +1,16 @@
+{
+  "platform": "win32-x64",
+  "version": "0.1.35",
+  "filename": "geospace-dsh-gis-0.1.35-win32-x64.tgz",
+  "bytes": 181918069,
+  "unpacked_bytes": 562144316,
+  "entries": 9379,
+  "sha256": "ec1beb89e08bdeb5b8404616519d149cf30b62d98a24e474785d55241959a81a",
+  "service_version": "0.17.1",
+  "archive_source_bytes_verified": true,
+  "windows_copy_verified": true,
+  "plugin_tests": 367,
+  "backend_full_passed_before_version_assertion_update": 1453,
+  "backend_skipped": 18,
+  "backend_focused_after_update": 60
+}
