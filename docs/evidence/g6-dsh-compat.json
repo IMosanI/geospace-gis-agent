@@ -52,5 +52,51 @@
     "main_component_restart": true,
     "real_llm_tested": false
   },
-  "desktop_config_modified": false
+  "desktop_config_modified": false,
+  "ci": {
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40457062430",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "name": "frontend",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin (0.2.0-rc.2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin (0.2.1-rc.3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "windows-bundled-runtime",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin (0.2.1-rc.2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-arm64, macos-15)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)",
+        "conclusion": "success"
+      },
+      {
+        "name": "backend",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)",
+        "conclusion": "success"
+      }
+    ]
+  }
 }

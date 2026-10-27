@@ -25,4 +25,4 @@ Windows用户安装E:/geospace/releases/geospace-dsh-gis-0.1.36-win32-x64.tgz。
 
 用户Desktop配置、默认模型及原工程库没有修改。仅新建隔离测试profile；测试停启前备份其cordis.patch.yml，最终主组件恢复启用。未在用户Desktop上代装。
 
-CI远端结果与发布包摘要将在交付证据中补充。异常NDVI源CRS核实和真实主模型五类任务仍按G5待办推进。
+远端Project checks 40457062430共10作业全部成功，包含三个DSH版本测试/构建、后端、旧Web和Windows/Linux x64/ARM64/macOS Intel/Apple Silicon原生运行包检查。发布包逐成员与SHA-256核对通过，摘要见evidence/g6-release.json。异常NDVI源CRS核实和真实主模型五类任务仍按G5待办推进。
