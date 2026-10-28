@@ -1,5 +1,9 @@
 # GitHub 仓库建立与同步记录
 
+## 2026-10-28 G7真实主模型与分析模型验收
+
+5c52538、abf2075、e78c7ae、8859673分步推送main，分别修复模型确认框、严格数值比较、模型/成果契约与地图导出、历史任务发现。真实默认DeepSeek主模型在隔离Web完成五类合成分析及AI模型生成→人工审查运行，保留首轮语义/引用失败和最终回归证据。[CI 40525948957](https://github.com/IMosanI/geospace-gis-agent/actions/runs/40525948957)10作业全部成功；插件380项、构建与skill校验通过。发布Windows插件0.1.37/GIS0.18.0，181920145字节，SHA256 b99196f5f587fa9b3c4308b74a3814a9ef0e15627efc84585d602487f0b19ffb，包内8项关键文件和E盘复制摘要已核对。最终文档/证据单独提交，完整包不进入Git；Desktop由用户自行安装，配置/默认模型/原始数据未改。详见阶段G7验收记录。
+
 ## 2026-10-17 F2内置GIS核心运行时
 
 方案47e7a6e、实现90fa581、Windows编码/演示资源修复c3c3bbe、诊断版本测试b624dda分步推送main。[最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38988964352)backend/frontend/dsh-plugin/windows-bundled-runtime四作业均success：1440后端含真实PostGIS、352插件、73旧Web及构建，3项真实GeoServer跳过；Windows从固定47个wheel/CPython重建并原生完成缓冲、栅格统计、PNG制图和停止/恢复。Web原生关闭/恢复及工程保持通过，原14工程ID不变。0.1.30 Windows x64包181892300字节、9376成员逐字节相同，SHA256 90817db7a6b5f3ca9e5e0bb902630437a58762cbb31177d321b0b6a01ae3bcbe。最终文档/证据独立提交，Desktop用户自行安装；未改其配置/默认模型。其他OS二进制、旧工程迁移和研究实证继续排期。

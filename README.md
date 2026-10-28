@@ -1,5 +1,7 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-10-28 插件0.1.37 / GIS0.18.0：** 真实默认主模型在隔离Web完成缓冲、严格查询、NDVI、InSAR解析、PNG制图及AI模型生成→人工审查运行。修复模型载入确认阻塞，补齐严格比较、历史任务检索和地图直接导出；380项插件检查及10作业CI通过。Windows包已交付至E:/geospace/releases，用户自行安装。[验收与边界](docs/阶段G7-真实对话与AI分析模型验收.md)；合成验收不替代真实研究样区和跨端实机。
+
 **2026-10-17 DSH0.1.31 / GIS0.16.0：** 补齐Linux x64/ARM64、macOS Intel/Apple Silicon自包含GIS运行包，每个平台独立tgz，Windows包同步更新。无需系统Python或开发虚拟环境；Web按DSH服务器平台安装。Linux glibc 2.28+、macOS 15+。4个POSIX原生CI均从解压包验证真实导入、缓冲/统计/制图与重启保持，Windows回归通过；[CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447)8作业全成功，1440后端/353插件/73旧Web与构建，3项真实GeoServer跳过。独立Linux DSH Web验证原工程恢复、新建、Shapefile/TIFF和包内100米缓冲及主组件启停保持。安装包在E:/geospace/releases，按平台后缀选择；Desktop用户自行安装，macOS Desktop交互仍需实机验收。[F3验收](docs/阶段F3-跨平台GIS运行包.md) · [选择与迁移](docs/本地GIS服务运行与诊断.md)。
 
 **2026-10-17 DSH0.1.30 / GIS0.16.0：** Windows x64完整插件自带Python与GIS依赖，由主组件自动启动和停止，不需手工开WSL；工程独立保存。原有服务地址继续外接，切内置可设置serviceMode=bundled，旧工程通过工程包迁移。原生插件页按主组件+8个功能大类管理。Windows真实缓冲/栅格/制图和Web生命周期通过，[CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38988964352)四作业成功，1440后端/352插件/73旧Web及Windows运行包验证；3项GeoServer真服务跳过。完整包E:/geospace/releases/geospace-dsh-gis-0.1.30.tgz约182MB，Desktop由用户自行安装。QGIS/PostGIS/GeoServer仍为可选外部引擎。[F2验收](docs/阶段F2-插件内置GIS运行时.md) · [使用与迁移](docs/本地GIS服务运行与诊断.md)。

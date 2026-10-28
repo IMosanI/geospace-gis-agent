@@ -1,0 +1,143 @@
+{
+  "date": "2026-10-28",
+  "data": "explicitly synthetic acceptance fixtures",
+  "model": "DSH default DeepSeek V4.1 Flash",
+  "real_model_turns": true,
+  "project_id": "32ad2a10-8f67-411a-b402-614d4213c531",
+  "checks": {
+    "buffer": {
+      "task_id": "b5ac5b0d-6a31-4173-913b-05ed82e11a05",
+      "feature_count": 1,
+      "calculation_crs": "EPSG:32650"
+    },
+    "initial_query": {
+      "task_id": "707819e7-356a-45c8-925f-272faf666468",
+      "actual_operator": "gte",
+      "strict_semantics_passed": false,
+      "note": "Initial API lacked gt; corrected and separately retested."
+    },
+    "ndvi": {
+      "task_id": "4092953e-572b-4074-8e28-af06e6b41841",
+      "valid_pixels": 100,
+      "all_values_close_to": 0.5,
+      "crs": "EPSG:4326",
+      "transform": [
+        0.001,
+        0.0,
+        114.17,
+        0.0,
+        -0.001,
+        22.33
+      ]
+    },
+    "insar": {
+      "normalization_task": "de61335c-f362-407d-bd1b-93681c907a9f",
+      "anomaly_task": "67549285-48da-469f-9dd8-0626a831c02d",
+      "canonical_pixel_values": [
+        [
+          12.0,
+          5.0,
+          -2.0
+        ]
+      ],
+      "unit": "mm/year",
+      "positive_direction": "toward",
+      "anomaly_regions": 1,
+      "vertical_inference_allowed": false
+    },
+    "map": {
+      "task_id": "19132c27-6607-4b43-81b3-d1aecebe8750",
+      "format": "png",
+      "dimensions": [
+        2400,
+        2400
+      ],
+      "bytes": 205594,
+      "published_as_spatial_layer": false
+    },
+    "ai_model": {
+      "model_id": "e3cccdf1-3202-4cf7-8d2c-c99fa32040c0",
+      "node_count": 5,
+      "edge_count": 4,
+      "run_id": "ffa7de30-c8ec-49f8-845b-d2d9689b9cdd",
+      "status": "succeeded",
+      "published_outputs": 1,
+      "geometry_matches_prior_task_buffer_inside_aoi": true,
+      "executed_from_web_review": true
+    },
+    "strict_query_regression": {
+      "task_id": "01994248-5d4f-44f0-bd93-9ffe4ccac325",
+      "operator": "gt",
+      "input_values": [
+        80,
+        100,
+        120
+      ],
+      "output_values": [
+        120
+      ],
+      "passed": true
+    },
+    "ai_model_regression": {
+      "model_id": "94f555ae-564d-459b-8eb8-4bdf736b3686",
+      "nodes": 5,
+      "edges": 4,
+      "valid": true,
+      "saved_without_execution": true
+    },
+    "map_export_regression": {
+      "task_id": "19132c27-6607-4b43-81b3-d1aecebe8750",
+      "found_by_name_in_new_session": true,
+      "export_bytes": 205594,
+      "sha256": "98beddc8e565101a977d13a09abdcec5123e0e0a7c6d62eef1866c05702d0c19",
+      "matches_service_asset": true,
+      "new_render_task_created": false
+    }
+  },
+  "ci": {
+    "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40525948957",
+    "jobs": [
+      {
+        "name": "backend",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin (0.2.1-rc.3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin (0.2.1-rc.2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "windows-bundled-runtime",
+        "conclusion": "success"
+      },
+      {
+        "name": "dsh-plugin (0.2.0-rc.2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-arm64, macos-15)",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)",
+        "conclusion": "success"
+      },
+      {
+        "name": "frontend",
+        "conclusion": "success"
+      },
+      {
+        "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "test_period": "2026-10-27—2026-10-28"
+}

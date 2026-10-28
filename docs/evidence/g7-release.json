@@ -1,0 +1,42 @@
+{
+  "date": "2026-10-28",
+  "plugin_version": "0.1.37",
+  "service_version": "0.18.0",
+  "source_commit": "8859673",
+  "package": {
+    "platform": "win32-x64",
+    "version": "0.1.37",
+    "filename": "geospace-dsh-gis-0.1.37-win32-x64.tgz",
+    "bytes": 181920145,
+    "unpacked_bytes": 562153537,
+    "entries": 9379,
+    "sha256": "b99196f5f587fa9b3c4308b74a3814a9ef0e15627efc84585d602487f0b19ffb"
+  },
+  "verified_archive_members": [
+    "package/dist/host.js",
+    "package/dist/client.js",
+    "package/dist/skills/geoagent/SKILL.md",
+    "package/dist/runtime/win32-x64/backend/app/service_contract.py",
+    "package/dist/runtime/win32-x64/backend/app/schemas.py",
+    "package/dist/runtime/win32-x64/backend/app/data.py",
+    "package/dist/runtime/win32-x64/backend/app/builtin_modules/vector.py",
+    "package/dist/runtime/win32-x64/backend/app/browser_vector_contract.json"
+  ],
+  "package_version_verified": true,
+  "windows_delivery": "E:/geospace/releases/geospace-dsh-gis-0.1.37-win32-x64.tgz",
+  "copied_sha256_verified": true,
+  "validation": {
+    "plugin_tests_passed": 380,
+    "plugin_build": "passed",
+    "skill_format": "passed",
+    "ci_url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40525948957",
+    "ci_jobs_successful": 10,
+    "dsh_versions": [
+      "0.2.0-rc.2",
+      "0.2.1-rc.2",
+      "0.2.1-rc.3"
+    ]
+  },
+  "desktop_installed": false,
+  "user_desktop_configuration_modified": false
+}

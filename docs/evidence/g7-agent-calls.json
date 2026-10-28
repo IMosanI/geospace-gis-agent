@@ -1,0 +1,306 @@
+[
+  {
+    "session_id": "session-70ce3137-5e2f-41c2-be94-63e8cdd76c3d",
+    "phase": "final",
+    "turns": {
+      "1": {
+        "calls": [
+          {
+            "name": "gis_task",
+            "action": "list",
+            "search": "对话验收_学校规模地图"
+          },
+          {
+            "name": "gis_task",
+            "action": "status"
+          },
+          {
+            "name": "gis_result",
+            "save_map": true
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "read_image"
+          },
+          {
+            "name": "present"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      }
+    }
+  },
+  {
+    "session_id": "session-eeb7970d-3fdf-4e53-85cf-a89629d73938",
+    "phase": "regression",
+    "turns": {
+      "1": {
+        "calls": [
+          {
+            "name": "gis_tools",
+            "search": "filter attribute query"
+          },
+          {
+            "name": "gis_tools",
+            "search": "选择 筛选 属性查询"
+          },
+          {
+            "name": "gis_tools",
+            "tool_id": "vector.query"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "vector.query",
+            "output_name": "回归验收_严格大于100"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "gis_context"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      },
+      "2": {
+        "calls": [
+          {
+            "name": "gis_model",
+            "action": "catalog"
+          },
+          {
+            "name": "gis_model",
+            "action": "validate"
+          },
+          {
+            "name": "gis_model",
+            "action": "save"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      },
+      "3": {
+        "calls": [
+          {
+            "name": "gis_tools",
+            "search": "任务列表 task list results"
+          },
+          {
+            "name": "gis_model",
+            "action": "list"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "ask_user_question"
+          },
+          {
+            "name": "gis_result",
+            "save_map": true
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "read_image"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      }
+    }
+  },
+  {
+    "session_id": "session-a9179a61-fdbe-4135-afe8-782c691d1b4d",
+    "phase": "baseline",
+    "turns": {
+      "1": {
+        "calls": [
+          {
+            "name": "gis_tools",
+            "search": "buffer 缓冲区"
+          },
+          {
+            "name": "gis_tools",
+            "tool_id": "vector.buffer"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "vector.buffer",
+            "output_name": "对话验收_学校100米缓冲"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "gis_context"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      },
+      "2": {
+        "calls": [
+          {
+            "name": "gis_model",
+            "action": "catalog"
+          },
+          {
+            "name": "gis_model",
+            "action": "validate"
+          },
+          {
+            "name": "gis_model",
+            "action": "validate"
+          },
+          {
+            "name": "gis_model",
+            "action": "validate"
+          },
+          {
+            "name": "gis_model",
+            "action": "save"
+          }
+        ],
+        "errors": 2,
+        "ended": true
+      },
+      "3": {
+        "calls": [
+          {
+            "name": "gis_run",
+            "tool_id": "vector.query",
+            "output_name": "对话验收_百人以上学校"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "gis_context"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      },
+      "4": {
+        "calls": [
+          {
+            "name": "gis_tools",
+            "tool_id": "raster.index"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "raster.index",
+            "output_name": "对话验收_NDVI"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "gis_context"
+          }
+        ],
+        "errors": 0,
+        "ended": true
+      },
+      "5": {
+        "calls": [
+          {
+            "name": "gis_tools",
+            "tool_id": "insar.normalize"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "insar.normalize",
+            "output_name": "对话验收_LOS规范化"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "gis_tools",
+            "tool_id": "insar.anomaly"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "insar.anomaly",
+            "output_name": "对话验收_LOS异常"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "insar.anomaly",
+            "output_name": "对话验收_LOS异常"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "gis_context"
+          }
+        ],
+        "errors": 1,
+        "ended": true
+      },
+      "6": {
+        "calls": [
+          {
+            "name": "gis_tools",
+            "tool_id": "map.thematic"
+          },
+          {
+            "name": "gis_run",
+            "tool_id": "map.thematic",
+            "output_name": "对话验收_学校规模地图"
+          },
+          {
+            "name": "gis_result"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "gis_status"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "read_image"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "bash"
+          },
+          {
+            "name": "read_image"
+          },
+          {
+            "name": "present"
+          }
+        ],
+        "errors": 1,
+        "ended": true
+      }
+    }
+  }
+]
