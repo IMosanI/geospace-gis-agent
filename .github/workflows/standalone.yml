@@ -28,3 +28,4 @@ jobs:
         working-directory: apps/geospace-web
       - run: npm run build
         working-directory: apps/geospace-web
+      - run: python3 apps/geospace-web/scripts/pack.py --output .state/standalone-release

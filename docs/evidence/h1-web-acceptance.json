@@ -89,7 +89,37 @@
         "turn": 2,
         "name": "gis_model",
         "action": "save"
+      },
+      {
+        "turn": 3,
+        "name": "gis_run",
+        "action": null
+      },
+      {
+        "turn": 3,
+        "name": "gis_result",
+        "action": null
+      },
+      {
+        "turn": 3,
+        "name": "gis_task",
+        "action": "list"
+      },
+      {
+        "turn": 3,
+        "name": "gis_context",
+        "action": null
       }
-    ]
+    ],
+    "reference_query": {
+      "output_name": "H1_引用查询",
+      "operator": "gt",
+      "field": "pupils",
+      "threshold": 100,
+      "returned_values": [
+        120
+      ],
+      "draft_and_reference_restored_after_reload": true
+    }
   }
 }

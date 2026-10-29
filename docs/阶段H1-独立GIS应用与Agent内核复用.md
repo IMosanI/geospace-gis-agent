@@ -35,7 +35,7 @@
 
 实测修复了includeRuntimeContext=false误关闭工程/skill上下文、toolCallId映射错误导致完成工具仍显示运行中、运行时元数据误显示成用户消息，以及Cordis根生命周期释放接口错误。分析流程是模型引导，成果登记/引用校验/模型保存校验为实际代码约束，不宣称消除模型错误。
 
-新增独立宿主5项集成检查通过；原插件回归与拆包重定位验证收尾中。证据见evidence/h1-web-acceptance.json及h1-model-run.png。应用/GIS拆分包尚待完成重定位验收，不提前标记发行完成。
+新增独立宿主5项集成检查、原插件380项回归通过；首批独立Web CI和原项目10作业CI全部成功。证据见evidence/h1-web-acceptance.json及h1-model-run.png。应用/GIS拆分包已完成Linux及Windows原生重定位启动和工程验证，详见《阶段H2-应用与GIS运行包拆分交付.md》。
 
 ## 当前限制与后续
 

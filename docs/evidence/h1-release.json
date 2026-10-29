@@ -1,0 +1,67 @@
+{
+  "date": "2026-10-29",
+  "app_version": "0.1.0",
+  "service_version": "0.18.0",
+  "artifacts": [
+    {
+      "filename": "geospace-web-0.1.0.zip",
+      "kind": "web-app",
+      "version": "0.1.0",
+      "platform": null,
+      "bytes": 9051363,
+      "sha256": "20f0aaa8b8b8d80a74c075aadd77f4935a7c143fbc32509b8c3a0d8f2e7b1e99",
+      "unpacked_bytes": 27923562,
+      "entries": 14
+    },
+    {
+      "filename": "geospace-gis-0.18.0-linux-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.18.0",
+      "platform": "linux-x64",
+      "bytes": 271790038,
+      "sha256": "4871a7b47694e7cabb1a827200a4d460bebd3cf72a9754bf044cfd489c621e34",
+      "unpacked_bytes": 835906605,
+      "entries": 13510
+    },
+    {
+      "filename": "geospace-gis-0.18.0-win32-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.18.0",
+      "platform": "win32-x64",
+      "bytes": 175014015,
+      "sha256": "ef6754a3beb785898a9ee82281f01951cb3f400fdb8a62085c4eef1313b6221d",
+      "unpacked_bytes": 533236738,
+      "entries": 9346
+    }
+  ],
+  "relocation": {
+    "linux": {
+      "origin": "http://127.0.0.1:18781",
+      "service_version": "0.18.0",
+      "runtime_os": "Linux",
+      "new_project": "95d60486-6e80-42c9-b2cd-e1997480117a",
+      "unconfigured_model_rejected": true,
+      "outside_source_tree_cwd": true,
+      "app_and_runtime_separate_archives": true
+    },
+    "windows": {
+      "runtime_os": "Windows",
+      "task_id": "cc726c16-c423-4863-bbf3-b063f9458bc8",
+      "fresh_native_dependency_install": true,
+      "project_id": "f8767860-b704-464d-9e6e-845d04dae93c",
+      "output_layer_id": "f8a54247-201e-42fc-93b7-77a843cc9dcf",
+      "origin": "http://127.0.0.1:18782",
+      "service_version": "0.18.0",
+      "task_status": "succeeded"
+    }
+  },
+  "checks": {
+    "standalone_integration_tests": 5,
+    "shared_plugin_tests": 380,
+    "archive_bytes_and_checksums_verified": true,
+    "ci": [
+      "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477531",
+      "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477489"
+    ]
+  }
+}
