@@ -8,9 +8,9 @@
       "kind": "web-app",
       "version": "0.1.0",
       "platform": null,
-      "bytes": 9051363,
-      "sha256": "20f0aaa8b8b8d80a74c075aadd77f4935a7c143fbc32509b8c3a0d8f2e7b1e99",
-      "unpacked_bytes": 27923562,
+      "bytes": 9051489,
+      "sha256": "e16087c077b0fd4ba1e6889bbee1f4a0feb535d94b4c89196fffc82692be5a4d",
+      "unpacked_bytes": 27923946,
       "entries": 14
     },
     {
@@ -57,11 +57,69 @@
   },
   "checks": {
     "standalone_integration_tests": 5,
-    "shared_plugin_tests": 380,
+    "shared_plugin_tests": 381,
     "archive_bytes_and_checksums_verified": true,
     "ci": [
-      "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477531",
-      "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477489"
-    ]
-  }
+      {
+        "workflow": "project",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40850461685",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "name": "backend",
+            "conclusion": "success"
+          },
+          {
+            "name": "windows-bundled-runtime",
+            "conclusion": "success"
+          },
+          {
+            "name": "dsh-plugin (0.2.1-rc.3)",
+            "conclusion": "success"
+          },
+          {
+            "name": "frontend",
+            "conclusion": "success"
+          },
+          {
+            "name": "dsh-plugin (0.2.0-rc.2)",
+            "conclusion": "success"
+          },
+          {
+            "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)",
+            "conclusion": "success"
+          },
+          {
+            "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)",
+            "conclusion": "success"
+          },
+          {
+            "name": "dsh-plugin (0.2.1-rc.2)",
+            "conclusion": "success"
+          },
+          {
+            "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)",
+            "conclusion": "success"
+          },
+          {
+            "name": "posix-bundled-runtime (darwin-arm64, macos-15)",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "workflow": "standalone",
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/40850461962",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "name": "web",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "model_canvas_layout_and_reopen_regression": true
+  },
+  "source_commit": "402ffb71b445b249816c797d9e6b08723d551e6b"
 }
