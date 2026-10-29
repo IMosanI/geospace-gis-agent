@@ -125,3 +125,14 @@ export function importGraph(source) {
   }
   return graph;
 }
+
+// Server/AI graphs may omit presentation positions and serialize default null
+// implementations. Normalize both the saved baseline and the editable view so
+// merely reopening a model does not make it dirty.
+export function displayGraph(graph) {
+  const parsed = importGraph(JSON.stringify(graph));
+  if (parsed.nodes.length > 1 && parsed.nodes.every(node => node.position.x === 0 && node.position.y === 0)) {
+    try { return arrangeGraph(parsed); } catch { /* Keep invalid graphs visible for diagnosis. */ }
+  }
+  return parsed;
+}

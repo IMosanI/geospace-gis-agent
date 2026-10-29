@@ -84,3 +84,18 @@ test('delete confirmation cancellation sends no delete request',async t=>{
  await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));await v.click(button(v,'删除保存副本'));assert.equal(v.container.querySelector('dialog').open,true);
  await v.event(v.container.querySelector('dialog'),new v.window.Event('cancel',{bubbles:true,cancelable:true}));assert.equal(v.container.querySelector('dialog'),null);assert.equal(calls.filter(c=>c.method==='DELETE').length,0);
 });
+
+test('unpositioned AI graphs auto arrange and reopen without a false dirty state',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft();
+ for(const node of graph.nodes){delete node.position;if(node.kind==='tool'){node.implementation_id=null;node.label='';}if(node.kind==='input')node.label='';}
+ const saved={id:'m',revision:1,graph};setup(v,t,{graph,saved,models:[saved]});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ const normalized=JSON.parse(sessionStorage.getItem('geospace-model-draft-p')).graph;
+ assert.equal(new Set(normalized.nodes.map(n=>n.position.x+','+n.position.y)).size,3);
+ assert.ok(v.container.querySelector('[aria-label="移动节点 Points"]'));assert.ok(v.container.querySelector('[aria-label="移动节点 Buffer"]'));
+ assert.equal(button(v,'▶ 运行').disabled,false);
+ await chooseSaved(v,'m');assert.equal(v.container.querySelector('dialog'),null);
+ assert.equal(button(v,'▶ 运行').disabled,false);
+ await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'Actual edit');assert.equal(button(v,'▶ 运行').disabled,true);
+ assert.ok(graph.nodes.every(node=>node.position===undefined),'loading must not mutate the saved server graph');
+});

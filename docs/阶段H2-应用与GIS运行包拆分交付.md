@@ -29,10 +29,12 @@ QGIS仍是可选外部引擎；GEOSPACE_QGIS_EXECUTABLE指向本机官方qgis_pr
 - Windows：本机Node24.18、全新Windows依赖、原生Python0.18.0启动成功；新建工程并完成100米缓冲，状态succeeded，发布真实成果图层。
 - 每个ZIP完整性检查；应用内server/app/skill/锁文件/启动器/说明逐字节对照，GIS包关键后端文件与0.18.0源码逐字节核验，复制E盘前后SHA256一致。
 - H1真实模型三轮：缓冲、AI模型草稿、引用严格查询；按工程对话恢复和五节点模型人工运行已验证。见h1-web-acceptance.json、h1-web-dialogue.png、h1-model-run.png。
-- 自动检查5项宿主集成、380项共享插件全通过。首批远端[独立Web](https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477531)与[原项目10作业](https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477489)全部成功。随后补入CI应用打包检查，最终提交结果在交付记录补记。
+- 自动检查5项宿主集成、381项共享插件全通过。首批远端[独立Web](https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477531)与[原项目10作业](https://github.com/IMosanI/geospace-gis-agent/actions/runs/40847477489)全部成功。随后补入CI应用打包检查，最终提交结果在交付记录补记。
 
 摘要、实测平台/任务编号和大小见evidence/h1-release.json。包内许可保留DSH核心MIT及共享GIS依赖声明。
 
 ## 后续边界
 
 真实对话目前在Linux独立Web中验收；Windows完成原生应用/运行包和手动算法，尚未冒称Windows真实主模型、macOS/ARM独立界面或移动实机已验收。受控合成样例不替代真实论文样区、多模型/Jev对照。后续优先打磨独立应用配置体验、桌面封装和按功能安装可选运行扩展；本批不扩大为远程多用户服务。
+
+最终界面检查补修：省略位置的AI模型按拓扑自动排列，空标题显示真实图层/工具名；对编辑视图与保存基准做相同规范化，避免服务默认null字段或补布局造成假“未保存”。新增回归覆盖重新载入、实际编辑及原始保存图不被修改，插件检查共381项通过。
