@@ -13,7 +13,7 @@ const snapshot=(graph:any)=>JSON.stringify(displayGraph(graph));
 function fileDownload(text:string,name:string,type='application/json'){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name.replace(/[\/:*?"<>|]/g,'_');link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBrowserRun,onShowResult}:any){
  const floating=useRef<HTMLElement>(null),header=useFloatingWindow(floating),upload=useRef<HTMLInputElement>(null),alive=useRef(true),root='/v1/projects/'+project.id,key='geospace-model-draft-'+project.id;
- const [graph,setGraph]=useState<any>(()=>{try{const value=sessionStorage.getItem(key);return value?displayGraph(JSON.parse(value).graph):emptyGraph();}catch{return emptyGraph();}}),[saved,setSaved]=useState<any>(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')?.saved||null;}catch{return null;}});
+ const [graph,setGraph]=useState<any>(()=>{try{const value=sessionStorage.getItem(key);return value?displayGraph(importGraph(JSON.stringify(JSON.parse(value).graph))):emptyGraph();}catch{return emptyGraph();}}),[saved,setSaved]=useState<any>(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')?.saved||null;}catch{return null;}});
  const draftEpoch=useRef(0);
  const [confirmation,setConfirmation]=useState<{message:string;action:()=>any}|null>(null);
  function requestAction(message:string,action:()=>any,confirm=true){

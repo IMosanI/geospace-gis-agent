@@ -96,6 +96,7 @@ test('unpositioned AI graphs auto arrange and reopen without a false dirty state
  assert.equal(button(v,'▶ 运行').disabled,false);
  await chooseSaved(v,'m');assert.equal(v.container.querySelector('dialog'),null);
  assert.equal(button(v,'▶ 运行').disabled,false);
+ await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'');assert.equal(button(v,'保存').disabled,true);assert.equal(button(v,'▶ 运行').disabled,true);
  await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'Actual edit');assert.equal(button(v,'▶ 运行').disabled,true);
  assert.ok(graph.nodes.every(node=>node.position===undefined),'loading must not mutate the saved server graph');
 });

@@ -130,7 +130,11 @@ export function importGraph(source) {
 // implementations. Normalize both the saved baseline and the editable view so
 // merely reopening a model does not make it dirty.
 export function displayGraph(graph) {
-  const parsed = importGraph(JSON.stringify(graph));
+  const parsed = structuredClone(graph);
+  for (const node of parsed.nodes) {
+    if (node.kind === 'tool' && (node.implementation_id === null || node.implementation_id === '')) delete node.implementation_id;
+    if (node.position === undefined) node.position = {x: 0, y: 0};
+  }
   if (parsed.nodes.length > 1 && parsed.nodes.every(node => node.position.x === 0 && node.position.y === 0)) {
     try { return arrangeGraph(parsed); } catch { /* Keep invalid graphs visible for diagnosis. */ }
   }
