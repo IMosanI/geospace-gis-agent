@@ -1,4 +1,4 @@
-export const EXTENSION_DISABLED_MESSAGE = '此组件已停用，请在 DSH 的 Plugins 页面启用。';
+export const EXTENSION_DISABLED_MESSAGE = '此组件已停用，请在扩展管理中启用。';
 const extensionIds=new Set(['python.gis','data.catalog','data.online','data.stac','data.postgis','vector.analysis','vector.operations','raster.analysis','insar.analysis','map.cartography','terrain.analysis','spectral.analysis','qgis.processing','map.globe','map.wms','publish.geoserver','workflow.models','workspace.packages','workspace.drawing','assistant.gis']);
 
 export function extensionSnapshot(value) {

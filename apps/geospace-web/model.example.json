@@ -1,0 +1,12 @@
+{
+  "provider": "my-gateway",
+  "model": "your-model-id",
+  "providers": {
+    "my-gateway": {
+      "api": "openai-completions",
+      "baseURL": "https://your-provider.example/v1",
+      "apiKeyEnv": "GEOSPACE_MODEL_API_KEY",
+      "models": [{ "id": "your-model-id", "contextWindow": 131072 }]
+    }
+  }
+}

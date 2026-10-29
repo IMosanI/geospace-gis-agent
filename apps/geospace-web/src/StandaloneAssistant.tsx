@@ -1,0 +1,90 @@
+import React, {useEffect, useRef, useState} from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+function readDraft(projectId: string) {
+  try { return JSON.parse(localStorage.getItem('geospace:chat:' + projectId) || '{}'); }
+  catch { return {}; }
+}
+
+export function StandaloneAssistant({project}: any) {
+  const saved = readDraft(project?.id);
+  const [state, setState] = useState<any>(null);
+  const [draft, setDraft] = useState(saved.text || '');
+  const [selected, setSelected] = useState<any[]>(saved.references || []);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [refs, setRefs] = useState<any[] | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!project) return;
+    const source = new EventSource('/api/agent/projects/' + project.id + '/events');
+    source.onmessage = e => { setState(JSON.parse(e.data)); setError(''); };
+    source.onerror = () => setError('助手连接中断，正在重新连接…');
+    return () => source.close();
+  }, [project?.id]);
+  useEffect(() => {
+    if (project) localStorage.setItem('geospace:chat:' + project.id, JSON.stringify({text: draft, references: selected}));
+  }, [project?.id, draft, selected]);
+  useEffect(() => { bottom.current?.scrollIntoView({block: 'end'}); }, [state?.messages?.length, state?.partial]);
+
+  async function action(name: string, body?: any) {
+    setBusy(true);
+    try {
+      const r = await fetch('/api/agent/projects/' + project.id + '/' + name, {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body || {})
+      });
+      const value = await r.json();
+      if (!r.ok) throw new Error(value.error);
+      setState(value); setError('');
+      if (name === 'send') { setDraft(''); setSelected([]); }
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function listReferences() {
+    try {
+      const r = await fetch('/api/geospace/references', {
+        method: 'POST', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({session_id: state.session_id, action: 'list'})
+      });
+      const value = await r.json();
+      if (!r.ok) throw new Error(value.error);
+      setRefs(value.references);
+    } catch (e: any) { setError(e.message); }
+  }
+
+  if (!project) return <div className="chat-empty">新建或选择工程后，在这里描述分析任务。</div>;
+  const running = state?.status === 'running';
+  return <section className="standalone-chat" aria-label="GIS 助手">
+    <div className="chat-tools">
+      <button disabled={!state || busy || running} onClick={listReferences}>引用图层 / 成果</button>
+      <button disabled={busy || !!draft.trim() || running} onClick={() => setDraft('请为当前工程生成可审查的分析模型。按 GeoAgent 流程核对相关数据、坐标系、分辨率与单位，校验通过后保存草稿，暂不运行。分析目标：')}>生成分析模型</button>
+    </div>
+    {refs && <div className="chat-references">
+      <button onClick={() => setRefs(null)}>关闭引用</button>
+      {refs.length === 0 ? <p>当前工程暂无可引用数据。</p> : refs.map((ref: any) => <button key={ref.id + ref.type} onClick={() => {
+        if (selected.length >= 16) { setError('最多引用16项工程数据'); return; }
+        setSelected(items => items.some(item => item.id === ref.id && item.type === ref.type) ? items : [...items, ref]);
+        setRefs(null);
+      }}>{ref.name}</button>)}
+    </div>}
+    <div className="chat-messages" aria-live="polite">
+      {!state ? <p>正在连接助手…</p> : state.messages.length === 0 ? <div className="chat-empty"><strong>从一个地理问题开始</strong><p>例如：为学校生成100米缓冲区。助手会核对数据与单位，再调用分析工具。</p></div> : null}
+      {state?.messages?.map((m: any) => m.role === 'tool' ? <details key={m.id} className="chat-tool"><summary>{m.status === 'running' ? '◌' : m.status === 'failed' ? '!' : '✓'} {m.name}</summary><pre>{m.result || '正在调用工具…'}</pre></details> : <article key={m.id} className={'chat-message ' + m.role}><small>{m.role === 'user' ? '你' : m.role === 'assistant' ? 'GIS 助手' : '运行记录'}</small><div>{m.role === 'assistant' ? <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown> : m.text}</div></article>)}
+      {state?.partial && <article className="chat-message assistant"><small>GIS 助手</small><div>{state.partial}</div></article>}
+      <div ref={bottom}/>
+    </div>
+    {(error || state?.error) && <p className="chat-error" role="alert">{error || state.error}</p>}
+    <form onSubmit={e => {
+      e.preventDefault();
+      const references = selected.map(({project_id, type, id, version}) => ({project_id, type, id, version}));
+      void action('send', {text: draft, references});
+    }}>
+      {selected.length > 0 && <div className="chat-selected" aria-label="已引用数据">{selected.map((ref, index) => <button type="button" key={ref.id + ref.type} onClick={() => setSelected(items => items.filter((_, n) => n !== index))} aria-label={'取消引用' + ref.name}>{ref.name} ×</button>)}</div>}
+      <textarea aria-label="向 GIS 助手发送消息" value={draft} onChange={e => setDraft(e.target.value)} placeholder="描述地理任务，或先引用工程数据…" rows={3}/>
+      <div className="chat-send"><small>{running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state || !draft.trim()}>发送</button>}</div>
+    </form>
+  </section>;
+}

@@ -47,7 +47,7 @@ test('native switches close feature forms, retain tasks and layers, and restore 
  assert.ok(v.container.querySelector('[data-feature="OnlineSourcesDialog"]'));assert.ok(v.container.querySelector('[data-feature="ModelBuilder"]'));assert.ok(v.container.querySelector('[data-feature="ToolDialog"]'));
  const toolReads=v.calls.filter(call=>call.path==='/v1/tools').length;
  const disabled=ids.filter(id=>id!=='data.catalog');await v.update(snapshot(2,disabled));
- assert.equal(v.button('在线要素服务').disabled,true);assert.match(v.button('在线要素服务').title,/DSH.*Plugins/);
+ assert.equal(v.button('在线要素服务').disabled,true);assert.match(v.button('在线要素服务').title,/扩展管理/);
  for(const feature of ['OnlineSourcesDialog','ModelBuilder','ToolDialog'])assert.equal(v.container.querySelector(`[data-feature="${feature}"]`),null);
  for(const name of ['STAC 遥感影像','GeoServer / WMS','GeoServer 发布管理','PostGIS 数据库','绘制点 / 线 / 面','QGIS 工具库','制作专题地图','打开工程包…'])assert.equal(v.button(name).disabled,true,name);
  assert.equal(v.container.querySelector('[data-native-chat]'),null);assert.ok(v.container.textContent.includes('已接受任务'));assert.ok(v.container.textContent.includes('历史图层'));

@@ -1,0 +1,95 @@
+{
+  "date": "2026-10-29",
+  "application": "independent GeoSpace Web (no DSH CLI/Web/Desktop host)",
+  "real_model": "workbuddy/deepseek-v4.1-flash",
+  "fixture": "synthetic schools and study area only",
+  "checks": {
+    "buffer": {
+      "task_id": "0a0730b3-8da1-46d0-aed3-50acee5fa248",
+      "output_layer_id": "38f3692a-b130-4f25-9dd7-b8d99589e019",
+      "engine": "qgis",
+      "feature_count": 1,
+      "geometry_valid": true,
+      "calculation_crs": "EPSG:32650",
+      "distance_m": 100
+    },
+    "model": {
+      "model_id": "0837cbbd-2ec8-46c2-ad44-f40eab879f1f",
+      "nodes": 5,
+      "edges": 4,
+      "run_id": "2d427cef-2e06-4526-9257-bd5771ea5fce",
+      "status": "succeeded",
+      "final_outputs": 1,
+      "matches_buffer_geometry": true,
+      "reviewed_and_run_in_web": true
+    },
+    "session_recovered_after_process_restart": true,
+    "tool_calls": [
+      {
+        "turn": 1,
+        "name": "gis_projects",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_context",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_tools",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_tools",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_tools",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_qgis_tools",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_run",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_result",
+        "action": null
+      },
+      {
+        "turn": 1,
+        "name": "gis_task",
+        "action": "list"
+      },
+      {
+        "turn": 1,
+        "name": "gis_context",
+        "action": null
+      },
+      {
+        "turn": 2,
+        "name": "gis_model",
+        "action": "catalog"
+      },
+      {
+        "turn": 2,
+        "name": "gis_model",
+        "action": "validate"
+      },
+      {
+        "turn": 2,
+        "name": "gis_model",
+        "action": "save"
+      }
+    ]
+  }
+}
