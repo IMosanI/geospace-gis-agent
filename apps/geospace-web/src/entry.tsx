@@ -2,7 +2,7 @@ import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Workbench} from '../../../plugins/dsh-geospace/src/workbench/Workbench';
 import {StandaloneAssistant} from './StandaloneAssistant';
-import './standalone.css';
+
 function App(){
  const [open,setOpen]=useState(false),[components,setComponents]=useState<any[]>([]),[error,setError]=useState('');
  const load=()=>fetch('/api/app/components').then(r=>r.json()).then(v=>setComponents(v.components));
