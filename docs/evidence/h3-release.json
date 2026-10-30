@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-30",
+  "source_commit": "31d18874c1edcbfd9051073b5a45a02422251251",
+  "app_version": "0.1.1",
+  "service_version": "0.18.1",
+  "raster_clip_version": "1.1.0",
+  "artifacts": [
+    {
+      "filename": "geospace-web-0.1.1.zip",
+      "kind": "web-app",
+      "version": "0.1.1",
+      "platform": null,
+      "bytes": 9051938,
+      "sha256": "31f4521a637ade9e6f578d59137357ed5e829b2f3e7d1d511f2ebb58c9d207ee",
+      "unpacked_bytes": 27923988,
+      "entries": 14
+    },
+    {
+      "filename": "geospace-gis-0.18.1-linux-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.18.1",
+      "platform": "linux-x64",
+      "bytes": 271790168,
+      "sha256": "83afe38aa0a9c2678c66d3abce3e437fc8c8cf954a39a8c722ed667bf4599322",
+      "unpacked_bytes": 835906902,
+      "entries": 13510
+    },
+    {
+      "filename": "geospace-gis-0.18.1-win32-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.18.1",
+      "platform": "win32-x64",
+      "bytes": 175014145,
+      "sha256": "5a9ed9ca2a62af0fe14bb74c86d7264ae2202c99fe75f30f45b90dd87c1f3e98",
+      "unpacked_bytes": 533237035,
+      "entries": 9346
+    }
+  ],
+  "archive_crc_source_bytes_and_mirror_sha256_verified": true,
+  "checks": {
+    "standalone_tests": 6,
+    "backend_focused_tests": 45,
+    "ci": [
+      {
+        "headSha": "31d18874c1edcbfd9051073b5a45a02422251251",
+        "jobs": [
+          {
+            "conclusion": "success",
+            "name": "frontend"
+          },
+          {
+            "conclusion": "success",
+            "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)"
+          },
+          {
+            "conclusion": "success",
+            "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)"
+          },
+          {
+            "conclusion": "success",
+            "name": "backend"
+          },
+          {
+            "conclusion": "success",
+            "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)"
+          },
+          {
+            "conclusion": "success",
+            "name": "dsh-plugin (0.2.1-rc.3)"
+          },
+          {
+            "conclusion": "success",
+            "name": "posix-bundled-runtime (darwin-arm64, macos-15)"
+          },
+          {
+            "conclusion": "success",
+            "name": "windows-bundled-runtime"
+          },
+          {
+            "conclusion": "success",
+            "name": "dsh-plugin (0.2.1-rc.2)"
+          },
+          {
+            "conclusion": "success",
+            "name": "dsh-plugin (0.2.0-rc.2)"
+          }
+        ],
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41020955180"
+      },
+      {
+        "headSha": "31d18874c1edcbfd9051073b5a45a02422251251",
+        "jobs": [
+          {
+            "conclusion": "success",
+            "name": "web"
+          }
+        ],
+        "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41020955121"
+      }
+    ]
+  },
+  "delivery_boundary": "Web real-data validation; previous H2 native relocation remains historical evidence, no new Windows LLM acceptance"
+}

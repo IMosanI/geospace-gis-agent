@@ -1,0 +1,185 @@
+{
+  "nybb": {
+    "source_file": "Chap02/nybb.geojson",
+    "source_crs": "EPSG:2263",
+    "feature_count": 5,
+    "layer_id": "d7256a9b-c3f1-4290-8065-42a811159a54",
+    "kind": "vector",
+    "source_to_wgs84_independently_checked": true
+  },
+  "states": {
+    "source_file": "Chap02/states.shp",
+    "source_crs": "EPSG:4269",
+    "feature_count": 51,
+    "layer_id": "3475ce05-15bb-4223-813e-21f807c00be1",
+    "kind": "vector",
+    "source_to_wgs84_independently_checked": false
+  },
+  "usa_cities": {
+    "source_file": "Chap02/usa.gpkg",
+    "source_crs": "EPSG:4269",
+    "feature_count": 3558,
+    "layer_id": "b0f5b91f-a6f4-4bab-b473-96eb89624b5b",
+    "kind": "vector",
+    "source_to_wgs84_independently_checked": false
+  },
+  "dialogue_query": {
+    "task_id": "853447c7-2c0c-4c49-a823-cedb2c69d9b5",
+    "status": "succeeded",
+    "matched_count": 1,
+    "borough": "Manhattan",
+    "source_geometry_preserved": true
+  },
+  "ai_model": {
+    "model_id": "58eb0317-7a1a-4213-9f24-86dc9fb1ed1f",
+    "run_id": "c0a11cca-4d01-43d2-bb93-cc5f6349a515",
+    "node_count": 4,
+    "edge_count": 3,
+    "all_steps_succeeded": true,
+    "published_final_outputs": 1,
+    "output_feature_count": 1,
+    "calculation_crs": "EPSG:32618",
+    "distance_m": 500,
+    "reference_buffer_hausdorff_metres": 6.985889369937357e-09
+  },
+  "raster_imports": [
+    {
+      "source_file": "Chap03/rgb.tif",
+      "raster_id": "73f4719a-29f2-4e84-aedc-34e4e4368b33",
+      "bytes": 1745956,
+      "original_and_managed_sha256": "d7cbe932c7ed74a627706a9e9df99f706df3e5abc7d45a49e9d00677a6b09eb4",
+      "original_bytes_preserved": true,
+      "crs": "EPSG:32618",
+      "bands": 3,
+      "width": 791,
+      "height": 718,
+      "transform": [
+        300.0379266750948,
+        0.0,
+        101985.0,
+        0.0,
+        -300.041782729805,
+        2826915.0
+      ],
+      "source_nodata": 0.0
+    },
+    {
+      "source_file": "Chap03/sentinel2.tiff",
+      "raster_id": "8f10defa-c5f8-4c8b-b1eb-31d5fe7a1f3e",
+      "bytes": 609427,
+      "original_and_managed_sha256": "b6ad5f546754cc94ba1f5ac131261b212b7689d993961b55f2cdde65d823ed41",
+      "original_bytes_preserved": true,
+      "crs": "EPSG:3857",
+      "bands": 3,
+      "width": 447,
+      "height": 227,
+      "transform": [
+        40.07813983073409,
+        0.0,
+        593476.1968631798,
+        0.0,
+        -40.1126034998577,
+        6577549.60336745
+      ],
+      "source_nodata": null
+    },
+    {
+      "source_file": "Chap03/demtifs/DEM_Mosaic.tif",
+      "raster_id": "c5e25a2b-93e7-4545-a43e-99d12e454295",
+      "bytes": 432072378,
+      "original_and_managed_sha256": "e2f464c4b6413cee1ee1db264b72829cba47c0078601b5b6f576fcb1d21b324e",
+      "original_bytes_preserved": true,
+      "crs": "EPSG:3067",
+      "bands": 1,
+      "width": 9000,
+      "height": 12000,
+      "transform": [
+        2.0,
+        0.0,
+        380000.0,
+        0.0,
+        -2.0,
+        6690000.0
+      ],
+      "source_nodata": -9999.0
+    }
+  ],
+  "dem_crop_regression": {
+    "clip_task_id": "269bc1c3-ab24-44e3-a867-4dc5943ca3cf",
+    "stats_task_id": "f5a52cad-122a-4683-8473-423375d3c59c",
+    "clip_version": "1.1.0",
+    "status": "succeeded",
+    "window": {
+      "col_off": 2500,
+      "row_off": 7293,
+      "width": 200,
+      "height": 214
+    },
+    "crs": "EPSG:3067",
+    "transform": [
+      2.0,
+      0.0,
+      385000.0,
+      0.0,
+      -2.0,
+      6675414.0
+    ],
+    "all_pixels_equal_original_window": true,
+    "valid_mask_equal": true,
+    "no_resampling": true,
+    "source_nodata": -9999.0,
+    "output_nodata_is_nan": true,
+    "statistics_input_is_crop_artifact": true,
+    "statistics": {
+      "valid_count": 42800,
+      "invalid_count": 0,
+      "minimum": 13.994999885559082,
+      "maximum": 37.88199996948242,
+      "mean": 19.694576792850672,
+      "standard_deviation": 4.621923244286575
+    },
+    "geotiff_bytes": 111770
+  },
+  "initial_dem_attempt": {
+    "clip_task_id": "59ba2c43-ad89-4878-af88-1b69d388dc70",
+    "status": "failed",
+    "reason": "full-resolution budget rejected before pixel read",
+    "python_alternative_executed": false,
+    "python_alternative_final_status": "cancelled"
+  },
+  "date": "2026-10-30",
+  "app_version": "0.1.1",
+  "service_version": "0.18.1",
+  "environment": "Independent GeoSpace Web; Linux bundled GIS; local isolated course-data project",
+  "project_id": "c63fccf9-5bb6-44fb-9410-96a102c12089",
+  "project_name": "H3 课程真实数据验收",
+  "source_root": "E:/.Down/GIS应用开发/data",
+  "originals_read_only": true,
+  "default_model": "workbuddy-ai/deepseek-v4.1-flash",
+  "actual_model_dialogue": true,
+  "web_ui": {
+    "rgb_style_3_2_1_saved_and_visible": true,
+    "vector_attribute_table_and_crs_dialog_opened": true,
+    "model_reviewed_and_run_by_tester": true,
+    "crop_result_view_restored_and_located": true,
+    "panels_desktop_viewport_test": [
+      1024,
+      900
+    ]
+  },
+  "rejected_analysis_input": {
+    "file": "Chap03/landsat_for_NDVI.tif",
+    "declared_projection": "UTM Zone 0, Northern Hemisphere",
+    "central_meridian": -183,
+    "pixel_size": 28.5,
+    "band_roles_verified": false,
+    "action": "inspected import metadata then cancelled; no CRS guessing, no NDVI analysis"
+  },
+  "limits": [
+    "Six datasets imported; not the full directory",
+    "No publication-quality raster semantic/reflectance validation",
+    "Output uses NaN NoData encoding; source sentinel retained in original file and masks checked",
+    "Windows/macOS/phone actual LLM and narrow-screen assistant remain separate acceptance",
+    "Course data are operational validation, not final thesis study conclusions"
+  ]
+}

@@ -1,9 +1,11 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-10-30 独立 Web 0.1.1 / GIS 0.18.1：** 使用指定课程目录的 6 个真实数据集完成导入、RGB 波段样式、实际对话查询及 AI 模型运行；432 MB DEM 的小窗口裁剪与原图逐像元一致。修复独立样式窗口白屏和大源小窗预算误拒。新应用与 Windows/Linux GIS 运行包已镜像至 E:/geospace/releases，11 个 CI 作业全部成功。[真实数据验收与边界](docs/阶段H3-课程真实数据验收.md) · [使用与安装](apps/geospace-web/README.md)。异常 Zone 0 Landsat 未猜改 CRS、未计作 NDVI 通过。
+
 **2026-10-29 独立GeoSpace Web 0.1.0 / GIS 0.18.0：** 已从DSH产品独立启动，内部复用固定版本DSH Agent核心模块。真实默认主模型完成缓冲、引用查询、AI模型草稿→Web审查运行，成果入图及几何核验通过。应用与GIS运行包分开下载，Linux/Windows原生解包启动通过。5项宿主集成检查、381项共享插件回归及首轮11个CI作业成功。[使用与安装](apps/geospace-web/README.md) · [H1验收](docs/阶段H1-独立GIS应用与Agent内核复用.md) · [分包交付](docs/阶段H2-应用与GIS运行包拆分交付.md)。应用首次启动需要Node.js24与联网安装Agent依赖；QGIS/PostGIS/GeoServer仍按需外接。
 
 
-**2026-10-28 插件0.1.37 / GIS0.18.0：** 真实默认主模型在隔离Web完成缓冲、严格查询、NDVI、InSAR解析、PNG制图及AI模型生成→人工审查运行。修复模型载入确认阻塞，补齐严格比较、历史任务检索和地图直接导出；381项插件检查及10作业CI通过。Windows包已交付至E:/geospace/releases，用户自行安装。[验收与边界](docs/阶段G7-真实对话与AI分析模型验收.md)；合成验收不替代真实研究样区和跨端实机。
+**2026-10-28 插件0.1.37 / GIS0.18.0：** 真实默认主模型在隔离Web完成缓冲、严格查询、NDVI、InSAR解析、PNG制图及AI模型生成→人工审查运行。修复模型载入确认阻塞，补齐严格比较、历史任务检索和地图直接导出；380项插件检查及10作业CI通过。Windows包已交付至E:/geospace/releases，用户自行安装。[验收与边界](docs/阶段G7-真实对话与AI分析模型验收.md)；合成验收不替代真实研究样区和跨端实机。
 
 **2026-10-17 DSH0.1.31 / GIS0.16.0：** 补齐Linux x64/ARM64、macOS Intel/Apple Silicon自包含GIS运行包，每个平台独立tgz，Windows包同步更新。无需系统Python或开发虚拟环境；Web按DSH服务器平台安装。Linux glibc 2.28+、macOS 15+。4个POSIX原生CI均从解压包验证真实导入、缓冲/统计/制图与重启保持，Windows回归通过；[CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/39002005447)8作业全成功，1440后端/353插件/73旧Web与构建，3项真实GeoServer跳过。独立Linux DSH Web验证原工程恢复、新建、Shapefile/TIFF和包内100米缓冲及主组件启停保持。安装包在E:/geospace/releases，按平台后缀选择；Desktop用户自行安装，macOS Desktop交互仍需实机验收。[F3验收](docs/阶段F3-跨平台GIS运行包.md) · [选择与迁移](docs/本地GIS服务运行与诊断.md)。
 
