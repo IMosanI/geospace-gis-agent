@@ -79,7 +79,7 @@ def threshold_handler(data,store):
 
 def clip_handler(data,store):
     descriptor,blob,source=get(data,store)
-    with opened(blob) as ds:
+    with opened(blob,allow_large=True) as ds:
         if ds.transform.b or ds.transform.d:raise ValueError('clip currently requires a north-up raster; reproject first')
         bounds=transform_bounds('EPSG:4326',ds.crs,*data.bbox,densify_pts=21)
         if data.band>ds.count:raise ValueError('band index exceeds source')
@@ -89,10 +89,8 @@ def clip_handler(data,store):
         try:window=Window(left,top,right-left,bottom-top).intersection(Window(0,0,ds.width,ds.height))
         except Exception:raise ValueError('crop does not intersect raster') from None
         if window.width<1 or window.height<1:raise ValueError('crop does not contain a source pixel')
-        raw=ds.read(data.band,window=window,masked=True).astype('float64')
-        valid=~np.ma.getmaskarray(raw)&np.isfinite(raw.data)
-        output=raw.data*ds.scales[data.band-1]+ds.offsets[data.band-1]
-        valid &=np.isfinite(output)
+        if window.width*window.height>MAX_PIXELS:raise ValueError('crop exceeds the bounded pixel budget; choose a smaller bbox before reading')
+        output,valid=band_values(ds,data.band,window=window)
         return generated(output,valid,ds,descriptor,source,'Clip / '+descriptor.name,descriptor.role,
                          {'requested_bbox':list(data.bbox),'band':data.band,'calibrated_once':True,'crop_policy':'outward aligned pixel coverage'},transform=ds.window_transform(window))
 
@@ -195,7 +193,7 @@ def definitions():
         ('insar.describe','InSAR result metadata interpretation',InsarInput,insar_describe,'RasterResult'),
         ('insar.normalize','Explicit LOS unit/sign normalization',InsarInput,insar_normalize,'RasterResult'),
         ('insar.anomaly','LOS magnitude anomaly polygons',InsarAnomalyInput,insar_anomaly,'FeatureCollection')]:
-        spec=GeoToolSpec(id=id,name=name,description=name+'; requires a selected raster and explicit scientific parameters.',input_schema=model.model_json_schema(),version='1.0.0',output_kind=output,output_media_type='application/json' if output=='RasterResult' else 'application/geo+json')
+        spec=GeoToolSpec(id=id,name=name,description=('Read only a selected source band/window from original rasters, including managed large TIFFs; preserve the original pixel grid without resampling; crop must fit the bounded pixel budget.' if id=='raster.clip' else name+'; requires a selected raster and explicit scientific parameters.'),input_schema=model.model_json_schema(),version='1.1.0' if id=='raster.clip' else '1.0.0',output_kind=output,output_media_type='application/json' if output=='RasterResult' else 'application/geo+json')
         definitions.append(Registration(spec,model,handler,('source',),preflight_for(id),reference_types={'source':'raster'},eligibility_context=lambda context,id=id:eligible(id,context)))
     return definitions
 

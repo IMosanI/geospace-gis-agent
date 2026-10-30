@@ -265,3 +265,57 @@ def test_managed_original_64bit_pixels_display_but_cannot_silently_lose_analysis
         with pytest.raises(ValueError,match='exact float64 analysis range'):
             band_values(ds,1)
     assert api.get('/v1/rasters/'+descriptor.id+'/preview.png').status_code==200
+    response=api.post('/v1/runs',json={'tool_id':'raster.clip','input':{'source':{'kind':'raster','id':descriptor.id},'bbox':descriptor.bounds}})
+    assert response.status_code==422 and 'exact float64 analysis range' in response.text
+
+
+def test_small_crop_from_large_original_reads_only_a_bounded_window_and_preserves_grid(api,isolated_store,monkeypatch):
+    from contextlib import contextmanager
+    from app import raster_tools
+    from rasterio.warp import transform_bounds
+    from rasterio.windows import Window
+    blob,values=tiff_bytes()
+    upload_id=upload(api,blob)
+    imported=api.post('/v1/files/uploads/'+upload_id+'/finalize',json={}).json()
+    ref=imported['resource']
+    _,handle=isolated_store.get_raster(ref['id'])
+    with opened(handle,allow_large=True) as ds:
+        bbox=transform_bounds(ds.crs,'EPSG:4326',*rasterio.windows.bounds(Window(630,59,12,3),ds.transform),densify_pts=21)
+    windows=[]
+    real_opened=raster_tools.opened
+    @contextmanager
+    def tracked(*args,**kwargs):
+        with real_opened(*args,**kwargs) as ds:
+            class Reader:
+                def __getattr__(self,key):return getattr(ds,key)
+                def read(self,*args,**kwargs):
+                    assert 'window' in kwargs,'crop must never read the full large source'
+                    windows.append(kwargs['window'])
+                    return ds.read(*args,**kwargs)
+            yield Reader()
+    monkeypatch.setattr(raster_tools,'opened',tracked)
+    response=api.post('/v1/runs',json={'tool_id':'raster.clip','input':{'source':{'kind':'raster','id':ref['id']},'band':1,'bbox':bbox}})
+    assert response.status_code==201,response.text
+    record=response.json();assert record['status']=='succeeded',record
+    result=isolated_store.get_artifact(record['artifact_id'])[0]
+    assert len(windows)==1
+    window=windows[0];assert window.width*window.height<128
+    _,crop=isolated_store.get_raster(result['raster']['id'])
+    with real_opened(crop) as ds:
+        assert ds.crs.to_epsg()==32648
+        assert ds.res==(30,30) and ds.scales==(1,) and ds.offsets==(0,)
+        x,y=int(window.col_off),int(window.row_off)
+        expected=values[y:y+int(window.height),x:x+int(window.width)]*.1-5
+        mask=values[y:y+int(window.height),x:x+int(window.width)]==65535
+        assert mask.any()
+        np.testing.assert_array_equal(np.isnan(ds.read(1)),mask)
+        np.testing.assert_allclose(ds.read(1)[~mask],expected[~mask])
+    assert record['tool_version']=='1.1.0'
+    assert handle.path.read_bytes()==blob
+    # A request for the whole original must fail before any pixel read.
+    with real_opened(handle,allow_large=True) as ds:
+        whole=transform_bounds(ds.crs,'EPSG:4326',*ds.bounds,densify_pts=21)
+    windows.clear()
+    rejected=api.post('/v1/runs',json={'tool_id':'raster.clip','input':{'source':{'kind':'raster','id':ref['id']},'bbox':whole}})
+    assert rejected.status_code==422 and 'pixel budget' in rejected.text
+    assert windows==[]

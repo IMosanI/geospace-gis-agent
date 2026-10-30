@@ -118,9 +118,9 @@ def opened(blob, *, allow_large=False):
             else:
                 yield ds
 
-def band_values(ds,index,scale=None,offset=None):
+def band_values(ds,index,scale=None,offset=None,*,window=None):
     if not 1<=index<=ds.count: raise ValueError('band index exceeds source band count')
-    source=ds.read(index,masked=True)
+    source=ds.read(index,masked=True,**({'window':window} if window is not None else {}))
     if source.dtype.kind in 'ui' and source.dtype.itemsize==8:
         selected=source.compressed()
         if np.any(selected>2**53-1) or (source.dtype.kind=='i' and np.any(selected<-(2**53-1))):
