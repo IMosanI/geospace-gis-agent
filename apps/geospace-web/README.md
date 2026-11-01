@@ -24,6 +24,18 @@ GEOSPACE_HOME 指定独立数据根目录；GEOSPACE_RUNTIME_ROOT 指定解压�
 
 QGIS 为可选外部引擎：GEOSPACE_QGIS_EXECUTABLE 指向本机 qgis_process 官方可执行文件或启动脚本。PostGIS/GeoServer 为可选服务器；在扩展管理中按模块启停。内置矢量、栅格、遥感、InSAR及制图功能不要求这些外部服务。
 
+## 可选 Earth Engine
+
+0.2.0应用与0.19.0 GIS增加GEE独立扩展。首批支持官方Sentinel-2 SR Harmonized目录、按AOI/日期查询，以及云端NDVI→GeoTIFF→本地分析/制图。对话中直接说明研究范围、时间与目标，助手可使用已配置来源检索场景，无需手工下载上传。
+
+服务端启动环境配置 GEOSPACE_GEE_PROJECT 为已登记Cloud项目ID；通过 GEOSPACE_GEE_SITE 指向安装Earth Engine SDK的可选Python site-packages目录。SDK与GIS服务使用同一操作系统及兼容Python版本；认证由服务运行账号通过官方 ee.Authenticate 在本机完成，已有本人凭据可复用。聊天、模型与工程包不接受密钥。
+
+可用单独Python虚拟环境安装 earthengine-api==1.7.50，再将该环境site-packages路径赋给GEOSPACE_GEE_SITE；源码仓库有 integrations/earthengine/sdk-requirements.txt。核心GIS运行包不要求安装此SDK。发布包也附带同一SDK版本清单，可用服务端自己的Python/pip安装至独立目录；不要把其他操作系统或Python版本的完整site-packages目录复制过来。服务启动后在“扩展管理”启用Earth Engine；配置和认证失败只影响云功能。
+
+当前默认最多返回5景，后端上限10景；日期结束日不含，查询最长366日。云算NDVI只对已检索的工程场景执行，原10米B4/B8网格、反射率一次标定、SCL4/5/6掩膜（20米分类最近邻对齐），向外对齐矩形最多262144像元。超预算不会自动降分辨率。当前不支持任意EE代码、任意集合或大范围异步导出。
+
+助手可保存“固定云场景→GEE NDVI→本地栅格工具”的模型；在模型构建器选择云节点可审查场景、日期、范围和投影，再由用户运行。云场景元数据版本不等同GEE提供方永久锁定的像元版本；真实成果的文件摘要和方法来源会保存。跨环境导入模型JSON会清空固定引用，需在目标工程重新检索并绑定场景。
+
 ## 对话与模型
 
 每个工程使用独立持久会话。刷新或服务重启后重新打开工程可恢复消息，未发送草稿与引用保存在当前浏览器。引用在提交时重新校验资源版本，失效会阻止发送。停止助手会取消模型请求；已经提交的 GIS 任务需在任务列表单独取消。

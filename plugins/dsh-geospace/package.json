@@ -24,7 +24,9 @@
     "./assistant": "./dist/components/assistant.js",
     "./assistant/locale/*": "./dist/components/assistant/locale/*",
     "./globe": "./dist/components/globe.js",
-    "./globe/locale/*": "./dist/components/globe/locale/*"
+    "./globe/locale/*": "./dist/components/globe/locale/*",
+    "./earthengine": "./dist/components/earthengine.js",
+    "./earthengine/locale/*": "./dist/components/earthengine/locale/*"
   },
   "files": [
     "dist",

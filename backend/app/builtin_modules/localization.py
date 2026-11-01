@@ -4,6 +4,7 @@ from ..schemas import ToolLocalization
 
 # Input/output semantics stay in each provider; these are names and retrieval hints.
 LOCALIZATIONS = {
+    'earthengine.ndvi': {'name':'GEE云端NDVI','description':'对工程所属Sentinel-2场景按质量掩膜和原10米网格计算NDVI并生成真实栅格。','aliases':['gee','earth engine','云端','遥感','哨兵','sentinel','ndvi','植被']},
     'vector.centroid': {'name': '要素质心', 'description': '逐要素计算二维平面质心，保留属性与标识。', 'aliases': ['质心', '中心点', 'centroid']},
     'vector.convex_hull': {'name': '全局凸包', 'description': '为整个集合生成凸包多边形，需要非共线坐标。', 'aliases': ['凸包', 'convex hull']},
     'vector.envelope': {'name': '全局外包矩形', 'description': '为整个集合生成沿坐标轴的外包矩形，需要正宽高。', 'aliases': ['外包矩形', '包络', '边界框', 'envelope', 'bbox']},
@@ -27,9 +28,9 @@ LOCALIZATIONS = {
     'data.describe': {'name': '矢量数据概览', 'description': '查看要素数量、字段、范围和来源。', 'aliases': ['数据概览', '矢量概览', '元数据', '字段', '要素数', 'describe', 'metadata']},
     'raster.describe': {'name': '栅格数据概览', 'description': '查看波段、像元大小、范围和坐标系。', 'aliases': ['遥感', '影像信息', '栅格信息', '波段信息', '元数据', 'raster metadata']},
     'raster.ndvi': {'name': 'NDVI植被指数', 'description': '选择红光和近红外波段计算植被指数。', 'aliases': ['遥感', '植被', '植被指数', '红光', '近红外', 'ndvi', 'vegetation']},
-    'raster.threshold': {'name': '栅格阈值筛选', 'description': '按指定阈值选出像元区域。', 'aliases': ['遥感', '阈值', '阈值筛选', '二值化', 'threshold', 'mask']},
+    'raster.threshold': {'name': '栅格阈值筛选', 'description': '输出0/1二值掩膜：区间内为1、区间外为0，保留源有效掩膜，不保留原NDVI值。', 'aliases': ['遥感', '阈值', '阈值筛选', '二值化', 'threshold', 'mask']},
     'raster.clip': {'name': '栅格区域裁剪', 'description': '按地理范围裁剪栅格。', 'aliases': ['遥感', '栅格裁剪', '影像裁剪', '裁剪', '研究区', 'raster clip', 'crop']},
-    'raster.stats': {'name': '波段统计', 'description': '统计有效像元的最小值、最大值和均值。', 'aliases': ['遥感', '栅格统计', '波段统计', '像元统计', '平均值', 'statistics', 'stats']},
+    'raster.stats': {'name': '波段统计', 'description': '全分辨率统计；二值掩膜使用selected_count和area_m2报告选中像元及面积，均值不是源NDVI均值。', 'aliases': ['遥感', '栅格统计', '波段统计', '像元统计', '平均值', 'statistics', 'stats']},
     'raster.points': {'name': '栅格转点', 'description': '将有效像元转换为带数值的点要素。', 'aliases': ['遥感', '栅格转点', '像元中心', '像元点', 'raster to points', 'pixel centers']},
     'raster.reproject': {'name': '栅格重投影', 'description': '将栅格转换到指定坐标参考系。', 'aliases': ['遥感', '栅格重投影', '影像重投影', '重投影', '坐标转换', 'reproject', 'warp']},
     'insar.describe': {'name': 'InSAR成果概览', 'description': '核对形变单位、视线方向与参考基准。', 'aliases': ['insar', '形变', '雷达干涉', '形变成果', '视线向', 'los', 'deformation metadata']},

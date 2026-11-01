@@ -139,7 +139,7 @@ def test_project_context_resolves_vector_metadata_without_features(api, repo):
     response = api.get(f"/v1/projects/{state.id}/context")
     assert response.status_code == 200
     context = response.json()
-    assert {key: value for key, value in context.items() if key not in {"layers","connections"}} == {
+    assert {key: value for key, value in context.items() if key not in {"layers","connections","earthengine_scenes"}} == {
         key: value for key, value in saved.items() if key != "layers"
     }
     assert [layer["id"] for layer in context["layers"]] == [layer["id"] for layer in saved["layers"]]
@@ -166,7 +166,7 @@ def test_project_context_resolves_vector_metadata_without_features(api, repo):
 
 def test_project_context_empty_and_unknown_project(api, repo):
     state = project(repo)
-    assert api.get(f"/v1/projects/{state.id}/context").json() == {**state.model_dump(mode="json"),"connections":[]}
+    assert api.get(f"/v1/projects/{state.id}/context").json() == {**state.model_dump(mode="json"),"connections":[],"earthengine_scenes":[]}
     assert api.get("/v1/projects/missing-project/context").status_code == 404
 
 

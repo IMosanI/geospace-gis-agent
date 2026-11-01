@@ -85,6 +85,7 @@ def request_extension(method, path):
     import re
     if method == 'POST' and path in ('/v1/project-packages/import', '/v1/project-packages/legacy') or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
         return 'workspace.packages'
+    if path=='/v1/earthengine/catalog' or re.fullmatch(r'/v1/projects/[^/]+/gee/(?:search|scenes)',path):return 'earthengine.cloud'
     if method == 'GET' and path == '/v1/model-tools':
         return 'workflow.models'
     if method == 'GET' and path == '/v1/source-adapters':

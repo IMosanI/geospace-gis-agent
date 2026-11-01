@@ -1,6 +1,6 @@
 import {browserContracts, contractFor} from '../../processing/contract.mjs';
 export const modelBrowserEngine = tool => tool && typeof tool.version === 'string' ? contractFor(tool) : undefined;
-const validImplementation = node => node.implementation_id == null || node.implementation_id === '' || node.implementation_id === 'python' || browserContracts.some(engine => engine.id === node.implementation_id && Object.hasOwn(engine.tools, node.tool_id));
+const validImplementation = node => node.implementation_id == null || node.implementation_id === '' || node.implementation_id === 'python' || node.implementation_id === 'earthengine' && node.tool_id === 'earthengine.ndvi' || browserContracts.some(engine => engine.id === node.implementation_id && Object.hasOwn(engine.tools, node.tool_id));
 const limit = 256 * 1024;
 const identifier = value => typeof value === "string" && /^[A-Za-z0-9-]{1,48}$/.test(value);
 const kinds = new Set(["input", "tool", "output"]);
@@ -80,7 +80,7 @@ export function graphIssues(graph, catalog = [], layerKinds = {}) {
     if (node.kind === "input" && !node.layer_id) report(node, "请选择输入图层");
     if (node.kind === "input" && node.layer_id && !layerKind(node.layer_id)) report(node, "输入图层类型未知或图层不存在");
     if (node.kind === "tool" && !tools.has(node.tool_id)) report(node, "未知工具");
-    if (node.kind === "tool" && (!validImplementation(node) || node.implementation_id && node.implementation_id !== 'python' && modelBrowserEngine(tools.get(node.tool_id))?.id !== node.implementation_id)) report(node, "此工具版本不支持所选执行位置");
+    if (node.kind === "tool" && (!validImplementation(node) || node.implementation_id && !['python','earthengine'].includes(node.implementation_id) && modelBrowserEngine(tools.get(node.tool_id))?.id !== node.implementation_id)) report(node, "此工具版本不支持所选执行位置");
     const ports = node.kind === "output" ? [{ name: "source", required: true }] : node.kind === "tool" ? tools.get(node.tool_id)?.ports || [] : [];
     for (const port of ports) {
       const value = node.parameters?.[port.name];

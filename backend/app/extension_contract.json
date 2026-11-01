@@ -18,5 +18,6 @@
   {"id":"assistant.gis","slug":"assistant","name":"GIS助手","description":"工作台原生对话、GIS工具与工程引用","group":"工作台"},
   {"id":"map.globe","slug":"globe","name":"三维地球","description":"二维地图之外的球面显示与相机导航","group":"工作台"},
   {"id":"workspace.packages","slug":"project-packages","name":"工程包","description":"可移植GIS工程与图层数据打包","group":"工作台"},
-  {"id":"workspace.drawing","slug":"drawing","name":"空间绘制","description":"绘制点、线、面并保存为工程图层","group":"工作台"}
+  {"id":"workspace.drawing","slug":"drawing","name":"空间绘制","description":"绘制点、线、面并保存为工程图层","group":"工作台"},
+  {"id":"earthengine.cloud","slug":"earth-engine","name":"Earth Engine","description":"授权公共影像检索、云端遥感计算与成果物化","group":"云端"}
 ]

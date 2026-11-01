@@ -41,6 +41,7 @@ class WorkspaceStore:
                 CREATE TABLE IF NOT EXISTS gis_project_sources(project_id TEXT NOT NULL,source_id TEXT NOT NULL,PRIMARY KEY(project_id,source_id));
                 CREATE TABLE IF NOT EXISTS gis_project_stac(project_id TEXT NOT NULL,record_id TEXT NOT NULL,PRIMARY KEY(project_id,record_id));
                 CREATE TABLE IF NOT EXISTS gis_wms_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gis_gee_scenes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_wms_resources(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,connection_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_source_imports(project_id TEXT NOT NULL,request_key TEXT NOT NULL,request_hash TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(project_id,request_key));
                 CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
@@ -90,7 +91,11 @@ class WorkspaceStore:
             return self._project(c, project_id)
 
     def resource_info(self, ref, *, metadata_only=False):
-        if ref.kind == 'wms':
+        if ref.kind == 'gee-scene':
+            from .earthengine.storage import get
+            descriptor=get(self.store,ref)
+            info={'kind':'cloud','descriptor':descriptor,'version':descriptor['version']}
+        elif ref.kind == 'wms':
             from .wms import get_wms_resource
             descriptor = get_wms_resource(self, ref.id)
             info = {'kind': 'wms', 'descriptor': descriptor.model_dump(mode='json'), 'version': descriptor.version}
@@ -170,6 +175,7 @@ class WorkspaceStore:
             raise ToolError(str(error)) from error
 
     def add_layer(self, project_id, request):
+        if request.resource.kind=='gee-scene':raise ToolError('云场景未物化为栅格，不能直接作为地图分析图层。')
         if request.resource.kind == 'wms':
             from .wms import get_wms_resource
             get_wms_resource(self, request.resource.id, project_id)
@@ -283,6 +289,8 @@ class WorkspaceStore:
                 layer['source_error'] = status['reason']
         from .database.storage import list_connections
         from .database.manager import manager_for
+        from .earthengine.storage import list_scenes
+        result["earthengine_scenes"]=list_scenes(self,project_id)
         result["connections"]=[{**item,"connected":manager_for(self.store).connected(item["id"])} for item in list_connections(self.store,project_id)]
         return result
 
@@ -377,12 +385,14 @@ class WorkspaceStore:
             choose(request.tool_id, request.implementation_id, registration.handler, data)
         # Layer/resource membership is explicit, never inferred from another project.
         allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
+        allowed.update(('gee-scene',row[0]) for row in c.execute('SELECT id FROM gis_gee_scenes WHERE project_id=?',(project_id,)))
         allowed.update(model_artifacts)
         allowed.update(("connection",row[0]) for row in c.execute("SELECT id FROM gis_connections WHERE project_id=?",(project_id,)).fetchall())
         from .registry import iter_references
         for slot,ref in iter_references(registration,data):
             if (ref.kind,ref.id) not in allowed:
                 raise ToolError('input resource must belong to this project',422)
+            if ref.kind=='gee-scene':self.resource_info(ref,metadata_only=True)
         dataset_id = getattr(data, "dataset_id", None)
         if dataset_id is not None and ("dataset", dataset_id) not in allowed:
             raise ToolError("input dataset must belong to this project", 422)

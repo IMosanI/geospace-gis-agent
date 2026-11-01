@@ -1,6 +1,7 @@
 """Compile bounded task graphs before writes, then execute registered tools."""
 
 from datetime import datetime, timezone
+from pydantic import TypeAdapter
 from uuid import uuid4
 
 from .data import describe_collection
@@ -88,7 +89,7 @@ def compile_workflow(graph: WorkflowRequest, store):
                 sources[slot] = states[upstream]
                 raw[slot] = {"kind": "artifact", "id": "compile-placeholder"}
             elif raw.get(slot) is not None:
-                descriptor, collection, _ = resolve_reference(store, RasterRef.model_validate(raw[slot]) if registration.reference_types.get(slot)=="raster" else DataRef.model_validate(raw[slot]), registration.reference_types.get(slot,"geometry"))
+                descriptor, collection, _ = resolve_reference(store, TypeAdapter(registration.model.model_fields[slot].annotation).validate_python(raw[slot]), registration.reference_types.get(slot,"geometry"))
                 sources[slot] = SourceState(descriptor, None if registration.reference_types.get(slot)=="raster" else collection)
         if node.input.get("dataset_id") is not None:
             descriptor, collection, _ = resolve_source(store, DataRef(kind="dataset", id=node.input["dataset_id"]))

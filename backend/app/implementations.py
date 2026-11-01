@@ -6,6 +6,11 @@ def choose(tool_id, implementation_id, default_handler, data):
     from .registry import get_registration
     registration=get_registration(tool_id)
     provider=registration.provider if registration else "python"
+    if provider=='earthengine':
+        if implementation_id not in (None,provider):raise ToolError('implementation is not registered for this tool')
+        from .earthengine.engine import configuration
+        config=configuration()
+        if not config['project_configured'] or not config['sdk_available']:raise ToolError('Earth Engine未配置项目或可选SDK，请检查服务端GEE配置。',503)
     if provider=="qgis":
         if implementation_id not in (None,"qgis"):raise ToolError("implementation is not registered for this tool")
         from .providers.qgis import executable
@@ -29,6 +34,10 @@ def list_implementations(store=None):
     from .providers.qgis import executable
     result = [{"id": get_registration(t.id).provider, "tool_id": t.id, "available": True, "version": t.version,
                "location": "gis-service", "input_form": "registered_schema"} for t in list_tools(store) if t.id!='qgis.run']
+    from .earthengine.engine import configuration
+    config=configuration()
+    for entry in result:
+        if entry['id']=='earthengine':entry['available']=config['project_configured'] and config['sdk_available']
     result.append({"id": "qgis", "tool_id": "vector.buffer", "available": executable() is not None,
                    "location": "gis-service", "input_form": "source_layer", "algorithm_id": "native:buffer",
                    "crs_policy": "regional_utm", "segments_per_quadrant": 32})

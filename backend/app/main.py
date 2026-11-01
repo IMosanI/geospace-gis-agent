@@ -63,6 +63,8 @@ from .layer_resource_api import router as layer_resource_router
 app.include_router(layer_resource_router)
 from .project_stac_api import router as project_stac_router
 app.include_router(project_stac_router)
+from .earthengine.api import router as earthengine_router
+app.include_router(earthengine_router)
 from .wms_api import router as wms_router
 app.include_router(wms_router)
 from .geoserver.api import router as geoserver_router

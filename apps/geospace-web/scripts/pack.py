@@ -23,13 +23,13 @@ def main():
  destination=args.output/('geospace-web-'+version+'.zip')
  with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   for name in ['package.json','package-lock.json','README.md','THIRD_PARTY_NOTICES.md','model.example.json','start.cmd']:add(z,APP/name,name)
-  add(z,APP/'dist','dist');add(z,APP/'scripts/start.mjs','scripts/start.mjs')
+  add(z,REPO/'integrations/earthengine/sdk-requirements.txt','earthengine-requirements.txt');add(z,APP/'dist','dist');add(z,APP/'scripts/start.mjs','scripts/start.mjs')
  receipt(destination,'web-app',version)
  service=re.search(r'SERVICE_VERSION\s*=\s*["\x27]([^"\x27]+)',(REPO/'backend/app/service_contract.py').read_text()).group(1)
  for platform in args.platforms:
   root=REPO/'plugins/dsh-geospace/dist/runtime'/platform
   manifest=json.loads((root/'manifest.json').read_text());assert manifest['platform']==platform and not manifest.get('development')
-  for name in ['service_contract.py','raster_tools.py','schemas.py','data.py','builtin_modules/vector.py','browser_vector_contract.json']:
+  for name in ['earthengine/engine.py','earthengine/models.py','earthengine/tools.py','earthengine/storage.py','earthengine/api.py','service_contract.py','raster_tools.py','schemas.py','data.py','builtin_modules/vector.py','browser_vector_contract.json']:
    assert (root/'backend/app'/name).read_bytes()==(REPO/'backend/app'/name).read_bytes(),('stale GIS runtime',platform,name)
   destination=args.output/('geospace-gis-'+service+'-'+platform+'.zip')
   with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:

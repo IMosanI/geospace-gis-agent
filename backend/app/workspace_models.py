@@ -48,7 +48,7 @@ class MapView(StrictModel):
 
 
 class ResourceRef(StrictModel):
-    kind: Literal["dataset", "raster", "artifact", "wms"]
+    kind: Literal["dataset", "raster", "artifact", "wms", "gee-scene"]
     id: Identifier
     version: Identifier
 

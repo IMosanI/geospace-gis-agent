@@ -17,3 +17,5 @@
       name: '@geospace/dsh-gis/assistant'
     - id: geospace-globe
       name: '@geospace/dsh-gis/globe'
+    - id: geospace-earthengine
+      name: '@geospace/dsh-gis/earthengine'

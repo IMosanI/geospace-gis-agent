@@ -6,5 +6,6 @@
   {"id":"online-data","name":"在线数据源","description":"OGC、WFS、ArcGIS要素服务与STAC遥感影像","capabilities":["data.online","data.stac"]},
   {"id":"model-builder","name":"模型构建器","description":"可视化组合地理处理流程并运行模型","capabilities":["workflow.models"]},
   {"id":"assistant","name":"GIS助手","description":"工作台内对话、GIS工具调用与文件引用","capabilities":["assistant.gis"]},
-  {"id":"globe","name":"三维地图","description":"三维地球显示、旋转倾斜与相机导航","capabilities":["map.globe"]}
+  {"id":"globe","name":"三维地图","description":"三维地球显示、旋转倾斜与相机导航","capabilities":["map.globe"]},
+  {"id":"earthengine","name":"Earth Engine","description":"Google Earth Engine影像检索、云端分析与GeoTIFF成果","capabilities":["earthengine.cloud"]}
 ]

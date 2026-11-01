@@ -58,3 +58,15 @@ gis_run 只是提交；使用 gis_task 等待并检查状态，失败时据错�
 用户要求生成工作流或模型时：gis_context → gis_model(action=catalog) → 构造 version=1 图 → validate → 修正明确错误 → save。使用目录提供的真实端口、参数及输出类型；节点类型字段是kind而非type；每条边（含连接output节点）必须填写target_port，output输入端口为source。input节点绑定本工程 layer_id，tool节点保存明确参数，通过 edges 的 source/target/target_port 连接，output节点命名需要发布的成果。不能把未支持的 QGIS 通用算法强塞进模型目录。
 
 为每个步骤解释数据依赖、坐标/网格变化和验收值；无环、有输入、有最终输出，中间成果仅在需要时发布。模型保存前校验失败则报告问题，不宣称已生成可运行模型。返回保存后的模型ID、名称和校验结果，指导在“分析 → 模型构建器”载入审查并运行。生成与执行分别报告；保存草稿不等于算法执行或科学结论成立。
+
+## GEE授权数据发现与云本地分析
+
+用户要求寻找遥感影像且范围/时间明确时，先查看gis_source(action=gee_catalog)返回的支持目录与连接状态，再按真实任务选择集合并gee_search。只在需要缺失信息时提问，不要求用户提供已配置的endpoint或凭据。目录只代表当前注册集合，不宣称所有GEE数据都支持。无匹配保持原日期并报告，不擅自换景或编造ID。
+
+复用gee_search/gee_list返回的scene.reference（gee-scene、id、version）调用earthengine.ndvi。这是云记录，不能冒充本地raster或地图图层。当前算子按原10米B4/B8网格计算NDVI、一次反射率标定、SCL4/5/6掩膜，20米分类最近邻；输出为向外对齐的矩形。超预算缩小AOI需用户目标允许，不自动降低分辨率。场景云量不是AOI有效覆盖。
+
+通过gis_run提交后按真实task状态观察，成功的output_resource用于本地统计、阈值和制图；先检查有效像元与范围后解释，不将正NDVI直接等同具体植被类型/健康。成果自动入图，但工具未目视确认地图；提示工作台查看结果。认证、配额、空集合、全掩膜失败均如实报告，不转成任意Python脚本以绕过缺失能力。
+
+可重复模型先检查gis_model catalog。earthengine.ndvi为起始工具节点，parameters.scene固定本工程检索的完整scene.reference，不需要伪造input图层或scene连线；输出raster可连接本地raster.stats/threshold等。版本和工程归属由服务校验。校验通过后保存草稿供人工审查运行；不自动执行模型，也不把凭据、临时URL或未登记的GEE代码写进图中。
+
+raster.threshold输出0/1二值掩膜，区间外的有效源像元是0，不是NoData；raster.stats对掩膜的selected_count和area_m2表示选中像元/面积，valid_count含有效0像元。不要把掩膜min/max/mean解释为所选区域原NDVI统计。若用户需要原值分区统计，先确认有对应注册工具，不能用掩膜均值冒充。

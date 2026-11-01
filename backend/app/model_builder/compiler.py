@@ -25,7 +25,7 @@ def model_catalog(store=None):
             continue
         schema = spec.input_schema
         tools.append({**spec.model_dump(mode='json'), 'output_type': output_type(spec.output_kind),
-            'ports': [{'name': slot, 'kind': 'raster' if registration.reference_types.get(slot) == 'raster' else 'vector',
+            'ports': [{'name': slot, 'kind': 'cloud' if registration.reference_types.get(slot) == 'resource' else 'raster' if registration.reference_types.get(slot) == 'raster' else 'vector',
                        'required': slot in schema.get('required', [])} for slot in registration.reference_slots],
             'reference_lists': list(registration.reference_lists)})
     return {'tools': tools, 'excluded': excluded, 'graph_version': 1}
@@ -54,7 +54,7 @@ def compile_model(repo, project_id, graph):
             require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             from ..browser_tasks import engine_for
             engine=engine_for(node.tool_id,node.implementation_id)
-            if engine is None and node.implementation_id not in (None,'python'):
+            if engine is None and node.implementation_id not in (None,reg.provider):
                 raise GraphError('模型工具执行实现不可用',node.id)
             types[node.id] = output_type(reg.spec.output_kind)
             versions[node.id] = reg.spec.version
@@ -76,7 +76,7 @@ def compile_model(repo, project_id, graph):
         else:
             reg = get_registration(target.tool_id)
             if edge.target_port not in reg.reference_slots: raise GraphError('未知数据端口：'+edge.target_port, target.id)
-            expected = 'raster' if reg.reference_types.get(edge.target_port) == 'raster' else 'vector'
+            expected = 'cloud' if reg.reference_types.get(edge.target_port) == 'resource' else 'raster' if reg.reference_types.get(edge.target_port) == 'raster' else 'vector'
             if types[source.id] != expected: raise GraphError('端口类型不匹配，需要'+expected, target.id)
             if edge.target_port in raw_inputs[target.id] and raw_inputs[target.id][edge.target_port] is not None:
                 raise GraphError('输入端口同时设置了连接和固定参数', target.id)
@@ -92,6 +92,8 @@ def compile_model(repo, project_id, graph):
         if node.kind == 'output' and (node.id, 'source') not in incoming: raise GraphError('输出节点需要连接一个成果', node.id)
     # Freeze all concrete resources and require explicit project membership.
     allowed = {(layer.resource.kind, layer.resource.id): layer.resource for layer in project.layers}
+    from ..earthengine.storage import bindings
+    allowed.update({key:ResourceRef.model_validate(value) for key,value in bindings(repo,project_id,[v.get('id') for n in graph.nodes if n.kind=='tool' for v in n.parameters.values() if isinstance(v,dict) and v.get('kind')=='gee-scene']).items()})
     for node in graph.nodes:
         if node.kind != 'tool': continue
         reg = get_registration(node.tool_id)
@@ -106,10 +108,11 @@ def compile_model(repo, project_id, graph):
             for ref in refs or []:
                 if isinstance(ref,dict) and 'id' in ref and 'version' in ref:
                     actual = allowed.get((ref.get('kind'),ref['id']))
-                    if actual is None or ref['version'] != actual.version: raise GraphError('固定输入资源版本已失效',node.id)
+                    if actual is None:raise GraphError('固定输入资源不属于本工程',node.id)
+                    if ref['version'] != actual.version: raise GraphError('固定输入资源版本已失效',node.id)
             if slot in reg.reference_lists and slot in raw:
                 raw[slot] = [{k:v for k,v in ref.items() if k != 'version'} if isinstance(ref,dict) else ref for ref in refs]
-            elif isinstance(raw.get(slot),dict): raw[slot] = {k:v for k,v in raw[slot].items() if k != 'version'}
+            elif isinstance(raw.get(slot),dict) and raw[slot].get('kind')!='gee-scene': raw[slot] = {k:v for k,v in raw[slot].items() if k != 'version'}
         try:
             data = reg.model.model_validate(raw)
             for slot, ref in iter_references(reg, data):

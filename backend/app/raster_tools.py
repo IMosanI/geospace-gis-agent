@@ -75,7 +75,7 @@ def threshold_handler(data,store):
         selected=valid&(values>=data.minimum)&(values<=data.maximum)
         area_value,method=area(selected,ds.transform,ds.crs)
         return generated(selected.astype('float32'),valid,ds,descriptor,source,'Threshold / '+descriptor.name,'mask',
-                         {'minimum':data.minimum,'maximum':data.maximum,'selected_count':int(selected.sum()),'valid_count':int(valid.sum()),'area_m2':area_value,'area_method':method})
+                         {'output_semantics':'binary mask: 1 selected, 0 unselected within valid source pixels; not original values','minimum':data.minimum,'maximum':data.maximum,'selected_count':int(selected.sum()),'valid_count':int(valid.sum()),'area_m2':area_value,'area_method':method})
 
 def clip_handler(data,store):
     descriptor,blob,source=get(data,store)
@@ -193,7 +193,7 @@ def definitions():
         ('insar.describe','InSAR result metadata interpretation',InsarInput,insar_describe,'RasterResult'),
         ('insar.normalize','Explicit LOS unit/sign normalization',InsarInput,insar_normalize,'RasterResult'),
         ('insar.anomaly','LOS magnitude anomaly polygons',InsarAnomalyInput,insar_anomaly,'FeatureCollection')]:
-        spec=GeoToolSpec(id=id,name=name,description=('Read only a selected source band/window from original rasters, including managed large TIFFs; preserve the original pixel grid without resampling; crop must fit the bounded pixel budget.' if id=='raster.clip' else name+'; requires a selected raster and explicit scientific parameters.'),input_schema=model.model_json_schema(),version='1.1.0' if id=='raster.clip' else '1.0.0',output_kind=output,output_media_type='application/json' if output=='RasterResult' else 'application/geo+json')
+        spec=GeoToolSpec(id=id,name=name,description=('Read only a selected source band/window from original rasters, including managed large TIFFs; preserve the original pixel grid without resampling; crop must fit the bounded pixel budget.' if id=='raster.clip' else 'Outputs a binary mask: 1 within the inclusive thresholds, 0 outside, preserving the source valid/NoData mask. This does not retain original NDVI values. raster.stats on this mask reports selected_count and selected area; its mean is a selected fraction, not an NDVI mean.' if id=='raster.threshold' else 'Full-resolution calibrated statistics. For a binary mask, selected_count and area_m2 refer to nonzero pixels; valid_count includes valid zeros. min/max/mean describe the mask, not its source NDVI.' if id=='raster.stats' else name+'; requires a selected raster and explicit scientific parameters.'),input_schema=model.model_json_schema(),version='1.1.0' if id=='raster.clip' else '1.0.0',output_kind=output,output_media_type='application/json' if output=='RasterResult' else 'application/geo+json')
         definitions.append(Registration(spec,model,handler,('source',),preflight_for(id),reference_types={'source':'raster'},eligibility_context=lambda context,id=id:eligible(id,context)))
     return definitions
 
