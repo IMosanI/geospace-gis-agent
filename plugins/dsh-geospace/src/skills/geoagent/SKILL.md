@@ -70,3 +70,7 @@ gis_run 只是提交；使用 gis_task 等待并检查状态，失败时据错�
 可重复模型先检查gis_model catalog。earthengine.ndvi为起始工具节点，parameters.scene固定本工程检索的完整scene.reference，不需要伪造input图层或scene连线；输出raster可连接本地raster.stats/threshold等。版本和工程归属由服务校验。校验通过后保存草稿供人工审查运行；不自动执行模型，也不把凭据、临时URL或未登记的GEE代码写进图中。
 
 raster.threshold输出0/1二值掩膜，区间外的有效源像元是0，不是NoData；raster.stats对掩膜的selected_count和area_m2表示选中像元/面积，valid_count含有效0像元。不要把掩膜min/max/mean解释为所选区域原NDVI统计。若用户需要原值分区统计，先确认有对应注册工具，不能用掩膜均值冒充。
+
+## 桌面计算实现
+
+用户指定ArcGIS Pro/ArcPy时，先通过gis_tools核对该逻辑工具的arcpy实现，再用gis_arcpy_status核实已许可本机解释器。仅四项固定实现：vector.buffer、vector.intersection（ArcPy Clip）、raster.stats、raster.reproject。模型工具节点使用implementation_id=arcpy；校验后保存草稿，不自动运行。QGIS/Pro客户端发送的是明确快照，后续本地编辑不会自动同步。不得猜测桌面路径、调用任意ArcPy代码或声称qgz/aprx/原生模型已无损互转。ArcPy Clip对降维/边界相接的拓扑处理与核心intersection不同，应按需要选择引擎。

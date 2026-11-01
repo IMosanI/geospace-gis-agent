@@ -11,7 +11,7 @@ export function supportsBrowser(tool) {
   return Boolean(contractFor(tool));
 }
 export function engineOptions(tool, serviceImplementations = []) {
-  const options = serviceImplementations.filter(item=>item.location!=='browser').map(item => ({ ...item, label: item.id === 'python' ? 'GIS 服务' : item.id === 'qgis' ? 'QGIS 服务' : item.id }));
+  const options = serviceImplementations.filter(item=>item.location!=='browser').map(item => ({ ...item, label: item.id === 'python' ? 'GIS 服务' : item.id === 'qgis' ? 'QGIS 服务' : item.id === 'arcpy' ? 'ArcGIS Pro · ArcPy' : item.id }));
   const engine = contractFor(tool);
   if (engine) options.unshift({ id: engine.id, available: true, label: engine.id === wasm.id ? '浏览器 · WASM' : '浏览器 · 无需 QGIS', location: 'browser' });
   return options;

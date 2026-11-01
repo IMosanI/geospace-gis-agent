@@ -11,6 +11,12 @@ def choose(tool_id, implementation_id, default_handler, data):
         from .earthengine.engine import configuration
         config=configuration()
         if not config['project_configured'] or not config['sdk_available']:raise ToolError('Earth Engine未配置项目或可选SDK，请检查服务端GEE配置。',503)
+    if implementation_id=='arcpy':
+        from .arcpy_engine.bridge import TOOLS,executable,handler
+        if tool_id not in TOOLS:raise ToolError('ArcPy implementation is not registered for this tool')
+        if executable() is None:raise ToolError('ArcPy implementation is not configured',503)
+        if tool_id=='vector.buffer' and data.source is None:raise ToolError('ArcPy buffer requires a project source layer')
+        return handler(tool_id),'arcpy'
     if provider=="qgis":
         if implementation_id not in (None,"qgis"):raise ToolError("implementation is not registered for this tool")
         from .providers.qgis import executable
@@ -38,6 +44,8 @@ def list_implementations(store=None):
     config=configuration()
     for entry in result:
         if entry['id']=='earthengine':entry['available']=config['project_configured'] and config['sdk_available']
+    from .arcpy_engine.bridge import TOOLS,executable as arcpy_executable
+    result.extend({'id':'arcpy','tool_id':id,'available':arcpy_executable() is not None,'execution_verified':False,'location':'gis-service','input_form':'registered_schema','license_required':'ArcGIS Pro','version':next(t.version for t in list_tools(store) if t.id==id)} for id in TOOLS if any(t.id==id for t in list_tools(store)))
     result.append({"id": "qgis", "tool_id": "vector.buffer", "available": executable() is not None,
                    "location": "gis-service", "input_form": "source_layer", "algorithm_id": "native:buffer",
                    "crs_policy": "regional_utm", "segments_per_quadrant": 32})

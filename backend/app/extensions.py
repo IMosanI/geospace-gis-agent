@@ -28,7 +28,7 @@ def disabled_extensions(store=None, connection=None):
 
 def require_extension(identifier, store=None, *, connection=None):
     if identifier in disabled_extensions(store, connection):
-        raise ToolError(BY_ID[identifier]['name'] + '组件已关闭，请在DSH的插件页开启。', 409)
+        raise ToolError(BY_ID[identifier]['name'] + '组件已关闭，请在扩展管理中开启。', 409)
 
 
 def tool_enabled(tool_id, store=None, *, connection=None, implementation_id=None):
@@ -37,7 +37,7 @@ def tool_enabled(tool_id, store=None, *, connection=None, implementation_id=None
     if registration is None:
         return False
     disabled = disabled_extensions(store, connection)
-    return registration.spec.module_id not in disabled and not (implementation_id == 'qgis' and 'qgis.processing' in disabled)
+    return registration.spec.module_id not in disabled and not (implementation_id == 'qgis' and 'qgis.processing' in disabled) and not (implementation_id == 'arcpy' and 'arcpy.processing' in disabled)
 
 
 def require_tool(tool_id, store=None, *, connection=None, implementation_id=None):
@@ -46,6 +46,7 @@ def require_tool(tool_id, store=None, *, connection=None, implementation_id=None
     if registration is None:
         raise ToolError('unknown tool_id', 404)
     require_extension(registration.spec.module_id, store, connection=connection)
+    if implementation_id == 'arcpy':require_extension('arcpy.processing',store,connection=connection)
     if implementation_id == 'qgis':
         require_extension('qgis.processing', store, connection=connection)
 
@@ -85,6 +86,7 @@ def request_extension(method, path):
     import re
     if method == 'POST' and path in ('/v1/project-packages/import', '/v1/project-packages/legacy') or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
         return 'workspace.packages'
+    if path=='/v1/providers/arcpy/status':return 'arcpy.processing'
     if path=='/v1/earthengine/catalog' or re.fullmatch(r'/v1/projects/[^/]+/gee/(?:search|scenes)',path):return 'earthengine.cloud'
     if method == 'GET' and path == '/v1/model-tools':
         return 'workflow.models'

@@ -1,7 +1,7 @@
 // Shared validation for the authenticated Host proxy and model-facing tools.
 const id = '[A-Za-z0-9-]{1,128}';
 const patterns = {
-  GET: [/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
+  GET: [/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),

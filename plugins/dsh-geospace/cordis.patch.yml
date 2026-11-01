@@ -19,3 +19,5 @@
       name: '@geospace/dsh-gis/globe'
     - id: geospace-earthengine
       name: '@geospace/dsh-gis/earthengine'
+    - id: geospace-arcpy
+      name: '@geospace/dsh-gis/arcpy'

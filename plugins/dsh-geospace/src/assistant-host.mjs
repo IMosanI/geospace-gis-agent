@@ -111,6 +111,7 @@ export function registerAssistant(ctx,config,api){
       }
       return api.data({ method: 'POST', path: '/v1/tools/search', body: { query: a.search || '', limit: 30 } }, signal);
     });
+  tool('gis_arcpy_status','Inspect the configured licensed ArcGIS Pro Python environment and supported interchangeable operations. This probes installation/license, not algorithm correctness. If available use implementation_id=arcpy with supported registered GIS schemas; never request license credentials or run arbitrary ArcPy/Python code.',{},async(_a,signal)=>api.data({path:'/v1/providers/arcpy/status'},signal));
   tool('gis_qgis_tools', 'Discover installed QGIS Processing algorithms or read exact parameters. Inspect geospace_execution in algorithm help. If supported, call gis_run tool_id qgis.run implementation qgis with its exact resource bindings and parameters. Parameter readiness is not proof that every catalog entry has been experimentally validated. Native:buffer also has a dedicated vector.buffer metric implementation.',
     { search: text('Filter installed name/id/group.', false), algorithm_id: text('Exact installed algorithm ID to inspect.', false) }, async (a, signal) => {
       if (a.algorithm_id) return api.data({ path: '/v1/providers/qgis/algorithms/' + a.algorithm_id }, signal);

@@ -14,7 +14,8 @@ def implementations(store: Store = Depends(get_store)):
 
 @router.get("/providers")
 def providers():
-    return {"providers": [{"id": "python", "available": True}, {"id": "qgis", "available": qgis.executable() is not None,
+    from .arcpy_engine.bridge import executable as arcpy_executable
+    return {"providers": [{"id":'arcpy',"available":arcpy_executable() is not None,"status_path":'/v1/providers/arcpy/status',"license_required":True},{"id": "python", "available": True}, {"id": "qgis", "available": qgis.executable() is not None,
         "catalog_path": "/v1/providers/qgis/algorithms", "catalog_is_execution_proof": False}]}
 
 @router.get("/providers/qgis/algorithms")
@@ -39,3 +40,13 @@ def algorithm(identifier: str, store: Store = Depends(get_store)):
         return help
     except ToolError as error:
         raise HTTPException(error.status_code, str(error)) from error
+
+@router.get('/providers/arcpy/status')
+def arcpy_status(store: Store = Depends(get_store)):
+    from .extensions import require_extension
+    from .arcpy_engine.bridge import probe,executable,TOOLS
+    try:
+        require_extension('arcpy.processing',store)
+        if executable() is None:return {'available':False,'configured':False,'message':'请配置已许可ArcGIS Pro的GEOSPACE_ARCPY_PYTHON。','tools':list(TOOLS)}
+        return {'available':True,'configured':True,'execution_verified':False,'installation':probe(),'tools':list(TOOLS)}
+    except ToolError as error:raise HTTPException(error.status_code,str(error)) from None

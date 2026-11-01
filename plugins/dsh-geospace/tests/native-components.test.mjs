@@ -46,8 +46,8 @@ test('one sync serializes changed native selections before allowing requests and
 test('the bundle exposes nine subsystem rows and assigns each capability once',async()=>{
   const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
   const patch=await readFile(new URL('../cordis.patch.yml',import.meta.url),'utf8');
-  assert.equal(definitions.length,21);
-  assert.equal(components.length,9);
+  assert.equal(definitions.length,22);
+  assert.equal(components.length,10);
   const assigned=[...coreCapabilities,...components.flatMap(value=>value.capabilities)];
   assert.deepEqual(assigned.toSorted(),definitions.map(value=>value.id).toSorted());
   for(const value of components){
@@ -57,5 +57,5 @@ test('the bundle exposes nine subsystem rows and assigns each capability once',a
     assert.ok(loaded.inject.includes('geospaceExtensions'));assert.equal(typeof loaded.apply,'function');
     assert.equal(loaded.meta.title,value.name);
   }
-  assert.equal((patch.match(/- id: geospace/g)||[]).length,10);
+  assert.equal((patch.match(/- id: geospace/g)||[]).length,11);
 });

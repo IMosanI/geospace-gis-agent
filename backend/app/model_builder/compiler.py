@@ -54,7 +54,9 @@ def compile_model(repo, project_id, graph):
             require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             from ..browser_tasks import engine_for
             engine=engine_for(node.tool_id,node.implementation_id)
-            if engine is None and node.implementation_id not in (None,reg.provider):
+            from ..arcpy_engine.bridge import TOOLS as ARCPY_TOOLS
+            arcpy_supported=node.implementation_id=='arcpy' and node.tool_id in ARCPY_TOOLS
+            if engine is None and not arcpy_supported and node.implementation_id not in (None,reg.provider):
                 raise GraphError('模型工具执行实现不可用',node.id)
             types[node.id] = output_type(reg.spec.output_kind)
             versions[node.id] = reg.spec.version
@@ -115,6 +117,9 @@ def compile_model(repo, project_id, graph):
             elif isinstance(raw.get(slot),dict) and raw[slot].get('kind')!='gee-scene': raw[slot] = {k:v for k,v in raw[slot].items() if k != 'version'}
         try:
             data = reg.model.model_validate(raw)
+            if node.implementation_id=='arcpy':
+                from ..implementations import choose
+                choose(node.tool_id,node.implementation_id,reg.handler,data)
             for slot, ref in iter_references(reg, data):
                 if ref.id == 'compile-placeholder' and isinstance(raw_inputs[node.id].get(slot),dict) and 'node_id' in raw_inputs[node.id][slot]: continue
                 actual = allowed.get((ref.kind, ref.id))

@@ -9,7 +9,7 @@ client = TestClient(app)
 def test_selection_is_atomic_bounded_persistent_and_does_not_touch_projects(isolated_store):
     project = client.post('/v1/projects', json={'name': 'kept'}).json()
     before = client.get('/v1/extensions').json()
-    assert len(before['extensions']) == 21
+    assert len(before['extensions']) == 22
     for invalid in (['unknown'], ['map.globe', 'map.globe'], ['map.wms']):
         assert client.post('/v1/system/extensions', json={'disabled': invalid}).status_code in (409, 422)
         assert client.get('/v1/extensions').json() == before
