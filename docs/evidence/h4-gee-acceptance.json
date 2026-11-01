@@ -1,0 +1,197 @@
+{
+  "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf",
+  "selected_scene": "COPERNICUS/S2_SR_HARMONIZED/20240605T094549_20240605T094757_T35VLG",
+  "cloud_grid": {
+    "crs": "EPSG:32635",
+    "transform": [
+      10,
+      0,
+      384990,
+      0,
+      -10,
+      6675420
+    ],
+    "width": 41,
+    "height": 44,
+    "coverage": "outward-aligned rectangle covering requested WGS84 bbox"
+  },
+  "cloud_statistics": {
+    "valid_count": 1776,
+    "minimum": -0.31496062874794006,
+    "maximum": 0.8614105582237244,
+    "mean": 0.1947653882431893
+  },
+  "cloud_vs_numpy_max_error": 5.320775542383416e-08,
+  "cloud_vs_service_max_error": 5.960464477539063e-08,
+  "masks_equal": true,
+  "grid_equal": true,
+  "imported_originals": [
+    {
+      "name": "gee-inputs",
+      "layer_id": "34463073-7a0f-4bfb-9a02-e1b6f008b50e",
+      "raster_id": "c626c2fb-b220-4452-8246-a8816a0347ac",
+      "sha256": "024cbca828ebc554cfd8e0f48c3c83a9c27a5033cf8c60004a31cc1951fbbc50",
+      "bytes": 15699,
+      "source_bytes_preserved": true
+    },
+    {
+      "name": "gee-ndvi",
+      "layer_id": "4dedf4e2-c6b1-4c6c-aab7-65699063a20a",
+      "raster_id": "cf1e87c3-8f07-46d1-951a-10f92d1b64e3",
+      "sha256": "6a7697d5919b87891d848d33735355d40d01cdd6bed1860778b027e491f9f144",
+      "bytes": 8281,
+      "source_bytes_preserved": true
+    }
+  ],
+  "dialogue": {
+    "provider": "magpie",
+    "model": "google-vertex/gemini-4-argon",
+    "ndvi_task_id": "7f32a61a-9af2-47eb-b224-5dd9961d6096",
+    "stats_task_id": "b95d3976-2e3e-4b3f-88cd-a4d27d71d2f9",
+    "tasks_succeeded": true,
+    "statistics": {
+      "valid_count": 1776,
+      "minimum": -0.3149605989456177,
+      "maximum": 0.8614104986190796,
+      "mean": 0.19476538863327242,
+      "selected_band": 1,
+      "invalid_count": 28,
+      "area_m2": 177600,
+      "area_method": "projected grid area",
+      "standard_deviation": 0.1910848174470265,
+      "statistics": "full resolution, calibrated values",
+      "tool_id": "raster.stats",
+      "tool_version": "1.0.0",
+      "sources": [
+        {
+          "kind": "artifact",
+          "id": "e77259d8-e202-4ef2-a507-82be0a35fee1",
+          "version": "sha256:8f865de421a919ce12266520e2fc16eb982e350b8a66d5c6d572f2b3cdf222cf",
+          "raster_id": "89a11e90-13c2-4770-bd8c-50f426fa110d"
+        }
+      ],
+      "implementation_id": "python"
+    },
+    "status": "completed",
+    "summary": "已完成本地内置栅格工具的 NDVI 复算与统计（未调用 GEE，未使用 Python 自定义脚本）：\n\n### 1. 输入核验与方法参数\n- **输入数据**：工程已有栅格 `gee-inputs`（CRS：`EPSG:32635`，网格：`41×44`，分辨率：`10 m`，仿射变换 `[10, 0, 384990, 0, -10, 6675420]`，源 `NoData = -9999`）。\n- **NDVI 复算（`raster.ndvi`）**：\n  - **波段与标定**：红光 `red_band = 1`（B4）、近红外 `nir_band = 2`（B8）；因输入已乘 `0.0001` 为地表反射率，保持 `red_scale = 1, red_offset = 0, nir_scale = 1, nir_offset = 0`，不重复标定。\n  - **质量掩膜**：`quality_band = 3`（SCL），`quality_values = [4, 5, 6]`。\n  - **网格保持**：未重采样，完整保留 `EPSG:32635` 原 `10 m` 网格（`41×44`）及范围；源 `NoData = -9999` 与非 4/5/6 类像元共排除 28 个像元（内置工具输出栅格将掩膜像元编码为 `NaN`，即 `nodata_is_nan = true`）。\n\n### 2. 成果与统计结果\n1. **`H4_本地NDVI复算`**（状态：`succeeded`，已登记为工程图层）\n   - 坐标系与网格：`EPSG:32635`，`41×44`（`10 m` 像元），与本工程对照图层 `gee-ndvi` 数值一致。\n2. **`H4_NDVI统计`**（工具：`raster.stats`，状态：`succeeded`，已登记为工程图层）\n   - **有效像元数**：`1776`（排除像元数：`28`，总像元：`1804`）\n   - **有效投影面积**：`177,600 m²`\n   - **最小值（min）**：`-0.314961`（`-0.3149605989`）\n   - **最大值（max）**：`0.861410`（`0.8614104986`）\n   - **平均值（mean）**：`0.194765`（`0.1947653886`）\n   - **标准差（std）**：`0.191085`（`0.1910848174`）\n\n可通过 **GIS工作台 → GIS助手 → GIS任务与成果 → 查看结果** 查看并定位上述成果图层。",
+    "calls": [
+      {
+        "name": "gis_context",
+        "arguments": {
+          "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf"
+        }
+      },
+      {
+        "name": "gis_tools",
+        "arguments": {
+          "search": "NDVI 栅格 统计"
+        }
+      },
+      {
+        "name": "gis_tools",
+        "arguments": {
+          "tool_id": "raster.ndvi"
+        }
+      },
+      {
+        "name": "gis_tools",
+        "arguments": {
+          "search": "raster statistics 统计"
+        }
+      },
+      {
+        "name": "gis_tools",
+        "arguments": {
+          "tool_id": "raster.stats"
+        }
+      },
+      {
+        "name": "gis_run",
+        "arguments": {
+          "input": {
+            "quality_values": [
+              4,
+              5,
+              6
+            ],
+            "nir_scale": 1,
+            "red_offset": 0,
+            "quality_band": 3,
+            "nir_band": 2,
+            "red_scale": 1,
+            "nir_offset": 0,
+            "source": {
+              "kind": "raster",
+              "id": "c626c2fb-b220-4452-8246-a8816a0347ac"
+            },
+            "red_band": 1
+          },
+          "tool_id": "raster.ndvi",
+          "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf",
+          "output_name": "H4_本地NDVI复算"
+        }
+      },
+      {
+        "name": "gis_result",
+        "arguments": {
+          "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf",
+          "task_id": "7f32a61a-9af2-47eb-b224-5dd9961d6096"
+        }
+      },
+      {
+        "name": "gis_run",
+        "arguments": {
+          "input": {
+            "band": 1,
+            "source": {
+              "kind": "artifact",
+              "id": "e77259d8-e202-4ef2-a507-82be0a35fee1"
+            }
+          },
+          "tool_id": "raster.stats",
+          "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf",
+          "output_name": "H4_NDVI统计"
+        }
+      },
+      {
+        "name": "gis_result",
+        "arguments": {
+          "task_id": "b95d3976-2e3e-4b3f-88cd-a4d27d71d2f9",
+          "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf"
+        }
+      },
+      {
+        "name": "gis_context",
+        "arguments": {
+          "project_id": "4c76f6de-f705-4030-b10f-baff85d23bcf"
+        }
+      }
+    ],
+    "tool_errors": 0
+  },
+  "limitations": [
+    "GEE检索和云计算由独立验证脚本发起，未注册Agent GEE工具",
+    "WGS84请求采用向外对齐包围矩形，非精确多边形裁切",
+    "仅小AOI单景NDVI，非大范围异步导出或云DAG验收"
+  ],
+  "date": "2026-11-01",
+  "scope": "H4-B 小AOI真实云计算及独立Web导入/对话复算",
+  "tests": {
+    "command": "python3 -m unittest discover -s integrations/earthengine -p 'test_*.py'",
+    "passed": 5
+  },
+  "web": {
+    "cloud_layer_shown_alone": true,
+    "local_result_view_located": true,
+    "screenshots": [
+      "h4-gee-cloud-ndvi.png",
+      "h4-local-ndvi.png"
+    ]
+  },
+  "nodata": {
+    "cloud_file": -9999,
+    "service_result": "NaN",
+    "semantic_masks_equal": true
+  },
+  "implementation_commit": "e9cf5e5"
+}

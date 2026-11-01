@@ -1,5 +1,7 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-11-01 GEE真实闭环验收：** 本机授权后完成Sentinel-2场景检索、明确SCL质量/10米网格的云端NDVI、小范围GeoTIFF物化与Web入图。真实默认主模型本地复算/统计通过，云本地最大像元差5.96e-08、掩膜与网格一致。[验收与边界](docs/阶段H4-GEE接入与自主数据发现方案.md) · [可重复验证入口](integrations/earthengine/README.md)。GEE生产提供者/自主目录/云DAG继续实施，核心运行包版本不变。
+
 **2026-10-30 独立 Web 0.1.1 / GIS 0.18.1：** 使用指定课程目录的 6 个真实数据集完成导入、RGB 波段样式、实际对话查询及 AI 模型运行；432 MB DEM 的小窗口裁剪与原图逐像元一致。修复独立样式窗口白屏和大源小窗预算误拒。新应用与 Windows/Linux GIS 运行包已镜像至 E:/geospace/releases，11 个 CI 作业全部成功。[真实数据验收与边界](docs/阶段H3-课程真实数据验收.md) · [使用与安装](apps/geospace-web/README.md)。异常 Zone 0 Landsat 未猜改 CRS、未计作 NDVI 通过。
 
 **2026-10-29 独立GeoSpace Web 0.1.0 / GIS 0.18.0：** 已从DSH产品独立启动，内部复用固定版本DSH Agent核心模块。真实默认主模型完成缓冲、引用查询、AI模型草稿→Web审查运行，成果入图及几何核验通过。应用与GIS运行包分开下载，Linux/Windows原生解包启动通过。5项宿主集成检查、381项共享插件回归及首轮11个CI作业成功。[使用与安装](apps/geospace-web/README.md) · [H1验收](docs/阶段H1-独立GIS应用与Agent内核复用.md) · [分包交付](docs/阶段H2-应用与GIS运行包拆分交付.md)。应用首次启动需要Node.js24与联网安装Agent依赖；QGIS/PostGIS/GeoServer仍按需外接。

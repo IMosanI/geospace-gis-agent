@@ -1,0 +1,90 @@
+{
+  "status": "verified",
+  "created_at": "2026-11-01T06:04:53.229267+00:00",
+  "sdk_version": "1.7.50",
+  "collection": "COPERNICUS/S2_SR_HARMONIZED",
+  "catalog": "https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S2_SR_HARMONIZED",
+  "query": {
+    "bbox": [
+      24.92576,
+      60.19558,
+      24.93274,
+      60.19929
+    ],
+    "start_inclusive": "2024-06-01",
+    "end_exclusive": "2024-06-08",
+    "returned_limit": 10
+  },
+  "candidates": [
+    {
+      "CLOUDY_PIXEL_PERCENTAGE": 1.057332,
+      "MGRS_TILE": "35VLG",
+      "system:index": "20240605T094549_20240605T094757_T35VLG",
+      "system:time_start": 1717581235420
+    },
+    {
+      "CLOUDY_PIXEL_PERCENTAGE": 22.767889,
+      "MGRS_TILE": "35VLG",
+      "system:index": "20240602T093549_20240602T093833_T35VLG",
+      "system:time_start": 1717321436860
+    },
+    {
+      "CLOUDY_PIXEL_PERCENTAGE": 58.839184,
+      "MGRS_TILE": "35VLG",
+      "system:index": "20240607T094041_20240607T094036_T35VLG",
+      "system:time_start": 1717753441169
+    }
+  ],
+  "selected_scene": "COPERNICUS/S2_SR_HARMONIZED/20240605T094549_20240605T094757_T35VLG",
+  "selection": "lowest scene-level cloud percentage among returned matches; AOI validity checked separately",
+  "source_bands": {
+    "red": "B4",
+    "nir": "B8",
+    "quality": "SCL"
+  },
+  "reflectance_scale_applied_once": 0.0001,
+  "quality_classes": [
+    4,
+    5,
+    6
+  ],
+  "quality_resampling": "nearest neighbour from native 20m SCL to original B4 10m grid",
+  "output_grid": {
+    "crs": "EPSG:32635",
+    "transform": [
+      10,
+      0,
+      384990,
+      0,
+      -10,
+      6675420
+    ],
+    "width": 41,
+    "height": 44,
+    "coverage": "outward-aligned rectangle covering requested WGS84 bbox"
+  },
+  "mask_equal": true,
+  "maximum_formula_error": 5.320775542383416e-08,
+  "cloud_statistics": {
+    "NDVI_count": 1776,
+    "NDVI_max": 0.8614105582237244,
+    "NDVI_mean": 0.1947653882431893,
+    "NDVI_min": -0.31496062874794006
+  },
+  "local_statistics": {
+    "valid_count": 1776,
+    "minimum": -0.31496062874794006,
+    "maximum": 0.8614105582237244,
+    "mean": 0.1947653882431893
+  },
+  "files": {
+    "gee-ndvi.tif": {
+      "bytes": 8281,
+      "sha256": "6a7697d5919b87891d848d33735355d40d01cdd6bed1860778b027e491f9f144"
+    },
+    "gee-inputs.tif": {
+      "bytes": 15699,
+      "sha256": "024cbca828ebc554cfd8e0f48c3c83a9c27a5033cf8c60004a31cc1951fbbc50"
+    }
+  }
+}
