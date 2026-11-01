@@ -70,3 +70,23 @@ GEE 为“异构 GIS 引擎与数据资源统一调度”提供可实证场景�
 - [导出及网格对齐](https://developers.google.com/earth-engine/guides/exporting_images)
 - [小范围像元下载限制](https://developers.google.com/earth-engine/apidocs/ee-image-getdownloadurl)
 - [非商业用量层级](https://developers.google.com/earth-engine/guides/noncommercial_tiers)
+
+## 补充：QGIS 与 ArcGIS Pro 兼容（2026-11-01）
+
+兼容分为计算引擎、桌面入口、数据/工程交换，分别验收。独立 Web 保留主入口，各桌面插件复用同一 Agent、技能、工具协议和资源服务。
+
+| 维度 | QGIS | ArcGIS Pro |
+| --- | --- | --- |
+| 算法 | 已有 qgis_process 目录/help、米制缓冲与受控通用执行；不是目录中每项算法均已验证 | 待新增 Windows ArcPy 工作器，先适配缓冲/裁剪/重投影/统计，并检测产品和扩展许可 |
+| 桌面入口 | 待开发 PyQGIS 薄插件，引用活动图层、选择集、范围，提供助手与成果入图 | 先 Python toolbox 入口；完整对话侧栏采用 Pro SDK .NET DockPane |
+| 数据与工程 | 优先 GeoPackage/GeoTIFF 交换；qgs/qgz 通过 QGIS 读取支持的图层描述 | aprx/lyrx、地理数据库通过许可环境读取并细分类型支持，优先交换标准数据 |
+
+ArcPy 在 ArcGIS 自己的 Python 和许可环境中执行，不直接加入本项目可分发 Python 包。Pro 桌面适配依赖受支持的 Windows/宿主版本；浏览器使用其算法通过工作器完成，不意味着 ArcGIS Pro 在浏览器或 Linux 内运行。已有 ArcGIS FeatureServer 接入也不等于 Pro 桌面兼容。
+
+各引擎同名算法要明确单位、分析 CRS、网格、容差、缓冲离散参数和字段映射后做结果对照，不能宣称数值天然相同。宿主未保存编辑、内存图层、选择集必须明确使用快照或先保存，不能只传服务读不到的文件路径。成果统一登记后再由宿主加载，保留真实 CRS。
+
+现有 DAG、QGIS model3 与 ArcGIS ModelBuilder 不承诺无损互转；先提供可调用的执行入口/脚本，原生模型转换限定工具子集。工程交换先保证图层、范围与基础样式，复杂符号、布局、表达式和扩展对象单列差异。按宿主实际版本维护兼容矩阵，未实测版本不标已支持。
+
+桌面兼容顺序：先利用现有 QGIS 基础做薄插件验收，再在实际已许可的 Pro 环境验证 ArcPy 工作器和工具箱，最后补完整侧栏；GEE 目录/提供者沿前述独立里程碑推进。目前仅完成设计，尚未新增桌面插件或 ArcPy 适配。
+
+官方依据：[QGIS Python 插件](https://docs.qgis.org/3.44/en/docs/pyqgis_developer_cookbook/plugins/plugins.html)、[QGIS 命令行](https://docs.qgis.org/3.44/en/docs/user_manual/processing/standalone.html)、[ArcGIS Pro SDK](https://developers.arcgis.com/documentation/arcgis-pro-sdk/)、[ArcPy 依赖](https://support.esri.com/en-us/knowledge-base/faq-can-arcpy-be-used-without-installing-arcgis-pro-000032656)。
