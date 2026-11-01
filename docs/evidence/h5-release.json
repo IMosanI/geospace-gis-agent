@@ -1,0 +1,68 @@
+{
+  "date": "2026-11-01",
+  "implementation_commit": "dd56e55",
+  "app_version": "0.2.0",
+  "gis_version": "0.19.0",
+  "releases": [
+    {
+      "filename": "geospace-web-0.2.0.zip",
+      "kind": "web-app",
+      "version": "0.2.0",
+      "platform": null,
+      "bytes": 9055409,
+      "sha256": "698537f486699feee910df48d31bb31e75f4fb58430bc0ba1b8a33b79ed467e5",
+      "unpacked_bytes": 27932684,
+      "entries": 15,
+      "zip_integrity": true,
+      "current_source_bytes_verified": true,
+      "windows_mirror_sha256_verified": true
+    },
+    {
+      "filename": "geospace-gis-0.19.0-linux-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.19.0",
+      "platform": "linux-x64",
+      "bytes": 271799419,
+      "sha256": "8eb87ca464a4f9447398a490a7896a7357af93b8f5febab82417c6bb585d3d1b",
+      "unpacked_bytes": 835925044,
+      "entries": 13516,
+      "zip_integrity": true,
+      "current_source_bytes_verified": true,
+      "windows_mirror_sha256_verified": true
+    },
+    {
+      "filename": "geospace-gis-0.19.0-win32-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.19.0",
+      "platform": "win32-x64",
+      "bytes": 175023396,
+      "sha256": "df3438a096648cef80cad455905ce9faaf9acb653beb1f29876762df60a28ad8",
+      "unpacked_bytes": 533255177,
+      "entries": 9352,
+      "zip_integrity": true,
+      "current_source_bytes_verified": true,
+      "windows_mirror_sha256_verified": true
+    }
+  ],
+  "tests": {
+    "backend_passed": 1478,
+    "backend_skipped": 18,
+    "plugin_passed": 385,
+    "standalone_host_passed": 6,
+    "skill_format": "passed"
+  },
+  "ci": [
+    {
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41315570142",
+      "conclusion": "success",
+      "jobs": 10
+    },
+    {
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41315570157",
+      "conclusion": "success",
+      "jobs": 1
+    }
+  ],
+  "gee_dependencies": "optional; not included in core runtime",
+  "gee_live_platform": "WSL Linux x64 Web; Windows/macOS/ARM GEE OAuth not live-validated"
+}

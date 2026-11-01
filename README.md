@@ -1,5 +1,7 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-11-01 GEE助手与云本地模型：** 独立应用0.2.0 / GIS0.19.0已支持助手发现当前注册的Sentinel-2目录、真实检索、云端NDVI自动入图及本地分析。AI生成固定云场景→阈值→统计模型，Web人工运行全部完成；1776有效像元、182选中像元/18200平方米均独立核验。1478后端、385共享界面/助手、6宿主检查及11个CI作业通过。[H5验收与边界](docs/阶段H5-GEE助手工具与混合分析模型.md) · [安装与可选GEE配置](apps/geospace-web/README.md)。新应用和Linux/Windows运行包位于E:/geospace/releases。
+
 **2026-11-01 GEE真实闭环验收：** 本机授权后完成Sentinel-2场景检索、明确SCL质量/10米网格的云端NDVI、小范围GeoTIFF物化与Web入图。真实默认主模型本地复算/统计通过，云本地最大像元差5.96e-08、掩膜与网格一致。[验收与边界](docs/阶段H4-GEE接入与自主数据发现方案.md) · [可重复验证入口](integrations/earthengine/README.md)。GEE生产提供者/自主目录/云DAG继续实施，核心运行包版本不变。
 
 **2026-10-30 独立 Web 0.1.1 / GIS 0.18.1：** 使用指定课程目录的 6 个真实数据集完成导入、RGB 波段样式、实际对话查询及 AI 模型运行；432 MB DEM 的小窗口裁剪与原图逐像元一致。修复独立样式窗口白屏和大源小窗预算误拒。新应用与 Windows/Linux GIS 运行包已镜像至 E:/geospace/releases，11 个 CI 作业全部成功。[真实数据验收与边界](docs/阶段H3-课程真实数据验收.md) · [使用与安装](apps/geospace-web/README.md)。异常 Zone 0 Landsat 未猜改 CRS、未计作 NDVI 通过。
