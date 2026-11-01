@@ -1,0 +1,10 @@
+[general]
+name=GeoSpace GIS Assistant
+description=Connect QGIS layers and selections to the independent GeoSpace Agent and model builder.
+version=0.1.0
+qgisMinimumVersion=3.34
+author=GeoSpace
+email=geospace@localhost
+category=Analysis
+experimental=True
+about=Requires the independent local GeoSpace Web application. Optional QGIS/ArcPy engines stay outside this plugin.

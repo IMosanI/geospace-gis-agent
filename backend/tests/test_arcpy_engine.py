@@ -48,3 +48,13 @@ def test_vector_missing_lineage_is_rejected(monkeypatch,isolated_store):
     def invoke(request):Path(request['output']).write_text(json.dumps(geo));return {}
     monkeypatch.setattr(bridge,'invoke',invoke);monkeypatch.setattr(bridge,'path_for',str)
     with pytest.raises(ToolError,match='identity'):bridge.execute_vector('vector.buffer',BufferInput(source={'kind':'dataset','id':descriptor.id},distance=100,unit='m',dissolve=False),isolated_store)
+
+def test_empty_mask_never_invokes_vendor(monkeypatch,isolated_store):
+    from app.schemas import IntersectionInput
+    a={'type':'FeatureCollection','features':[{'type':'Feature','properties':{},'geometry':{'type':'Point','coordinates':[114,22]}}]};b={'type':'FeatureCollection','features':[]}
+    refs=[]
+    for name,geo in [('a',a),('b',b)]:
+        desc=describe_collection(name,geo);isolated_store.save_dataset(desc,geo);refs.append({'kind':'dataset','id':desc.id})
+    monkeypatch.setattr(bridge,'invoke',lambda *args:pytest.fail('empty mask invoked vendor'))
+    result,_=bridge.execute_vector('vector.intersection',IntersectionInput(left=refs[0],right=refs[1]),isolated_store)
+    assert result['features']==[]

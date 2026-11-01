@@ -131,9 +131,10 @@ export function Workbench({renderAssistant}:{renderAssistant:(project:Project|nu
         if (status.state !== 'ready') { setError(status.message); return; }
         const [p, t] = await Promise.all([api('GET', '/v1/projects',undefined,abort.signal,15000), api('GET', '/v1/tools',undefined,abort.signal,15000)]);
         if (!active) return; setReady(true); setProjects(p.projects); setTools(t.tools);
-        const saved = localStorage.getItem('geospace-project');
+        const params=new URLSearchParams(window.location.search);
+        const saved = params.get('project_id') || localStorage.getItem('geospace-project');
         const chosen = p.projects.find((v: Project) => v.id === saved) || p.projects[0];
-        if (chosen) await choose(chosen.id);
+        if (chosen) {await choose(chosen.id);if(params.get('panel')==='model')setModelBuilderOpen(true);}
       } catch (e:any) { if (active) { const message=e.message||'请检查本地服务'; setError('GIS 服务连接失败：'+message); setConnectionStatus({state:'unavailable',code:'connection_failed',message}); } } finally {if(active)setConnecting(false);}
     })();
     return () => { active = false;abort.abort(); loadToken.current++; clearTimeout(viewTimer.current); Object.values(styleTimers.current).forEach(clearTimeout); styleTimers.current = {}; };

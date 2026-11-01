@@ -2,7 +2,7 @@ name: Standalone GIS Web
 on:
   push:
     branches: [main]
-    paths: ['apps/**', 'plugins/dsh-geospace/**', 'backend/app/**', '.github/workflows/standalone.yml']
+    paths: ['apps/**', 'integrations/desktop/**', 'integrations/qgis/**', 'integrations/arcgis-pro/**', 'plugins/dsh-geospace/**', 'backend/app/**', '.github/workflows/standalone.yml']
   pull_request:
 permissions:
   contents: read
@@ -28,4 +28,6 @@ jobs:
         working-directory: apps/geospace-web
       - run: npm run build
         working-directory: apps/geospace-web
+      - run: python3 -m unittest discover -s integrations/desktop/tests -v
+      - run: python3 -m compileall -q integrations/desktop integrations/qgis integrations/arcgis-pro
       - run: python3 apps/geospace-web/scripts/pack.py --output .state/standalone-release

@@ -1,0 +1,10 @@
+<UserControl x:Class="GeoSpace.Pro.AssistantView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:ArcGIS.Desktop.Framework.Controls;assembly=ArcGIS.Desktop.Framework">
+ <DockPanel Margin="6"><StackPanel DockPanel.Dock="Top">
+  <TextBox x:Name="Endpoint" Text="http://127.0.0.1:18780" ToolTip="Local GeoSpace endpoint"/>
+  <DockPanel Margin="0,5"><Button DockPanel.Dock="Right" Content="连接" Click="RefreshProjects"/><ComboBox x:Name="Projects" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="SelectProject"/></DockPanel>
+  <WrapPanel><Button Content="发送活动图层" Click="SendLayer"/><Button Content="仅选择集" Click="SendSelection"/><Button Content="模型审查" Click="OpenModel"/></WrapPanel>
+  <DockPanel Margin="0,5"><Button Content="刷新成果" Click="RefreshResults" DockPanel.Dock="Right"/><ComboBox x:Name="Results" DisplayMemberPath="Name" SelectedValuePath="Id"/></DockPanel>
+  <Button Content="回载选中成果" Click="LoadResult"/>
+  <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,4"/>
+ </StackPanel><controls:WebViewBrowser x:Name="Chat"/></DockPanel>
+</UserControl>

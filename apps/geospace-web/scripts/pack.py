@@ -29,7 +29,7 @@ def main():
  for platform in args.platforms:
   root=REPO/'plugins/dsh-geospace/dist/runtime'/platform
   manifest=json.loads((root/'manifest.json').read_text());assert manifest['platform']==platform and not manifest.get('development')
-  for name in ['earthengine/engine.py','earthengine/models.py','earthengine/tools.py','earthengine/storage.py','earthengine/api.py','service_contract.py','raster_tools.py','schemas.py','data.py','builtin_modules/vector.py','browser_vector_contract.json']:
+  for name in ['arcpy_engine/bridge.py','arcpy_engine/worker.py','extensions.py','implementations.py','provider_api.py','model_builder/compiler.py','extension_contract.json','native_component_contract.json','earthengine/engine.py','earthengine/models.py','earthengine/tools.py','earthengine/storage.py','earthengine/api.py','service_contract.py','raster_tools.py','schemas.py','data.py','builtin_modules/vector.py','browser_vector_contract.json']:
    assert (root/'backend/app'/name).read_bytes()==(REPO/'backend/app'/name).read_bytes(),('stale GIS runtime',platform,name)
   destination=args.output/('geospace-gis-'+service+'-'+platform+'.zip')
   with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:

@@ -18,3 +18,8 @@ dist/
 artifacts/
 data/private/
 .state/
+
+/integrations/arcgis-pro/addin/bin/
+/integrations/arcgis-pro/addin/obj/
+/integrations/qgis/geospace/geospace_desktop/
+/integrations/arcgis-pro/geospace_desktop/

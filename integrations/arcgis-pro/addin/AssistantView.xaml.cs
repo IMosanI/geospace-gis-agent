@@ -1,0 +1,40 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using ArcGIS.Desktop.Core;
+using ArcGIS.Desktop.Framework;
+using ArcGIS.Desktop.Framework.Contracts;
+using ArcGIS.Desktop.Mapping;
+using ArcGIS.Desktop.Core.Geoprocessing;
+
+namespace GeoSpace.Pro {
+ internal class GeoSpaceModule : Module { }
+ internal class AssistantPane : DockPane { protected AssistantPane() {} }
+ internal class OpenAssistant : ArcGIS.Desktop.Framework.Contracts.Button { protected override void OnClick()=>FrameworkApplication.DockPaneManager.Find("GeoSpace_Pane").Activate(); }
+ public partial class AssistantView : UserControl {
+  record Item(string Id,string Name);
+  readonly HttpClient http=new(new HttpClientHandler {UseProxy=false,AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(120)};
+  bool busy;
+  public AssistantView(){InitializeComponent();Loaded+=(_,__)=>{if(Projects.SelectedValue!=null)Chat.Source=new Uri(Origin()+"/?view=assistant&project_id="+Uri.EscapeDataString(Pid()));};Unloaded+=(_,__)=>{Chat.Source=null;};}
+  string Origin(){var uri=new Uri(Endpoint.Text.Trim());if(uri.Scheme!="http"||uri.Host!="127.0.0.1"||uri.AbsolutePath!="/"||!string.IsNullOrEmpty(uri.UserInfo+uri.Query+uri.Fragment))throw new Exception("请输入本机GeoSpace地址 http://127.0.0.1:端口");return uri.GetLeftPart(UriPartial.Authority);}
+  string Pid()=>Projects.SelectedValue as string??throw new Exception("先选择工程");
+  async Task<JsonElement> Api(string path){using var response=await http.PostAsync(Origin()+"/api/geospace/request",new StringContent(JsonSerializer.Serialize(new{method="GET",path}),Encoding.UTF8,"application/json"));response.EnsureSuccessStatusCode();using var document=JsonDocument.Parse(await response.Content.ReadAsStringAsync());var root=document.RootElement;if(root.GetProperty("status").GetInt32()!=200)throw new Exception(root.GetProperty("data").ToString());return root.GetProperty("data").Clone();}
+  async Task Guard(Func<Task> action){if(busy)return;busy=true;try{Status.Text="处理中…";await action();Status.Text="已完成";}catch(Exception error){Status.Text=error.Message;}finally{busy=false;}}
+  async void RefreshProjects(object sender,RoutedEventArgs e)=>await Guard(async()=>{var data=await Api("/v1/projects");Projects.ItemsSource=data.GetProperty("projects").EnumerateArray().Select(v=>new Item(v.GetProperty("id").GetString()!,v.GetProperty("name").GetString()!)).ToArray();if(Projects.Items.Count>0)Projects.SelectedIndex=0;});
+  void SelectProject(object sender,SelectionChangedEventArgs e){try{Chat.Source=new Uri(Origin()+"/?view=assistant&project_id="+Uri.EscapeDataString(Pid()));}catch(Exception error){Status.Text=error.Message;}}
+  void OpenModel(object sender,RoutedEventArgs e){try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Origin()+"/?panel=model&project_id="+Uri.EscapeDataString(Pid())){UseShellExecute=true});}catch(Exception error){Status.Text=error.Message;}}
+  string Toolbox=>Path.Combine(Path.GetDirectoryName(typeof(AssistantView).Assembly.Location)!,"GeoSpace.pyt");
+  async Task GP(string name,params object[] values){var result=await Geoprocessing.ExecuteToolAsync(Toolbox+"\\"+name,Geoprocessing.MakeValueArray(values),null,null,GPExecuteToolFlags.AddToHistory);if(result.IsFailed)throw new Exception(string.Join("; ",result.Messages.Select(m=>m.Text)));}
+  async Task Send(bool selected){if(Project.Current.HasEdits)throw new Exception("工程有未保存编辑，请先明确保存后再发送；不会自动保存或丢弃。");var layer=MapView.Active?.GetSelectedLayers().SingleOrDefault()??throw new Exception("请在内容窗格选中一个图层");await GP("SendLayer",Origin(),Pid(),layer.Name,selected,true,layer.Name+"（Pro快照）");}
+  async void SendLayer(object sender,RoutedEventArgs e)=>await Guard(()=>Send(false));
+  async void SendSelection(object sender,RoutedEventArgs e)=>await Guard(()=>Send(true));
+  async void RefreshResults(object sender,RoutedEventArgs e)=>await Guard(async()=>{var data=await Api("/v1/projects/"+Pid());Results.ItemsSource=data.GetProperty("layers").EnumerateArray().Select(v=>new Item(v.GetProperty("id").GetString()!,v.GetProperty("name").GetString()!)).ToArray();if(Results.Items.Count>0)Results.SelectedIndex=0;});
+  async void LoadResult(object sender,RoutedEventArgs e)=>await Guard(async()=>{var id=Results.SelectedValue as string??throw new Exception("先选择成果");var directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoSpace","desktop-results",Pid());Directory.CreateDirectory(directory);await GP("FetchResults",Origin(),Pid(),id,directory);});
+ }
+}
