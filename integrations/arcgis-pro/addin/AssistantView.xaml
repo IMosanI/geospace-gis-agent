@@ -9,6 +9,7 @@
   <DockPanel Margin="0,5"><Button DockPanel.Dock="Right" Content="连接" Click="RefreshProjects"/><ComboBox x:Name="Projects" AutomationProperties.Name="GIS工程" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="SelectProject"/></DockPanel>
   <WrapPanel><Button Content="发送活动图层" Click="SendLayer"/><Button Content="仅选择集" Click="SendSelection"/><Button Content="模型审查" Click="OpenModel"/></WrapPanel>
   <DockPanel Margin="0,5"><Button Content="刷新成果" Click="RefreshResults" DockPanel.Dock="Right"/><ComboBox x:Name="Results" AutomationProperties.Name="成果图层" DisplayMemberPath="Name" SelectedValuePath="Id"/></DockPanel>
+  <TextBlock Text="分析完成后：刷新成果 → 回载至 Pro 地图" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,3"/>
   <Button Content="回载选中成果" Click="LoadResult"/>
   <TextBlock x:Name="Status" MaxHeight="44" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" Margin="0,4"/>
  </StackPanel><controls:WebViewBrowser x:Name="Chat"/></DockPanel>

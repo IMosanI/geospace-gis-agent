@@ -25,3 +25,8 @@ QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.1.0.zip → GeoSpace菜单�
 ArcPy仅在本机已许可Pro解释器中执行固定操作，不接受模型任意Python/GP命令。注册实现arcpy支持vector.buffer、vector.intersection（ArcPy Clip）、raster.stats、raster.reproject；Web表单/模型可选择引擎。缓冲使用区域UTM米制，输出WGS84；ArcPy曲线加密后回传。Clip与核心Shapely对边界相接/降维几何的处理可能不同，不承诺跨引擎逐顶点等价。统计使用一次标定后的单波段，重投影最近邻并核对明确网格。通用QGIS目录的每项可运行性取决于实际参数契约；目录数量不是全算法验收数量。
 
 数据和模型通过统一服务交换。不导入qgz/aprx，不无损转换QGIS模型或Pro ModelBuilder。Pro回载矢量另存文件GDB，宿主可能规范字段名；原始GeoJSON下载保留。Web模型结果是持久化工程成果，桌面文件为下载副本。
+
+
+### Pro成果显示
+
+对话计算完成只表示成果已登记在GeoSpace。连接时会读取成果列表并优先选中已有分析成果；新分析完成后点击“刷新成果”，确认下拉框名称，再点击“回载选中成果”。矢量转入私有FileGDB、栅格下载真实GeoTIFF，自动恢复图层可见、置顶并在当前二维地图中定位；再次回载同一版本复用现有图层。模型保存为草稿后，需要在“模型审查”页面运行，尚未运行的草稿没有地图成果。
