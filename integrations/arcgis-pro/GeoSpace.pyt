@@ -116,7 +116,18 @@ class FetchResults(Base):
                     arcpy.conversion.JSONToFeatures(str(file),target,family)
                 path=target
             else:path=str(file)
-            if not any(getattr(item,'dataSource',None)==path for item in project.activeMap.listLayers()):project.activeMap.addDataFromPath(path)
+            import os
+            normalize=lambda value:os.path.normcase(os.path.normpath(value))
+            loaded=next((item for item in project.activeMap.listLayers() if item.supports('DATASOURCE') and normalize(item.dataSource)==normalize(path)),None)
+            if loaded is None:loaded=project.activeMap.addDataFromPath(path)
+            loaded.name=layer['name'];loaded.visible=True
+            first=project.activeMap.listLayers()[0]
+            if first!=loaded:project.activeMap.moveLayer(first,loaded,'BEFORE')
+            view=project.activeView
+            if isinstance(view,arcpy.mp.MapView) and view.map.URI==project.activeMap.URI and view.camera.mode=='MAP':
+                try:
+                    view.camera.setExtent(view.getLayerExtent(loaded,False,True));view.camera.scale*=1.15
+                except (RuntimeError,ValueError):arcpy.AddWarning('成果已加入地图，自动定位失败；请使用缩放至图层')
         arcpy.AddMessage(str(file))
 
 class OpenWorkbench(Base):
