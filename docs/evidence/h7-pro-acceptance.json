@@ -1,0 +1,102 @@
+{
+  "project_id": "1ce16ab6-222b-4aae-b695-a440202cbeca",
+  "agent_status": "idle",
+  "layers": [
+    {
+      "name": "H7_Pro对话缓冲",
+      "layer_id": "71509cad-1ae9-4d16-8588-586a5bbb480f",
+      "feature_count": 2,
+      "values": [
+        80,
+        120
+      ],
+      "valid": true,
+      "max_vertex_radius_error_m": 0.00010428212236490708,
+      "calculation_crs": "EPSG:32650",
+      "output_crs": "EPSG:4326"
+    },
+    {
+      "name": "H7_Pro模型成果",
+      "layer_id": "b88785af-1b06-4d90-ba18-5c616a8ffbc9",
+      "feature_count": 1,
+      "values": [
+        120
+      ],
+      "valid": true,
+      "max_vertex_radius_error_m": 0.00010428212236490708,
+      "calculation_crs": "EPSG:32650",
+      "output_crs": "EPSG:4326"
+    }
+  ],
+  "model_id": "f2ed9d7a-1638-47b9-b139-9fd69c56fb0c",
+  "date": "2026-11-02",
+  "fixture": "isolated synthetic points, values 80 and 120",
+  "host": "ArcGIS Pro 3.0.1 / Advanced / .NET6",
+  "chat_submitted_from": "actual embedded Pro WebView2 sidebar",
+  "model_saved_without_execution": true,
+  "model_reviewed_and_run_from": "independent Web model builder, revision 2",
+  "model_run": {
+    "id": "f50baef5-3b10-41ca-83ef-f9a160b49c95",
+    "revision": 2,
+    "status": "succeeded",
+    "steps": [
+      {
+        "id": "h7src",
+        "kind": "input",
+        "status": "succeeded",
+        "task_id": null,
+        "error": null
+      },
+      {
+        "id": "qgt100",
+        "kind": "tool",
+        "status": "succeeded",
+        "task_id": "8d63a59e-766f-4958-bf76-e2bda8786a02",
+        "error": null
+      },
+      {
+        "id": "buf100",
+        "kind": "tool",
+        "status": "succeeded",
+        "task_id": "afe03b28-a204-49d4-bf71-7e8444db9e31",
+        "error": null
+      },
+      {
+        "id": "finalout",
+        "kind": "output",
+        "status": "succeeded",
+        "task_id": null,
+        "error": null
+      }
+    ],
+    "outputs": [
+      {
+        "node_id": "finalout",
+        "name": "H7_Pro模型成果",
+        "task_id": "afe03b28-a204-49d4-bf71-7e8444db9e31",
+        "artifact_id": "72eef2d1-a124-47ae-b249-0798b3bce993",
+        "kind": "vector",
+        "layer_id": "b88785af-1b06-4d90-ba18-5c616a8ffbc9"
+      }
+    ]
+  },
+  "pro_gui": {
+    "input_transfer": "passed: 2 features from native sidebar",
+    "empty_selection": "rejected, no new layer",
+    "old_result_load": "layer added; location failed with arcpy.mp.MapView AttributeError",
+    "fixed_location": "pending GUI retest; native window minimized and recovery blocked",
+    "duplicate_reload": "unit regression passed; native GUI pending",
+    "raster_roundtrip": "pending"
+  },
+  "checks": {
+    "desktop_tests": 6,
+    "standalone_host_tests": 6,
+    "dotnet_errors": 0,
+    "dotnet_warnings": 0
+  },
+  "fix_commits": [
+    "40623a6",
+    "9d3548a",
+    "7958586"
+  ]
+}

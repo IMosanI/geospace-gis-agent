@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-02",
+  "app": "0.3.1",
+  "gis_runtime": "0.20.0 unchanged",
+  "pro_adapter": "0.1.2",
+  "pro_gui_retest": "pending",
+  "artifacts": [
+    {
+      "filename": "geospace-web-0.3.1.zip",
+      "bytes": 9056913,
+      "sha256": "ca5e032248e544e8ade00eeaa7d36ad9e7e9110404cb1c1d913170262f432485",
+      "zip_crc_passed": true,
+      "source_members_equal": true
+    },
+    {
+      "filename": "geospace-arcgis-pro-0.1.2.zip",
+      "bytes": 8518,
+      "sha256": "a7358ed275d8f2439e3efffda5abef7d9750710a03a0e00cc2d9087f164412ce",
+      "zip_crc_passed": true,
+      "source_members_equal": true
+    },
+    {
+      "filename": "geospace-pro-3.0-0.1.2.esriAddinX",
+      "bytes": 20706,
+      "sha256": "8eb16d146afdb5ef9cbb3aaff33dfdebaa99b7f9035a6586e30170f009f7a9fc",
+      "zip_crc_passed": true,
+      "source_members_equal": true
+    }
+  ],
+  "ci": {
+    "verified_head": "9d3548a",
+    "project_checks": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41469483909",
+    "project_result": "success",
+    "standalone": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41469483849",
+    "standalone_result": "success",
+    "workflow_after_result_ui_change": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41471351667",
+    "standalone_after_result_ui_change": "success",
+    "latest_project_checks": "in_progress at evidence capture"
+  }
+}

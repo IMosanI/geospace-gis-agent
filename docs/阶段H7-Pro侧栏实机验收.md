@@ -1,35 +1,46 @@
 # H7 ArcGIS Pro侧栏实机验收
 
-2026-11-02，实施中。基线：独立Web0.3.0 / GIS0.20.0，Pro3.0.1 / .NET6侧栏0.1.0此前仅编译和DAML校验，不作为GUI验收结论。
+2026-11-02。独立Web0.3.1 / GIS0.20.0 / Pro适配器0.1.2。Pro3.0.1、Advanced许可、.NET6；本批未覆盖Pro3.3+。状态：真实对话及Web模型运行通过，修复后的Pro成果定位仍待界面复验。
 
-本轮验收：插件发现/加载、独立测试工程中活动图层和选择集快照、嵌入助手真实对话分析、模型校验保存→Web人工运行、矢量/栅格成果回载到Pro地图。同步检查空选择集、重复回载、跨CRS定位、侧栏隐藏/恢复，按真实问题修复。
+## 已实际验证
 
-本机仅新建GeoSpace插件发现目录Documents/ArcGIS/AddIns/ArcGISPro/{DE5A2BB1-8936-499B-B9B2-6A6898D52F01}，未覆盖其他插件。测试服务18781与原独立应用数据隔离；测试工程/下载位于E盘validation。模型沿用现有默认配置，密钥仅测试进程环境，不提交。源课程数据只读。
+| 环节 | 实际结果 |
+| --- | --- |
+| 侧栏加载 | Pro实际发现插件，WPF控件及嵌入WebView2连接隔离服务18781 |
+| 活动图层传入 | 侧栏按钮发送2个合成点，value为80、120；源EPSG4326与属性保留 |
+| 空选择集 | 明确拒绝，没有回退整层发送、没有新增服务图层 |
+| 原生对话 | 从Pro嵌入助手实际发送请求；沿用用户现有默认主模型，工具核对ArcPy许可和输入 |
+| 对话缓冲 | 任务090ab90b-78ca-42cf-ba34-f9c96a1232dc成功；ArcPy100米、不融合，2要素 |
+| AI生成模型 | f2ed9d7a-1638-47b9-b139-9fd69c56fb0c首次校验通过并保存草稿，没有自动运行 |
+| 人工审查运行 | Web审查value严格gt100及ArcPy100米，排列保存r2、检查后点击运行；f50baef5-3b10-41ca-83ef-f9a160b49c95四节点全部成功，仅发布1个最终图层，value120 |
+| 数值/几何 | 两份缓冲投回EPSG32650检查，几何有效；100米顶点半径最大误差0.000104282米，输出4326 |
+| 状态恢复 | 重开Pro、重启隔离服务后会话与草稿恢复；已发送请求未重复提交 |
 
-完成后在此记录逐项结果、截图、修复和发行摘要；未验证项保持待验收。
+输入使用独立测试工程H7-Pro-Sidebar.aprx及复制数据，不修改原课程数据。合成点仅作确定性验收，不作正式研究结论。测试工程准备通过临时SDK fixture公开API完成，准备后移出fixture插件；不冒称原生新建工程窗口已GUI验收。业务按钮和聊天提交为实际界面操作。
 
-## 首轮界面发现
+## 实测故障与修复
 
-Pro3.0.1已实际加载插件，嵌入WebView2连接18781并显示工程助手。初次活动图层发送失败，只有空引用提示、服务端无新增图层；不能沿用H6命令行实测作为此项通过证据。已增加GP空返回/工具箱缺失的可读错误、私有诊断日志，以及工具箱自身目录依赖定位，继续复验。修正窄侧栏中发送按钮被模型名挤成竖排和原生按钮拥挤问题。
+1. 原五参数ExecuteToolAsync选中了CancelableProgressor模态重载，Pro3.0内部eval_modal空引用。改为显式六参数CancellationToken异步重载及GPThread；真实图层按钮复测成功。依据[Pro3.0 SDK契约](https://pro.arcgis.com/en/pro-app/3.0/sdk/api-reference/topic9383.html)。
+2. Python工具箱不自动添加自身目录，改为从自身路径定位公共客户端，原生全新解释器导入通过。
+3. 窄侧栏发送按钮被模型名挤压，修正flex最小宽度；WPF控件增加间距及可访问名称。
+4. 用户报告成果未显示。实际GP已加入缓冲图层，但自动定位抛出AttributeError：arcpy.mp没有MapView属性。改为检查实际视图的getLayerExtent能力，然后使用宿主相机；不再引用未导出的类型。依据[MapView](https://pro.arcgis.com/en/pro-app/3.0/arcpy/mapping/mapview-class.htm)及[Camera](https://pro.arcgis.com/en/pro-app/3.0/arcpy/mapping/camera-class.htm)公开方法，避免将地理范围直接当地图坐标。
+5. 回载恢复语义名称、可见性、置顶，按本地资源路径去重；完整GP异常保留本机诊断日志，界面只显示短摘要，避免堆栈挤掉聊天区域。
+6. 连接时自动填充成果下拉框、优先选中已有分析成果，并解释“刷新成果→回载至Pro地图”。GeoSpace登记成功与Pro地图已回载是两个步骤；模型草稿未运行时不会生成地图成果。
 
-原生新建工程模态窗口被computer-use接口拒绝激活，使用独立临时SDK fixture按公开Project.CreateAsync和Geodatabase/LayerFactory接口创建测试工程与图层，完成后移出临时fixture插件。此准备步骤不冒称人工界面操作；核心业务按钮仍逐一实际点击。
+## 验证与当前边界
 
-首批修正已构建：独立Web0.3.1、Pro侧栏0.1.1；本机.NET编译0警告0错误、宿主6项与公共客户端4项检查通过。工具箱在全新原生Python进程中不借助测试脚本修改sys.path也可导入并列举工程。活动图层传入仍等待界面复验，不提前标成功。
+桌面客户端及Pro控制流6项检查通过；新增不导出MapView的Pro3.0宿主回归，验证定位、重复回载恢复隐藏图层，以及布局视图不误用相机。独立宿主6项通过；本机.NET编译0警告0错误。单测不替代实际宿主界面验证。
 
-私有日志确认空引用来自Pro3.0 SDK execute_helper.eval_modal，调用了CancelableProgressor重载并传空进度器。已改用显式CancellationToken异步重载及GPThread，排除模态helper；依据Pro3.0 ExecuteToolAsync公开契约。当前阶段不能把改代码/编译通过写成传入成功，等待真实按钮复测。
+当前Pro最小化，computer-use恢复窗口被用户输入状态阻断，已请求恢复。新包0.1.2尚未替换当前正在运行的旧插件；修复后的实际定位、重复回载、栅格往返、隐藏/恢复侧栏继续待验收，不能将H6命令行结果或Web地图结果当作本轮Pro地图显示成功。
 
-SDK契约核对：https://pro.arcgis.com/en/pro-app/3.0/sdk/api-reference/topic9383.html 明确区分异步执行重载与锁定应用的进度器重载。私有诊断日志保留原始故障栈，公开证据仅记录错误类型/阶段，不提交本机日志或会话原文。
+## 交付与操作
 
-## GP异步复验与显示修正
+- E:/geospace/releases/geospace-pro-3.0-0.1.2.esriAddinX：Pro3.0/.NET6侧栏更新。
+- E:/geospace/releases/geospace-arcgis-pro-0.1.2.zip：独立Python工具箱。
+- E:/geospace/releases/geospace-web-0.3.1.zip：匹配紧凑助手界面的独立Web；GIS运行包0.20.0保持兼容，无需重下大包。
 
-显式六参数GPThread调用已通过真实侧栏按钮复验：2个合成点传入当前GeoSpace工程，属性value为80和120；空选择集明确拒绝且服务端图层数不增加。随后发现完整GP异常堆栈会挤占对话区域，现将主状态限制为可读短消息，完整错误保留于本机诊断日志。成果回载增加语义名称、可见/置顶、当前二维MapView按图层范围定位和按数据路径去重；这些显示改动继续进行实机复验。
+各ZIP CRC、关键源码/DLL与包内字节、镜像SHA256均核对。用户自行更新，彻底关闭Pro后使用新侧栏包重开；连接服务，刷新成果，选择名称，再回载。未修改用户DSH配置。既有GeoSpace测试安装包已备份于E:/geospace/validation/h7-pro/install-backup，其他插件未动。
 
-定位使用Pro3.0公开MapView.getLayerExtent及Camera.setExtent接口，交由宿主处理地图投影，避免将WGS84源包围框直接当作地图坐标。参考：https://pro.arcgis.com/en/pro-app/3.0/arcpy/mapping/mapview-class.htm 。
+实现提交40623a6、9d3548a、7958586；公开证据仅含合成结果、脱敏工具/任务状态与截图，不包含凭据、原始会话或本机诊断日志。数据见[evidence/h7-pro-acceptance.json](evidence/h7-pro-acceptance.json)，包见[evidence/h7-release.json](evidence/h7-release.json)。
 
-## 真对话、模型运行与回载断点
-
-真实Pro嵌入助手已完成请求，ArcPy100米不融合缓冲任务090ab90b-78ca-42cf-ba34-f9c96a1232dc成功，生成2要素；模型f2ed9d7a-1638-47b9-b139-9fd69c56fb0c校验后保存，未自动运行。随后在独立Web载入、逐项审查严格gt100及ArcPy100米参数，排列保存为r2，检查通过后人工点击运行；4节点全部完成，仅发布1个最终缓冲图层。
-
-用户报告Pro未显示后发现实际回载缺陷：GP已添加图层，但在自动定位处抛出AttributeError：arcpy.mp没有MapView属性。Pro3.0可返回MapView实例，模块却不导出此类名；已改为检查当前视图是否具备getLayerExtent，再使用公开相机接口。新增回归以不导出MapView的宿主模拟验证定位/重复回载恢复可见性及布局视图兼容，公共桌面测试6项通过，.NET0警告0错误。错误摘要增加Python异常类型提取，完整日志仍保留本机。
-
-当前Pro窗口最小化，computer-use恢复操作被用户输入状态阻断；已请求恢复窗口。修复后的真实定位、重复回载、栅格回载仍待界面复验，不能以单元测试代替。
+![Web人工运行四节点模型](evidence/h7-model-run.png)
