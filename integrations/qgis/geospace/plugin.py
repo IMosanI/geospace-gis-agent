@@ -7,7 +7,7 @@ try:
     from qgis.PyQt.QtGui import QAction
 except ImportError:
     from qgis.PyQt.QtWidgets import QAction
-from qgis.core import QgsProject,QgsVectorLayer,QgsRasterLayer,QgsVectorFileWriter
+from qgis.core import QgsProject,QgsVectorLayer,QgsRasterLayer,QgsVectorFileWriter,QgsCoordinateTransform
 from .geospace_desktop import Client,DesktopError
 
 class Job(QThread):
@@ -132,5 +132,5 @@ class GeoSpacePlugin:
         def done(path):
             result=QgsRasterLayer(str(path),layer['name']) if path.suffix=='.tif' else QgsVectorLayer(str(path),layer['name'],'ogr')
             if not result.isValid():self.status.setText('宿主无法读取下载成果');return
-            result.setCustomProperty('geospace/source',key);QgsProject.instance().addMapLayer(result);self.iface.mapCanvas().setExtent(result.extent());self.iface.mapCanvas().refresh();self.status.setText('成果已回载；与Web成果ID绑定')
+            result.setCustomProperty('geospace/source',key);QgsProject.instance().addMapLayer(result);canvas=self.iface.mapCanvas();extent=QgsCoordinateTransform(result.crs(),canvas.mapSettings().destinationCrs(),QgsProject.instance()).transformBoundingBox(result.extent());canvas.setExtent(extent);canvas.refresh();self.status.setText('成果已回载；与Web成果ID绑定')
         self.job(lambda:self.client.download_layer(pid,layer,root),done)
