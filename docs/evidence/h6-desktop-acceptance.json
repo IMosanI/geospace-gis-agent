@@ -130,7 +130,8 @@
     "arcpy_final_targeted": 7,
     "shared_plugin": 385,
     "standalone_host": 6,
-    "desktop_client": 4
+    "desktop_client": 4,
+    "ci_jobs_success": 11
   },
   "limitations": [
     "QGIS3.x未实机回归",
@@ -142,36 +143,57 @@
   ],
   "ci_runs": [
     {
+      "head_sha": "ab8ce0172980f51e8c51ade2b87d8b08b341da32",
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41389430108",
       "conclusion": "success",
-      "databaseId": 41388975820,
-      "headSha": "88c6ca6e357401bf7f1248466d9f0635d2ca47da",
-      "status": "completed",
-      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388975820",
-      "workflowName": "Standalone GIS Web"
+      "jobs": [
+        {
+          "name": "dsh-plugin (0.2.1-rc.3)",
+          "conclusion": "success"
+        },
+        {
+          "name": "posix-bundled-runtime (linux-arm64, ubuntu-24.04-arm)",
+          "conclusion": "success"
+        },
+        {
+          "name": "backend",
+          "conclusion": "success"
+        },
+        {
+          "name": "dsh-plugin (0.2.0-rc.2)",
+          "conclusion": "success"
+        },
+        {
+          "name": "frontend",
+          "conclusion": "success"
+        },
+        {
+          "name": "dsh-plugin (0.2.1-rc.2)",
+          "conclusion": "success"
+        },
+        {
+          "name": "posix-bundled-runtime (linux-x64, ubuntu-24.04)",
+          "conclusion": "success"
+        },
+        {
+          "name": "windows-bundled-runtime",
+          "conclusion": "success"
+        },
+        {
+          "name": "posix-bundled-runtime (darwin-arm64, macos-15)",
+          "conclusion": "success"
+        },
+        {
+          "name": "posix-bundled-runtime (darwin-x64, macos-15-intel)",
+          "conclusion": "success"
+        }
+      ]
     },
     {
-      "conclusion": "",
-      "databaseId": 41388975805,
-      "headSha": "88c6ca6e357401bf7f1248466d9f0635d2ca47da",
-      "status": "in_progress",
-      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388975805",
-      "workflowName": "Project checks"
-    },
-    {
+      "head_sha": "ab8ce0172980f51e8c51ade2b87d8b08b341da32",
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41389430002",
       "conclusion": "success",
-      "databaseId": 41388452655,
-      "headSha": "bca17f027730936783a5796a09baa5e2920bb8ff",
-      "status": "completed",
-      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388452655",
-      "workflowName": "Project checks"
-    },
-    {
-      "conclusion": "success",
-      "databaseId": 41388452615,
-      "headSha": "bca17f027730936783a5796a09baa5e2920bb8ff",
-      "status": "completed",
-      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388452615",
-      "workflowName": "Standalone GIS Web"
+      "workflow": "Standalone GIS Web"
     }
   ]
 }

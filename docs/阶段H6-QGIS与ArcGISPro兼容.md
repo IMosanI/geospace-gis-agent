@@ -52,3 +52,5 @@ Pro.NET侧栏已对安装的3.0程序集编译（0警告0错误），尚未在Pr
 安装门禁复核：本机QGIS4安装器会把缺省最高版本推导为最低版本的同一主版本末尾，已显式声明3.34–4.99范围；本机安装器isCompatible真实判断通过。范围声明不替代QGIS3.x实机验收。Pro侧栏对重复图层名拒绝发送，避免GP按名称绑定歧义；最终重新编译0警告0错误。
 
 QGIS传输临时GeoPackage采用拥有明确生命周期的临时目录，成功或失败后释放；原始TIFF始终只读，下载成果按资源版本隔离保留。适配器源码和包内公共客户端一致，最终安装包以h6-release.json摘要为准。
+
+最终代码ab8ce01的最新11个自动检查全部成功：项目检查10项（后端、旧Web、三个DSH版本、五平台运行包）以及独立Web1项。运行记录为 https://github.com/IMosanI/geospace-gis-agent/actions/runs/41389430108 与 https://github.com/IMosanI/geospace-gis-agent/actions/runs/41389430002 。本次收尾仅补文档/证据，不再重复运行相同源码验证。

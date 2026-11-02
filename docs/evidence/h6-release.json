@@ -64,5 +64,7 @@
       "source_matches": true,
       "mirror_sha256_equal": true
     }
-  ]
+  ],
+  "validated_code_commit": "ab8ce0172980f51e8c51ade2b87d8b08b341da32",
+  "ci_jobs_success": 11
 }
