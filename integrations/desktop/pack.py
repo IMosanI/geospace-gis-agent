@@ -18,13 +18,13 @@ def main():
             if source.is_file():z.write(source,'geospace/'+source.name)
         add_client(z,'geospace');z.write(ROOT/'integrations/desktop/README.md','geospace/README.md')
     finish(file)
-    file=OUT/'geospace-arcgis-pro-0.1.0.zip';pro=ROOT/'integrations/arcgis-pro'
+    file=OUT/'geospace-arcgis-pro-0.1.1.zip';pro=ROOT/'integrations/arcgis-pro'
     with zipfile.ZipFile(file,'w',zipfile.ZIP_DEFLATED) as z:
         z.write(pro/'GeoSpace.pyt','geospace-pro/GeoSpace.pyt');add_client(z,'geospace-pro');z.write(ROOT/'integrations/desktop/README.md','geospace-pro/README.md')
     finish(file)
     binary=pro/'addin/bin/Release/net6.0-windows/GeoSpace.Pro.dll'
     if binary.exists():
-        file=OUT/'geospace-pro-3.0-0.1.0.esriAddinX'
+        file=OUT/'geospace-pro-3.0-0.1.1.esriAddinX'
         with zipfile.ZipFile(file,'w',zipfile.ZIP_DEFLATED) as z:
             z.write(pro/'addin/Config.daml','Config.daml')
             z.write(binary,'Install/GeoSpace.Pro.dll');z.write(pro/'GeoSpace.pyt','Install/GeoSpace.pyt');add_client(z,'Install')

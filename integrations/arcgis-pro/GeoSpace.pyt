@@ -1,9 +1,12 @@
 """GeoSpace thin toolbox for ArcGIS Pro 3.0+. ArcPy is host licensed."""
+import sys
 import json
 import tempfile
 import webbrowser
 from pathlib import Path
 import arcpy
+# Pro loads Python toolboxes by absolute path, without adding their directory.
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from geospace_desktop import Client,DesktopError
 
 class Toolbox:

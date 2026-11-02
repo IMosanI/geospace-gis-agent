@@ -3,3 +3,5 @@
 .chat-message.assistant>div{white-space:normal}.chat-message table{display:block;overflow:auto;border-collapse:collapse;max-width:100%;font-size:12px}.chat-message th,.chat-message td{border:1px solid #444;padding:6px;min-width:70px}.chat-message pre{overflow:auto}.chat-message code{font-size:11px;background:#252525}.chat-message a{color:#a8c2ff}.chat-selected{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}.chat-selected button{font-size:11px!important;text-align:left}
 
 .compact-assistant{height:100vh;display:flex;flex-direction:column;min-width:0}.compact-assistant>header{padding:10px;display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--border)}.compact-assistant>.standalone-chat{min-height:0;flex:1}.compact-assistant a{color:var(--accent)}
+
+.chat-send small{flex:1;min-width:0}.chat-send button{flex:0 0 auto;min-width:54px;white-space:nowrap}.compact-assistant>header strong{min-width:0;overflow-wrap:anywhere}.compact-assistant>header a{flex:0 0 auto;white-space:nowrap}
