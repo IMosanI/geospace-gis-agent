@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Threading;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using ArcGIS.Desktop.Core;
@@ -27,7 +28,8 @@ namespace GeoSpace.Pro {
   string Pid()=>Projects.SelectedValue as string??throw new Exception("先选择工程");
   async Task<JsonElement> Api(string path){using var response=await http.PostAsync(Origin()+"/api/geospace/request",new StringContent(JsonSerializer.Serialize(new{method="GET",path}),Encoding.UTF8,"application/json"));response.EnsureSuccessStatusCode();using var document=JsonDocument.Parse(await response.Content.ReadAsStringAsync());var root=document.RootElement;if(root.GetProperty("status").GetInt32()!=200)throw new Exception(root.GetProperty("data").ToString());return root.GetProperty("data").Clone();}
   async Task Guard(Func<Task> action){if(busy)return;busy=true;try{Status.Text="处理中…";await action();Status.Text="已完成";}catch(Exception error){Status.Text=ErrorSummary(error.Message);var log=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoSpace","pro-diagnostics.log");try{Directory.CreateDirectory(Path.GetDirectoryName(log)!);File.AppendAllText(log,DateTimeOffset.Now+" "+error+Environment.NewLine);}catch{}}finally{busy=false;}}
-  static string ErrorSummary(string message){var lines=message.Split(new[]{(char)13,(char)10},StringSplitOptions.RemoveEmptyEntries);var own=lines.FirstOrDefault(line=>line.Contains("DesktopError:"));var text=own!=null?own.Substring(own.IndexOf("DesktopError:")+13).Trim():lines.FirstOrDefault(line=>line.Contains("ERROR "))??lines.LastOrDefault()??"操作失败";return text.Length>160?text.Substring(0,160)+"…（详情见GeoSpace诊断日志）":text;}
+  static string ErrorSummary(string message){var match=Regex.Match(message,@"(?:DesktopError|[A-Za-z]+Error|[A-Za-z]+Exception):[ ]*([^
+;]+)");var lines=message.Split(new[]{(char)13,(char)10},StringSplitOptions.RemoveEmptyEntries);var text=match.Success?match.Groups[1].Value.Trim():lines.FirstOrDefault(line=>line.Contains("ERROR "))??lines.FirstOrDefault()??"操作失败";return text.Length>160?text.Substring(0,160)+"…（详情见GeoSpace诊断日志）":text;}
   async void RefreshProjects(object sender,RoutedEventArgs e)=>await Guard(async()=>{var data=await Api("/v1/projects");Projects.ItemsSource=data.GetProperty("projects").EnumerateArray().Select(v=>new Item(v.GetProperty("id").GetString()!,v.GetProperty("name").GetString()!)).ToArray();if(Projects.Items.Count>0)Projects.SelectedIndex=0;});
   void SelectProject(object sender,SelectionChangedEventArgs e){try{Chat.Source=new Uri(Origin()+"/?view=assistant&project_id="+Uri.EscapeDataString(Pid()));}catch(Exception error){Status.Text=error.Message;}}
   void OpenModel(object sender,RoutedEventArgs e){try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Origin()+"/?panel=model&project_id="+Uri.EscapeDataString(Pid())){UseShellExecute=true});}catch(Exception error){Status.Text=error.Message;}}

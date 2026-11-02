@@ -124,7 +124,7 @@ class FetchResults(Base):
             first=project.activeMap.listLayers()[0]
             if first!=loaded:project.activeMap.moveLayer(first,loaded,'BEFORE')
             view=project.activeView
-            if isinstance(view,arcpy.mp.MapView) and view.map.URI==project.activeMap.URI and view.camera.mode=='MAP':
+            if view is not None and hasattr(view,'getLayerExtent') and view.map.URI==project.activeMap.URI and view.camera.mode=='MAP':
                 try:
                     view.camera.setExtent(view.getLayerExtent(loaded,False,True));view.camera.scale*=1.15
                 except (RuntimeError,ValueError):arcpy.AddWarning('成果已加入地图，自动定位失败；请使用缩放至图层')

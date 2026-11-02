@@ -25,3 +25,11 @@ SDK契约核对：https://pro.arcgis.com/en/pro-app/3.0/sdk/api-reference/topic9
 显式六参数GPThread调用已通过真实侧栏按钮复验：2个合成点传入当前GeoSpace工程，属性value为80和120；空选择集明确拒绝且服务端图层数不增加。随后发现完整GP异常堆栈会挤占对话区域，现将主状态限制为可读短消息，完整错误保留于本机诊断日志。成果回载增加语义名称、可见/置顶、当前二维MapView按图层范围定位和按数据路径去重；这些显示改动继续进行实机复验。
 
 定位使用Pro3.0公开MapView.getLayerExtent及Camera.setExtent接口，交由宿主处理地图投影，避免将WGS84源包围框直接当作地图坐标。参考：https://pro.arcgis.com/en/pro-app/3.0/arcpy/mapping/mapview-class.htm 。
+
+## 真对话、模型运行与回载断点
+
+真实Pro嵌入助手已完成请求，ArcPy100米不融合缓冲任务090ab90b-78ca-42cf-ba34-f9c96a1232dc成功，生成2要素；模型f2ed9d7a-1638-47b9-b139-9fd69c56fb0c校验后保存，未自动运行。随后在独立Web载入、逐项审查严格gt100及ArcPy100米参数，排列保存为r2，检查通过后人工点击运行；4节点全部完成，仅发布1个最终缓冲图层。
+
+用户报告Pro未显示后发现实际回载缺陷：GP已添加图层，但在自动定位处抛出AttributeError：arcpy.mp没有MapView属性。Pro3.0可返回MapView实例，模块却不导出此类名；已改为检查当前视图是否具备getLayerExtent，再使用公开相机接口。新增回归以不导出MapView的宿主模拟验证定位/重复回载恢复可见性及布局视图兼容，公共桌面测试6项通过，.NET0警告0错误。错误摘要增加Python异常类型提取，完整日志仍保留本机。
+
+当前Pro窗口最小化，computer-use恢复操作被用户输入状态阻断；已请求恢复窗口。修复后的真实定位、重复回载、栅格回载仍待界面复验，不能以单元测试代替。
