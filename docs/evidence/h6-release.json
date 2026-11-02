@@ -1,0 +1,68 @@
+{
+  "date": "2026-11-02",
+  "releases": [
+    {
+      "filename": "geospace-web-0.3.0.zip",
+      "kind": "web-app",
+      "version": "0.3.0",
+      "platform": null,
+      "bytes": 9056510,
+      "sha256": "052f98b1a8720e9ee4926805ff918e46b030b4160cc33cd444121b1321e211c0",
+      "unpacked_bytes": 27936083,
+      "entries": 15,
+      "crc_ok": true,
+      "source_matches": true,
+      "mirror_sha256_equal": true
+    },
+    {
+      "filename": "geospace-gis-0.20.0-linux-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.20.0",
+      "platform": "linux-x64",
+      "bytes": 271806283,
+      "sha256": "8075eb540a8cbdb65343bead10a8ef4dc9b3a56c69b174f324d4068b4b170b9e",
+      "unpacked_bytes": 835941546,
+      "entries": 13519,
+      "crc_ok": true,
+      "source_matches": true,
+      "mirror_sha256_equal": true
+    },
+    {
+      "filename": "geospace-gis-0.20.0-win32-x64.zip",
+      "kind": "gis-runtime",
+      "version": "0.20.0",
+      "platform": "win32-x64",
+      "bytes": 175030260,
+      "sha256": "362e3c335f48e90617b296dace3174a2ca8b090d67e711810d8b5354543bb96d",
+      "unpacked_bytes": 533271679,
+      "entries": 9355,
+      "crc_ok": true,
+      "source_matches": true,
+      "mirror_sha256_equal": true
+    },
+    {
+      "filename": "geospace-qgis-0.1.0.zip",
+      "bytes": 8896,
+      "sha256": "0b9691c0242151b383bff7f87851b429b957b9825da511088f3cb907fe4f472b",
+      "crc_ok": true,
+      "source_matches": true,
+      "mirror_sha256_equal": true
+    },
+    {
+      "filename": "geospace-arcgis-pro-0.1.0.zip",
+      "bytes": 7863,
+      "sha256": "ff5840795b67322196334397beb941d77fcd055a28aafe1df7ec2fee35bf308b",
+      "crc_ok": true,
+      "source_matches": true,
+      "mirror_sha256_equal": true
+    },
+    {
+      "filename": "geospace-pro-3.0-0.1.0.esriAddinX",
+      "bytes": 18636,
+      "sha256": "5ff200e62409df44446978d80f682026ff11f5458a89856f16d04db4a7e4d0d5",
+      "crc_ok": true,
+      "source_matches": true,
+      "mirror_sha256_equal": true
+    }
+  ]
+}

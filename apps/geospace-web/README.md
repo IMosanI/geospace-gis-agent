@@ -47,3 +47,9 @@ QGIS 为可选外部引擎：GEOSPACE_QGIS_EXECUTABLE 指向本机 qgis_process 
 先在 plugins/dsh-geospace 安装依赖并构建共享工作台/WASM，再在本目录 npm ci、npm test、npm run build。通过 GEOSPACE_RUNTIME_ROOT 指定现有平台运行目录，npm start 启动。
 
 当前为本机单用户 Web，尚不提供远程多用户认证、桌面安装器或离线 Node依赖整包。许可见 THIRD_PARTY_NOTICES.md。
+
+## QGIS与ArcGIS Pro桌面兼容
+
+应用0.3.0 / GIS0.20.0提供同工程助手与模型深链接，配套QGIS原生Qt插件和Pro Python工具箱。Pro3.0/.NET6侧栏为编译预览，GUI仍待安装验收。桌面快照与成果均通过服务API交换，样式、视图与原生工程/模型不做无损互转。使用见 integrations/desktop/README.md（源码仓库）或各适配器包内README。
+
+ArcPy为可选已许可本机环境。在启动进程设置 GEOSPACE_ARCPY_PYTHON 指向Pro原生Python，例如 E:/Pro/bin/Python/envs/arcgispro-py3/python.exe；在扩展管理启用ArcGIS Pro。用户可在工具/模型中选择注册的四项ArcPy实现，默认内置分析不依赖该环境。不附带或自动安装ArcPy，不自动读取用户Pro账户。

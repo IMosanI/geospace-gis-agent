@@ -1,6 +1,6 @@
 # H6 QGIS与ArcGIS Pro兼容
 
-2026-11-01，实施中。目标：独立GeoSpace作为统一Agent/GIS核心，QGIS与ArcGIS Pro作为薄客户端和可选引擎，完成活动图层/选择集快照、对话分析、模型入口与成果回载。分步验证、文档和提交。
+2026-11-01—02，首批数据/Agent/模型兼容实现已验证，Pro侧栏GUI继续待安装验收。目标：独立GeoSpace作为统一Agent/GIS核心，QGIS与ArcGIS Pro作为薄客户端和可选引擎，完成活动图层/选择集快照、对话分析、模型入口与成果回载。分步验证、文档和提交。
 
 本机实测：QGIS4.0.3，Qt6.11，未提供QtWebEngine；ArcGIS Pro3.0.1 Advanced，ArcPy及Spatial/3D许可检查可用。不能用最新SDK文档直接冒称当前宿主版本兼容。
 
@@ -12,7 +12,7 @@
 4. Pro先提供Python工具箱，再实现与本机3.0宿主匹配的.NET侧栏。Pro未保存编辑要求明确保存后再传，不默默发送旧版本。
 5. 真实主模型、两宿主数据往返与算法参考对照；工程交换先保证标准空间数据和基础视图，不承诺qgz/aprx或原生模型无损互转。按实际版本记录验证矩阵。
 
-待完成后填入真实证据与安装包。
+证据见 evidence/h6-desktop-acceptance.json 与 h6-release.json；安装步骤见 ../integrations/desktop/README.md。
 
 ## 2026-11-02 第一阶段实测
 
@@ -29,3 +29,26 @@
 Pro3.0.1原生arcpy.ImportToolbox和工具执行通过；查询/缓冲成果分别1要素、EPSG4326，下载RGB原图SHA等同、3波段EPSG32618。Pro本机提示安装中的936码页表缺失；本次原生GP读写成功，但仍需用户安装环境补齐后再验中文字段/文本往返，不把ASCII字段测试当完整中文兼容。
 
 Pro.NET侧栏已对安装的3.0程序集编译（0警告0错误），尚未在Pro GUI中载入；交付为预览包，不能把工具箱与ArcPy实测外推为侧栏GUI已验收。QGIS3.x、Pro3.3+需对应宿主回归/重新编译，不承诺跨大版本二进制兼容。
+
+回载定位补充：QGIS侧栏将成果范围从成果CRS转换到地图显示CRS后再定位，避免UTM影像直接以米坐标定位地理坐标地图。Pro侧栏DAML另通过本机3.0 XSD校验，补齐必填键盘导航属性；仍保留GUI未验收边界。
+
+## 最终验证与交付
+
+本机完整后端1484通过/18跳过；随后新增空掩膜回归，ArcPy7项定向全通过。共享插件385、独立宿主6、公共客户端4检查与Web构建通过。c202385的项目检查10作业及独立Web1作业全部成功；之后bca17f0仅修复QGIS回载定位、DAML键盘导航属性与生成文件清理，不改变已验证后端。最新CI结果在交付证据中注明确切提交。
+
+实际QGIS原生回调验证RGB EPSG32618入EPSG4269地图，下载文件有效且显示范围转成经纬度；此前仅使用源范围的定位错误已修复。隔离WSL实例停止后重启，6图层、已完成任务/模型及对话恢复；未确定实例停止原因，不归因于GIS算法。用户原Desktop配置、GIS数据与宿主默认配置未改；GUI测试使用独立QGIS profile。
+
+发行到E:/geospace/releases：
+
+- geospace-web-0.3.0.zip + geospace-gis-0.20.0-win32-x64.zip（应用与运行包合并解压；Linux x64另包）。
+- geospace-qgis-0.1.0.zip：QGIS插件ZIP。
+- geospace-arcgis-pro-0.1.0.zip：Pro Python工具箱及公共客户端。
+- geospace-pro-3.0-0.1.0.esriAddinX：仅Pro3.0/.NET6编译预览，GUI尚未验证。
+
+六包CRC、源成员逐字节和镜像SHA256核对通过，摘要见evidence/h6-release.json。各适配器为薄客户端（约9KB/8KB/19KB），仍依赖独立应用与GIS服务；ArcPy与QGIS运行环境不包含在适配器包中。上述KB不是完整安装体积。用户自行安装，不自动修改现有DSH/Pro/QGIS配置。
+
+后续：Pro侧栏GUI安装验收与对应新宿主重编译、QGIS3.x实机、中文/复杂字段与编辑场景、当前视图AOI及样式同步、qgis.run动态模型端口另行推进。当前原生模型入口使用GeoSpace模型，不能表述为QGIS/Pro原生ModelBuilder无损兼容。
+
+安装门禁复核：本机QGIS4安装器会把缺省最高版本推导为最低版本的同一主版本末尾，已显式声明3.34–4.99范围；本机安装器isCompatible真实判断通过。范围声明不替代QGIS3.x实机验收。Pro侧栏对重复图层名拒绝发送，避免GP按名称绑定歧义；最终重新编译0警告0错误。
+
+QGIS传输临时GeoPackage采用拥有明确生命周期的临时目录，成功或失败后释放；原始TIFF始终只读，下载成果按资源版本隔离保留。适配器源码和包内公共客户端一致，最终安装包以h6-release.json摘要为准。

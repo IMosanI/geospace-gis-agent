@@ -1,0 +1,177 @@
+{
+  "date": "2026-11-02",
+  "project_id": "8e90cefd-8a39-4606-af75-8554856d7468",
+  "versions": {
+    "app": "0.3.0",
+    "gis": "0.20.0",
+    "qgis": "4.0.3",
+    "pro": "3.0.1",
+    "pro_license": "ArcInfo",
+    "dsh_core": "0.2.1-rc.3"
+  },
+  "data": "用户授权的课程states.shp选择集与rgb.tif；缓冲引擎点为明确合成数据",
+  "qgis": {
+    "qgis": "4.0.3-Norrköping",
+    "source_features": 51,
+    "selection_features": 1,
+    "source_crs": "EPSG:4269",
+    "empty_selection_blocked": true,
+    "qt_dock_constructed": true,
+    "layer_id": "192568d4-c4b7-4624-9e2a-651175c5e204"
+  },
+  "qgis_raster": {
+    "qgis": "4.0.3-Norrköping",
+    "source_crs": "EPSG:32618",
+    "canvas_crs": "EPSG:4269",
+    "canvas_extent": [
+      -79.09348988524542,
+      23.564991210892646,
+      -76.44008378028636,
+      25.550873767434343
+    ],
+    "real_raster_valid": true,
+    "callback_completed": true,
+    "installed_plugin_manager_version_gate": true
+  },
+  "arcpy": {
+    "raster.reproject": {
+      "shape": [
+        3,
+        3
+      ],
+      "grid": [
+        20.089644288945415,
+        0.0,
+        2764665.522498785,
+        0.0,
+        -20.089644288945415,
+        8443895.311319575
+      ],
+      "crs": "EPSG:3857",
+      "rasterio_nearest_match": true,
+      "valid": 8
+    },
+    "raster.stats": {
+      "mean": 5.5,
+      "valid": 8,
+      "nodata": 1
+    },
+    "vector.intersection": {
+      "features": 1,
+      "ids": [
+        "test-A"
+      ]
+    },
+    "vector.buffer": {
+      "features": 2,
+      "hausdorff_max_m": 0.00010472588684611685
+    }
+  },
+  "pro_toolbox": {
+    "gp_toolbox_import_and_execution": true,
+    "results": [
+      {
+        "name": "H6_桌面对话查询",
+        "native_features": 1,
+        "crs": 4326,
+        "download_bytes": 13607
+      },
+      {
+        "name": "H6_合成引擎对照点_100m缓冲",
+        "native_features": 1,
+        "crs": 4326,
+        "download_bytes": 6360
+      },
+      {
+        "name": "H6 RGB真实原图",
+        "original_sha256_equal": true,
+        "bands": 3,
+        "crs": 32618
+      }
+    ]
+  },
+  "agent": {
+    "model": "workbuddy/deepseek-v4.1-flash",
+    "query_task": "7f952d87-3197-4ebe-933b-dec4043c59bd",
+    "query_features_equal": true,
+    "model_id": "78a3d532-29ea-4271-95ab-873def23696c",
+    "model_run_id": "cd56fab2-0cd5-4699-a897-fc02c91c1c66",
+    "model_node_count": 3,
+    "all_nodes_succeeded": true,
+    "outputs": [
+      {
+        "node_id": "out",
+        "name": "H6_合成引擎对照点_100m缓冲",
+        "task_id": "d1ed160d-7241-4008-90fc-ddb8bfe420f2",
+        "artifact_id": "28cbc16a-86db-4110-9557-7377293d4efd",
+        "kind": "vector",
+        "layer_id": "fe5882ff-639a-4333-baa4-80a58a08a839"
+      }
+    ],
+    "saved_then_manual_web_run": true,
+    "qgis_native_chat_sent_and_reply_visible": true,
+    "qgis_native_query_layer_loaded_and_visible": true
+  },
+  "restart": {
+    "project_layers": 6,
+    "model_run_retained": true,
+    "reason": "隔离WSL实例停止后恢复；停止原因未确定"
+  },
+  "pro_addin": {
+    "target": "Pro3.0/.NET6",
+    "build_warnings": 0,
+    "build_errors": 0,
+    "installed_host_daml_xsd_valid": true,
+    "gui_loaded": false
+  },
+  "checks": {
+    "backend_full_passed": 1484,
+    "backend_skipped": 18,
+    "arcpy_final_targeted": 7,
+    "shared_plugin": 385,
+    "standalone_host": 6,
+    "desktop_client": 4
+  },
+  "limitations": [
+    "QGIS3.x未实机回归",
+    "Pro.NET侧栏GUI未载入验证",
+    "Pro3.3+需对应.NET/SDK重编译",
+    "Pro936码页表安装告警，完整中文字段/文本往返待验",
+    "源工程/原生模型/样式和视图不无损互转",
+    "ArcPy Clip与核心intersection边界降维行为不同"
+  ],
+  "ci_runs": [
+    {
+      "conclusion": "success",
+      "databaseId": 41388975820,
+      "headSha": "88c6ca6e357401bf7f1248466d9f0635d2ca47da",
+      "status": "completed",
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388975820",
+      "workflowName": "Standalone GIS Web"
+    },
+    {
+      "conclusion": "",
+      "databaseId": 41388975805,
+      "headSha": "88c6ca6e357401bf7f1248466d9f0635d2ca47da",
+      "status": "in_progress",
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388975805",
+      "workflowName": "Project checks"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41388452655,
+      "headSha": "bca17f027730936783a5796a09baa5e2920bb8ff",
+      "status": "completed",
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388452655",
+      "workflowName": "Project checks"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41388452615,
+      "headSha": "bca17f027730936783a5796a09baa5e2920bb8ff",
+      "status": "completed",
+      "url": "https://github.com/IMosanI/geospace-gis-agent/actions/runs/41388452615",
+      "workflowName": "Standalone GIS Web"
+    }
+  ]
+}

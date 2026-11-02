@@ -99,7 +99,7 @@ class GeoSpacePlugin:
         if not self.pid or not self.client:self.status.setText('请先连接工程');return
         layer=self.iface.activeLayer()
         try:
-            root=Path(tempfile.mkdtemp(prefix='geospace-qgis-'))
+            temporary=tempfile.TemporaryDirectory(prefix='geospace-qgis-');root=Path(temporary.name)
             if isinstance(layer,QgsVectorLayer):
                 if selected and not layer.selectedFeatureCount():raise DesktopError('选择集为空；没有发送整层')
                 if not layer.crs().isValid():raise DesktopError('图层没有有效CRS，请先核实')
@@ -113,8 +113,13 @@ class GeoSpacePlugin:
             else:raise DesktopError('请选择矢量图层或本地GeoTIFF')
             pid=self.pid;name=layer.name()+('（选择集快照）' if selected else '（QGIS快照）')
             self.status.setText('正在传输快照…')
-            self.job(lambda:self.client.import_file(pid,file,name),lambda value:(self.status.setText('已发送；后续桌面编辑不会自动覆盖该快照'),self.refresh_layers()))
-        except Exception as error:self.status.setText(str(error))
+            def transfer():
+                try:return self.client.import_file(pid,file,name)
+                finally:temporary.cleanup()
+            self.job(transfer,lambda value:(self.status.setText('已发送；后续桌面编辑不会自动覆盖该快照'),self.refresh_layers()))
+        except Exception as error:
+            if 'temporary' in locals():temporary.cleanup()
+            self.status.setText(str(error))
     def refresh_layers(self):
         if not self.pid:return
         pid=self.pid

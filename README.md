@@ -1,5 +1,7 @@
 # GeoSpace：跨平台 GIS Agent 毕业设计
 
+**2026-11-02 桌面兼容：** 独立Web0.3.0 / GIS0.20.0新增可选ArcPy固定实现、QGIS原生侧栏、Pro工具箱、同工程对话/模型审查深链接。真实快照、主模型查询、ArcPy模型运行与成果回载已实测；Pro.NET侧栏仅编译/Schema验证，GUI仍待安装验收。见[H6记录](docs/阶段H6-QGIS与ArcGISPro兼容.md)与[安装说明](integrations/desktop/README.md)。
+
 **2026-11-01 GEE助手与云本地模型：** 独立应用0.2.0 / GIS0.19.0已支持助手发现当前注册的Sentinel-2目录、真实检索、云端NDVI自动入图及本地分析。AI生成固定云场景→阈值→统计模型，Web人工运行全部完成；1776有效像元、182选中像元/18200平方米均独立核验。1478后端、385共享界面/助手、6宿主检查及11个CI作业通过。[H5验收与边界](docs/阶段H5-GEE助手工具与混合分析模型.md) · [安装与可选GEE配置](apps/geospace-web/README.md)。新应用和Linux/Windows运行包位于E:/geospace/releases。
 
 **2026-11-01 GEE真实闭环验收：** 本机授权后完成Sentinel-2场景检索、明确SCL质量/10米网格的云端NDVI、小范围GeoTIFF物化与Web入图。真实默认主模型本地复算/统计通过，云本地最大像元差5.96e-08、掩膜与网格一致。[验收与边界](docs/阶段H4-GEE接入与自主数据发现方案.md) · [可重复验证入口](integrations/earthengine/README.md)。GEE生产提供者/自主目录/云DAG继续实施，核心运行包版本不变。
