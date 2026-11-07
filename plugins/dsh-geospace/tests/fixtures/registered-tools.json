@@ -1,0 +1,2945 @@
+{
+  "tools": [
+    {
+      "id": "vector.buffer",
+      "name": "Metric buffer",
+      "description": "Create a metric buffer around a WGS84 point or regional source vector data; m or km, maximum 100 km.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "2.0.0",
+      "output_kind": "Feature|FeatureCollection",
+      "module_id": "vector.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "缓冲区",
+          "description": "按米或千米建立周边范围，可选择融合重叠区域。",
+          "aliases": [
+            "缓冲",
+            "缓冲区",
+            "周边范围",
+            "影响范围",
+            "邻近范围",
+            "buffer",
+            "buffering",
+            "buffers"
+          ]
+        }
+      }
+    },
+    {
+      "id": "data.describe",
+      "name": "Source summary",
+      "description": "Describe selected dataset or geometry artifact fields, counts, WGS84 extent and version.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "2.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "data.catalog",
+      "localizations": {
+        "zh-CN": {
+          "name": "矢量数据概览",
+          "description": "查看要素数量、字段、范围和来源。",
+          "aliases": [
+            "数据概览",
+            "矢量概览",
+            "元数据",
+            "字段",
+            "要素数",
+            "describe",
+            "metadata"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.query",
+      "name": "Vector query",
+      "description": "Filter a selected dataset or geometry artifact by attributes and/or WGS84 bbox intersection.",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dataset Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DataRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Field"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "enum": [
+                  "eq",
+                  "contains",
+                  "gt",
+                  "gte",
+                  "lt",
+                  "lte"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Operator"
+          },
+          "value": {
+            "default": null,
+            "title": "Value"
+          }
+        },
+        "title": "QueryInput",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "2.1.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "空间与属性查询",
+          "description": "按字段条件或地图范围筛选要素。",
+          "aliases": [
+            "查询",
+            "空间查询",
+            "属性查询",
+            "筛选",
+            "过滤",
+            "filter",
+            "select",
+            "query"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.intersection",
+      "name": "Polygon mask intersection",
+      "description": "Clip left vector data against a selected right Polygon/MultiPolygon mask, merging overlapping masks before clipping. Requires both input datasets and an eligible polygon mask.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "2.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "区域裁剪",
+          "description": "用多边形区域裁剪另一个矢量图层。",
+          "aliases": [
+            "裁剪",
+            "相交",
+            "叠加",
+            "交集",
+            "掩膜",
+            "clip",
+            "intersection",
+            "intersect"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.centroid",
+      "name": "Feature centroids",
+      "description": "Compute each feature centroid, preserving properties and IDs. Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "要素质心",
+          "description": "逐要素计算二维平面质心，保留属性与标识。",
+          "aliases": [
+            "质心",
+            "中心点",
+            "centroid"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.convex_hull",
+      "name": "Global convex hull",
+      "description": "Compute one polygon hull of all source coordinates; non-collinear input required. Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "全局凸包",
+          "description": "为整个集合生成凸包多边形，需要非共线坐标。",
+          "aliases": [
+            "凸包",
+            "convex hull"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.envelope",
+      "name": "Global envelope",
+      "description": "Compute one axis-aligned bounding polygon; positive width and height required. Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "全局外包矩形",
+          "description": "为整个集合生成沿坐标轴的外包矩形，需要正宽高。",
+          "aliases": [
+            "外包矩形",
+            "包络",
+            "边界框",
+            "envelope",
+            "bbox"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.explode",
+      "name": "Explode multipart features",
+      "description": "Split multipart geometries into single parts, preserving properties, IDs and polygon holes. Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "多部件拆分",
+          "description": "拆分多部件要素，保留属性、标识与多边形孔洞。",
+          "aliases": [
+            "拆分",
+            "多部件",
+            "单部件",
+            "explode"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.dissolve",
+      "name": "Dissolve polygons",
+      "description": "Union all Polygon/MultiPolygon features, preserving holes and clearing properties. Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "多边形融合",
+          "description": "融合整个多边形集合，保留孔洞并清空属性。",
+          "aliases": [
+            "融合",
+            "合并",
+            "dissolve",
+            "union"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.difference",
+      "name": "Polygon difference",
+      "description": "Subtract a dissolved polygon mask from each source polygon, preserving properties and IDs. Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "多边形差集",
+          "description": "逐要素扣除融合后的掩膜区域，保留属性与标识。",
+          "aliases": [
+            "差集",
+            "擦除",
+            "difference",
+            "erase"
+          ]
+        }
+      }
+    },
+    {
+      "id": "earthengine.ndvi",
+      "name": "Earth Engine Sentinel-2 NDVI",
+      "description": "Compute NDVI in Earth Engine for a versioned project scene returned by GEE search. B4/B8 surface reflectance scaled once by 0.0001; SCL classes 4/5/6, native20m SCL nearest-neighbour on original10m B4 grid. Query bbox is outward-aligned, max262144 pixels; no automatic coarsening. Publishes a real GeoTIFF raster, not a preview.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "earthengine.cloud",
+      "localizations": {
+        "zh-CN": {
+          "name": "GEE云端NDVI",
+          "description": "对工程所属Sentinel-2场景按质量掩膜和原10米网格计算NDVI并生成真实栅格。",
+          "aliases": [
+            "gee",
+            "earth engine",
+            "云端",
+            "遥感",
+            "哨兵",
+            "sentinel",
+            "ndvi",
+            "植被"
+          ]
+        }
+      }
+    },
+    {
+      "id": "python.env",
+      "name": "Python GIS环境",
+      "description": "查看包内Python版本、可用GIS库和执行契约。",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "PythonEnvironment",
+      "module_id": "python.gis",
+      "localizations": {}
+    },
+    {
+      "id": "python.run",
+      "name": "Python GIS脚本",
+      "description": "提交Python GIS代码，需在工作台查看代码和输入后确认；输出报告、GeoJSON或GeoTIFF。",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "PythonReport|FeatureCollection|RasterResult",
+      "module_id": "python.gis",
+      "localizations": {}
+    },
+    {
+      "id": "db.status",
+      "name": "数据库连接状态",
+      "description": "Read metadata and credential availability for a project connection. No credentials enter task input.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "data.postgis",
+      "localizations": {
+        "zh-CN": {
+          "name": "数据库连接状态",
+          "description": "查看当前工程连接是否需要重新启用。",
+          "aliases": [
+            "数据库",
+            "连接状态",
+            "postgis",
+            "database status"
+          ]
+        }
+      }
+    },
+    {
+      "id": "db.tables",
+      "name": "浏览空间表",
+      "description": "List registered PostGIS geometry/geography tables and their geometry type and SRID.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "data.postgis",
+      "localizations": {
+        "zh-CN": {
+          "name": "浏览空间表",
+          "description": "查看 PostGIS 空间表及几何类型和坐标系。",
+          "aliases": [
+            "数据库",
+            "空间表",
+            "表目录",
+            "postgis",
+            "tables"
+          ]
+        }
+      }
+    },
+    {
+      "id": "db.table_info",
+      "name": "空间表信息",
+      "description": "Read fields, primary keys, row count and WGS84 spatial extent for a registered spatial table.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "data.postgis",
+      "localizations": {
+        "zh-CN": {
+          "name": "空间表信息",
+          "description": "查看字段、主键、行数和空间范围。",
+          "aliases": [
+            "数据库",
+            "空间表信息",
+            "表字段",
+            "srid",
+            "postgis",
+            "table metadata"
+          ]
+        }
+      }
+    },
+    {
+      "id": "db.query",
+      "name": "数据库只读查询",
+      "description": "Execute one bounded readonly PostgreSQL SELECT through a restricted SQL policy; returns a table result.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "data.postgis",
+      "localizations": {
+        "zh-CN": {
+          "name": "数据库只读查询",
+          "description": "使用 SQL 和 PostGIS 函数进行受限查询。",
+          "aliases": [
+            "数据库",
+            "sql",
+            "只读",
+            "查询",
+            "只读查询",
+            "空间查询",
+            "postgis",
+            "select"
+          ]
+        }
+      }
+    },
+    {
+      "id": "db.export",
+      "name": "空间表导入地图",
+      "description": "Read a bounded snapshot of a registered spatial table with an optional WHERE condition; transform to WGS84 and publish a project layer.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "data.postgis",
+      "localizations": {
+        "zh-CN": {
+          "name": "空间表导入地图",
+          "description": "筛选空间数据并作为新的地图图层加入工程。",
+          "aliases": [
+            "数据库",
+            "空间导入",
+            "导入地图",
+            "导出空间表",
+            "postgis",
+            "export"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.overlay_intersection",
+      "name": "相交叠加",
+      "description": "叠加两个面图层，保留交集并合并两侧属性。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "Binary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.union",
+      "name": "联合叠加",
+      "description": "对两个面图层进行完整平面分区，保留相交和独有区域及两侧属性。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "Binary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.identity",
+      "name": "标识叠加",
+      "description": "以第一个面图层为范围，按第二个图层分割并附加属性。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "Binary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.symmetric_difference",
+      "name": "对称差",
+      "description": "提取两个面图层各自独有的区域，排除重叠部分。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "Binary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.spatial_join",
+      "name": "空间连接",
+      "description": "按相交、包含等空间关系连接属性；支持首个匹配或一对多。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "predicate": {
+            "default": "intersects",
+            "enum": [
+              "intersects",
+              "within",
+              "contains",
+              "covers",
+              "touches",
+              "overlaps"
+            ],
+            "title": "Predicate",
+            "type": "string"
+          },
+          "join_type": {
+            "default": "left",
+            "enum": [
+              "left",
+              "inner"
+            ],
+            "title": "Join Type",
+            "type": "string"
+          },
+          "match_mode": {
+            "default": "first",
+            "enum": [
+              "first",
+              "all"
+            ],
+            "title": "Match Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "SpatialJoin",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.attribute_join",
+      "name": "属性连接",
+      "description": "按匹配字段连接属性，支持保留全部输入或仅保留匹配项。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "target_field": {
+            "title": "Target Field",
+            "type": "string"
+          },
+          "join_field": {
+            "title": "Join Field",
+            "type": "string"
+          },
+          "join_type": {
+            "default": "left",
+            "enum": [
+              "left",
+              "inner"
+            ],
+            "title": "Join Type",
+            "type": "string"
+          },
+          "match_mode": {
+            "default": "first",
+            "enum": [
+              "first",
+              "all"
+            ],
+            "title": "Match Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "overlay",
+          "target_field",
+          "join_field"
+        ],
+        "title": "AttributeJoin",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.select_location",
+      "name": "按位置选择",
+      "description": "按图层间的空间关系提取完整要素，可反选。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "predicate": {
+            "default": "intersects",
+            "enum": [
+              "intersects",
+              "within",
+              "contains",
+              "covers",
+              "touches",
+              "overlaps",
+              "disjoint"
+            ],
+            "title": "Predicate",
+            "type": "string"
+          },
+          "invert": {
+            "default": false,
+            "title": "Invert",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "SelectLocation",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.near",
+      "name": "最近要素",
+      "description": "在同一区域 UTM 投影中计算最近要素及米制距离，保持输入几何。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "maximum_distance": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1000000,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Maximum Distance"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "Near",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.merge",
+      "name": "合并图层",
+      "description": "合并两个图层并保留全部字段，记录来源；可在模型中串联合并更多图层。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "Binary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.simplify",
+      "name": "简化几何",
+      "description": "按米制容差执行保持拓扑的 Douglas–Peucker 简化。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "tolerance": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "title": "Tolerance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "tolerance"
+        ],
+        "title": "Simplify",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.smooth",
+      "name": "平滑几何",
+      "description": "用 Chaikin 算法平滑线和面，保持线端点及面内环。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "iterations": {
+            "default": 1,
+            "maximum": 5,
+            "minimum": 1,
+            "title": "Iterations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Smooth",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.extract_vertices",
+      "name": "要素折点转点",
+      "description": "提取线与面边界的折点，记录部件、环和顶点序号。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Unary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.points_along",
+      "name": "沿线生成点",
+      "description": "沿线或面边界按米制固定间距采样，可包括端点。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "spacing": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "title": "Spacing",
+            "type": "number"
+          },
+          "include_end": {
+            "default": true,
+            "title": "Include End",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "spacing"
+        ],
+        "title": "Along",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.create_grid",
+      "name": "创建渔网",
+      "description": "在输入图层的 UTM 范围内创建以米为单位的规则方格。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "cell_size": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "title": "Cell Size",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "cell_size"
+        ],
+        "title": "Grid",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.voronoi",
+      "name": "创建泰森多边形",
+      "description": "按单点图层生成 UTM 泰森多边形，裁剪到扩展后的点集范围。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "padding": {
+            "default": 1000,
+            "maximum": 100000,
+            "minimum": 0,
+            "title": "Padding",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Voronoi",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.delaunay",
+      "name": "Delaunay 三角剖分",
+      "description": "对单点图层执行 UTM 平面 Delaunay 三角剖分。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Unary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.dissolve_field",
+      "name": "按字段融合",
+      "description": "对具有相同字段值的要素进行融合，空值作为独立分组。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "group_field": {
+            "title": "Group Field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "group_field"
+        ],
+        "title": "DissolveField",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.multiple_ring_buffer",
+      "name": "多环缓冲区",
+      "description": "按递增的米制半径生成逐要素互不重叠的缓冲环。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "distances": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Distances",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "distances"
+        ],
+        "title": "Rings",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.summary",
+      "name": "汇总统计",
+      "description": "按可选分组字段汇总数值字段，输出计数、总和、均值、最值和总体标准差。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "group_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Field"
+          }
+        },
+        "required": [
+          "source",
+          "field"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.frequency",
+      "name": "频数统计",
+      "description": "统计字段中每个唯一值的出现次数，保留数值、字符串和空值的区别。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "field"
+        ],
+        "title": "Frequency",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.summarize_within",
+      "name": "面内点汇总",
+      "description": "统计每个面内及边界上的点数，并可汇总点图层的数值字段。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Field"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "SummarizeWithin",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.boundary",
+      "name": "面转线",
+      "description": "将面图层的外边界及内环转换为线，保留原属性。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Unary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "vector.representative_point",
+      "name": "要素内部点",
+      "description": "生成保证落在要素内部的代表点，适合凹面与带孔面。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Unary",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {}
+    },
+    {
+      "id": "raster.describe",
+      "name": "Raster metadata",
+      "description": "Raster metadata; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "栅格数据概览",
+          "description": "查看波段、像元大小、范围和坐标系。",
+          "aliases": [
+            "遥感",
+            "影像信息",
+            "栅格信息",
+            "波段信息",
+            "元数据",
+            "raster metadata"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.ndvi",
+      "name": "NDVI with explicit bands and masks",
+      "description": "NDVI with explicit bands and masks; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "NDVI植被指数",
+          "description": "选择红光和近红外波段计算植被指数。",
+          "aliases": [
+            "遥感",
+            "植被",
+            "植被指数",
+            "红光",
+            "近红外",
+            "ndvi",
+            "vegetation"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.threshold",
+      "name": "Inclusive raster threshold",
+      "description": "Outputs a binary mask: 1 within the inclusive thresholds, 0 outside, preserving the source valid/NoData mask. This does not retain original NDVI values. raster.stats on this mask reports selected_count and selected area; its mean is a selected fraction, not an NDVI mean.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "栅格阈值筛选",
+          "description": "输出0/1二值掩膜：区间内为1、区间外为0，保留源有效掩膜，不保留原NDVI值。",
+          "aliases": [
+            "遥感",
+            "阈值",
+            "阈值筛选",
+            "二值化",
+            "threshold",
+            "mask"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.clip",
+      "name": "WGS84 bbox crop",
+      "description": "Read only a selected source band/window from original rasters, including managed large TIFFs; preserve the original pixel grid without resampling; crop must fit the bounded pixel budget.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.1.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "栅格区域裁剪",
+          "description": "按地理范围裁剪栅格。",
+          "aliases": [
+            "遥感",
+            "栅格裁剪",
+            "影像裁剪",
+            "裁剪",
+            "研究区",
+            "raster clip",
+            "crop"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.stats",
+      "name": "Full resolution raster statistics",
+      "description": "Full-resolution calibrated statistics. For a binary mask, selected_count and area_m2 refer to nonzero pixels; valid_count includes valid zeros. min/max/mean describe the mask, not its source NDVI.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "波段统计",
+          "description": "全分辨率统计；二值掩膜使用selected_count和area_m2报告选中像元及面积，均值不是源NDVI均值。",
+          "aliases": [
+            "遥感",
+            "栅格统计",
+            "波段统计",
+            "像元统计",
+            "平均值",
+            "statistics",
+            "stats"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.points",
+      "name": "Selected pixel centers",
+      "description": "Selected pixel centers; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "栅格转点",
+          "description": "将有效像元转换为带数值的点要素。",
+          "aliases": [
+            "遥感",
+            "栅格转点",
+            "像元中心",
+            "像元点",
+            "raster to points",
+            "pixel centers"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.reproject",
+      "name": "Bounded raster reprojection",
+      "description": "Bounded raster reprojection; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "栅格重投影",
+          "description": "将栅格转换到指定坐标参考系。",
+          "aliases": [
+            "遥感",
+            "栅格重投影",
+            "影像重投影",
+            "重投影",
+            "坐标转换",
+            "reproject",
+            "warp"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.calculator",
+      "name": "栅格计算器",
+      "description": "用 B1、B2 等波段变量执行安全的地图代数和条件运算，原始标定仅应用一次。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "expression": {
+            "description": "波段以 B1、B2 等表示；支持四则运算、比较及 abs/sqrt/log/exp/minimum/maximum/where/clip。",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Expression",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "expression"
+        ],
+        "title": "Calculator",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.reclassify",
+      "name": "重分类",
+      "description": "按分界值和对应新值重新分类，支持保留或屏蔽未匹配像元。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "breaks": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 257,
+            "minItems": 2,
+            "title": "Breaks",
+            "type": "array"
+          },
+          "new_values": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "New Values",
+            "type": "array"
+          },
+          "unmatched": {
+            "default": "nodata",
+            "enum": [
+              "nodata",
+              "keep"
+            ],
+            "title": "Unmatched",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "breaks",
+          "new_values"
+        ],
+        "title": "Reclassify",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.focal",
+      "name": "焦点统计",
+      "description": "计算方形邻域内的均值、总和、极值、总体标准差、极差或有效像元数。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "window_size": {
+            "default": 3,
+            "maximum": 31,
+            "minimum": 3,
+            "title": "Window Size",
+            "type": "integer"
+          },
+          "statistic": {
+            "default": "mean",
+            "enum": [
+              "mean",
+              "sum",
+              "min",
+              "max",
+              "std",
+              "range",
+              "count"
+            ],
+            "title": "Statistic",
+            "type": "string"
+          },
+          "ignore_nodata": {
+            "default": true,
+            "title": "Ignore Nodata",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Focal",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.clip_mask",
+      "name": "按掩膜提取",
+      "description": "按面图层提取有效像元，可裁剪到掩膜外包范围，保留原像元网格。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "mask": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "crop": {
+            "default": true,
+            "title": "Crop",
+            "type": "boolean"
+          },
+          "all_touched": {
+            "default": false,
+            "title": "All Touched",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "mask"
+        ],
+        "title": "ClipMask",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.zonal",
+      "name": "分区统计",
+      "description": "逐面独立统计栅格数值，支持重叠分区，并把统计字段加入面图层。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "zones": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "all_touched": {
+            "default": false,
+            "title": "All Touched",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "zones"
+        ],
+        "title": "Zonal",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.polygonize",
+      "name": "栅格转面",
+      "description": "将相邻整数类别像元转换为面，保留类别值并排除 NoData。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "connectivity": {
+            "default": 4,
+            "enum": [
+              4,
+              8
+            ],
+            "title": "Connectivity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Polygonize",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.resample",
+      "name": "重采样",
+      "description": "按栅格坐标系单位设置像元尺寸，支持最近邻、双线性与三次插值。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "cell_size": {
+            "description": "使用输入栅格坐标系的地图单位；经纬度栅格为度，投影栅格通常为米。",
+            "exclusiveMinimum": 0,
+            "title": "Cell Size",
+            "type": "number"
+          },
+          "resampling": {
+            "default": "nearest",
+            "enum": [
+              "nearest",
+              "bilinear",
+              "cubic"
+            ],
+            "title": "Resampling",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "cell_size"
+        ],
+        "title": "Resample",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "insar.describe",
+      "name": "InSAR result metadata interpretation",
+      "description": "InSAR result metadata interpretation; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "insar.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "InSAR成果概览",
+          "description": "核对形变单位、视线方向与参考基准。",
+          "aliases": [
+            "insar",
+            "形变",
+            "雷达干涉",
+            "形变成果",
+            "视线向",
+            "los",
+            "deformation metadata"
+          ]
+        }
+      }
+    },
+    {
+      "id": "insar.normalize",
+      "name": "Explicit LOS unit/sign normalization",
+      "description": "Explicit LOS unit/sign normalization; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "insar.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "InSAR单位规范化",
+          "description": "按明确的单位和方向约定规范形变成果。",
+          "aliases": [
+            "insar",
+            "形变",
+            "单位转换",
+            "符号规范化",
+            "视线向",
+            "los",
+            "normalize"
+          ]
+        }
+      }
+    },
+    {
+      "id": "insar.anomaly",
+      "name": "LOS magnitude anomaly polygons",
+      "description": "LOS magnitude anomaly polygons; requires a selected raster and explicit scientific parameters.",
+      "input_schema": {},
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "insar.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "InSAR异常区域",
+          "description": "提取超过形变阈值的区域。",
+          "aliases": [
+            "insar",
+            "形变",
+            "异常区",
+            "形变异常",
+            "阈值",
+            "los",
+            "deformation anomaly"
+          ]
+        }
+      }
+    },
+    {
+      "id": "map.compose",
+      "name": "SVG thematic map composition",
+      "description": "Compose a selected vector result with title, legend, north arrow, approximate scale and provenance; exports SVG.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "MapLayout",
+      "module_id": "map.cartography",
+      "localizations": {
+        "zh-CN": {
+          "name": "专题地图",
+          "description": "生成包含标题、图例、比例尺和指北针的SVG地图。",
+          "aliases": [
+            "制图",
+            "专题地图",
+            "地图导出",
+            "地图布局",
+            "图例",
+            "svg",
+            "cartography"
+          ]
+        }
+      }
+    },
+    {
+      "id": "map.thematic",
+      "name": "Thematic vector map",
+      "description": "Render numeric or categorical vector maps with 12 classification methods, real projection, versioned overlays and PNG/SVG/PDF/JPG export.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "MapLayout",
+      "module_id": "map.cartography",
+      "localizations": {
+        "zh-CN": {
+          "name": "专题地图制图",
+          "description": "按数据字段分级设色或绘制比例符号，设置版式并导出 PNG、SVG、PDF 或 JPEG。",
+          "aliases": [
+            "制图",
+            "专题地图",
+            "分级设色",
+            "分位数",
+            "比例符号",
+            "地图导出",
+            "pdf",
+            "png",
+            "thematic",
+            "choropleth"
+          ]
+        }
+      }
+    },
+    {
+      "id": "map.raster",
+      "name": "Raster map",
+      "description": "Render calibrated single-band or RGB raster maps with real reprojection, masks, categorical nearest resampling, stretch/gamma and aligned hillshade.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "MapLayout",
+      "module_id": "map.cartography",
+      "localizations": {
+        "zh-CN": {
+          "name": "栅格地图制图",
+          "description": "设置单波段或 RGB 显示、拉伸与阴影，生成可下载的地图。",
+          "aliases": [
+            "制图",
+            "栅格制图",
+            "遥感制图",
+            "rgb",
+            "地图导出",
+            "色带",
+            "raster map"
+          ]
+        }
+      }
+    },
+    {
+      "id": "map.capabilities",
+      "name": "Cartography capabilities",
+      "description": "List actual classification schemes, projections, palettes, formats, offline context and resource limits.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "map.cartography",
+      "localizations": {
+        "zh-CN": {
+          "name": "制图能力概览",
+          "description": "查看可用分级方法、投影、配色与离线背景资源。",
+          "aliases": [
+            "制图能力",
+            "制图支持",
+            "地图格式",
+            "投影支持",
+            "cartography capabilities"
+          ]
+        }
+      }
+    },
+    {
+      "id": "terrain.describe",
+      "name": "DEM elevation and metric grid information",
+      "description": "DEM elevation and metric grid information; explicit elevation units, metric horizontal derivatives and masked NoData.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "terrain.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "DEM高程概览",
+          "description": "核对高程单位、有效值与地面分辨率。",
+          "aliases": [
+            "dem",
+            "高程",
+            "地形",
+            "网格",
+            "高程单位",
+            "elevation"
+          ]
+        }
+      }
+    },
+    {
+      "id": "terrain.slope",
+      "name": "DEM slope",
+      "description": "DEM slope; explicit elevation units, metric horizontal derivatives and masked NoData.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "terrain.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "DEM坡度",
+          "description": "按真实地面距离计算角度或百分比坡度。",
+          "aliases": [
+            "dem",
+            "坡度",
+            "地形",
+            "倾斜角",
+            "slope",
+            "gradient"
+          ]
+        }
+      }
+    },
+    {
+      "id": "terrain.aspect",
+      "name": "DEM downslope aspect",
+      "description": "DEM downslope aspect; explicit elevation units, metric horizontal derivatives and masked NoData.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "terrain.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "DEM坡向",
+          "description": "计算下坡方向：北0°、东90°，平地记为-1。",
+          "aliases": [
+            "dem",
+            "坡向",
+            "地形",
+            "下坡方向",
+            "aspect"
+          ]
+        }
+      }
+    },
+    {
+      "id": "terrain.hillshade",
+      "name": "DEM hillshade",
+      "description": "DEM hillshade; explicit elevation units, metric horizontal derivatives and masked NoData.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "terrain.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "DEM山体阴影",
+          "description": "设置光照方位、仰角与垂直夸张，可使用多光源。",
+          "aliases": [
+            "dem",
+            "阴影",
+            "晕渲",
+            "山体阴影",
+            "地形",
+            "hillshade",
+            "shaded relief"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.index",
+      "name": "NDVI NDWI NDBI spectral index",
+      "description": "Normalized index (A-B)/(A+B): NDVI=NIR/red, NDWI=green/NIR (McFeeters), NDBI=SWIR/NIR. Verify spectral band roles before execution.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "spectral.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "归一化光谱指数",
+          "description": "选择NDVI、NDWI或NDBI，并明确正向和减去的谱段。",
+          "aliases": [
+            "遥感",
+            "光谱指数",
+            "水体指数",
+            "建筑指数",
+            "植被指数",
+            "ndwi",
+            "ndbi",
+            "spectral index"
+          ]
+        }
+      }
+    },
+    {
+      "id": "qgis.run",
+      "name": "QGIS Processing algorithm",
+      "description": "Execute an installed native spatial algorithm through its inspected geospace_execution contract. Bind versioned project resources; output files are allocated by the service, spatial results enter the project. Algorithm catalog size is not execution proof.",
+      "input_schema": {},
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection|RasterResult",
+      "module_id": "qgis.processing",
+      "localizations": {
+        "zh-CN": {
+          "name": "QGIS 通用算法",
+          "description": "从本机工具库选择算法，打开实际参数窗口并保存空间成果。",
+          "aliases": [
+            "qgis",
+            "处理算法",
+            "通用算法",
+            "processing"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ export type Ref = { kind: 'dataset' | 'raster' | 'artifact' | 'wms'; id: string;
 export type Layer = { id: string; name: string; resource: Ref; visible: boolean; style: { color: string; opacity: number; outline: string; width: number; raster?: any | null; wms?:any|null; classification?:any|null; line_color?:string|null; point_color?:string|null; point_radius?:number } };
 export type Project = { id: string; name: string; revision: number; layers: Layer[]; view: { center: [number, number]; zoom: number; basemap: 'osm' | 'blank'; crs: string; mode: '2d' | '3d'; bearing: number; pitch: number } };
 export type Task = { execution?:any;model_run_id?:string|null; id: string; status: string; artifact_id?: string; output_layer_id?: string; error?: string; request: { tool_id: string; output_name?: string;input?:any }; updated_at: string };
-export type Tool = { id: string; version: string; name: string; description: string; input_schema: any; output_kind: string; localizations?: Record<string, { name: string; description: string; aliases: string[] }> };
+export type Tool = { id: string; version: string; name: string; description: string; input_schema: any; output_kind: string; catalog?: {key:string;name:string;description:string;path:string[];defaults?:Record<string,any>;hiddenFields?:string[];requiredFields?:string[]}; localizations?: Record<string, { name: string; description: string; aliases: string[] }> };
 export type Content = { kind: 'vector' | 'raster' | 'wms'; descriptor: any; connection_revision?:number; geojson?: any; preview_url?: string; bounds?: number[] };
 import { mapDownloadName } from './toolForm.mjs';
 import { withDeadline } from './requestDeadline.mjs';
@@ -37,5 +37,5 @@ export async function download(path: string, name: string) {
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const toolName = (tool: Tool) => tool.localizations?.['zh-CN']?.name || tool.name;
-export const toolDescription = (tool: Tool) => tool.localizations?.['zh-CN']?.description || tool.description;
+export const toolName = (tool: Tool) => tool.catalog?.name || tool.localizations?.['zh-CN']?.name || tool.name;
+export const toolDescription = (tool: Tool) => tool.catalog?.description || tool.localizations?.['zh-CN']?.description || tool.description;

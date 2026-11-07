@@ -6,9 +6,11 @@ import { CartographyDialog } from './CartographyDialog';
 import { BrowserAnalysis } from './BrowserAnalysis';
 import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { rasterParameterError, browserRasterSourceError } from '../processing/raster-job.mjs';
-import { formKind, initialScalarValue, parseIntegerList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from './toolForm.mjs';
+import { formKind, initialScalarValue, parseIntegerList, parseNumberList, parseScalar, preferredLayer, queryFieldValues, resolveInput, validateForm } from './toolForm.mjs';
+import {toolFormSchema} from './toolCatalog.mjs';
 
 const labels: Record<string, string> = {
+  overlay:'叠加 / 连接图层',zones:'分区面图层',predicate:'空间关系',invert:'反选结果',join_type:'连接类型',match_mode:'匹配方式',target_field:'输入连接字段',join_field:'被连接字段',group_field:'分组字段',maximum_distance:'最大搜索距离（米）',tolerance:'简化容差（米）',iterations:'平滑次数',spacing:'采样间距（米）',include_end:'包含终点',cell_size:'目标单元大小',padding:'范围扩展距离（米）',distances:'缓冲半径列表（米）',expression:'栅格表达式',breaks:'分界值列表',new_values:'对应新值列表',unmatched:'未匹配像元',window_size:'邻域窗口边长（像元）',statistic:'统计量',ignore_nodata:'忽略 NoData',crop:'裁剪到掩膜范围',all_touched:'包括与边界接触的像元',connectivity:'连通方式',resampling:'重采样方法',
   source: '输入图层', target: '目标图层', left: '输入图层', right: '裁剪区域', mask: '裁剪区域', distance: '缓冲距离', unit: '单位', dissolve: '融合相邻缓冲区',
   band: '波段', band_a: '第一波段', band_b: '第二波段', index: '指数类型', red_band: '红光波段', nir_band: '近红外波段', quality_band: '质量波段', quality_values: '有效质量类别',
   red_scale: '红光比例系数', red_offset: '红光偏移量', nir_scale: '近红外比例系数', nir_offset: '近红外偏移量', threshold: '阈值', minimum: '最小值', maximum: '最大值',
@@ -19,11 +21,12 @@ const labels: Record<string, string> = {
 };
 const optionLabels: Record<string, string> = { m: '米', km: '千米', mm: '毫米', cm: '厘米', ft: '英尺', 'us-ft': '美国测量英尺', degree: '度', percent: '百分比', eq: '等于', gt: '大于', lt: '小于', gte: '大于等于', lte: '小于等于', contains: '包含', intersects: '相交', toward: '朝向传感器', away: '远离传感器', velocity: '形变速率', displacement: '累计形变', 'mm/year': '毫米/年', 'm/year': '米/年', mask: '屏蔽负反射率像元', allow_clipped: '允许负值并裁切指数至 [-1, 1]' };
 const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段', 'B：红光波段'], NDWI: ['A：绿光波段', 'B：近红外波段'], NDBI: ['A：短波红外波段', 'B：近红外波段'] };
+Object.assign(optionLabels,{within:'在内部',contains:'包含',covers:'覆盖（含边界）',touches:'接触',overlaps:'重叠',disjoint:'不相交',left:'保留全部输入',inner:'仅保留匹配项',first:'首个匹配',all:'全部匹配（一对多）',nodata:'设为 NoData',keep:'保留原值',mean:'均值',sum:'总和',min:'最小值',max:'最大值',std:'总体标准差',range:'极差',count:'有效像元数',nearest:'最近邻',bilinear:'双线性',cubic:'三次卷积','4':'4 邻域（边相接）','8':'8 邻域（边或角相接）'});
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
 function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
-  const schema = tool.input_schema;
+  const schema = toolFormSchema(tool);
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
   const initialEngine = defaultImplementation || contractFor(tool)?.id || 'python';
@@ -32,11 +35,15 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   useEffect(() => { const abort = new AbortController(); api('GET', '/v1/implementations', undefined, abort.signal).then(v => setImplementations(v.implementations.filter((i: any) => i.tool_id === tool.id))).catch(() => {}); return () => abort.abort(); }, [tool.id]);
   const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
 
-  const fields = Object.entries(schema.properties || {}).filter(([key]) => !['coordinate', 'geometry'].includes(key) && !(key === 'dataset_id' && schema.properties.source));
+  const fields = Object.entries(schema.properties || {}).filter(([key]) => !['coordinate', 'geometry',...(tool.catalog?.hiddenFields||[])].includes(key) && !(key === 'dataset_id' && schema.properties.source));
   const options = project.layers.map(l => ({ ...l, kind: contents[l.id]?.kind || (l.resource.kind === 'raster' ? 'raster' : 'vector') }));
   function compatible(node: any, key?: string) {
     const kinds = node.properties?.kind?.enum || [node.properties?.kind?.const];
+    const polygons=['Polygon','MultiPolygon'],lines=['LineString','MultiLineString'];
+    const overlayTools=['vector.overlay_intersection','vector.union','vector.identity','vector.symmetric_difference'];
+    const allowed=overlayTools.includes(tool.id)||tool.id==='vector.boundary'||tool.id==='vector.summarize_within'&&key==='source'||tool.id==='raster.clip_mask'&&key==='mask'||tool.id==='raster.zonal'&&key==='zones'?polygons:tool.id==='vector.summarize_within'&&key==='overlay'?['Point']:['vector.voronoi','vector.delaunay'].includes(tool.id)?['Point']:['vector.smooth','vector.extract_vertices','vector.points_along','vector.simplify'].includes(tool.id)?[...polygons,...lines]:null;
     return options.filter(l => kinds.includes(l.resource.kind) && (kinds.includes('raster') ? l.kind === 'raster' : l.kind === 'vector') &&
+      (!allowed||contents[l.id]?.descriptor?.geometry_types?.every((kind:string)=>allowed.includes(kind)))&&
       (!((tool.id === 'vector.intersection' && key === 'right') || ['vector.difference','vector.dissolve'].includes(tool.id)) || contents[l.id]?.descriptor?.geometry_types?.every((kind: string) => ['Polygon', 'MultiPolygon'].includes(kind))));
   }
   function sourceContent(input: Record<string, any>) {
@@ -44,6 +51,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     return layer ? contents[layer.id] : undefined;
   }
   const selectedContent = sourceContent(values), queryFields = selectedContent?.descriptor?.fields || [];
+  const fieldLabel=(key:string)=>key==='cell_size'?(tool.id==='raster.resample'?'目标像元大小（栅格坐标系单位）':'网格边长（米）'):tool.id==='raster.index'&&['band_a','band_b'].includes(key)?spectralLabels[values.index]?.[key==='band_a'?0:1]||labels[key]:labels[key];
   const queryField = queryFields.find((field: any) => field.name === values.field);
   const bounds = selectedContent?.bounds || selectedContent?.descriptor?.bounds || selectedContent?.descriptor?.bbox;
   useEffect(() => {
@@ -64,6 +72,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       const content = sourceContent(initial), extent = content?.bounds || content?.descriptor?.bounds;
       if (extent) initial.bbox = [...extent];
     }
+    Object.assign(initial,tool.catalog?.defaults);
     setValues(initial); setListDrafts({}); setQueryType('string');
   }, [tool.id]);
   useEffect(() => {
@@ -83,7 +92,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     if (sourceValid !== false) return;
     setValues(v => { const next = tool.id === 'vector.query' ? queryFieldValues(v, undefined) : { ...v }; delete next.source; delete next.dataset_id; if (tool.id === 'raster.clip') delete next.bbox; return next; });
   }, [tool.id, values.source?.kind, values.source?.id, values.dataset_id, sourceValid]);
-  const listError = Object.entries(listDrafts).map(([key, draft]) => parseIntegerList(draft, resolveInput(schema, schema.properties[key]).maxItems).error).find(Boolean);
+  const listError = Object.entries(listDrafts).map(([key, draft]) => {const node=resolveInput(schema,schema.properties[key]);return formKind(key,node,tool.id)==='numbers'?parseNumberList(draft,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'}).error:parseIntegerList(draft,node.maxItems).error;}).find(Boolean);
   const rasterEngine = contractFor(tool)?.kind === 'raster';
   const validation = listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const engines = engineOptions(tool, implementations);
@@ -92,12 +101,14 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       let next = { ...v };
       if (value === undefined || value === '' && !keepEmpty) delete next[key]; else next[key] = value;
       if (['source', 'dataset_id'].includes(key)) {
+        if(tool.id.startsWith('vector.')&&tool.id!=='vector.query')for(const field of ['field','group_field','target_field'])delete next[field];
         if (tool.id === 'vector.query') next = queryFieldValues(next, undefined);
         if (tool.id === 'raster.clip') {
           const content = sourceContent(next), extent = content?.bounds || content?.descriptor?.bounds;
           if (extent) next.bbox = [...extent]; else delete next.bbox;
         }
       }
+      if(key==='overlay'){delete next.join_field;if(tool.id==='vector.summarize_within')delete next.field;}
       return next;
     });
   }
@@ -112,12 +123,21 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   }
   return <section ref={floatingRef} className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
     <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
+    {tool.catalog&&<p className="gs-tool-path" aria-label="工具分类">{tool.catalog.path.join(' › ')}</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
     <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
       {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => setImplementation(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {fields.map(([key, raw]) => {
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
-        const label = tool.id === 'raster.index' && ['band_a', 'band_b'].includes(key) ? spectralLabels[values.index]?.[key === 'band_a' ? 0 : 1] || labels[key] : labels[key] || node.title || key;
+        const label = fieldLabel(key) || node.title || key;
+        if(tool.id.startsWith('vector.')&&tool.id!=='vector.query'&&['field','group_field','target_field','join_field'].includes(key)){
+          const content=key==='join_field'||tool.id==='vector.summarize_within'&&key==='field'?options.map(layer=>contents[layer.id]).find((_,index)=>options[index].resource.id===values.overlay?.id):selectedContent;
+          const numeric=key==='field'&&['vector.summary','vector.summarize_within'].includes(tool.id);
+          const choices=(content?.descriptor?.fields||[]).filter((field:any)=>!numeric||['number','mixed','null'].includes(field.type));
+          return <label key={key}><span>{label}{required?' *':''}</span><select value={values[key]===undefined?'':'field:'+values[key]} onChange={e=>change(key,e.target.value===''?undefined:e.target.value.slice(6))}><option value="">{required?'选择字段':'不分组 / 不汇总字段'}</option>{choices.map((field:any)=><option key={field.name} value={'field:'+field.name}>{field.name||'（空字段名）'} · {field.type}</option>)}</select></label>;
+        }
+        if(kind==='numbers')return <label key={key}><span>{label}{required?' *':''}</span><input value={listDrafts[key]??values[key]?.join(', ')??''} placeholder={key==='distances'?'100, 500, 1000':key==='breaks'?'0, 0.2, 0.5, 1':key==='new_values'?'1, 2, 3':'逗号分隔的数值'} onChange={e=>{const draft=e.target.value;setListDrafts(old=>({...old,[key]:draft}));change(key,parseNumberList(draft,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'}).value);}}/>{key==='breaks'&&<small className="gs-muted">区间左闭右开，最后一个区间包含上限；每段对应一个新值。</small>}</label>;
+        if(key==='expression')return <label key={key}><span>{label} *</span><textarea value={values[key]??''} spellCheck={false} placeholder="例如 (B2-B1)/(B2+B1) 或 where(B1>0, B1, 0)" onChange={e=>change(key,e.target.value)}/><small className="gs-muted">B1、B2 代表输入影像的波段；参与计算的波段共用有效像元掩膜。</small></label>;
         if (tool.id === 'vector.query' && key === 'field') return <label key={key}><span>{label}</span><select value={values.field === undefined ? '' : 'field:' + values.field} onChange={e => {
           const field = e.target.value === '' ? undefined : e.target.value.slice(6), type = queryFields.find((item: any) => item.name === field)?.type;
           setQueryType(Object.hasOwn(scalarLabels, type) ? type : 'string');
@@ -135,7 +155,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       })}
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
     </fieldset>
-    {validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}
+    {validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (fieldLabel(key) || key) + '：')}</p>}
     {error && <p className="gs-error" role="alert">{error}</p>}
     {implementation === contractFor(tool)?.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBusy} onAccepted={onAccepted}/> : <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>}
   </section>;

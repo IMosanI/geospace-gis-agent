@@ -30,7 +30,11 @@ test('toolbox uses extension metadata and the common service, preserving full ex
  await act(async()=>new Promise(resolve=>setTimeout(resolve,220)));
  assert.equal(calls[0].path,'/v1/tools/search');assert.equal(calls[0].body.query,'分区汇总');
  const button=[...v.container.querySelectorAll('button')].find(b=>b.textContent.includes('分区统计'));
- await v.click(button);assert.equal(run[0],extension);assert.ok(v.container.textContent.includes('真实模块说明'));
+ await v.click(button);
+ assert.equal(run[0].id,extension.id);assert.equal(run[0].input_schema,extension.input_schema);
+ assert.deepEqual(run[0].localizations,extension.localizations);
+ assert.deepEqual(run[0].catalog.path,['扩展工具','其他工具']);
+ assert.ok(v.container.textContent.includes('真实模块说明'));
 });
 
 test('toolbox cleans cancelled search and explicitly retains local metadata search when service fails',async t=>{

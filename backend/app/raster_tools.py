@@ -198,7 +198,8 @@ def definitions():
     return definitions
 
 def module_definitions():
-    all=definitions();modules=[]
+    from .basic_rasters import definitions as basic_definitions
+    all=definitions()+basic_definitions();modules=[]
     for prefix,name in [('raster','Raster analysis'),('insar','InSAR results')]:
         selected=tuple(item for item in all if item.spec.id.startswith(prefix+'.'))
         modules.append(ModuleDefinition(GeoModuleSpec(id=prefix+'.analysis',name=name,version='1.0.0',description=name,tool_ids=[item.spec.id for item in selected]),selected))

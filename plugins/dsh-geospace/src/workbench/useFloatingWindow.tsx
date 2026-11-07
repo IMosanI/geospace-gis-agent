@@ -2,8 +2,9 @@
 import React, { useEffect, useRef } from "react";
 import { clampWindow, keyboardWindowDelta, isWindowControl } from "./floatingWindow.mjs";
 
-/** Shared title-bar movement. Absolute windows use their containing block; native
- * dialogs use viewport coordinates, bounded by the visible GIS workbench. */
+let foregroundWindow=100;
+
+/** Shared title-bar movement across the full GIS workbench window layer. */
 export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; header: HTMLElement } | null>(null);
   const stop = () => {
@@ -37,6 +38,8 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
   };
   useEffect(() => {
     const element = ref.current; if (!element) return;
+    const foreground=()=>{element.style.zIndex=String(++foregroundWindow);};
+    foreground();element.addEventListener('pointerdown',foreground,true);element.addEventListener('focusin',foreground);
     const resize = () => { if (!drag.current) move(undefined, undefined, true); };
     const observer = typeof window.ResizeObserver === "undefined" ? null : new window.ResizeObserver(resize);
     const container = geometry()?.container;
@@ -45,7 +48,7 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
     mutation?.observe(element, { attributes: true, attributeFilter: ["open"] });
     window.addEventListener("resize", resize); window.addEventListener("blur", stop);
     const frame = window.requestAnimationFrame(resize);
-    return () => { window.cancelAnimationFrame(frame); stop(); observer?.disconnect(); mutation?.disconnect(); window.removeEventListener("resize", resize); window.removeEventListener("blur", stop); };
+    return () => { window.cancelAnimationFrame(frame); stop(); observer?.disconnect(); mutation?.disconnect(); element.removeEventListener('pointerdown',foreground,true);element.removeEventListener('focusin',foreground);window.removeEventListener("resize", resize); window.removeEventListener("blur", stop); };
   }, []);
   return {
     className: "gs-floating-header", tabIndex: 0,
