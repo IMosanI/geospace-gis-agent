@@ -41,7 +41,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     const kinds = node.properties?.kind?.enum || [node.properties?.kind?.const];
     const polygons=['Polygon','MultiPolygon'],lines=['LineString','MultiLineString'];
     const overlayTools=['vector.overlay_intersection','vector.union','vector.identity','vector.symmetric_difference'];
-    const allowed=['vector.simplify_degrees','vector.vertices'].includes(tool.id)?lines:overlayTools.includes(tool.id)||tool.id==='vector.boundary'||tool.id==='vector.summarize_within'&&key==='source'||tool.id==='raster.clip_mask'&&key==='mask'||tool.id==='raster.zonal'&&key==='zones'?polygons:tool.id==='vector.summarize_within'&&key==='overlay'?['Point']:['vector.voronoi','vector.delaunay'].includes(tool.id)?['Point']:['vector.smooth','vector.extract_vertices','vector.points_along','vector.simplify'].includes(tool.id)?[...polygons,...lines]:null;
+    const allowed=node['x-geospace-geometry-types'] ?? (['vector.simplify_degrees','vector.vertices'].includes(tool.id)?lines:overlayTools.includes(tool.id)||tool.id==='vector.boundary'||tool.id==='vector.summarize_within'&&key==='source'||tool.id==='raster.clip_mask'&&key==='mask'||tool.id==='raster.zonal'&&key==='zones'?polygons:tool.id==='vector.summarize_within'&&key==='overlay'?['Point']:['vector.voronoi','vector.delaunay'].includes(tool.id)?['Point']:['vector.smooth','vector.extract_vertices','vector.points_along','vector.simplify'].includes(tool.id)?[...polygons,...lines]:null);
     return options.filter(l => kinds.includes(l.resource.kind) && (kinds.includes('raster') ? l.kind === 'raster' : l.kind === 'vector') &&
       (!allowed||contents[l.id]?.descriptor?.geometry_types?.every((kind:string)=>allowed.includes(kind)))&&
       (!((tool.id === 'vector.intersection' && key === 'right') || ['vector.difference','vector.dissolve'].includes(tool.id)) || contents[l.id]?.descriptor?.geometry_types?.every((kind: string) => ['Polygon', 'MultiPolygon'].includes(kind))));
@@ -109,6 +109,9 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         }
       }
       if(key==='overlay'){delete next.join_field;if(tool.id==='vector.summarize_within')delete next.field;}
+      for (const [field, raw] of fields) {
+        if (resolveInput(schema, raw)['x-geospace-field-source'] === key) delete next[field];
+      }
       return next;
     });
   }
@@ -129,10 +132,13 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => setImplementation(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {fields.map(([key, raw]) => {
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
-        const label = fieldLabel(key) || node.title || key;
-        if(tool.id.startsWith('vector.')&&tool.id!=='vector.query'&&['field','group_field','target_field','join_field'].includes(key)){
-          const content=key==='join_field'||tool.id==='vector.summarize_within'&&key==='field'?options.map(layer=>contents[layer.id]).find((_,index)=>options[index].resource.id===values.overlay?.id):selectedContent;
-          const numeric=key==='field'&&['vector.summary','vector.summarize_within'].includes(tool.id);
+        const label = node['x-geospace-label'] || fieldLabel(key) || node.title || key;
+        if(node['x-geospace-field-source'] || tool.id.startsWith('vector.')&&tool.id!=='vector.query'&&['field','group_field','target_field','join_field'].includes(key)){
+          const slot=node['x-geospace-field-source'] || (key==='join_field'||tool.id==='vector.summarize_within'&&key==='field'?'overlay':'source');
+          const reference=values[slot];
+          const layer=options.find(layer=>layer.resource.kind===reference?.kind&&layer.resource.id===reference?.id);
+          const content=layer?contents[layer.id]:undefined;
+          const numeric=node['x-geospace-numeric-field'] || key==='field'&&['vector.summary','vector.summarize_within'].includes(tool.id);
           const choices=(content?.descriptor?.fields||[]).filter((field:any)=>!numeric||['number','mixed','null'].includes(field.type));
           return <label key={key}><span>{label}{required?' *':''}</span><select value={values[key]===undefined?'':'field:'+values[key]} onChange={e=>change(key,e.target.value===''?undefined:e.target.value.slice(6))}><option value="">{required?'选择字段':'不分组 / 不汇总字段'}</option>{choices.map((field:any)=><option key={field.name} value={'field:'+field.name}>{field.name||'（空字段名）'} · {field.type}</option>)}</select></label>;
         }

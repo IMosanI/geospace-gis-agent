@@ -18,15 +18,15 @@ const tools=JSON.parse(await readFile(new URL('./fixtures/registered-tools.json'
 const entries=createToolCatalog(tools);
 
 test('all registered tools remain discoverable, with distinct runnable preset keys and a fallback for future tools',()=>{
-  assert.equal(tools.length,70);
-  assert.equal(entries.length,74);
-  assert.equal(new Set(entries.map(catalogKey)).size,74);
+  assert.equal(tools.length,75);
+  assert.equal(entries.length,79);
+  assert.equal(new Set(entries.map(catalogKey)).size,79);
   assert.deepEqual(new Set(entries.map(tool=>tool.id)),new Set(tools.map(tool=>tool.id)));
   const buffer=entries.find(tool=>tool.id==='vector.buffer');
   assert.deepEqual(buffer.catalog.path,['分析工具','邻近分析']);
   const groups=groupToolCatalog(entries);
   assert.equal(groups.length,6);
-  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),74);
+  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),79);
   const future=createToolCatalog([{id:'future.operation',name:'Future',description:'New',input_schema:{}}]);
   assert.equal(future[0].catalog.boxId,'extensions');
   assert.equal(future[0].catalog.set,'其他工具');
@@ -34,7 +34,7 @@ test('all registered tools remain discoverable, with distinct runnable preset ke
 
 test('category search and server search retain specific index presets instead of returning every sibling',()=>{
   assert.deepEqual(filterToolCatalog(entries,'NDWI',['raster.index']).map(tool=>tool.catalog.defaults.index),['NDWI']);
-  assert.deepEqual(new Set(filterToolCatalog(entries,'邻近分析').map(tool=>tool.id)),new Set(['vector.buffer','vector.near','vector.multiple_ring_buffer','vector.voronoi']));
+  assert.deepEqual(new Set(filterToolCatalog(entries,'邻近分析').map(tool=>tool.id)),new Set(['vector.buffer','vector.near','vector.generate_near_table','vector.polygon_neighbors','vector.multiple_ring_buffer','vector.voronoi']));
   assert.ok(filterToolCatalog(entries,'Spatial Analyst').some(tool=>tool.id==='terrain.slope'));
   assert.deepEqual(filterToolCatalog(entries,'unknown task',['vector.buffer']).map(tool=>tool.id),['vector.buffer']);
 });

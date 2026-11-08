@@ -61,6 +61,8 @@ GEOSPACE_BACKEND_URL=http://127.0.0.1:8768 npm run dev --prefix apps/geospace-we
 
 插件 0.1.38 起与 Python GIS 运行包分开发行，Web 与插件默认查找用户目录 `.geospace/runtimes/平台`，也可连接同一个已有 GIS 服务。QGIS 支持检测本机安装并验证、保存 Processing 路径。
 
+当前基础工具增加生成近邻表、面邻接表、交集制表、重叠面计数和面更新；共 75 项注册工具、79 个工具箱入口。支持范围与后续缺口见 [ArcGIS 基础分析工具对照](docs/ArcGIS基础分析工具对照与补齐-2026-11-08.md)。
+
 ## 近期改进与验证
 
 - [工具/模型引擎一致性与 Windows 任务取消](docs/引擎规则与Windows任务取消修复-2026-11-04.md)。

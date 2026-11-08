@@ -2871,6 +2871,441 @@
       "localizations": {}
     },
     {
+      "id": "vector.generate_near_table",
+      "name": "生成近邻表",
+      "description": "按米制距离生成一个或多个近邻记录，支持搜索半径、最近位置与方向角。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "输入图层"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef",
+            "title": "邻近图层",
+            "x-geospace-label": "邻近图层"
+          },
+          "search_radius": {
+            "anyOf": [
+              {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "搜索半径（米，可不填）"
+          },
+          "closest_count": {
+            "default": 1,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "每个要素的近邻数量（0 表示全部）",
+            "type": "integer"
+          },
+          "include_locations": {
+            "default": false,
+            "title": "包含最近位置坐标（WGS84）",
+            "type": "boolean"
+          },
+          "include_angle": {
+            "default": false,
+            "title": "包含方向角（东为 0°，北为 90°）",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "NearTable",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "生成近邻表",
+          "description": "按米制距离生成一个或多个近邻记录，支持搜索半径、最近位置与方向角。",
+          "aliases": [
+            "Generate Near Table",
+            "近邻表",
+            "邻近表",
+            "Point Distance",
+            "点距离表",
+            "nearest neighbors"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.polygon_neighbors",
+      "name": "面邻接表",
+      "description": "统计每对相邻面的共享边长、边界交点及可选重叠面积，输出关系表。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
+          },
+          "include_area_overlaps": {
+            "default": false,
+            "title": "包含重叠面积关系",
+            "type": "boolean"
+          },
+          "both_sides": {
+            "default": true,
+            "title": "同时报告双向邻接关系",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "PolygonNeighbors",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "面邻接表",
+          "description": "统计每对相邻面的共享边长、边界交点及可选重叠面积，输出关系表。",
+          "aliases": [
+            "Polygon Neighbors",
+            "多边形邻域",
+            "面邻居",
+            "邻接关系",
+            "共享边界"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.tabulate_intersection",
+      "name": "交集制表",
+      "description": "按分区与类别汇总两个面图层的交集面积、百分比及可选数值分摊。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
+          },
+          "zone_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "分区字段（不选则逐要素）",
+            "x-geospace-field-source": "source"
+          },
+          "class_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "类别字段（不选则合为一类）",
+            "x-geospace-field-source": "overlay"
+          },
+          "sum_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "按交集面积分摊的数值字段",
+            "x-geospace-field-source": "overlay",
+            "x-geospace-numeric-field": true
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "TabulateIntersection",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "DatasetSummary",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "交集制表",
+          "description": "按分区与类别汇总两个面图层的交集面积、百分比及可选数值分摊。",
+          "aliases": [
+            "Tabulate Intersection",
+            "交叉制表",
+            "面积交叉表",
+            "分类面积统计"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.count_overlaps",
+      "name": "重叠面计数",
+      "description": "将一个面图层平面分区，输出每个区域的重叠要素数，可设最小重叠数。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
+          },
+          "minimum_count": {
+            "default": 1,
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "最小重叠数",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "CountOverlaps",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "重叠面计数",
+          "description": "将一个面图层平面分区，输出每个区域的重叠要素数，可设最小重叠数。",
+          "aliases": [
+            "Count Overlapping Features",
+            "重叠计数",
+            "重叠次数",
+            "覆盖次数"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.update",
+      "name": "面更新",
+      "description": "用更新面替换输入面的对应区域，保留输入字段；更新面可扩展原范围。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "overlay"
+        ],
+        "title": "PolygonPair",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "面更新",
+          "description": "用更新面替换输入面的对应区域，保留输入字段；更新面可扩展原范围。",
+          "aliases": [
+            "Update",
+            "更新叠加",
+            "覆盖更新",
+            "面替换"
+          ]
+        }
+      }
+    },
+    {
       "id": "raster.describe",
       "name": "Raster metadata",
       "description": "Raster metadata; requires a selected raster and explicit scientific parameters.",

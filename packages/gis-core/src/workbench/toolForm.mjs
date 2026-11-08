@@ -1,6 +1,12 @@
 export function resolveInput(schema, node) {
-  if (node?.$ref) return resolveInput(schema, schema.$defs?.[node.$ref.split('/').at(-1)]);
-  if (node?.anyOf) return resolveInput(schema, node.anyOf.find(value => value.type !== 'null'));
+  if (node?.$ref) {
+    const { $ref, ...annotations } = node;
+    return { ...resolveInput(schema, schema.$defs?.[$ref.split('/').at(-1)]), ...annotations };
+  }
+  if (node?.anyOf) {
+    const { anyOf, ...annotations } = node;
+    return { ...resolveInput(schema, anyOf.find(value => value.type !== 'null')), ...annotations };
+  }
   return node || {};
 }
 

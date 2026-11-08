@@ -145,7 +145,8 @@ def definitions():
 def module_definition():
     from ..modules import ModuleDefinition
     from .basic_analysis import definitions as basic_definitions
-    registrations = tuple(definitions()+basic_definitions())
+    from .analysis_extensions import definitions as analysis_definitions
+    registrations = tuple(definitions()+basic_definitions()+analysis_definitions())
     return ModuleDefinition(GeoModuleSpec(id="vector.operations", name="Vector operations", version="1.0.0",
                             description="Strictly 2D planar WGS84 geometry transformations.",
                             tool_ids=[item.spec.id for item in registrations]), registrations)
