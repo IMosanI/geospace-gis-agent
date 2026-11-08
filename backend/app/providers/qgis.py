@@ -63,7 +63,8 @@ def invoke(action, algorithm_id=None, inputs=None, timeout=30, _path=None):
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
     try:
-        process = subprocess.run(argv, input=json.dumps({"inputs": inputs}, ensure_ascii=False) if inputs is not None else None,
+        # list/help must not inherit the managed service's open control pipe.
+        process = subprocess.run(argv, input=json.dumps({"inputs": inputs}, ensure_ascii=False) if inputs is not None else "",
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd="/mnt/c/Windows" if bridge else None)
     except subprocess.TimeoutExpired as error:
         raise ToolError("QGIS Processing exceeded execution timeout", 504) from error
