@@ -3,7 +3,7 @@ export type Ref=ResourceRef;
 export type Layer=LayerRecord;
 export type Project=ProjectRecord;
 export type Task=TaskRecord;
-export type Tool=GeoToolSpec;
+export type Tool=GeoToolSpec & {catalog?:{key:string;name:string;description:string;path:string[];defaults?:Record<string,any>;hiddenFields?:string[];requiredFields?:string[]}};
 export type Content={kind:'vector'|'raster'|'wms';descriptor:any;connection_revision?:number;geojson?:any;preview_url?:string;bounds?:number[]};
 
 export type GetResponse<P extends string> =
@@ -51,5 +51,5 @@ export async function download(path: string, name: string) {
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const toolName = (tool: Tool) => tool.localizations?.['zh-CN']?.name || tool.name;
-export const toolDescription = (tool: Tool) => tool.localizations?.['zh-CN']?.description || tool.description;
+export const toolName = (tool: Tool) => tool.catalog?.name || tool.localizations?.['zh-CN']?.name || tool.name;
+export const toolDescription = (tool: Tool) => tool.catalog?.description || tool.localizations?.['zh-CN']?.description || tool.description;

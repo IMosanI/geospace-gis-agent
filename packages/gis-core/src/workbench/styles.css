@@ -129,3 +129,40 @@
 .gs-source-warning{margin:6px 0;color:var(--color-warning,#a87526);font-size:12px;line-height:1.5}.gs-source-warning button{display:block;margin-top:4px}
 
 .gs-vector-legend{font-size:11px;margin:12px 0}.gs-vector-legend>strong{font-size:12px;display:block;margin-bottom:8px}.gs-vector-legend>div{display:flex;gap:8px;align-items:center;margin:4px 0}.gs-vector-legend>div>span:first-child{width:16px;height:10px;flex-shrink:0;border:1px solid var(--gs-line)}.gs-vector-legend small{margin-left:auto;color:var(--gs-muted)}.gs-vector-legend p{margin:6px 0 0;color:var(--gs-muted);font-size:10px}.gs-map-legend{position:absolute;bottom:12px;right:12px;z-index:5;max-height:42%;max-width:min(280px,calc(100% - 24px));overflow:auto;background:var(--gs-surface);color:var(--gs-text);border:1px solid var(--gs-line);border-radius:var(--gs-radius);padding:10px}.gs-map-legend>span{font-size:12px;font-weight:500;display:block;overflow-wrap:anywhere}.gs-map-legend .gs-vector-legend{margin:8px 0 0}.gs-wms-connection small{font-size:11px;overflow-wrap:anywhere;color:var(--gs-muted)}.gs-wms-connection>div{display:flex;gap:8px;margin:8px 0}
+
+/* Toolbox hierarchy shared by the workbench and model palette. */
+.gs-toolbox{width:430px;height:680px;resize:both;overflow:hidden;padding:14px;gap:8px}
+.gs-toolbox>header{margin:0;flex-shrink:0}
+.gs-toolbox>input{width:100%;flex-shrink:0}
+.gs-toolbox>.gs-catalog-count{margin:0;color:var(--gs-muted);font-size:11px}
+.gs-toolbox>.gs-catalog{display:flex;flex-direction:column;overflow:hidden;flex:1;min-height:0}
+.gs-catalog-actions{display:flex;gap:8px;justify-content:flex-end;padding:3px 0 8px;flex-shrink:0}
+.gs-catalog-actions>button{font-size:11px;padding:3px 7px;background:transparent;color:var(--gs-secondary)}
+.gs-catalog-tree{min-height:0;overflow:auto;flex:1;scrollbar-gutter:stable}
+.gs-catalog-box{border-top:1px solid var(--gs-line);padding:5px 0}
+.gs-catalog summary{cursor:pointer;user-select:none;min-height:34px;padding:5px 4px;color:var(--gs-secondary)}
+.gs-catalog summary:hover{background:var(--gs-hover);border-radius:var(--gs-radius)}
+.gs-catalog summary:focus-visible{outline:1px solid var(--gs-accent);outline-offset:-1px}
+.gs-catalog-box>summary>strong{display:inline;font-weight:600;font-size:13px;color:var(--gs-text)}
+.gs-catalog summary>small{display:inline;float:right;min-width:20px;text-align:center;font-size:10px;background:var(--gs-surface);border-radius:10px;padding:0 5px;margin-left:6px}
+.gs-catalog-folder{color:var(--gs-accent);margin-right:7px;font-size:14px}
+.gs-catalog-english{font-size:10px;color:var(--gs-muted);margin:-3px 0 5px 26px}
+.gs-catalog-set{margin-left:17px;border-left:1px solid var(--gs-line);padding-left:8px}
+.gs-catalog-set>summary{font-size:12px}
+.gs-catalog .gs-catalog-tool{display:flex;gap:9px;align-items:flex-start;width:100%;padding:9px 7px;border:0;text-align:left;background:transparent;border-radius:var(--gs-radius)}
+.gs-catalog-tool-icon{font-size:20px;line-height:20px;color:var(--gs-accent);flex:0 0 18px}
+.gs-catalog-tool>span:last-child{min-width:0;flex:1}
+.gs-catalog .gs-catalog-tool strong{display:block;font-size:12px;font-weight:500;color:var(--gs-text)}
+.gs-catalog .gs-catalog-tool small{display:block;line-height:1.6;margin-top:3px;font-size:11px;color:var(--gs-muted);white-space:normal}
+.gs-catalog-tool em{display:block;font-style:normal;font-size:10px;color:var(--gs-success);margin-top:3px}
+.gs-catalog-compact .gs-catalog-box>summary>strong{font-size:12px}
+.gs-catalog-compact .gs-catalog-set{margin-left:5px;padding-left:5px}
+.gs-catalog-compact .gs-catalog-tool{padding:6px 3px;gap:4px}
+.gs-catalog-compact .gs-catalog-tool-icon{flex-basis:12px;font-size:16px}
+.gs-catalog-compact .gs-catalog-actions{justify-content:flex-start;gap:3px}
+.gs-tool-path{margin:0;padding:8px 14px 0;font-size:11px;color:var(--gs-accent);flex-shrink:0}
+/* Shared 2D/3D compass; the planar compass is the third zoom-group button. */
+.gs-workbench .gs-map-north{position:static;top:auto;right:auto;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+.gs-workbench .gs-map-north button{display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;margin:1px;border-top:1px solid var(--gs-line);border-radius:0;color:var(--gs-text);line-height:normal}
+.gs-map-north .ol-compass{display:grid;place-items:center;width:18px;height:18px;color:inherit}
+.gs-map-north svg{display:block}

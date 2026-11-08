@@ -13,7 +13,7 @@ export async function executeWasm(job,wasmBytes){
   const input={type:'FeatureCollection',features:source.map((f,i)=>({type:'Feature',geometry:f.geometry,properties:{__gs_i:i}}))};
   const args=['--input=/work/input.geojson','--output=/work/out.geojson'];
   if(job.tool_id==='vector.explode')args.push('--exclude_holes=true');
-  else if(job.tool_id==='vector.simplify')args.push('--tolerance='+(job.input.tolerance_degrees??0.0001));
+  else if(job.tool_id==='vector.simplify_degrees')args.push('--tolerance='+(job.input.tolerance_degrees??0.0001));
   else if(job.tool_id==='vector.vertices')args.push('--point_location=ALL');
   else args.push('--individual_feature_hulls=false');
   const result=await runTool(contract.native_tools[job.tool_id],{args,input:{'input.geojson':encoder.encode(JSON.stringify(input))}});
@@ -23,7 +23,7 @@ export async function executeWasm(job,wasmBytes){
   const output=JSON.parse(decoder.decode(raw));
   if(output.type!=='FeatureCollection'||!Array.isArray(output.features)||output.features.length>contract.limits.features)throw new Error('WASM 算法返回无效成果');
   let features;
-  if(['vector.simplify','vector.vertices'].includes(job.tool_id)){
+  if(['vector.simplify_degrees','vector.vertices'].includes(job.tool_id)){
     const grouped=new Map();
     for(const feature of output.features){
       const index=feature.properties?.__gs_i;
@@ -33,14 +33,14 @@ export async function executeWasm(job,wasmBytes){
     let restoredBytes=0;
     features=source.flatMap((feature,index)=>{
       const parts=grouped.get(index)||[];
-      const count=job.tool_id==='vector.simplify'?1:(feature.geometry.type==='LineString'?feature.geometry.coordinates:feature.geometry.coordinates.flat()).length;
+      const count=job.tool_id==='vector.simplify_degrees'?1:(feature.geometry.type==='LineString'?feature.geometry.coordinates:feature.geometry.coordinates.flat()).length;
       restoredBytes+=encoder.encode(JSON.stringify(feature.properties??null)).byteLength*count;
       if(restoredBytes>contract.limits.output_bytes)throw new Error('保留属性后的结果超过浏览器 8 MiB 上限');
       if(parts.length!==count)throw new Error('WASM 结果数量不符合来源');
       return parts.map((geometry,vertex_index)=>{
         // GeoLibre 1.5.9 writes simplified multipart lines as a line-only collection.
-        if(job.tool_id==='vector.simplify'&&feature.geometry.type==='MultiLineString'&&geometry.type==='GeometryCollection'&&geometry.geometries?.every(part=>part.type==='LineString'))geometry={type:'MultiLineString',coordinates:geometry.geometries.map(part=>part.coordinates)};
-        if(!(job.tool_id==='vector.simplify'?['LineString','MultiLineString']:['Point']).includes(geometry.type))throw new Error('WASM 结果几何类型不符合契约');
+        if(job.tool_id==='vector.simplify_degrees'&&feature.geometry.type==='MultiLineString'&&geometry.type==='GeometryCollection'&&geometry.geometries?.every(part=>part.type==='LineString'))geometry={type:'MultiLineString',coordinates:geometry.geometries.map(part=>part.coordinates)};
+        if(!(job.tool_id==='vector.simplify_degrees'?['LineString','MultiLineString']:['Point']).includes(geometry.type))throw new Error('WASM 结果几何类型不符合契约');
         const copy=structuredClone(feature);delete copy.bbox;return {...copy,geometry,provenance:{source_index:index,source_id:feature.id??null,...(job.tool_id==='vector.vertices'?{vertex_index,vertex_count:parts.length}:{})}};
       });
     });

@@ -119,7 +119,7 @@ def publish(repo, project_id, payload, *, lease=None):
             required = 'number' if data.operator in ('gt', 'gte', 'lt', 'lte') else 'string' if data.operator == 'contains' else None
             if required and not any(value_type(value) == required for value in values):
                 raise ToolError('query operator is incompatible with the source field')
-        if request.tool_id in ('vector.centroid', 'vector.convex_hull', 'vector.envelope', 'vector.explode', 'vector.dissolve', 'vector.difference', 'vector.simplify', 'vector.vertices'):
+        if request.tool_id in ('vector.centroid', 'vector.convex_hull', 'vector.envelope', 'vector.explode', 'vector.dissolve', 'vector.difference', 'vector.simplify_degrees', 'vector.vertices'):
             from .registry import SourceState
             try:
                 registration.preflight(data, {slot: SourceState(descriptors[slot], body) for slot, body in bodies.items()})
@@ -139,7 +139,7 @@ def publish(repo, project_id, payload, *, lease=None):
                 validate_source(artifact, request.tool_id in ('vector.dissolve', 'vector.difference', 'vector.convex_hull', 'vector.envelope'))
             except ValueError as error:
                 raise ToolError(str(error)) from error
-            allowed = {'LineString','MultiLineString'} if request.tool_id=='vector.simplify' else {'Point'} if request.tool_id in ('vector.centroid','vector.vertices') else {'Polygon'} if request.tool_id in ('vector.convex_hull', 'vector.envelope') else {'Point', 'LineString', 'Polygon'} if request.tool_id == 'vector.explode' else {'Polygon', 'MultiPolygon'}
+            allowed = {'LineString','MultiLineString'} if request.tool_id=='vector.simplify_degrees' else {'Point'} if request.tool_id in ('vector.centroid','vector.vertices') else {'Polygon'} if request.tool_id in ('vector.convex_hull', 'vector.envelope') else {'Point', 'LineString', 'Polygon'} if request.tool_id == 'vector.explode' else {'Polygon', 'MultiPolygon'}
             if any(f['geometry']['type'] not in allowed for f in artifact['features']):
                 raise ToolError('browser output geometry violates the tool contract')
             count, source_features = len(artifact['features']), bodies['source']['features']

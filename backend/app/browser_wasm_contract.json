@@ -9,7 +9,7 @@
     "vector.convex_hull": "1.0.0",
     "vector.envelope": "1.0.0",
     "vector.explode": "1.0.0",
-    "vector.simplify": "1.0.0",
+    "vector.simplify_degrees": "1.0.0",
     "vector.vertices": "1.0.0"
   },
   "slots": {
@@ -22,7 +22,7 @@
     "vector.explode": [
       "source"
     ],
-    "vector.simplify": [
+    "vector.simplify_degrees": [
       "source"
     ],
     "vector.vertices": [
@@ -33,7 +33,7 @@
     "vector.convex_hull": "minimum_convex_hull",
     "vector.envelope": "minimum_bounding_envelope",
     "vector.explode": "multipart_to_singlepart",
-    "vector.simplify": "simplify_features",
+    "vector.simplify_degrees": "simplify_features",
     "vector.vertices": "feature_vertices_to_points"
   },
   "asset": {

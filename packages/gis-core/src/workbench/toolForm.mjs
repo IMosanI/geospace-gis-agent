@@ -8,6 +8,7 @@ export function formKind(key, node, toolId) {
   if (node.type === 'object' && node.properties?.kind && node.properties?.id) return 'reference';
   if (key === 'bbox' && node.type === 'array' && node.minItems === 4 && node.maxItems === 4 && node.prefixItems?.every(item => item.type === 'number')) return 'bbox';
   if (key === 'quality_values' && node.type === 'array' && node.items?.type === 'integer') return 'integers';
+  if (node.type === 'array' && ['number','integer'].includes(node.items?.type)) return 'numbers';
   if (toolId === 'vector.query' && key === 'value') return 'query-value';
   return ['string', 'number', 'integer', 'boolean'].includes(node.type) ? node.type : 'unsupported';
 }
@@ -71,6 +72,7 @@ export function validateForm(schema, values, toolId, queryFields = [], available
       if (!(-180 <= west && west < east && east <= 180 && -latitude <= south && south < north && north <= latitude)) return 'bbox：经纬度须在允许范围内，且西 < 东、南 < 北';
     }
     if (kind === 'integers' && (!Array.isArray(value) || value.length > (node.maxItems ?? 32) || value.some(item => !Number.isSafeInteger(item) || item < 0 || item > 255))) return key + '：请输入有效整数列表';
+    if (kind === 'numbers' && (!Array.isArray(value) || value.length < (node.minItems??0) || value.length > (node.maxItems??1000) || value.some(item=>typeof item!=='number'||!Number.isFinite(item)||node.items?.type==='integer'&&!Number.isSafeInteger(item)))) return key+'：请输入符合项数要求的有限数值列表';
   }
   if (['vector.buffer', 'vector.query'].includes(toolId) && !values.source && !values.dataset_id) return 'source：请选择输入图层';
   if (toolId === 'vector.query') {
@@ -85,6 +87,9 @@ export function validateForm(schema, values, toolId, queryFields = [], available
       if (['gt', 'gte', 'lt', 'lte'].includes(values.operator) && (typeof values.value !== 'number' || !['number', 'mixed'].includes(field.type))) return 'value：大小比较需要数值字段和数值';
     } else if (Object.hasOwn(values, 'operator') || Object.hasOwn(values, 'value')) return 'field：请先选择字段';
   }
+  if(toolId==='vector.multiple_ring_buffer'&&values.distances?.some((value,index)=>value<=0||value>100000||index>0&&value<=values.distances[index-1]))return 'distances：半径必须严格递增，范围为 0–100000 米';
+  if(toolId==='raster.reclassify'&&values.breaks&&values.new_values&&(values.breaks.some((value,index)=>index>0&&value<=values.breaks[index-1])||values.new_values.length!==values.breaks.length-1))return 'breaks：分界值必须严格递增，新值数量必须少一项';
+  if(toolId==='raster.focal'&&values.window_size%2===0)return 'window_size：窗口边长必须是奇数';
   return '';
 }
 

@@ -35,7 +35,7 @@ def calculate(operation, data, body):
             if operation == 'vertices':
                 output['provenance'].update(vertex_index=vertex_index,vertex_count=len(parts))
             features.append(output)
-    metadata = {'operation':operation,'source_count':len(body['features']),'matched_count':len(features),
+    metadata = {'operation':'simplify_degrees' if operation=='simplify' else operation,'source_count':len(body['features']),'matched_count':len(features),
                 'output_crs':'EPSG:4326','calculation_crs':'EPSG:4326'}
     if operation == 'simplify':
         metadata['tolerance_degrees'] = data.tolerance_degrees
@@ -57,7 +57,7 @@ def preflight(operation, data, sources):
 
 
 def definitions():
-    return [Registration(GeoToolSpec(id='vector.'+operation,name=name,description=description,
+    return [Registration(GeoToolSpec(id='vector.'+('simplify_degrees' if operation=='simplify' else operation),name=name,description=description,
                 input_schema=model.model_json_schema(),version='1.0.0',output_kind='FeatureCollection',output_media_type='application/geo+json'),
                 model,partial(execute,operation),('source',),partial(preflight,operation),
                 lambda primary,secondary: primary is not None and set(primary.geometry_types)<=LINES)

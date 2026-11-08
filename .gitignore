@@ -24,3 +24,6 @@ data/private/
 /integrations/qgis/geospace/geospace_desktop/
 /integrations/arcgis-pro/geospace_desktop/
 /integrations/arcgis-pro/*.pyt.xml
+
+# Local deployment tooling
+.deploy-tools/

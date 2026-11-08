@@ -12,11 +12,11 @@ const polygonTypes=new Set(['Polygon','MultiPolygon']);
 const bytes=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength;
 export function prepareOperations(job) {
   const {tool_id,tool_version,input,collections}=job, contract=contractFor({id:tool_id,version:tool_version});
-  if(!contract || !['vector.centroid','vector.convex_hull','vector.envelope','vector.explode','vector.dissolve','vector.difference','vector.simplify','vector.vertices'].includes(tool_id)) throw new Error('浏览器引擎不支持此工具版本');
+  if(!contract || !['vector.centroid','vector.convex_hull','vector.envelope','vector.explode','vector.dissolve','vector.difference','vector.simplify_degrees','vector.vertices'].includes(tool_id)) throw new Error('浏览器引擎不支持此工具版本');
   const slots=sourceSlots({id:tool_id});
-  if(!input||Object.keys(input).some(key=>!slots.includes(key)&&!(tool_id==='vector.simplify'&&key==='tolerance_degrees'))||!collections||Object.keys(collections).length!==slots.length)throw new Error('缺少或多余的输入图层');
+  if(!input||Object.keys(input).some(key=>!slots.includes(key)&&!(tool_id==='vector.simplify_degrees'&&key==='tolerance_degrees'))||!collections||Object.keys(collections).length!==slots.length)throw new Error('缺少或多余的输入图层');
   if(bytes(collections)>contract.limits.input_bytes)throw new Error('输入超过浏览器 8 MiB 上限');
-  if(tool_id==='vector.simplify'&&(typeof (input.tolerance_degrees??0.0001)!=='number'||!Number.isFinite(input.tolerance_degrees??0.0001)||(input.tolerance_degrees??0.0001)<=0||(input.tolerance_degrees??0.0001)>1))throw new Error('简化容差须为 0～1 度之间的正数');
+  if(tool_id==='vector.simplify_degrees'&&(typeof (input.tolerance_degrees??0.0001)!=='number'||!Number.isFinite(input.tolerance_degrees??0.0001)||(input.tolerance_degrees??0.0001)<=0||(input.tolerance_degrees??0.0001)>1))throw new Error('简化容差须为 0～1 度之间的正数');
   const budget={vertices:0};
   for(const slot of slots){
     const ref=input[slot];
@@ -24,7 +24,7 @@ export function prepareOperations(job) {
     validateCollection(collections[slot],budget);
     for(const f of collections[slot].features){
       coordinates(f.geometry.coordinates,p=>{if(p.length!==2)throw new Error('此工具仅支持二维坐标，请先处理高程');});
-      if(['vector.simplify','vector.vertices'].includes(tool_id)&&!['LineString','MultiLineString'].includes(f.geometry.type))throw new Error('请选择二维线图层');
+      if(['vector.simplify_degrees','vector.vertices'].includes(tool_id)&&!['LineString','MultiLineString'].includes(f.geometry.type))throw new Error('请选择二维线图层');
       if(['vector.dissolve','vector.difference'].includes(tool_id)&&!polygonTypes.has(f.geometry.type))throw new Error('融合与差集只支持面或多部件面图层');
     }
   }
@@ -42,7 +42,7 @@ export function prepareOperations(job) {
   return contract;
 }
 export function finishOperations(job,features){
-  const result={type:'FeatureCollection',features,metadata:{...(job.tool_id==='vector.simplify'?{tolerance_degrees:job.input.tolerance_degrees??0.0001}:{}),operation:job.tool_id.slice(7),source_count:job.collections.source.features.length,matched_count:features.length,output_crs:'EPSG:4326',calculation_crs:'EPSG:4326',...(job.tool_id==='vector.difference'?{mask_count:job.collections.mask.features.length,mask_dissolved:true}:{})}};
+  const result={type:'FeatureCollection',features,metadata:{...(job.tool_id==='vector.simplify_degrees'?{tolerance_degrees:job.input.tolerance_degrees??0.0001}:{}),operation:job.tool_id.slice(7),source_count:job.collections.source.features.length,matched_count:features.length,output_crs:'EPSG:4326',calculation_crs:'EPSG:4326',...(job.tool_id==='vector.difference'?{mask_count:job.collections.mask.features.length,mask_dissolved:true}:{})}};
   validateCollection(result);
   if(bytes(result)>contractFor({id:job.tool_id,version:job.tool_version}).limits.output_bytes)throw new Error('结果超过浏览器 8 MiB 上限');
   return result;

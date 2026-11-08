@@ -4,7 +4,7 @@ from ..schemas import ToolLocalization
 
 # Input/output semantics stay in each provider; these are names and retrieval hints.
 LOCALIZATIONS = {
-    'vector.simplify': {'name':'线要素简化','description':'按经纬度容差简化二维线，保留属性和标识。容差单位为度。','aliases':['简化','simplify','Douglas Peucker']},
+    'vector.simplify_degrees': {'name':'按度简化线要素','description':'按经纬度容差简化二维线，保留属性和标识。容差单位为度。','aliases':['简化','simplify','Douglas Peucker']},
     'vector.vertices': {'name':'提取线顶点','description':'将二维线的所有顶点转为点，保留属性和来源。','aliases':['顶点','vertices','提取节点']},
     'earthengine.ndvi': {'name':'GEE云端NDVI','description':'对工程所属Sentinel-2场景按质量掩膜和原10米网格计算NDVI并生成真实栅格。','aliases':['gee','earth engine','云端','遥感','哨兵','sentinel','ndvi','植被']},
     'vector.centroid': {'name': '要素质心', 'description': '逐要素计算二维平面质心，保留属性与标识。', 'aliases': ['质心', '中心点', 'centroid']},

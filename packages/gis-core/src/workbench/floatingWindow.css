@@ -3,3 +3,7 @@
 .gs-floating-header { cursor:move; touch-action:none; user-select:none; flex-shrink:0; }
 .gs-floating-header:focus-visible { outline:2px solid var(--gs-accent, #60a5fa); outline-offset:-2px; }
 .gs-floating-header button,.gs-floating-header input,.gs-floating-header select { cursor:auto; }
+
+.gs-window-layer{position:absolute;inset:0;z-index:100;pointer-events:none;overflow:visible}
+.gs-window-layer>*{pointer-events:auto}
+.gs-window-layer>.gs-toolbox{left:24px;top:100px}

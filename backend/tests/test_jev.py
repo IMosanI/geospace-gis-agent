@@ -100,7 +100,16 @@ def test_route_with_source_offers_real_tools_and_only_compact_metadata(monkeypat
     monkeypatch.setattr(main, "choose_tool", choose)
     response = client.post("/v1/decisions/tool", json={"goal": "Find matching facilities", "dataset_id": descriptor["id"]})
     assert response.status_code == 200 and response.json()["choice"] == choice
-    assert {t["id"] for t in captured["candidates"]} == {"vector.buffer", "data.describe", "vector.query", "map.compose", "vector.centroid", "vector.convex_hull", "vector.envelope", "vector.explode"}
+    assert {t["id"] for t in captured["candidates"]} == {
+        "vector.buffer", "data.describe", "vector.query", "map.compose",
+        "vector.centroid", "vector.convex_hull", "vector.envelope", "vector.explode",
+        "vector.overlay_intersection", "vector.union", "vector.identity", "vector.symmetric_difference",
+        "vector.spatial_join", "vector.attribute_join", "vector.select_location", "vector.near",
+        "vector.merge", "vector.simplify", "vector.smooth", "vector.extract_vertices",
+        "vector.points_along", "vector.create_grid", "vector.voronoi", "vector.delaunay",
+        "vector.dissolve_field", "vector.multiple_ring_buffer", "vector.summary", "vector.frequency",
+        "vector.summarize_within", "vector.boundary", "vector.representative_point",
+    }
     assert captured["dataset"]["id"] == descriptor["id"]
     assert captured["dataset"]["feature_count"] == 1
     assert captured["dataset"]["fields"] == descriptor["fields"]

@@ -1,0 +1,15 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {api,download} from './api';
+import {useFloatingWindow} from './useFloatingWindow';
+const names:Record<string,string>={group:'分组值',feature_count:'要素数',count:'有效值数',sum:'总和',mean:'均值',min:'最小值',max:'最大值',std:'总体标准差'};
+export function AnalysisReportDialog({artifactId,onClose}:{artifactId:string;onClose:()=>void}){
+  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element);
+  const [artifact,setArtifact]=useState<any>(null),[error,setError]=useState('');
+  useEffect(()=>{const abort=new AbortController();api('GET','/v1/artifacts/'+artifactId,undefined,abort.signal).then(setArtifact).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[artifactId]);
+  const value=(item:any)=>item===null?'—':typeof item==='object'?JSON.stringify(item):String(item??'');
+  return <section ref={element} className="gs-tool gs-analysis-report" role="dialog" aria-label="统计分析报告" style={{left:80,top:90,width:680,height:520}}>
+    <header {...header}><span>统计分析报告</span><button onClick={onClose} aria-label="关闭统计报告">×</button></header>
+    {error?<p className="gs-error" role="alert">{error}</p>:!artifact?<p>正在读取报告…</p>:<div className="gs-tool-fields"><p>{artifact.rows?.length??0} 行结果 · {artifact.metadata?.operation==='frequency'?'空值单独计为一组。':'忽略统计字段中的空值，总体标准差采用除以 N 的定义。'}</p><div className="gs-db-result"><table><thead><tr>{artifact.columns?.map((column:string)=><th key={column}>{names[column]||column}</th>)}</tr></thead><tbody>{artifact.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{artifact.columns.map((column:string)=><td key={column}>{value(row[column])}</td>)}</tr>)}</tbody></table></div>{artifact.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</div>}
+    <footer><span>报告保存在当前工程的任务记录中</span><button disabled={!artifact} onClick={()=>download('/v1/artifacts/'+artifactId,'统计报告.json').catch(e=>setError(e.message))}>下载报告</button></footer>
+  </section>;
+}

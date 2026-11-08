@@ -17,16 +17,17 @@ def test_service_model_contract_and_browser_publication_agree(isolated_store,ope
     model=SimplifyInput if operation=='simplify' else UnaryInput
     data=model(source={'kind':'dataset','id':'source'},**({'tolerance_degrees':.1} if operation=='simplify' else {}))
     result=calculate(operation,data,BODY)
+    assert result['metadata']['operation']==('simplify_degrees' if operation=='simplify' else operation)
     assert len(result['features'])==count
     assert all(feature['properties']==BODY['features'][0]['properties'] for feature in result['features'])
     repo=WorkspaceStore(isolated_store);project=repo.create_project(ProjectCreate(name='Web tools'))
     descriptor=describe_collection('Road',BODY);isolated_store.save_dataset(descriptor,BODY)
     project=repo.add_layer(project.id,LayerCreate(name='Road',resource=ResourceRef(kind='dataset',id=descriptor.id,version=descriptor.version)))
     data.source.id=descriptor.id
-    registration=get_registration('vector.'+operation)
+    registration=get_registration('vector.'+('simplify_degrees' if operation=='simplify' else operation))
     output=registration.preflight(data,{'source':SourceState(descriptor,BODY)})
     assert output.fields_known and output.descriptor.fields==descriptor.fields
-    payload=BrowserResult.model_validate({'request':{'request_key':operation,'tool_id':'vector.'+operation,'implementation_id':'browser-geolibre','input':data.model_dump()},'tool_version':'1.0.0','engine_version':'1.0.0','sources':{'source':{'layer_id':project.layers[0].id,'resource':project.layers[0].resource.model_dump()}},'geojson':result})
+    payload=BrowserResult.model_validate({'request':{'request_key':operation,'tool_id':'vector.'+('simplify_degrees' if operation=='simplify' else operation),'implementation_id':'browser-geolibre','input':data.model_dump()},'tool_version':'1.0.0','engine_version':'1.0.0','sources':{'source':{'layer_id':project.layers[0].id,'resource':project.layers[0].resource.model_dump()}},'geojson':result})
     task=publish(repo,project.id,payload)
     assert task.status=='succeeded' and task.output_layer_id
     assert publish(repo,project.id,payload).id==task.id
@@ -36,7 +37,7 @@ def test_service_model_contract_and_browser_publication_agree(isolated_store,ope
     with pytest.raises(ToolError,match='count'):publish(repo,project.id,bad)
     with TestClient(app) as client:
         tools=client.get('/v1/model-tools').json()['tools']
-        assert any(tool['id']=='vector.'+operation for tool in tools)
+        assert any(tool['id']=='vector.'+('simplify_degrees' if operation=='simplify' else operation) for tool in tools)
 
 
 def test_simplify_rejects_invalid_tolerance_and_unsupported_dimension():
@@ -59,7 +60,7 @@ def test_model_executes_simplify_then_vertices_and_publishes_only_final_output(i
     project=repo.add_layer(project.id,LayerCreate(name='Road',resource=ResourceRef(kind='dataset',id=descriptor.id,version=descriptor.version)))
     graph=ModelGraph.model_validate({'name':'Line processing','nodes':[
         {'id':'input','kind':'input','layer_id':project.layers[0].id},
-        {'id':'simplify','kind':'tool','tool_id':'vector.simplify','parameters':{'tolerance_degrees':.1}},
+        {'id':'simplify','kind':'tool','tool_id':'vector.simplify_degrees','parameters':{'tolerance_degrees':.1}},
         {'id':'vertices','kind':'tool','tool_id':'vector.vertices'}, {'id':'out','kind':'output'}],
         'edges':[{'id':'e1','source':'input','target':'simplify','target_port':'source'},
                  {'id':'e2','source':'simplify','target':'vertices','target_port':'source'},
