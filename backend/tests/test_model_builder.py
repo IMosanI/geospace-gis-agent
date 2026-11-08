@@ -46,7 +46,7 @@ def drain(repo,models,run,limit=30):
         claimed=repo.claim_task()
         if claimed:
             task,token=claimed
-            dispatch(task.request.tool_id,task.request.input,TaskOutputStore(repo,task.project_id,task.id,token),task.request.context,persist_failure=True)
+            dispatch(task.request.tool_id,task.request.input,TaskOutputStore(repo,task.project_id,task.id,token),task.request.context,persist_failure=True,implementation_id=task.request.implementation_id)
         current=models.get_run(run.project_id,run.id)
         if current.status not in ('queued','running','cancelling'):return current
     raise AssertionError('run did not finish')
@@ -147,7 +147,7 @@ def test_http_catalog_bounds_saved_draft_and_validation(setup,monkeypatch):
     monkeypatch.setattr(workspace_api,'runner_for',lambda store:SimpleNamespace(repository=repo))
     with TestClient(app) as client:
         catalog=client.get('/v1/model-tools').json()
-        assert len(catalog['tools'])==30 and 'vector.buffer' in [t['id'] for t in catalog['tools']]
+        assert len(catalog['tools'])==32 and 'vector.buffer' in [t['id'] for t in catalog['tools']]
         root='/v1/projects/'+p.id
         assert client.post(root+'/models/validate',json=graph.model_dump(mode='json')).json()['valid']
         response=client.post(root+'/models',json={'graph':graph.model_dump(mode='json')})
@@ -237,3 +237,69 @@ def test_fixed_resource_snapshot_keys_cannot_shadow_input_node_ids(setup):
     result=drain(repo,models,run)
     assert result.status=='succeeded'
     assert repo.get_project(p.id).layers[-1].resource.id==desc.id
+
+
+def test_qgis_model_uses_selected_engine_for_layers_and_intermediate_artifacts(setup, monkeypatch):
+    from pathlib import Path
+    from app.providers import qgis
+    from app.registry import get_registration
+    repo, models, p, graph = setup
+    monkeypatch.setattr(qgis, 'executable', lambda: Path('/synthetic/qgis_process'))
+    calls = []
+    builtin = get_registration('vector.buffer').handler
+
+    def controlled_qgis(data, store):
+        calls.append(data.source.kind)
+        return builtin(data, store)
+
+    monkeypatch.setattr(qgis, 'metric_buffer', controlled_qgis)
+    graph.nodes[1].implementation_id = 'qgis'
+    graph.nodes[2].tool_id = 'vector.buffer'
+    graph.nodes[2].implementation_id = 'qgis'
+    graph.nodes[2].parameters = {'distance': 10, 'unit': 'm'}
+    _, run, _ = start(setup)
+    # Compilation selects/validates, but must not execute the handler.
+    assert calls == []
+    result = drain(repo, models, run)
+    assert result.status == 'succeeded', result.error
+    assert calls == ['dataset', 'artifact']
+    for task in repo.list_tasks(p.id):
+        assert task.request.implementation_id == 'qgis'
+        assert repo.store.get_run(task.run_id).implementation_id == 'qgis'
+        assert repo.store.get_artifact(task.artifact_id)[0]['metadata']['implementation_id'] == 'qgis'
+    assert len(repo.get_project(p.id).layers) == 2
+
+
+@pytest.mark.parametrize('implementation,tool_id,configured,coordinate,disabled', [
+    ('qgis', 'vector.buffer', False, False, False),
+    ('qgis', 'vector.buffer', True, True, False),
+    ('qgis', 'vector.query', True, False, False),
+    ('arcpy', 'vector.query', True, False, False),
+    ('unknown', 'vector.buffer', True, False, False),
+    ('qgis', 'vector.buffer', True, False, True),
+])
+def test_model_and_task_reject_same_invalid_engine_selection(setup, monkeypatch, implementation, tool_id, configured, coordinate, disabled):
+    from pathlib import Path
+    from app.providers import qgis
+    from app.extensions import synchronize
+    from app.workspace_models import TaskCreate
+    repo, models, p, graph = setup
+    monkeypatch.setattr(qgis, 'executable', lambda: Path('/synthetic/qgis_process') if configured else None)
+    if disabled:
+        synchronize(repo.store, ['qgis.processing'])
+    node = graph.nodes[1]
+    node.tool_id, node.implementation_id = tool_id, implementation
+    node.parameters = {'distance': 100, 'unit': 'm'} if tool_id == 'vector.buffer' else {}
+    if coordinate:
+        graph.edges = graph.edges[1:]
+        node.parameters['coordinate'] = [114.17, 22.32]
+    raw = dict(node.parameters)
+    if not coordinate:
+        raw['source'] = {'kind': p.layers[0].resource.kind, 'id': p.layers[0].resource.id}
+    request = TaskCreate(request_key='invalid-engine', tool_id=tool_id, input=raw, implementation_id=implementation)
+    with pytest.raises(ToolError) as task_error:
+        repo.create_task(p.id, request)
+    with pytest.raises(ToolError) as model_error:
+        compile_model(repo, p.id, graph)
+    assert str(model_error.value) == str(task_error.value)
+    assert repo.list_tasks(p.id) == [] and models.list_runs(p.id) == []

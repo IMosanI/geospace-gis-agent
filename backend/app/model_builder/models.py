@@ -76,6 +76,7 @@ class ModelStep(StrictModel):
     status: str = 'pending'
     task_id: str | None = None
     error: str | None = None
+    waiting_reason: Literal['dependencies', 'capacity', 'browser', 'service'] | None = None
 
 class ModelRun(StrictModel):
     id: str

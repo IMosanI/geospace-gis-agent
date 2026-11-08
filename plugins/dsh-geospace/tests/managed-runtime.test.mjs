@@ -3,13 +3,25 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createManagedRuntime,runtimeCompatibilityProblem} from '../src/managed-runtime.mjs';
+import {createManagedRuntime,runtimeCompatibilityProblem,resolveRuntimeRoot} from '@geospace/gis-core/server';
 import {serviceSelection} from '../src/host.mjs';
 
 test('auto preserves existing service addresses and bundled selection is explicit',()=>{
  assert.equal(serviceSelection({backendUrl:'http://127.0.0.1:18768'},{}),'http://127.0.0.1:18768');
  assert.equal(serviceSelection({serviceMode:'bundled',backendUrl:'http://127.0.0.1:18768'},{}),undefined);
  assert.equal(serviceSelection({serviceMode:'bundled'},{GEOSPACE_BACKEND_URL:'http://127.0.0.1:18769'}),'http://127.0.0.1:18769');
+});
+
+test('separate runtimes resolve explicit, environment, shared and legacy locations in order',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'gis-shared-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const shared=join(root,'.geospace','runtimes',process.platform+'-'+process.arch),legacy=join(root,'legacy');
+ await mkdir(shared,{recursive:true});await writeFile(join(shared,'manifest.json'),'{}');
+ await mkdir(legacy);await writeFile(join(legacy,'manifest.json'),'{}');
+ const options={home:root,env:{},legacyRoot:legacy};
+ assert.equal(await resolveRuntimeRoot('/explicit',options),'/explicit');
+ assert.equal(await resolveRuntimeRoot(undefined,{...options,env:{GEOSPACE_RUNTIME_ROOT:'/environment'}}),'/environment');
+ assert.equal(await resolveRuntimeRoot(undefined,options),shared);
+ await rm(join(shared,'manifest.json'));assert.equal(await resolveRuntimeRoot(undefined,options),legacy);
 });
 
 const fixture=`import argparse,json,os,sys,threading
@@ -42,7 +54,7 @@ test('managed runtime starts once, stops its owned child, and can restart on the
 test('missing platform runtime reports actionable failure without using system Python',async t=>{
  const root=await mkdtemp(join(tmpdir(),'gis-missing-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const runtime=await createManagedRuntime({runtimeRoot:root,dataDirectory:join(root,'data')});
- assert.equal(runtime.info().state,'failed');await assert.rejects(runtime.start(),/对应平台完整包/);await runtime.stop();
+ assert.equal(runtime.info().state,'failed');await assert.rejects(runtime.start(),/对应平台 GIS 运行包/);await runtime.stop();
 });
 
 test('native dependency minimums reject musl, old glibc and old macOS before launch',()=>{

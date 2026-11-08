@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createProjectReferenceSource,createReferenceFeedback,openProjectReferences,restoreGisDraftReferences} from '../src/projectReferences.mjs';
-import {referenceRoute} from '../src/reference-route.mjs';
-import {validateCall} from '../src/gateway.mjs';
+import {referenceRoute} from '@geospace/gis-core/agent';
+import {validateCall} from '@geospace/gis-core/server';
 import {compileComponent,domHarness,React} from './helpers/react-dom.mjs';
 const productionVersion='sha256:'+('a'.repeat(64));
 const ref={project_id:'p',type:'layer',id:'l',version:productionVersion,name:'河流',kind:'vector',resource:{kind:'dataset',id:'d',version:productionVersion},metadata:{crs:'EPSG:4326',feature_count:2}};

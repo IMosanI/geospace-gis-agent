@@ -1,6 +1,6 @@
 {
   "name": "@geospace/dsh-gis",
-  "version": "0.1.37",
+  "version": "0.1.38",
   "description": "Modular GIS workbench and typed tool gateway for DeepSeek Harness",
   "type": "module",
   "license": "MIT",
@@ -31,7 +31,11 @@
     "./arcpy/locale/*": "./dist/components/arcpy/locale/*"
   },
   "files": [
-    "dist",
+    "dist/*.js",
+    "dist/components",
+    "dist/locale",
+    "dist/engines",
+    "dist/skills",
     "cordis.patch.yml",
     "README.md",
     "THIRD_PARTY_NOTICES.md"
@@ -70,20 +74,13 @@
     "@deepseek-ai/dsh-tools": "0.2.0-rc.2 || 0.2.1-rc.2 || 0.2.1-rc.3",
     "@deepseek-ai/schemastery": "~3.18.4"
   },
-  "dependencies": {
-    "geolibre-wasm": "1.5.9",
-    "geotiff": "3.0.5",
-    "jsts": "2.12.1",
-    "maplibre-gl": "6.11.2",
-    "ol": "10.11.0",
-    "proj4": "2.20.9"
-  },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-slots": "0.2.1-rc.3",
     "@types/react": "^18.3.0",
     "esbuild": "^0.27.0",
     "jsdom": "26.1.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "@geospace/gis-core": "file:../../packages/gis-core"
   }
 }

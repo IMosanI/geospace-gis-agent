@@ -63,7 +63,7 @@ def generate():
 
 
 if __name__ == "__main__":
-    target = Path(__file__).resolve().parents[2] / "plugins/dsh-geospace/tests/fixtures/browser-operations-golden.json"
+    target = Path(__file__).resolve().parents[2] / "packages/gis-core/tests/fixtures/browser-operations-golden.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(generate(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Generated {len(generate()['cases'])} cases: {target}")

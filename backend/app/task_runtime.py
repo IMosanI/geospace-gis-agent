@@ -10,6 +10,8 @@ import time
 from pathlib import Path
 
 from .workspace_store import WorkspaceStore
+from .worker_process import spawn_worker
+from .task_diagnostics import TaskLog
 
 
 class TaskRunner:
@@ -55,8 +57,9 @@ class TaskRunner:
         try:
             while not self._stop.is_set():
                 try:
-                    for task_id, (task, token, process, started) in list(active.items()):
+                    for task_id, (task, token, process, started, log) in list(active.items()):
                         if process.poll() is not None:
+                            log.finish("worker_exited", exit_code=process.poll())
                             self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exited without committing a result")
                             if task.request.tool_id=='python.run':
                                 from .python_gis import cleanup
@@ -64,6 +67,7 @@ class TaskRunner:
                             del active[task_id]
                         elif not self.repository.heartbeat(task_id, token):
                             self._terminate(process)
+                            log.finish("cancelled")
                             self.repository.settle(task.project_id, task_id, token, "cancelled")
                             if task.request.tool_id=='python.run':
                                 from .python_gis import cleanup
@@ -71,6 +75,7 @@ class TaskRunner:
                             del active[task_id]
                         elif time.monotonic() - started > (min(self.timeout,task.request.input.get('timeout',30)) if task.request.tool_id=='python.run' else self.timeout):
                             self._terminate(process)
+                            log.finish("timeout")
                             self.repository.settle(task.project_id, task_id, token, "failed", "GIS worker exceeded execution timeout")
                             if task.request.tool_id=='python.run':
                                 from .python_gis import cleanup
@@ -87,6 +92,7 @@ class TaskRunner:
                         env = os.environ.copy()
                         backend = str(Path(__file__).resolve().parents[1])
                         env["PYTHONPATH"] = backend + os.pathsep + env.get("PYTHONPATH", "")
+                        log=TaskLog(self.repository.store,task)
                         try:
                             from .registry import get_registration
                             registration=get_registration(task.request.tool_id)
@@ -96,22 +102,24 @@ class TaskRunner:
                                     self._broker=DatabaseBroker(self.repository)
                                 env["GEOSPACE_TASK_BROKER"]=self._broker.origin
                             else:env.pop("GEOSPACE_TASK_BROKER",None)
-                            process = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
-                                cwd=backend, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                start_new_session=os.name == "posix", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-                        except OSError:
+                            process = spawn_worker([sys.executable, "-X", "utf8", "-m", "app.task_worker", str(self.repository.store.path.resolve()), task.project_id, task.id, token],
+                                cwd=backend, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                            log.start(process.stdout)
+                        except OSError as error:
+                            log.finish("start_failed", error_type=type(error).__name__)
                             self.repository.settle(task.project_id, task.id, token, "failed", "GIS worker could not start")
                             continue
-                        active[task.id] = (task, token, process, time.monotonic())
+                        active[task.id] = (task, token, process, time.monotonic(), log)
                 except sqlite3.OperationalError:
                     # A temporary writer lock must not strand durable jobs.
                     # Lease expiry fences any worker whose heartbeat was delayed.
                     self._stop.wait(0.25)
                 self._stop.wait(0.15)
         finally:
-            for task, token, process, _ in active.values():
+            for task, token, process, _, log in active.values():
                 try:
                     self._terminate(process)
+                    log.finish("service_stopped")
                 finally:
                     try:
                         # Requeue validated computations, never publication side effects.

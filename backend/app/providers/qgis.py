@@ -19,20 +19,9 @@ _cache = {}
 _lock = threading.Lock()
 
 
-def executable():
-    configured = os.environ.get("GEOSPACE_QGIS_EXECUTABLE")
-    if configured:
-        path = Path(configured)
-        if not path.is_file():
-            return None
-        return path
-    found = shutil.which("qgis_process")
-    if found:
-        return Path(found)
-    # Local development discovery; never assume every deployment has QGIS.
-    wrapper = Path("/mnt/e/QGIS/bin/qgis_process-qgis.bat")
-    bridge = Path("/mnt/c/Windows/System32/cmd.exe")
-    return wrapper if wrapper.is_file() and bridge.is_file() else None
+def executable(store=None):
+    from .qgis_environment import selected_path
+    return selected_path(store)
 
 
 def is_windows_bridge(path):
@@ -49,8 +38,8 @@ def external_path(path, bridge):
     return result.stdout.strip()
 
 
-def invoke(action, algorithm_id=None, inputs=None, timeout=30):
-    path = executable()
+def invoke(action, algorithm_id=None, inputs=None, timeout=30, _path=None):
+    path = _path or executable()
     if path is None:
         raise ToolError("QGIS Processing is not installed or configured", 503)
     if action not in ("list", "help", "run") or (action == "list" and algorithm_id is not None) or (inputs is not None and action != "run") or (action != "list" and not re.fullmatch(r"[a-z][a-z0-9_]*:[a-z][a-z0-9_]*", algorithm_id or "")):
@@ -63,9 +52,9 @@ def invoke(action, algorithm_id=None, inputs=None, timeout=30):
     bridge = is_windows_bridge(path)
     if bridge:
         winpath = external_path(path, True)
-        if any(c in winpath for c in '&|<>^%!"') or any(c.isspace() for c in winpath):
+        if any(c in winpath for c in '&|<>^%!"') :
             raise ToolError("unsupported QGIS executable path", 503)
-        command = winpath + ' ' + ' '.join(arguments)
+        command = ('\"'+winpath+'\"' if any(c.isspace() for c in winpath) else winpath) + ' ' + ' '.join(arguments)
         argv = ["/mnt/c/Windows/System32/cmd.exe", "/d", "/c", command]
     elif os.name == "nt" and path.suffix.lower() == ".bat":
         argv = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", str(path), *arguments]

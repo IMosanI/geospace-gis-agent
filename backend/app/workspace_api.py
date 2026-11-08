@@ -136,6 +136,12 @@ def events(project_id: str, task_id: str, repo: Repo, after: int = Query(default
     return {"events": call(repo.task_events, project_id, task_id, after)}
 
 
+@router.get('/{project_id}/tasks/{task_id}/diagnostics')
+def diagnostics(project_id: str, task_id: str, repo: Repo):
+    from .task_diagnostics import read_logs
+    return call(read_logs, repo, project_id, task_id)
+
+
 from .schemas import StrictModel
 from pydantic import Field
 

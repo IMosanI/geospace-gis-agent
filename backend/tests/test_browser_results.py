@@ -47,6 +47,7 @@ def test_browser_result_has_atomic_task_run_layer_and_explicit_provenance(setup,
     assert execution['sources'][0]['resource_version'] == project.layers[0].resource.version
     assert repo.store.get_run(task['run_id']).implementation_id == 'browser-jsts'
     assert len(repo.get_project(project.id).layers) == 2
+    assert len({layer.style.color for layer in repo.get_project(project.id).layers}) == 2
     assert counts(repo) == (1, 1, 1, 1)
     assert repo.claim_task() is None
     assert client.get(f'/v1/projects/{project.id}/layers/{task["output_layer_id"]}/content').json()['geojson']['features'][0]['id'] == 'p'

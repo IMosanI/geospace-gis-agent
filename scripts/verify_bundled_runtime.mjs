@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {join,resolve,sep} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {createManagedRuntime} from '../plugins/dsh-geospace/src/managed-runtime.mjs';
+import {createManagedRuntime} from '../packages/gis-core/server.mjs';
 const [runtimeRoot,dataDirectory,evidenceDirectory]=process.argv.slice(2);
 const runtime=await createManagedRuntime({runtimeRoot,dataDirectory});
 const call=async(path,body)=>{

@@ -135,7 +135,7 @@ def test_invalid_operations_never_launch_process(monkeypatch, action, identifier
 
 
 @pytest.mark.parametrize("unsafe_path", [
-    r"E:\QGIS & calc\qgis.bat", r"E:\QGIS\qgis%PATH%.bat", r"E:\QGIS Space\qgis.bat",
+    r"E:\QGIS & calc\qgis.bat", r"E:\QGIS\qgis%PATH%.bat",
 ])
 def test_windows_bridge_rejects_unsafe_executable_paths(monkeypatch, unsafe_path):
     monkeypatch.setattr(qgis, "executable", lambda: Path("/mnt/e/QGIS/bin/qgis.bat"))
@@ -144,6 +144,19 @@ def test_windows_bridge_rejects_unsafe_executable_paths(monkeypatch, unsafe_path
     with pytest.raises(ToolError) as error:
         qgis.invoke("run", "native:buffer", {"INPUT": "synthetic"})
     assert error.value.status_code == 503
+
+
+def test_windows_bridge_quotes_installation_paths_with_spaces(monkeypatch):
+    from types import SimpleNamespace
+    captured=[]
+    monkeypatch.setattr(qgis,'executable',lambda:Path('/mnt/c/Program Files/QGIS/bin/qgis_process-qgis.bat'))
+    monkeypatch.setattr(qgis,'external_path',lambda *args:r'C:\Program Files\QGIS\bin\qgis_process-qgis.bat')
+    def run(argv,**kwargs):
+        captured.append(argv)
+        return SimpleNamespace(returncode=0,stdout='{"providers":{}}')
+    monkeypatch.setattr(qgis.subprocess,'run',run)
+    assert qgis.invoke('list')=={'providers':{}}
+    assert captured[0][-1].startswith('"C:\\Program Files\\QGIS\\bin\\qgis_process-qgis.bat" ')
 
 
 @pytest.mark.parametrize("bridge", [False, True])

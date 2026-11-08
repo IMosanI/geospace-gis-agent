@@ -7,14 +7,7 @@ import { fileURLToPath } from 'node:url';
 export { React, act };
 
 export async function compileComponent(entry, name, plugins = []) {
-  const browserWorker = { name: 'browser-worker-bundle', setup(b) {
-    b.onResolve({ filter: /^geospace-(browser|wasm|raster)-worker$/ }, args => ({ path: args.path, namespace: 'browser-worker' }));
-    b.onLoad({ filter: /.*/, namespace: 'browser-worker' }, async args => {
-      const worker = await build({ entryPoints: [fileURLToPath(new URL(args.path === 'geospace-wasm-worker' ? '../../src/processing/wasm-worker.mjs' : args.path === 'geospace-raster-worker' ? '../../src/processing/raster-worker.mjs' : '../../src/processing/worker.mjs', import.meta.url))], bundle: true, write: false, minify: true, format: 'iife', platform: 'browser', target: 'es2022', define: {'import.meta.url':'"about:blank"'} });
-      return { contents: 'export default ' + JSON.stringify(worker.outputFiles[0].text), loader: 'js' };
-    });
-  } };
-  const result = await build({ entryPoints: [fileURLToPath(entry)], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'node22', jsx: 'automatic', external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'], loader: { '.css': 'text' }, plugins: [...plugins, browserWorker] });
+  const result = await build({ entryPoints: [fileURLToPath(entry)], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'node22', jsx: 'automatic', external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'], loader: { '.css': 'text' }, plugins });
   const module = { exports: {} };
   new Function('require', 'module', 'exports', result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
   return module.exports[name];

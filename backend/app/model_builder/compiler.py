@@ -52,12 +52,6 @@ def compile_model(repo, project_id, graph):
             if reg is None or reg.provider == 'postgis' or node.tool_id in ('qgis.run','python.run','python.env'):
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
             require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
-            from ..browser_tasks import engine_for
-            engine=engine_for(node.tool_id,node.implementation_id)
-            from ..arcpy_engine.bridge import TOOLS as ARCPY_TOOLS
-            arcpy_supported=node.implementation_id=='arcpy' and node.tool_id in ARCPY_TOOLS
-            if engine is None and not arcpy_supported and node.implementation_id not in (None,reg.provider):
-                raise GraphError('模型工具执行实现不可用',node.id)
             types[node.id] = output_type(reg.spec.output_kind)
             versions[node.id] = reg.spec.version
             for slot in reg.reference_slots:
@@ -117,9 +111,12 @@ def compile_model(repo, project_id, graph):
             elif isinstance(raw.get(slot),dict) and raw[slot].get('kind')!='gee-scene': raw[slot] = {k:v for k,v in raw[slot].items() if k != 'version'}
         try:
             data = reg.model.model_validate(raw)
-            if node.implementation_id=='arcpy':
+            from ..browser_tasks import engine_for
+            if engine_for(node.tool_id, node.implementation_id) is None:
                 from ..implementations import choose
-                choose(node.tool_id,node.implementation_id,reg.handler,data)
+                # Share registration, availability and input restrictions with
+                # ordinary tasks, including connected intermediate resources.
+                choose(node.tool_id, node.implementation_id, reg.handler, data)
             for slot, ref in iter_references(reg, data):
                 if ref.id == 'compile-placeholder' and isinstance(raw_inputs[node.id].get(slot),dict) and 'node_id' in raw_inputs[node.id][slot]: continue
                 actual = allowed.get((ref.kind, ref.id))
@@ -139,6 +136,8 @@ def compile_model(repo, project_id, graph):
         except ValidationError as error:
             first = error.errors(include_context=False,include_input=False)[0]
             raise GraphError('参数 '+'.'.join(map(str,first['loc']))+'：'+first['msg'],node.id) from error
+        except ToolError as error:
+            raise GraphError(str(error), node.id) from error
     tool_nodes = [node for node in graph.nodes if node.kind == 'tool']
     if tool_nodes:
         try:

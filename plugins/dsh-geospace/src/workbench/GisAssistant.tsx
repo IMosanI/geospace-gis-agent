@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import type {Project} from './api';
+import type {Project} from '@geospace/gis-core/client';
 import {openProjectSession} from '../projectSession.mjs';
 export function EmbeddedChatView({renderSlot,inputActions,actions,bindDraftPersistence,bindDraftMirror,useInput,useStore}:any){
  // The replacement View owns the same draft binding as the native View.

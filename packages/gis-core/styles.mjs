@@ -1,0 +1,10 @@
+import map from 'ol/ol.css';
+import globe from 'maplibre-gl/dist/maplibre-gl.css';
+import workbench from './src/workbench/styles.css';
+import layout from './src/workbench/layout.css';
+import floating from './src/workbench/floatingWindow.css';
+import models from './src/workbench/modelBuilder/modelBuilder.css';
+import assistant from './src/workbench/assistant.css';
+import stac from './src/workbench/stac.css';
+import python from './src/workbench/python-gis.css';
+export default map + globe + workbench + layout + floating + models + assistant + stac + python;

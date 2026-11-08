@@ -81,7 +81,7 @@ def generate(fixtures=None):
     return {"schema_version":"1.0.0","cases":cases}
 
 if __name__=="__main__":
-    target=Path(__file__).resolve().parents[2]/"plugins/dsh-geospace/tests/fixtures/browser-raster-golden.json"
+    target=Path(__file__).resolve().parents[2]/"packages/gis-core/tests/fixtures/browser-raster-golden.json"
     fixtures=target.parent/"browser-raster-sources"; fixtures.mkdir(parents=True,exist_ok=True)
     data=generate(fixtures); target.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False,indent=2)+"\n",encoding="utf-8")
     print("Generated",len(data["cases"]),"cases:",target)

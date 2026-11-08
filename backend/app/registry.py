@@ -225,6 +225,9 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
         elif artifact["type"] == "Feature":
             artifact = checked_collection({"type": "FeatureCollection", "features": [artifact]})["features"][0]
     except Exception as error:
+        if getattr(store, 'task_id', None) is not None:
+            from .task_diagnostics import report_exception
+            report_exception(error)
         controlled = isinstance(error, (ValueError, GEOSException, ProjError))
         message = str(error) if controlled else "tool execution failed (" + type(error).__name__ + ")"
         if not persist_failure:

@@ -59,6 +59,27 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  gis-core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/gis-core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: packages/gis-core/package-lock.json
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install rasterio==1.5.2 numpy==2.5.3
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   dsh-plugin:
     strategy:
       fail-fast: false
@@ -78,12 +99,19 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: plugins/dsh-geospace/package-lock.json
+          cache-dependency-path: |
+            packages/gis-core/package-lock.json
+            plugins/dsh-geospace/package-lock.json
+      - run: npm ci
+        working-directory: packages/gis-core
       - run: npm ci
       - name: Install exact DSH contracts
         run: npm install --no-save --package-lock=false @deepseek-ai/dsh-tools@${{ matrix.dsh }} @deepseek-ai/dsh-client-ui-slots@${{ matrix.dsh }}
       - run: npm test
       - run: npm run build
+      - name: Verify relocated plugin without shared source
+        if: matrix.dsh == '0.2.1-rc.3'
+        run: node scripts/verify-release.mjs
 
   windows-bundled-runtime:
     runs-on: windows-latest
@@ -96,12 +124,18 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+        working-directory: packages/gis-core
+      - run: npm ci
         working-directory: plugins/dsh-geospace
       - run: npm run build
         working-directory: plugins/dsh-geospace
       - run: python plugins/dsh-geospace/scripts/build-runtime.py
-      - run: ./plugins/dsh-geospace/dist/runtime/win32-x64/python/python.exe scripts/generate_runtime_inputs.py .state/f2-ci-evidence
-      - run: node scripts/verify_bundled_runtime.mjs ./plugins/dsh-geospace/dist/runtime/win32-x64 ./.state/f2-ci-data ./.state/f2-ci-evidence
+      - run: python scripts/pack_gis_runtime.py win32-x64 --output .state/native-pack
+      - run: Expand-Archive -Path '.state/native-pack/*.zip' -DestinationPath '.state/relocated GIS'
+      - name: Verify Windows worker tree cancellation, timeout and shutdown
+        run: ./plugins/dsh-geospace/dist/runtime/win32-x64/python/python.exe backend/tests/test_worker_process.py -v
+      - run: "& './.state/relocated GIS/runtimes/win32-x64/python/python.exe' scripts/generate_runtime_inputs.py .state/f2-ci-evidence"
+      - run: node scripts/verify_bundled_runtime.mjs './.state/relocated GIS/runtimes/win32-x64' ./.state/f2-ci-data ./.state/f2-ci-evidence
 
   posix-bundled-runtime:
     strategy:
@@ -126,17 +160,20 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+        working-directory: packages/gis-core
+      - run: npm ci
         working-directory: plugins/dsh-geospace
       - run: npm run build
         working-directory: plugins/dsh-geospace
       - run: python plugins/dsh-geospace/scripts/build-runtime.py --platform ${{ matrix.platform }}
-      - run: node plugins/dsh-geospace/scripts/pack-runtime.mjs ${{ matrix.platform }} .state/native-pack
+      - run: python scripts/pack_gis_runtime.py ${{ matrix.platform }} --output .state/native-pack
       - name: Verify relocated release, executable modes, native dependencies and persistent tasks
         shell: bash
         env:
           TARGET: ${{ matrix.platform }}
         run: |
           mkdir -p '.state/relocated GIS'
-          tar -xzf .state/native-pack/*.tgz -C '.state/relocated GIS'
-          '.state/relocated GIS/package/dist/runtime/'"$TARGET"'/python/bin/python3.14' -X utf8 -B -s scripts/generate_runtime_inputs.py .state/native-evidence
-          node scripts/verify_bundled_runtime.mjs '.state/relocated GIS/package/dist/runtime/'"$TARGET" .state/native-data .state/native-evidence
+          python -m zipfile -e .state/native-pack/*.zip '.state/relocated GIS'
+          chmod +x '.state/relocated GIS/runtimes/'"$TARGET"'/python/bin/python3.14'
+          '.state/relocated GIS/runtimes/'"$TARGET"'/python/bin/python3.14' -X utf8 -B -s scripts/generate_runtime_inputs.py .state/native-evidence
+          node scripts/verify_bundled_runtime.mjs '.state/relocated GIS/runtimes/'"$TARGET" .state/native-data .state/native-evidence

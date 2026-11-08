@@ -1,4 +1,4 @@
-import {components} from './native-extensions.mjs';
+import {components} from '@geospace/gis-core/server';
 const assistantInject=['tools','connection','systemPrompt','sessionController'];
 
 export function component(id){

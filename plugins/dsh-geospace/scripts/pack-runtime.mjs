@@ -19,6 +19,7 @@ await cp(join(plugin,'dist/runtime',platform),join(stage,'dist/runtime',platform
 for(const name of ['cordis.patch.yml','README.md','THIRD_PARTY_NOTICES.md'])await cp(join(plugin,name),join(stage,name));
 await mkdir(join(stage,'scripts'));await cp(join(plugin,'scripts/check-runtime.mjs'),join(stage,'scripts/check-runtime.mjs'));
 const pkg=JSON.parse(await readFile(join(plugin,'package.json'),'utf8'));
+pkg.files=['dist','cordis.patch.yml','README.md','THIRD_PARTY_NOTICES.md'];
 pkg.os=[platform.split('-')[0]];pkg.cpu=[platform.split('-')[1]];
 // The staged package is a release, not another source checkout.
 pkg.scripts={prepack:'node scripts/check-runtime.mjs'};

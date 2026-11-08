@@ -1,6 +1,9 @@
+import {applyChatUpdate} from './chat-state.mjs';
 import React, {useEffect, useRef, useState} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+
+const ChatMessage=React.memo(function ChatMessage({message:m}:{message:any}){return m.role === 'tool' ? <details key={m.id} className="chat-tool"><summary>{m.status === 'running' ? '◌' : m.status === 'failed' ? '!' : '✓'} {m.name}</summary><pre>{m.result || '正在调用工具…'}</pre></details> : <article key={m.id} className={'chat-message ' + m.role}><small>{m.role === 'user' ? '你' : m.role === 'assistant' ? 'GIS 助手' : '运行记录'}</small><div>{m.role === 'assistant' ? <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown> : m.text}</div></article>;});
 
 function readDraft(projectId: string) {
   try { return JSON.parse(localStorage.getItem('geospace:chat:' + projectId) || '{}'); }
@@ -15,14 +18,21 @@ export function StandaloneAssistant({project}: any) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [refs, setRefs] = useState<any[] | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const bottom=useRef<HTMLDivElement>(null),liveState=useRef<any>(null);
 
   useEffect(() => {
     if (!project) return;
-    const source = new EventSource('/api/agent/projects/' + project.id + '/events');
-    source.onmessage = e => { setState(JSON.parse(e.data)); setError(''); };
-    source.onerror = () => setError('助手连接中断，正在重新连接…');
-    return () => source.close();
+    let source:EventSource,closed=false;liveState.current=null;setState(null);
+    function connect(){
+      source=new EventSource('/api/agent/projects/'+project.id+'/events');
+      source.onmessage=e=>{
+        if(closed)return;
+        try{const value=applyChatUpdate(liveState.current,JSON.parse(e.data));if(!value){source.close();connect();return;}liveState.current=value;setState(value);setError('');}
+        catch{source.close();setError('助手消息同步失败，正在重新连接…');connect();}
+      };
+      source.onerror=()=>{if(!closed)setError('助手连接中断，正在重新连接…');};
+    }
+    connect();return()=>{closed=true;source.close();};
   }, [project?.id]);
   useEffect(() => {
     if (project) localStorage.setItem('geospace:chat:' + project.id, JSON.stringify({text: draft, references: selected}));
@@ -37,7 +47,7 @@ export function StandaloneAssistant({project}: any) {
       });
       const value = await r.json();
       if (!r.ok) throw new Error(value.error);
-      setState(value); setError('');
+      setError('');
       if (name === 'send') { setDraft(''); setSelected([]); }
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
@@ -72,7 +82,7 @@ export function StandaloneAssistant({project}: any) {
     </div>}
     <div className="chat-messages" aria-live="polite">
       {!state ? <p>正在连接助手…</p> : state.messages.length === 0 ? <div className="chat-empty"><strong>从一个地理问题开始</strong><p>例如：为学校生成100米缓冲区。助手会核对数据与单位，再调用分析工具。</p></div> : null}
-      {state?.messages?.map((m: any) => m.role === 'tool' ? <details key={m.id} className="chat-tool"><summary>{m.status === 'running' ? '◌' : m.status === 'failed' ? '!' : '✓'} {m.name}</summary><pre>{m.result || '正在调用工具…'}</pre></details> : <article key={m.id} className={'chat-message ' + m.role}><small>{m.role === 'user' ? '你' : m.role === 'assistant' ? 'GIS 助手' : '运行记录'}</small><div>{m.role === 'assistant' ? <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown> : m.text}</div></article>)}
+      {state?.messages?.map((message:any)=><ChatMessage key={message.id} message={message}/>)}
       {state?.partial && <article className="chat-message assistant"><small>GIS 助手</small><div>{state.partial}</div></article>}
       <div ref={bottom}/>
     </div>

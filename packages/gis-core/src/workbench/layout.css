@@ -1,0 +1,78 @@
+.gs-panel-resize{position:relative;flex-shrink:0;touch-action:none;user-select:none;background:var(--gs-resize-background,transparent);outline:none}
+.gs-panel-resize::before{content:"";position:absolute;background:var(--gs-line);border-radius:1px}
+.gs-panel-resize-x{width:8px;min-width:8px;max-width:8px;align-self:stretch;cursor:col-resize}
+.gs-panel-resize-x::before{left:3px;top:8px;bottom:8px;width:2px}
+.gs-panel-resize-y{height:8px;min-height:8px;max-height:8px;width:100%;cursor:row-resize}
+.gs-panel-resize-y::before{top:3px;left:12px;right:12px;height:2px}
+.gs-panel-resize:hover::before,.gs-panel-resize:focus-visible::before,.gs-panel-resize.gs-resizing::before{background:var(--gs-accent)}
+.gs-panel-resize:focus-visible{outline:1px solid var(--gs-accent);outline-offset:-1px}
+
+.gs-viewport{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.gs-viewport>.gs-body{min-height:0;flex:1;min-width:0;overflow:hidden}
+.gs-body>.gs-layers,.gs-body>.gs-right{min-width:0}
+.gs-layers>.gs-panel-header{margin-bottom:14px}
+.gs-projectbar{height:auto;min-height:38px;flex-wrap:wrap;gap:8px;padding-top:5px;padding-bottom:5px}
+.gs-projectbar select{max-width:100%}
+.gs-tabs>.gs-panel-close{margin-left:auto}
+.gs-top{gap:12px}
+.gs-top nav{flex-wrap:wrap}
+.gs-projectbar .gs-panel-toggle{width:auto;padding:0 8px}
+.gs-workbench{min-height:0}
+.gs-map{background:var(--gs-base)}
+
+.gs-status{height:auto;min-height:30px;align-items:center;flex-wrap:wrap}
+.gs-map-scale{display:flex;align-items:center;min-width:80px;margin-left:auto}
+.gs-map-scale .ol-scale-line{position:static;background:transparent;padding:1px 6px}
+.gs-map-scale .ol-scale-line-inner{color:var(--gs-secondary);border-color:var(--gs-secondary);font-size:11px;margin:0}
+
+/* Keep the primary workflow visible; map configuration lives in its own menu. */
+.gs-projectbar{padding:8px 14px;color:var(--gs-secondary);font-size:12px}
+.gs-projectbar>select{width:180px;min-width:0}
+.gs-quick-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gs-projectbar .gs-menu-panel{padding:12px;min-width:230px}
+.gs-projectbar .gs-menu-panel label{margin-bottom:10px;justify-content:space-between}
+.gs-projectbar .gs-menu-panel>button{width:100%;text-align:left}
+.gs-project-save{margin-left:auto;font-size:11px;white-space:nowrap}
+.gs-task-count{display:inline-block;min-width:18px;margin-left:6px;padding:0 4px;border-radius:10px;background:var(--gs-accent);color:var(--gs-primary-text);font-size:11px}
+.gs-workbench .gs-quick-actions button[aria-pressed=true]{border-color:var(--gs-accent);color:var(--gs-accent);background:var(--gs-hover)}
+.gs-start{overflow:auto;justify-content:safe center;gap:8px}
+.gs-start-steps{margin:8px 0 16px;padding-left:24px;text-align:left;max-width:360px}
+.gs-start-steps li{padding:6px 0 6px 8px}
+.gs-start-steps li::marker{color:var(--gs-accent);font-weight:600}
+.gs-start-steps strong,.gs-start-steps span{display:block}
+.gs-start-steps span{font-size:12px;color:var(--gs-secondary)}
+.gs-map-onboarding{position:absolute;z-index:3;left:16px;bottom:16px;width:350px;max-width:calc(100% - 32px);max-height:calc(100% - 72px);overflow:auto;padding:18px;background:var(--gs-raised);border:1px solid var(--gs-line);border-radius:var(--gs-panel-radius);box-shadow:0 4px 20px rgb(0 0 0 / 8%)}
+.gs-map-onboarding h2{margin:6px 0;font-size:18px}
+.gs-map-onboarding p{margin:8px 0 12px;color:var(--gs-secondary);font-size:12px}
+.gs-map-onboarding small{display:block;color:var(--gs-muted);font-size:11px}
+.gs-map-onboarding>div{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.gs-right-conversation>.gs-tabs{flex-wrap:wrap;gap:4px;padding:8px}
+.gs-right-conversation>.gs-tabs button{margin:0;padding:4px 6px;font-size:12px}
+.gs-right-conversation>.gs-tabs .gs-panel-close{margin-left:auto}
+.gs-right-overlay{position:absolute;inset:0 0 0 auto;z-index:35;background:var(--gs-raised);box-shadow:-6px 0 24px rgb(0 0 0 / 16%)}
+.gs-tasks-content{display:flex;flex:1;min-height:0}
+.gs-tasks-content[hidden]{display:none}
+.gs-tasks-panel{display:flex;flex-direction:column;min-height:0;min-width:0;flex:1;padding-top:12px}
+.gs-tasks-panel input{width:100%;flex-shrink:0}
+.gs-tasks-summary{font-size:12px;color:var(--gs-secondary);margin:0 0 10px}
+.gs-task-filters{display:flex;flex-wrap:wrap;gap:4px;padding:10px 0;border-bottom:1px solid var(--gs-line)}
+.gs-task-filters button{font-size:11px;padding:3px 6px}
+.gs-task-filters button[aria-pressed=true]{color:var(--gs-accent);border-color:var(--gs-accent);background:var(--gs-hover)}
+.gs-tasks-panel>.gs-task-list{max-height:none;flex:1;min-height:0;overflow:auto}
+.gs-tasks-panel .gs-task strong{font-size:13px;font-weight:600;overflow-wrap:anywhere;min-width:0}
+.gs-tasks-panel .gs-task footer{flex-wrap:wrap}
+.gs-tasks-panel .gs-task p{overflow-wrap:anywhere}
+.gs-tasks-panel .gs-result-action{color:var(--gs-accent);border-color:var(--gs-accent)}
+.gs-workbench .gs-task-status{background:transparent;border:0;font-size:11px;color:var(--gs-secondary);padding:0 4px;min-height:22px}
+.gs-task-status:hover{text-decoration:underline}
+.gs-opacity-control{margin:14px 0;min-width:0}
+.gs-style .gs-opacity-control label,.gs-opacity-control label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
+.gs-opacity-number{display:inline-flex;align-items:center;gap:5px}
+.gs-opacity-number input{width:64px;min-width:0;text-align:right}
+.gs-style .gs-opacity-control>input,.gs-opacity-control>input{display:block;width:100%;max-width:none;margin:0;padding:0;accent-color:var(--gs-accent)}
+.gs-opacity-control small{display:block;margin-top:4px;font-size:11px;color:var(--gs-secondary)}
+.gs-qgis-environment{font-size:12px;padding:8px 0;flex-shrink:0;max-height:45%;overflow:auto}
+.gs-qgis-environment label{display:flex;flex-direction:column;gap:5px;margin:8px 0}
+.gs-qgis-environment input,.gs-qgis-environment select{width:100%;min-width:0}
+@media(max-width:800px){.gs-projectbar .gs-task-count{display:inline-block}.gs-projectbar .gs-menu-panel{left:auto;right:0}}
+@media(max-width:480px){.gs-projectbar{gap:6px;padding:6px 10px}.gs-projectbar>select{flex:1;width:160px}.gs-quick-actions{order:1;flex-basis:100%}.gs-quick-actions button{flex:1;padding:5px 6px}.gs-start{padding:16px}.gs-start h1{font-size:20px}.gs-status>span:last-child{display:none}.gs-map-onboarding{padding:12px}}

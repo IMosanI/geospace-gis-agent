@@ -10,6 +10,7 @@ from .registry import ToolError, get_registration
 from .schemas import DataRef
 from .store import Store
 from .workspace_models import LayerRecord, ProjectRecord, ResourceRef, TaskEvent, TaskRecord
+from .layer_styles import next_vector_style
 
 
 def now():
@@ -179,7 +180,7 @@ class WorkspaceStore:
         if request.resource.kind == 'wms':
             from .wms import get_wms_resource
             get_wms_resource(self, request.resource.id, project_id)
-        self.resource_info(request.resource)
+        info = self.resource_info(request.resource)
         self.validate_layer_style(request.resource, request.style)
         layer = LayerRecord(**request.model_dump(), id=str(uuid4()), project_id=project_id, created_at=now())
         with self.store._connect() as c:
@@ -187,6 +188,8 @@ class WorkspaceStore:
             project = self._project(c, project_id)
             if len(project.layers) >= 100:
                 raise ToolError("project supports at most 100 layers", 413)
+            if info['kind'] == 'vector' and 'style' not in request.model_fields_set:
+                layer.style = next_vector_style(project.layers)
             project.layers.append(layer)
             self._save_project(c, project)
         return project
@@ -230,6 +233,8 @@ class WorkspaceStore:
                 raise ToolError(str(error)) from error
             resource = ResourceRef(kind='dataset',id=descriptor.id,version=descriptor.version)
             layer = LayerRecord(id=str(uuid4()),project_id=project_id,name=request.name,resource=resource,style=request.style,created_at=now())
+            if 'style' not in request.model_fields_set:
+                layer.style = next_vector_style(project.layers)
             self.store._save_dataset_in(c,descriptor,collection)
             project.layers.append(layer); self._save_project(c,project)
             receipt = {'project_id':project_id,'layer_id':layer.id,'resource':resource.model_dump(mode='json'),'descriptor':descriptor.model_dump(mode='json')}
@@ -511,6 +516,8 @@ class TaskOutputStore(Store):
                 layer = LayerRecord(id=str(uuid4()), project_id=project.id,
                     name=task.request.output_name or get_registration(task.request.tool_id).spec.name,
                     resource=ResourceRef(kind="artifact", id=record.artifact_id, version=version(artifact)), created_at=now())
+                if artifact.get('type') in ('Feature', 'FeatureCollection'):
+                    layer.style = next_vector_style(project.layers)
                 project.layers.insert(0, layer)
                 task.output_layer_id = layer.id
                 self.repository._save_project(c, project)

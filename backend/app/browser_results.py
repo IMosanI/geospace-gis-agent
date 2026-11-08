@@ -119,7 +119,7 @@ def publish(repo, project_id, payload, *, lease=None):
             required = 'number' if data.operator in ('gt', 'gte', 'lt', 'lte') else 'string' if data.operator == 'contains' else None
             if required and not any(value_type(value) == required for value in values):
                 raise ToolError('query operator is incompatible with the source field')
-        if request.tool_id in ('vector.centroid', 'vector.convex_hull', 'vector.envelope', 'vector.explode', 'vector.dissolve', 'vector.difference'):
+        if request.tool_id in ('vector.centroid', 'vector.convex_hull', 'vector.envelope', 'vector.explode', 'vector.dissolve', 'vector.difference', 'vector.simplify', 'vector.vertices'):
             from .registry import SourceState
             try:
                 registration.preflight(data, {slot: SourceState(descriptors[slot], body) for slot, body in bodies.items()})
@@ -139,7 +139,7 @@ def publish(repo, project_id, payload, *, lease=None):
                 validate_source(artifact, request.tool_id in ('vector.dissolve', 'vector.difference', 'vector.convex_hull', 'vector.envelope'))
             except ValueError as error:
                 raise ToolError(str(error)) from error
-            allowed = {'Point'} if request.tool_id == 'vector.centroid' else {'Polygon'} if request.tool_id in ('vector.convex_hull', 'vector.envelope') else {'Point', 'LineString', 'Polygon'} if request.tool_id == 'vector.explode' else {'Polygon', 'MultiPolygon'}
+            allowed = {'LineString','MultiLineString'} if request.tool_id=='vector.simplify' else {'Point'} if request.tool_id in ('vector.centroid','vector.vertices') else {'Polygon'} if request.tool_id in ('vector.convex_hull', 'vector.envelope') else {'Point', 'LineString', 'Polygon'} if request.tool_id == 'vector.explode' else {'Polygon', 'MultiPolygon'}
             if any(f['geometry']['type'] not in allowed for f in artifact['features']):
                 raise ToolError('browser output geometry violates the tool contract')
             count, source_features = len(artifact['features']), bodies['source']['features']
@@ -148,6 +148,8 @@ def publish(repo, project_id, payload, *, lease=None):
                 expected = int(bool(source_features))
             elif request.tool_id == 'vector.explode':
                 expected = sum(len(f['geometry']['coordinates']) if f['geometry']['type'].startswith('Multi') else 1 for f in source_features)
+            elif request.tool_id == 'vector.vertices':
+                expected = sum(1 for f in source_features for _ in _coordinates(f['geometry']['coordinates']))
             if (request.tool_id == 'vector.difference' and count > expected or
                     request.tool_id != 'vector.difference' and count != expected):
                 raise ToolError('browser output feature count violates the tool contract')
@@ -173,6 +175,9 @@ def save_browser_output(connection, repo, project, payload, registration, contra
     layer = LayerRecord(id=str(uuid4()), project_id=project.id,
                         name=request.output_name or registration.spec.name,
                         resource=ResourceRef(kind='artifact', id=artifact_id, version=version(artifact)), created_at=now())
+    if artifact.get('type') in ('Feature', 'FeatureCollection'):
+        from .layer_styles import next_vector_style
+        layer.style = next_vector_style(project.layers)
     if lease:
         task=repo._task(connection,project.id,lease[0])
         task.status='succeeded';task.run_id=run_id;task.artifact_id=artifact_id;task.error=None

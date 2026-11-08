@@ -96,7 +96,9 @@ def publish(repo, project_id, source_id, data, fingerprint, descriptor, collecti
         if len(project.layers) >= 100:
             raise ToolError('project supports at most 100 layers', 413)
         resource = ResourceRef(kind='dataset', id=descriptor.id, version=descriptor.version)
-        layer = LayerRecord(id=str(uuid4()), project_id=project_id, name=data.name, resource=resource, created_at=now())
+        from .layer_styles import next_vector_style
+        layer = LayerRecord(id=str(uuid4()), project_id=project_id, name=data.name, resource=resource,
+                            style=next_vector_style(project.layers), created_at=now())
         repo.store._save_dataset_in(connection, descriptor, collection)
         project.layers.append(layer)
         repo._save_project(connection, project)

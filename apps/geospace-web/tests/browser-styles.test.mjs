@@ -6,12 +6,12 @@ import {fileURLToPath} from 'node:url';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {browserOptions} from '../scripts/browser-options.mjs';
+import {browserWorkers} from '@geospace/gis-core/build';
 const app=fileURLToPath(new URL('../',import.meta.url)).replace(/\/$/,'');
 
 test('production CSS loader lets the shared raster editor render its embedded style and real band controls',async()=>{
- const entry=fileURLToPath(new URL('../../../plugins/dsh-geospace/src/workbench/RasterStyleEditor.tsx',import.meta.url));
  const options=browserOptions(app);delete options.alias;
- const result=await build({...options,entryPoints:[entry],bundle:true,write:false,format:'cjs',platform:'node',jsx:'automatic',external:['react','react/jsx-runtime']});
+ const result=await build({...options,stdin:{contents:'export {RasterStyleEditor} from "@geospace/gis-core/workbench";',resolveDir:app,loader:'tsx'},plugins:[await browserWorkers()],bundle:true,write:false,format:'cjs',platform:'node',jsx:'automatic',external:['react','react/jsx-runtime','react-dom','react-dom/client']});
  const module={exports:{}};
  new Function('require','module','exports',result.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
  const Editor=module.exports.RasterStyleEditor;

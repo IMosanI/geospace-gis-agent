@@ -1,0 +1,12 @@
+[
+  {"id":"analysis","name":"分析与制图","description":"矢量、栅格、遥感、地形、InSAR、Python GIS与专题制图","capabilities":["data.catalog","vector.analysis","vector.operations","raster.analysis","spectral.analysis","terrain.analysis","insar.analysis","map.cartography","python.gis"]},
+  {"id":"database","name":"数据库","description":"PostGIS连接、空间查询、表浏览与数据导入","capabilities":["data.postgis"]},
+  {"id":"geoserver","name":"GeoServer","description":"WMS地图接入、工作区与图层发布管理","capabilities":["map.wms","publish.geoserver"]},
+  {"id":"qgis","name":"QGIS","description":"QGIS Processing工具库与可替换计算引擎","capabilities":["qgis.processing"]},
+  {"id":"online-data","name":"在线数据源","description":"OGC、WFS、ArcGIS要素服务与STAC遥感影像","capabilities":["data.online","data.stac"]},
+  {"id":"model-builder","name":"模型构建器","description":"可视化组合地理处理流程并运行模型","capabilities":["workflow.models"]},
+  {"id":"assistant","name":"GIS助手","description":"工作台内对话、GIS工具调用与文件引用","capabilities":["assistant.gis"]},
+  {"id":"globe","name":"三维地图","description":"三维地球显示、旋转倾斜与相机导航","capabilities":["map.globe"]},
+  {"id":"earthengine","name":"Earth Engine","description":"Google Earth Engine影像检索、云端分析与GeoTIFF成果","capabilities":["earthengine.cloud"]},
+  {"id":"arcpy","name":"ArcGIS Pro","description":"本机许可ArcPy计算与桌面兼容","capabilities":["arcpy.processing"]}
+]

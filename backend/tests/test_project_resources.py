@@ -79,6 +79,19 @@ def test_failed_snapshot_has_no_dataset_or_layer(setup, isolated_store):
         assert connection.execute('SELECT COUNT(*) FROM gis_source_imports').fetchone()[0] == 0
 
 
+def test_online_imports_get_distinct_colors_and_retry_keeps_saved_style(setup):
+    client, first, _, fake = setup
+    source = connect(client, first)
+    receipt = import_data(client, first, source).json()
+    fake.bodies.append(fc())
+    second = import_data(client, first, source, request_key='second-import')
+    assert second.status_code == 201, second.text
+    before = client.get(f'/v1/projects/{first}').json()['layers']
+    assert len({layer['style']['color'] for layer in before}) == 2
+    assert import_data(client, first, source).json() == receipt
+    assert client.get(f'/v1/projects/{first}').json()['layers'] == before
+
+
 @pytest.mark.parametrize('patch', [{'max_features': True}, {'bbox': [1, 2, 0, 3]}, {'unexpected': 'data'}, {'request_key': '../bad'}])
 def test_import_rejects_bad_contract_before_fetch(setup, patch):
     client, first, _, fake = setup

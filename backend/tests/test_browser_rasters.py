@@ -156,7 +156,7 @@ def test_all_nodata_publication_and_golden_regeneration(setup):
     assert post(client,pid,output,True).status_code==201
     from pathlib import Path
     import json
-    fixture=Path(__file__).resolve().parents[2]/"plugins/dsh-geospace/tests/fixtures/browser-raster-golden.json"
+    fixture=Path(__file__).resolve().parents[2]/"packages/gis-core/tests/fixtures/browser-raster-golden.json"
     assert generate()==json.loads(fixture.read_text())
 
 @pytest.mark.parametrize("override_crs",[False,True])

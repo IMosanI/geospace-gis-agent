@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Context} from '@deepseek-ai/cordis';
 import {component} from '../src/native-component.mjs';
-import {NativeExtensions,createSynchronizer,definitions,components,coreCapabilities} from '../src/native-extensions.mjs';
+import {NativeExtensions,createSynchronizer,definitions,components,coreCapabilities} from '@geospace/gis-core/server';
 
 test('subsystem components atomically own capabilities and wait for their core lifecycle',async()=>{
   const ctx=new Context(),extensions=new NativeExtensions(),contributions=new Set();

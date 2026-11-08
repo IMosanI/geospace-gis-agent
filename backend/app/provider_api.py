@@ -50,3 +50,25 @@ def arcpy_status(store: Store = Depends(get_store)):
         if executable() is None:return {'available':False,'configured':False,'message':'请配置已许可ArcGIS Pro的GEOSPACE_ARCPY_PYTHON。','tools':list(TOOLS)}
         return {'available':True,'configured':True,'execution_verified':False,'installation':probe(),'tools':list(TOOLS)}
     except ToolError as error:raise HTTPException(error.status_code,str(error)) from None
+
+
+@router.get('/providers/qgis/status')
+def qgis_environment_status(store: Store = Depends(get_store)):
+    from .providers.qgis_environment import status
+    return status(store)
+
+
+from pydantic import BaseModel, ConfigDict, Field
+
+class QgisEnvironmentSelection(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    path: str | None = Field(default=None, max_length=4096)
+
+
+@router.post('/providers/qgis/environment')
+def qgis_environment_select(value: QgisEnvironmentSelection, store: Store = Depends(get_store)):
+    from .providers.qgis_environment import select
+    try:
+        return select(store,value.path)
+    except ToolError as error:
+        raise HTTPException(error.status_code,str(error)) from None

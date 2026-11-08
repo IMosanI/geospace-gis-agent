@@ -17,6 +17,6 @@ let modelConfig={};
 try{modelConfig=JSON.parse(await readFile(configPath,'utf8'));}
 catch(error){if(error.code!=='ENOENT')throw error;console.log('尚未配置主模型，手动 GIS 功能仍可使用。配置路径：'+configPath);}
 const {startApp}=await import('../dist/server.mjs');
-const app=await startApp({port:Number(process.env.GEOSPACE_PORT||18780),home,runtimeRoot:process.env.GEOSPACE_RUNTIME_ROOT||join(appRoot,'runtimes',process.platform+'-'+process.arch),backendUrl:process.env.GEOSPACE_BACKEND_URL,qgisExecutable:process.env.GEOSPACE_QGIS_EXECUTABLE,modelConfig});
+const app=await startApp({port:Number(process.env.GEOSPACE_PORT||18780),home,runtimeRoot:process.env.GEOSPACE_RUNTIME_ROOT,backendUrl:process.env.GEOSPACE_BACKEND_URL,qgisExecutable:process.env.GEOSPACE_QGIS_EXECUTABLE,modelConfig});
 console.log('GeoSpace '+app.origin);
 let closing=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(closing)return;closing=true;await app.close();process.exit(0);});

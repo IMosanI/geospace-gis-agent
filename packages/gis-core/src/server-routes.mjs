@@ -1,0 +1,43 @@
+import {probeService,CORE_VERSION} from './service-status.mjs';
+import {wasmAssetRoute} from './wasm-asset-route.mjs';
+import {projectPackageRoute} from './project-package-route.mjs';
+import {wmsTileRoute} from './wms-route.mjs';
+export function registerCore(ctx,api,{runtime,clientVersion=CORE_VERSION}={}){
+  ctx.connection.fetch.register(projectPackageRoute(api));
+  ctx.connection.fetch.register(wmsTileRoute(api));
+  ctx.connection.fetch.register(wasmAssetRoute());
+  ctx.connection.fetch.register({path:'/api/geospace/status', methods:['GET'], requestBody:'buffered', async fetch(request) {
+    const managed=runtime?.info();
+    if(managed&&managed.state!=='ready')return Response.json({plugin_version:clientVersion,backend_origin:api.origin,state:managed.state==='starting'?'starting':'unavailable',code:managed.state==='starting'?'runtime_starting':'runtime_failed',message:managed.message,runtime:managed});
+    return Response.json({...await probeService(api, request.signal, {clientVersion}),runtime:managed||{mode:'external'}});
+  }});
+  if(runtime)ctx.connection.fetch.register({path:'/api/geospace/runtime/start',methods:['POST'],requestBody:'buffered',fetch(){void runtime.start().catch(()=>{});return Response.json(runtime.info());}});
+  ctx.connection.fetch.register({
+    path: '/api/geospace/request', methods: ['POST'], requestBody: 'buffered',
+    async fetch(request) {
+      try {
+        const raw = await request.text();
+        if (Buffer.byteLength(raw) > 24 * 1024 * 1024) return Response.json({ error: 'request too large' }, { status: 413 });
+        return Response.json(await api.reply(JSON.parse(raw), request.signal));
+      } catch (error) {
+        if (request.signal.aborted) throw error;
+        return Response.json({ error: error instanceof SyntaxError ? 'invalid JSON' : error.message }, { status: 400 });
+      }
+    },
+  });
+  ctx.connection.fetch.register({path:'/api/geospace/download',methods:['GET'],requestBody:'buffered',async fetch(request){
+    try{
+      const query=new URL(request.url).searchParams;
+      if([...query.keys()].some(key=>!['project_id','layer_id'].includes(key)))throw new Error('invalid GIS download query');
+      const projectId=query.get('project_id'),layerId=query.get('layer_id');
+      if(query.getAll('project_id').length!==1||query.getAll('layer_id').length!==1||!projectId||!layerId||![projectId,layerId].every(id=>/^[A-Za-z0-9-]{1,128}$/.test(id)))throw new Error('invalid GIS download reference');
+      const content=await api.data({path:'/v1/projects/'+projectId+'/layers/'+layerId+'/content'},request.signal);
+      if(content.kind!=='raster'||typeof content.download_url!=='string')throw new Error('layer has no raster original');
+      const response=await api.stream({path:content.download_url},request.signal);
+      if(!response.ok){await response.body?.cancel();return Response.json({error:'GIS original unavailable'},{status:response.status});}
+      const headers={'content-type':'image/tiff','content-disposition':'attachment; filename="GIS-raster.tif"','cache-control':'no-store'};
+      const length=response.headers.get('content-length');if(length&&/^\d+$/.test(length))headers['content-length']=length;
+      return new Response(response.body,{status:200,headers});
+    }catch(error){if(request.signal.aborted)throw error;return Response.json({error:error.message||'GIS download unavailable'},{status:400});}
+  }});
+}

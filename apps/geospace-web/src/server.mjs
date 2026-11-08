@@ -5,15 +5,17 @@ import {resolve,join,extname} from 'node:path';
 import {homedir} from 'node:os';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-import {registerCore} from '../../../plugins/dsh-geospace/src/host.mjs';
-import {clientFor} from '../../../plugins/dsh-geospace/src/gateway.mjs';
-import {createManagedRuntime} from '../../../plugins/dsh-geospace/src/managed-runtime.mjs';
-import {NativeExtensions,components,coreCapabilities,createSynchronizer} from '../../../plugins/dsh-geospace/src/native-extensions.mjs';
+import {registerCore} from '@geospace/gis-core/server';
+import {clientFor} from '@geospace/gis-core/server';
+import {createManagedRuntime,resolveRuntimeRoot} from '@geospace/gis-core/server';
+import {NativeExtensions,components,coreCapabilities,createSynchronizer} from '@geospace/gis-core/server';
 import {createAgentRuntime} from './agent-runtime.mjs';
+
+const appVersion=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 
 export async function startApp({port=18780,home=join(homedir(),'.geospace','standalone'),runtimeRoot,backendUrl,modelConfig={},publicRoot=fileURLToPath(new URL('../dist/public/',import.meta.url)),qgisExecutable}={}){
   home=resolve(home);await mkdir(home,{recursive:true});
-  const runtime=backendUrl?null:await createManagedRuntime({dataDirectory:join(home,'gis-data'),runtimeRoot,qgisExecutable});
+  const runtime=backendUrl?null:await createManagedRuntime({dataDirectory:join(home,'gis-data'),runtimeRoot:await resolveRuntimeRoot(runtimeRoot,{legacyRoot:fileURLToPath(new URL('../runtimes/'+process.platform+'-'+process.arch+'/',import.meta.url))}),qgisExecutable});
   const routes=new Map(),controller=new AbortController(),extensions=new NativeExtensions();
   extensions.activateMany(coreCapabilities);const owners=new Map();let disabled=[];
   try{disabled=JSON.parse(await readFile(join(home,'components.json'),'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -21,7 +23,7 @@ export async function startApp({port=18780,home=join(homedir(),'.geospace','stan
   let synchronize;
   const api=clientFor(backendUrl||runtime.origin,{beforeCall:async(call,signal)=>{await runtime?.ready(signal);if(call.path!=='/v1/system/status')await synchronize(signal);}});
   synchronize=createSynchronizer(extensions,api.origin,controller.signal);
-  registerCore({connection:{fetch:{register(route){routes.set(route.path,route);}}}},api,{runtime});
+  registerCore({connection:{fetch:{register(route){routes.set(route.path,route);}}}},api,{runtime,clientVersion:appVersion});
   routes.set('/api/geospace/extensions',{methods:['GET'],fetch:()=>Response.json(extensions.snapshot())});
   const agent=await createAgentRuntime({api,routes,home,modelConfig});
   let origin;
@@ -45,14 +47,21 @@ export async function startApp({port=18780,home=join(homedir(),'.geospace','stan
         const rec=await agent.open(chat[1]);
         if(chat[2]==='events'&&req.method==='GET'){
           res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','connection':'keep-alive'});
-          const push=()=>{if(!res.destroyed)res.write('data: '+JSON.stringify(agent.snapshot(rec))+'\n\n');};
-          const off=agent.subscribe(rec,push),heartbeat=setInterval(()=>{if(!res.destroyed)res.write(': ping\n\n');},20000);
+          res.flushHeaders();
+          let cursor=req.headers['last-event-id'],blocked=false;
+          const push=()=>{
+            if(res.destroyed||blocked)return;
+            const update=agent.update(rec,cursor);if(!update)return;
+            cursor=update.cursor;blocked=!res.write('id: '+cursor+'\ndata: '+JSON.stringify(update)+'\n\n');
+          };
+          res.on('drain',()=>{blocked=false;push();});
+          const off=agent.subscribe(rec,push),heartbeat=setInterval(()=>{if(!res.destroyed&&!blocked)blocked=!res.write(': ping\n\n');},20000);
           res.on('close',()=>{off();clearInterval(heartbeat);});push();return;
         }
         if(chat[2]==='send'&&req.method==='POST'){const value=await json();await agent.send(rec,value.text,value.references);}
         else if(chat[2]==='stop'&&req.method==='POST')await agent.cancel(rec);
         else if(chat[2]||req.method!=='GET'){res.writeHead(405).end();return;}
-        reply(agent.snapshot(rec));return;
+        reply(req.method==='GET'?agent.snapshot(rec):{accepted:true});return;
       }
       const route=routes.get(path);
       if(route){

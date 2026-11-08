@@ -4,11 +4,13 @@
 
 ## 发布包启动
 
-1. 安装 Node.js 24（含 npm）。解压应用包和本机平台的 GIS 运行包到同一目录，两者合并为 geospace 文件夹。不要把 Windows Python 包用于 WSL/Linux。
+1. 安装 Node.js 24（含 npm）。解压应用包和本机平台的 GIS 运行包到同一目录，应用解压为 geospace 文件夹；独立 GIS 运行包中的 runtimes 解压到用户目录 .geospace 下（也兼容应用旁的 runtimes）。不要把 Windows Python 包用于 WSL/Linux。
 2. Windows 双击 start.cmd；Linux/macOS 运行 node scripts/start.mjs。第一次联网安装锁定的 Agent 依赖，后续启动复用。Python GIS 环境已经在运行包中，不需要 pip 或 QGIS 才能使用内置分析。
 3. 浏览器打开终端显示的 http://127.0.0.1:18780/。服务只监听本机。
 
 应用和 GIS 运行包独立更新。应用不附带 Node.js 和 node_modules；首次依赖安装需要网络。本批发行 Linux x64、Windows x64 GIS包，其余平台继续沿用已有构建管线，独立应用实机验收另行记录。
+
+独立运行包可与 DSH 插件共用，默认查找 `~/.geospace/runtimes/平台/manifest.json`，自定义目录使用 `GEOSPACE_RUNTIME_ROOT`。QGIS 工具库和 GIS 服务检查中的“QGIS 环境与路径”支持自动检测与验证后保存路径。
 
 ## 模型配置
 
@@ -40,11 +42,15 @@ QGIS 为可选外部引擎：GEOSPACE_QGIS_EXECUTABLE 指向本机 qgis_process 
 
 每个工程使用独立持久会话。刷新或服务重启后重新打开工程可恢复消息，未发送草稿与引用保存在当前浏览器。引用在提交时重新校验资源版本，失效会阻止发送。停止助手会取消模型请求；已经提交的 GIS 任务需在任务列表单独取消。
 
+聊天首次连接读取历史快照，之后只推送新增文本、消息和工具状态。断线按游标补发，游标过期或服务重启时重新同步快照。工作台在活动任务期间快速刷新，空闲与后台页面降低频率；重新聚焦会检查更新。
+
 “生成分析模型”填入草稿，助手按真实目录校验并保存模型。模型构建器载入审查后由用户点击运行。模型保存不代表计算完成，最终成果在任务与成果中查看并定位。
 
 ## 源码开发
 
-先在 plugins/dsh-geospace 安装依赖并构建共享工作台/WASM，再在本目录 npm ci、npm test、npm run build。通过 GEOSPACE_RUNTIME_ROOT 指定现有平台运行目录，npm start 启动。
+先在 packages/gis-core 运行 npm ci，再在本目录 npm ci、npm test、npm run build。共享工作台、样式、Worker、WASM 与 Agent 工具由 @geospace/gis-core 的公共接口提供，独立 Web 构建不要求安装或构建 DSH 插件。通过 GEOSPACE_RUNTIME_ROOT 指定现有平台运行目录，npm start 启动。公共契约见 packages/gis-core/README.md。
+
+构建后运行 node scripts/verify-release.mjs，可在仓库外仅安装生产依赖并验证 HTTP、服务诊断和 WASM 资源。应用打包使用 python3 scripts/pack.py --output <目录>；独立通用 GIS 运行包使用仓库脚本 `python3 scripts/pack_gis_runtime.py <平台> --output <目录>`；旧 Web 合并布局仍可通过本脚本平台参数构建。
 
 当前为本机单用户 Web，尚不提供远程多用户认证、桌面安装器或离线 Node依赖整包。许可见 THIRD_PARTY_NOTICES.md。
 

@@ -7,6 +7,24 @@ from ..workspace_models import LayerRecord, ResourceRef, TaskCreate
 from ..workspace_store import now, version
 
 ACTIVE = ('queued','running','cancelling')
+MAX_PARALLEL_STEPS = 2
+
+
+def fail_run(models, c, run, message):
+    run.error = message
+    waiting = False
+    for step in run.steps:
+        step.waiting_reason = None
+        if step.task_id:
+            task = models.repo._task(c, run.project_id, step.task_id)
+            if task.status in ('queued', 'running'):
+                task.status = 'cancelled' if task.status == 'queued' else 'cancelling'
+                models.repo._save_task(c, task, 'another model branch failed')
+            step.status = task.status
+            waiting = waiting or task.status in ACTIVE
+        elif step.status == 'pending':
+            step.status = 'skipped'; step.error = message
+    run.status = 'cancelling' if waiting else 'failed'
 
 
 def advance_models(models):
@@ -21,9 +39,7 @@ def advance_models(models):
             run=ModelRun.model_validate_json(row[0]);before=run.model_dump_json()
             try: advance_run(models,c,run)
             except (ToolError,ValueError,ValidationError) as error:
-                run.status='failed';run.error=str(error)[:1000]
-                for step in run.steps:
-                    if step.status in ('pending','queued'):step.status='skipped';step.error=run.error
+                fail_run(models,c,run,str(error)[:1000])
             if run.model_dump_json()!=before:models.save_run_in(c,run)
 
 
@@ -32,27 +48,41 @@ def advance_run(models,c,run):
     if run.status=='cancelling':
         waiting=False
         for step in run.steps:
+            step.waiting_reason=None
             if step.task_id:
                 task=repo._task(c,run.project_id,step.task_id)
                 step.status=task.status;step.error=task.error
                 waiting=waiting or task.status in ACTIVE
             elif step.status=='pending':step.status='skipped'
-        if not waiting:run.status='cancelled'
+        if not waiting:run.status='failed' if run.error else 'cancelled'
         return
     run.status='running'
-    # Refresh the single current task before advancing any dependent node.
+    active=0
+    # Refresh every branch before admitting dependency-ready work.
     for step in run.steps:
         if step.task_id:
             task=repo._task(c,run.project_id,step.task_id)
             step.status=task.status;step.error=task.error
+            step.waiting_reason=('browser' if task.execution and task.execution.get('location')=='browser' else 'service') if task.status=='queued' else None
             if task.status in ('failed','cancelled'):
-                run.status='failed';run.error='节点 '+(nodes[step.id].label or step.id)+'：'+(task.error or task.status)
-                for pending in run.steps:
-                    if pending.status=='pending':pending.status='skipped'
+                fail_run(models,c,run,'节点 '+(nodes[step.id].label or step.id)+'：'+(task.error or task.status))
                 return
-            if task.status in ACTIVE:return
-    selected=next((steps[id] for id in run.order if steps[id].status=='pending'),None)
-    if selected is None:run.status='succeeded';return
+            if task.status in ACTIVE:active+=1
+    selected=None
+    tools_done=all(step.status=='succeeded' for step in run.steps if step.kind=='tool')
+    for id in run.order:
+        step=steps[id]
+        if step.status!='pending':continue
+        dependencies=[edge.source for edge in run.graph.edges if edge.target==id]
+        if any(steps[parent].status!='succeeded' for parent in dependencies) or step.kind=='output' and not tools_done:
+            step.waiting_reason='dependencies';continue
+        if step.kind=='tool' and active>=MAX_PARALLEL_STEPS:
+            step.waiting_reason='capacity';continue
+        step.waiting_reason=None
+        if selected is None:selected=step
+    if selected is None:
+        if all(step.status=='succeeded' for step in run.steps):run.status='succeeded'
+        return
     node=nodes[selected.id]
     if node.kind=='input':
         repo.resource_info(run.resolved_inputs[node.id]);selected.status='succeeded';return
@@ -74,7 +104,9 @@ def advance_run(models,c,run):
                 task=repo._task(c,run.project_id,step.task_id)
                 if task.status=='succeeded' and task.artifact_id:allowed.add(('artifact',task.artifact_id))
         task=repo._create_task_in(c,run.project_id,TaskCreate(request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name,implementation_id=node.implementation_id),model_run_id=run.id,model_artifacts=allowed)
-        selected.task_id=task.id;selected.status=task.status;return
+        selected.task_id=task.id;selected.status=task.status
+        selected.waiting_reason='browser' if task.execution and task.execution.get('location')=='browser' else 'service'
+        return
     upstream=next(edge.source for edge in run.graph.edges if edge.target==node.id and edge.target_port=='source')
     source=nodes[upstream];entry={'node_id':node.id,'name':node.label or run.graph.name}
     if source.kind=='input':
@@ -92,5 +124,8 @@ def advance_run(models,c,run):
         project=repo._project(c,run.project_id)
         if len(project.layers)>=100:raise ToolError('工程最多保存 100 个图层；请清理后重新运行')
         layer=LayerRecord(id=str(uuid4()),project_id=project.id,name=entry['name'],resource=ref,created_at=now())
+        if kind == 'vector':
+            from ..layer_styles import next_vector_style
+            layer.style = next_vector_style(project.layers)
         project.layers.insert(0, layer);repo._save_project(c,project);entry['layer_id']=layer.id
     run.outputs.append(entry);selected.status='succeeded'

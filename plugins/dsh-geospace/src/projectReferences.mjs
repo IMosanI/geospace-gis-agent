@@ -1,4 +1,4 @@
-import {withDeadline} from './workbench/requestDeadline.mjs';
+import {withDeadline} from '@geospace/gis-core/client';
 const sourceName='geospace';
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9-]{1,128}$/.test(value);
 const validVersion=value=>typeof value==='string'&&/^(?:sha256:[a-f0-9]{64}|[A-Za-z0-9-]{1,128})$/.test(value);

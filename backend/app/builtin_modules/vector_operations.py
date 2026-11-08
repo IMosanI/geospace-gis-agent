@@ -132,13 +132,14 @@ def definitions():
              ("explode", "Explode multipart features", "Split multipart geometries into single parts, preserving properties, IDs and polygon holes."),
              ("dissolve", "Dissolve polygons", "Union all Polygon/MultiPolygon features, preserving holes and clearing properties."),
              ("difference", "Polygon difference", "Subtract a dissolved polygon mask from each source polygon, preserving properties and IDs.")]
+    from .web_vector import definitions as web_definitions
     return [Registration(GeoToolSpec(id="vector." + operation, name=name,
                         description=description + " Strictly 2D planar EPSG:4326; coordinates are degrees, not metric distances or areas.",
                         input_schema=(DifferenceInput if operation == "difference" else UnaryInput).model_json_schema(),
                         version="1.0.0", output_kind="FeatureCollection", output_media_type="application/geo+json"),
                         DifferenceInput if operation == "difference" else UnaryInput,
                         partial(execute, operation), ("source", "mask") if operation == "difference" else ("source",),
-                        partial(preflight, operation), partial(eligible, operation)) for operation, name, description in items]
+                        partial(preflight, operation), partial(eligible, operation)) for operation, name, description in items] + web_definitions()
 
 
 def module_definition():

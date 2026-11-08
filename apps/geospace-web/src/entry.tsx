@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Workbench} from '../../../plugins/dsh-geospace/src/workbench/Workbench';
+import {Workbench} from '@geospace/gis-core/workbench';
 import {StandaloneAssistant} from './StandaloneAssistant';
 
 function CompactAssistant(){
