@@ -196,7 +196,7 @@ def test_update_replaces_area_extends_extent_keeps_input_fields_and_does_not_mut
     assert run('update', EMPTY, update)['features'][0]['properties'] == {}
 
 
-@pytest.mark.parametrize('name', ['polygon_neighbors','tabulate_intersection','count_overlaps','update'])
+@pytest.mark.parametrize('name', ['polygon_neighbors','count_overlaps','update'])
 def test_polygon_operations_reject_points_in_calculation_and_model_preflight(name):
     source = collection(Point(500000,3300000))
     registration = get_registration('vector.'+name)

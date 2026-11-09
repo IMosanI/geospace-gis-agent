@@ -4,8 +4,8 @@
 
 ## 安装与启动
 
-1. 在 DSH 安装 `geospace-dsh-gis-0.1.39.tgz`，完全退出 DSH（包括托盘）后重新启动。
-2. 下载服务版本 0.22.0 的本机平台运行包，例如 `geospace-gis-0.22.0-win32-x64.zip`。将其中的 `runtimes` 目录解压到用户目录 `.geospace` 下，最终应存在 `~/.geospace/runtimes/win32-x64/manifest.json`。Linux/macOS 使用保留可执行权限的解压工具，例如 `unzip 包.zip -d ~/.geospace`。
+1. 在 DSH 安装 `geospace-dsh-gis-0.1.40.tgz`，完全退出 DSH（包括托盘）后重新启动。
+2. 下载服务版本 0.23.0 的本机平台运行包，例如 `geospace-gis-0.23.0-win32-x64.zip`。将其中的 `runtimes` 目录解压到用户目录 `.geospace` 下，最终应存在 `~/.geospace/runtimes/win32-x64/manifest.json`。Linux/macOS 使用保留可执行权限的解压工具，例如 `unzip 包.zip -d ~/.geospace`。
 3. 运行包也可放在其他位置，在插件主组件配置 `runtimeRoot` 为包含 `manifest.json` 的平台目录，或设置 `GEOSPACE_RUNTIME_ROOT`。运行包按服务所在系统选择，不能混用 Windows 与 Linux Python。
 
 插件默认先查找共享运行包目录，也兼容旧版插件内 `dist/runtime/平台`。已有 `backendUrl` / `GEOSPACE_BACKEND_URL` 继续连接原服务；`serviceMode=external` 明确外接，`bundled` 表示自动管理本机独立运行包。工程数据默认保存在 `~/.geospace/gis-data`，升级插件和替换运行包保留数据。同一数据目录只由一个服务占用；Web 和插件可连接同一个已有服务。

@@ -28,6 +28,7 @@ const placement = {
   'vector.summary':['analysis','统计分析'],
   'vector.frequency':['analysis','统计分析'],
   'vector.summarize_within':['analysis','统计分析'],
+  'vector.summarize_nearby':['analysis','统计分析'],
   'vector.attribute_join':['management','连接和关联'],
   'vector.merge':['management','常规'],
   'vector.simplify_degrees':['management','概化'],

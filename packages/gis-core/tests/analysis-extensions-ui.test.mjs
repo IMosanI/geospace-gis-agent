@@ -13,7 +13,7 @@ const select=async(v,element,value)=>act(async()=>{element.value=value;element.d
 test('new Analysis entries retain schema annotations when references and optional fields are resolved',()=>{
   for(const id of ['generate_near_table','polygon_neighbors','tabulate_intersection','count_overlaps','update'])assert.equal(tool(id).catalog.boxId,'analysis');
   const schema=tool('tabulate_intersection').input_schema;
-  assert.deepEqual(resolveInput(schema,schema.properties.source)['x-geospace-geometry-types'],['MultiPolygon','Polygon']);
+  assert.equal(resolveInput(schema,schema.properties.source)['x-geospace-homogeneous-geometry'],true);
   const field=resolveInput(schema,schema.properties.sum_field);
   assert.equal(field.type,'string');
   assert.equal(field['x-geospace-field-source'],'overlay');
@@ -33,11 +33,11 @@ test('polygon table forms filter geometry, select fields from the correct input 
   const contents={points:{kind:'vector',descriptor:{geometry_types:['Point'],fields:[{name:'wrong',type:'string'}]}},
     zones:{kind:'vector',descriptor:{geometry_types:['Polygon'],fields:[{name:'zone',type:'string'}]}},
     classes:{kind:'vector',descriptor:{geometry_types:['MultiPolygon'],fields:[{name:'class',type:'string'},{name:'population',type:'number'}]}}};
-  await v.render(React.createElement(ToolDialog,{tool:tool('tabulate_intersection'),project,contents,offset:0,initialLayerId:'points',onClose(){},onAccepted(){}}));
+  await v.render(React.createElement(ToolDialog,{tool:tool('tabulate_intersection'),project,contents,offset:0,initialLayerId:'zones',onClose(){},onAccepted(){}}));
   const controls=()=>[...v.container.querySelectorAll('select')];
-  assert.ok(controls().slice(0,2).every(element=>![...element.options].some(option=>option.text==='Points')));
+  assert.ok(controls().slice(0,2).every(element=>[...element.options].some(option=>option.text==='Points')));
   const fieldControl=caption=>[...v.container.querySelectorAll('label')].find(label=>label.textContent.startsWith(caption)).querySelector('select');
-  const zone=()=>fieldControl('分区字段'),category=()=>fieldControl('类别字段'),sum=()=>fieldControl('按交集面积分摊');
+  const zone=()=>fieldControl('分区字段'),category=()=>fieldControl('类别字段'),sum=()=>fieldControl('按交集比例分摊');
   assert.ok([...zone().options].some(option=>option.value==='field:zone'));
   await select(v,controls()[1],'classes');
   assert.deepEqual([...sum().options].map(option=>option.value),['','field:population']);

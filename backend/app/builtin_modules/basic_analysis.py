@@ -84,7 +84,14 @@ class Frequency(Unary):
     field: str
 
 class SummarizeWithin(Binary):
-    field: str|None=None
+    source: DataRef = Field(json_schema_extra={'x-geospace-geometry-types': sorted(POLYGONS)})
+    overlay: DataRef = Field(title='汇总图层', json_schema_extra={
+        'x-geospace-label': '汇总图层', 'x-geospace-homogeneous-geometry': True})
+    field: str|None = Field(default=None, title='汇总数值字段', json_schema_extra={
+        'x-geospace-label': '汇总数值字段', 'x-geospace-field-source': 'overlay', 'x-geospace-numeric-field': True})
+    keep_all: bool = Field(default=True, strict=True, title='保留无匹配的区域')
+    proportional: bool = Field(default=True, strict=True, title='按相交比例分摊数值（适用于总量）',
+        description='按点数、线长或面积比例分摊后，再计算总和、均值、最值和总体标准差；关闭时使用命中记录的完整属性。')
 
 def geometries(collection,allowed=None):
     result=validate_source(collection)
@@ -192,20 +199,21 @@ def numeric_summary(features,field):
     return {'count':len(values),'sum':sum(values) if values else None,'mean':mean(values) if values else None,'min':min(values) if values else None,'max':max(values) if values else None,'std':pstdev(values) if values else None}
 
 def calculate(operation,data,source,overlay=None):
+    if operation in {'summarize_within','summarize_nearby'}:
+        from .spatial_summary import calculate_summary
+        return calculate_summary(operation,data,source,overlay)
     a=geometries(source);b=geometries(overlay) if overlay is not None else []
     output=[];metadata={'operation':operation,'output_crs':'EPSG:4326','calculation_crs':'EPSG:4326','source_count':len(a)}
     if overlay is not None:metadata['overlay_count']=len(b)
     if operation in {'overlay_intersection','union','identity','symmetric_difference'}:
         output=polygon_overlay(operation,source,overlay);metadata['field_prefixes']={'input':'left__','overlay':'right__'}
-    elif operation in {'spatial_join','attribute_join','select_location','summarize_within'}:
+    elif operation in {'spatial_join','attribute_join','select_location'}:
         tree=STRtree(b)
         if operation=='attribute_join':
             fields_exist(source,data.target_field);fields_exist(overlay,data.join_field);lookup={}
             for j,f in enumerate(overlay['features']):
                 value=attribute(f).get(data.join_field)
                 if value is not None:lookup.setdefault(typed_key(value),[]).append(j)
-        if operation=='summarize_within':geometries(source,POLYGONS);geometries(overlay,{'Point'});fields_exist(overlay,data.field)
-        extra=extra_fields(source,['count','sum','mean','min','max','std'])
         for i,(f,g) in enumerate(zip(source['features'],a)):
             if operation=='attribute_join':
                 value=attribute(f).get(data.target_field);matches=lookup.get(typed_key(value),[]) if value is not None else []
@@ -215,13 +223,6 @@ def calculate(operation,data,source,overlay=None):
             else:matches=sorted(map(int,tree.query(g,predicate=getattr(data,'predicate','intersects'))))
             if operation=='select_location':
                 if bool(matches)!=data.invert:append(output,g,attribute(f),source_index=i)
-            elif operation=='summarize_within':
-                props={**attribute(f),extra['count']:len(matches)}
-                if data.field:
-                    summary=numeric_summary([overlay['features'][j] for j in matches],data.field)
-                    props.update({extra[k]:v for k,v in summary.items() if k!='count'})
-                append(output,g,props,source_index=i,matched_indices=matches)
-                metadata['statistics_fields']=extra
             else:
                 selected=matches if data.match_mode=='all' else matches[:1]
                 for j in selected or ([-1] if data.join_type=='left' else []):
@@ -338,15 +339,18 @@ def execute(operation,data,store):
     return calculate(operation,data,source,overlay),parents
 
 def preflight(operation,data,sources):
+    if operation=='summarize_within':
+        from .spatial_summary import summary_preflight
+        return summary_preflight(operation,data,sources)
     descriptor=sources['source'].descriptor
-    allowed=POLYGONS if operation in {'overlay_intersection','union','identity','symmetric_difference','boundary','summarize_within'} else {'Point'} if operation in {'voronoi','delaunay'} else LINES|POLYGONS if operation in {'smooth','extract_vertices','points_along','simplify'} else GEOMETRY_TYPES
+    allowed=POLYGONS if operation in {'overlay_intersection','union','identity','symmetric_difference','boundary'} else {'Point'} if operation in {'voronoi','delaunay'} else LINES|POLYGONS if operation in {'smooth','extract_vertices','points_along','simplify'} else GEOMETRY_TYPES
     if set(descriptor.geometry_types)-allowed:raise ValueError('输入图层的几何类型不适用此工具')
-    if 'overlay' in sources and operation in {'overlay_intersection','union','identity','symmetric_difference','summarize_within'}:
-        accepted={'Point'} if operation=='summarize_within' else POLYGONS
+    if 'overlay' in sources and operation in {'overlay_intersection','union','identity','symmetric_difference'}:
+        accepted=POLYGONS
         if set(sources['overlay'].descriptor.geometry_types)-accepted:raise ValueError('叠加图层的几何类型不适用此工具')
     for name in ['field','group_field','target_field']:
         value=getattr(data,name,None)
-        if value is not None and sources['source'].fields_known and value not in {f.name for f in descriptor.fields} and not(operation=='summarize_within' and name=='field'):
+        if value is not None and sources['source'].fields_known and value not in {f.name for f in descriptor.fields}:
             raise ValueError('输入字段不存在：'+value)
     if isinstance(data,AttributeJoin) and sources['overlay'].fields_known and data.join_field not in {f.name for f in sources['overlay'].descriptor.fields}:raise ValueError('连接字段不存在：'+data.join_field)
     output_types=['Polygon','MultiPolygon'] if operation in {'overlay_intersection','union','identity','symmetric_difference','create_grid','voronoi','delaunay','multiple_ring_buffer'} else ['Point'] if operation in {'representative_point','extract_vertices','points_along'} else ['LineString','MultiLineString'] if operation=='boundary' else list(set(descriptor.geometry_types)|set(sources['overlay'].descriptor.geometry_types)) if operation=='merge' else list(GEOMETRY_TYPES) if operation=='dissolve_field' else descriptor.geometry_types
@@ -373,15 +377,17 @@ TOOLS=[
  ('multiple_ring_buffer','多环缓冲区','按递增的米制半径生成逐要素互不重叠的缓冲环。',Rings),
  ('summary','汇总统计','按可选分组字段汇总数值字段，输出计数、总和、均值、最值和总体标准差。',Summary),
  ('frequency','频数统计','统计字段中每个唯一值的出现次数，保留数值、字符串和空值的区别。',Frequency),
- ('summarize_within','面内点汇总','统计每个面内及边界上的点数，并可汇总点图层的数值字段。',SummarizeWithin),
+ ('summarize_within','面内汇总','汇总每个面内的点数、线长或面积，并可按相交比例分摊数值字段，保留原区域属性。',SummarizeWithin),
  ('boundary','面转线','将面图层的外边界及内环转换为线，保留原属性。',Unary),
  ('representative_point','要素内部点','生成保证落在要素内部的代表点，适合凹面与带孔面。',Unary),
 ]
 
 def definitions():
+    from .spatial_summary import summary_eligible
     result=[]
     for operation,name,description,model in TOOLS:
         table=operation in {'summary','frequency'}
-        spec=GeoToolSpec(id='vector.'+operation,name=name,description=description,version='1.0.0',input_schema=model.model_json_schema(),output_kind='DatasetSummary' if table else 'FeatureCollection',output_media_type='application/json' if table else 'application/geo+json')
-        result.append(Registration(spec,model,partial(execute,operation),('source','overlay') if issubclass(model,Binary) else ('source',),partial(preflight,operation),lambda primary,secondary:primary is not None))
+        spec=GeoToolSpec(id='vector.'+operation,name=name,description=description,version='1.1.0' if operation=='summarize_within' else '1.0.0',input_schema=model.model_json_schema(),output_kind='DatasetSummary' if table else 'FeatureCollection',output_media_type='application/json' if table else 'application/geo+json')
+        eligibility=partial(summary_eligible,operation) if operation=='summarize_within' else lambda primary,secondary:primary is not None
+        result.append(Registration(spec,model,partial(execute,operation),('source','overlay') if issubclass(model,Binary) else ('source',),partial(preflight,operation),eligibility))
     return result

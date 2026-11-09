@@ -2706,8 +2706,8 @@
     },
     {
       "id": "vector.summarize_within",
-      "name": "面内点汇总",
-      "description": "统计每个面内及边界上的点数，并可汇总点图层的数值字段。",
+      "name": "面内汇总",
+      "description": "汇总每个面内的点数、线长或面积，并可按相交比例分摊数值字段，保留原区域属性。",
       "input_schema": {
         "$defs": {
           "DataRef": {
@@ -2739,10 +2739,17 @@
         "additionalProperties": false,
         "properties": {
           "source": {
-            "$ref": "#/$defs/DataRef"
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPolygon",
+              "Polygon"
+            ]
           },
           "overlay": {
-            "$ref": "#/$defs/DataRef"
+            "$ref": "#/$defs/DataRef",
+            "title": "汇总图层",
+            "x-geospace-homogeneous-geometry": true,
+            "x-geospace-label": "汇总图层"
           },
           "field": {
             "anyOf": [
@@ -2754,7 +2761,21 @@
               }
             ],
             "default": null,
-            "title": "Field"
+            "title": "汇总数值字段",
+            "x-geospace-field-source": "overlay",
+            "x-geospace-label": "汇总数值字段",
+            "x-geospace-numeric-field": true
+          },
+          "keep_all": {
+            "default": true,
+            "title": "保留无匹配的区域",
+            "type": "boolean"
+          },
+          "proportional": {
+            "default": true,
+            "description": "按点数、线长或面积比例分摊后，再计算总和、均值、最值和总体标准差；关闭时使用命中记录的完整属性。",
+            "title": "按相交比例分摊数值（适用于总量）",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2765,10 +2786,22 @@
         "type": "object"
       },
       "output_media_type": "application/geo+json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "output_kind": "FeatureCollection",
       "module_id": "vector.operations",
-      "localizations": {}
+      "localizations": {
+        "zh-CN": {
+          "name": "面内汇总",
+          "description": "汇总每个面内的点数、线长或面积，并可按相交比例分摊数值字段，保留原区域属性。",
+          "aliases": [
+            "Summarize Within",
+            "面内点汇总",
+            "面内线汇总",
+            "面内统计",
+            "区域汇总"
+          ]
+        }
+      }
     },
     {
       "id": "vector.boundary",
@@ -3050,7 +3083,7 @@
     {
       "id": "vector.tabulate_intersection",
       "name": "交集制表",
-      "description": "按分区与类别汇总两个面图层的交集面积、百分比及可选数值分摊。",
+      "description": "按分区与类别汇总点数、相交线长或面积、占比及可选数值分摊；类别维度不得高于分区。",
       "input_schema": {
         "$defs": {
           "DataRef": {
@@ -3083,17 +3116,16 @@
         "properties": {
           "source": {
             "$ref": "#/$defs/DataRef",
-            "x-geospace-geometry-types": [
-              "MultiPolygon",
-              "Polygon"
-            ]
+            "title": "分区图层",
+            "x-geospace-homogeneous-geometry": true,
+            "x-geospace-label": "分区图层"
           },
           "overlay": {
             "$ref": "#/$defs/DataRef",
-            "x-geospace-geometry-types": [
-              "MultiPolygon",
-              "Polygon"
-            ]
+            "title": "类别图层",
+            "x-geospace-homogeneous-geometry": true,
+            "x-geospace-label": "类别图层",
+            "x-geospace-max-dimension-from": "source"
           },
           "zone_field": {
             "anyOf": [
@@ -3131,7 +3163,7 @@
               }
             ],
             "default": null,
-            "title": "按交集面积分摊的数值字段",
+            "title": "按交集比例分摊的数值字段",
             "x-geospace-field-source": "overlay",
             "x-geospace-numeric-field": true
           }
@@ -3144,18 +3176,20 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "output_kind": "DatasetSummary",
       "module_id": "vector.operations",
       "localizations": {
         "zh-CN": {
           "name": "交集制表",
-          "description": "按分区与类别汇总两个面图层的交集面积、百分比及可选数值分摊。",
+          "description": "按分区与类别汇总点数、相交线长或面积、占比及可选数值分摊；类别维度不得高于分区。",
           "aliases": [
             "Tabulate Intersection",
             "交叉制表",
             "面积交叉表",
-            "分类面积统计"
+            "分类面积统计",
+            "点交集制表",
+            "线交集制表"
           ]
         }
       }
@@ -3301,6 +3335,115 @@
             "更新叠加",
             "覆盖更新",
             "面替换"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vector.summarize_nearby",
+      "name": "邻近汇总",
+      "description": "按米制直线距离生成一个或多个缓冲区，汇总其中的点数、线长、面积及数值属性。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "中心图层",
+            "x-geospace-label": "中心图层"
+          },
+          "overlay": {
+            "$ref": "#/$defs/DataRef",
+            "title": "汇总图层",
+            "x-geospace-homogeneous-geometry": true,
+            "x-geospace-label": "汇总图层"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "汇总数值字段",
+            "x-geospace-field-source": "overlay",
+            "x-geospace-label": "汇总数值字段",
+            "x-geospace-numeric-field": true
+          },
+          "keep_all": {
+            "default": true,
+            "title": "保留无匹配的区域",
+            "type": "boolean"
+          },
+          "proportional": {
+            "default": true,
+            "description": "按点数、线长或面积比例分摊后，再计算总和、均值、最值和总体标准差；关闭时使用命中记录的完整属性。",
+            "title": "按相交比例分摊数值（适用于总量）",
+            "type": "boolean"
+          },
+          "distances": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "邻近距离列表（米）",
+            "type": "array",
+            "x-geospace-label": "邻近距离列表（米）"
+          }
+        },
+        "required": [
+          "source",
+          "overlay",
+          "distances"
+        ],
+        "title": "SummarizeNearby",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "邻近汇总",
+          "description": "按米制直线距离生成一个或多个缓冲区，汇总其中的点数、线长、面积及数值属性。",
+          "aliases": [
+            "Summarize Nearby",
+            "周边汇总",
+            "邻近统计",
+            "缓冲区统计"
           ]
         }
       }

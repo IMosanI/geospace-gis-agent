@@ -11,7 +11,9 @@ from shapely.ops import nearest_points, polygonize, transform, unary_union
 from ..data import GEOMETRY_TYPES, MAX_FEATURES
 from ..registry import Registration, SourceState, resolve_source
 from ..schemas import DataRef, GeoToolSpec, StrictModel
-from .basic_analysis import POLYGONS, append, attribute, fields_exist, geometries, metric_context, typed_key
+from .basic_analysis import POLYGONS, append, attribute, fields_exist, geometries, metric_context, numeric_summary, typed_key
+from .summary_geometry import (HOMOGENEOUS_HINT, MEASURE_FIELDS, MEASURE_UNITS,
+                               collection_dimension, descriptor_dimension, measure)
 
 MAX_PAIR_CHECKS = 1_000_000
 POLYGON_HINT = {'x-geospace-geometry-types': sorted(POLYGONS)}
@@ -41,12 +43,16 @@ class PolygonNeighbors(PolygonInput):
     both_sides: bool = Field(default=True, strict=True, title='同时报告双向邻接关系')
 
 
-class TabulateIntersection(PolygonPair):
+class TabulateIntersection(StrictModel):
+    source: DataRef = Field(title='分区图层', json_schema_extra={
+        **HOMOGENEOUS_HINT, 'x-geospace-label': '分区图层'})
+    overlay: DataRef = Field(title='类别图层', json_schema_extra={
+        **HOMOGENEOUS_HINT, 'x-geospace-label': '类别图层', 'x-geospace-max-dimension-from': 'source'})
     zone_field: str | None = Field(default=None, title='分区字段（不选则逐要素）',
                                    json_schema_extra={'x-geospace-field-source': 'source'})
     class_field: str | None = Field(default=None, title='类别字段（不选则合为一类）',
                                     json_schema_extra={'x-geospace-field-source': 'overlay'})
-    sum_field: str | None = Field(default=None, title='按交集面积分摊的数值字段',
+    sum_field: str | None = Field(default=None, title='按交集比例分摊的数值字段',
                                   json_schema_extra={'x-geospace-field-source': 'overlay',
                                                      'x-geospace-numeric-field': True})
 
@@ -56,7 +62,7 @@ class CountOverlaps(PolygonInput):
 
 
 TABLES = {'generate_near_table', 'polygon_neighbors', 'tabulate_intersection'}
-POLYGON_OPERATIONS = {'polygon_neighbors', 'tabulate_intersection', 'count_overlaps', 'update'}
+POLYGON_OPERATIONS = {'polygon_neighbors', 'count_overlaps', 'update'}
 
 
 def append_row(rows, row):
@@ -187,6 +193,9 @@ def polygon_neighbors(data, source, left, metadata):
 
 
 def tabulate_intersection(data, source, overlay, left, right, metadata):
+    zone_dim, class_dim = collection_dimension(left), collection_dimension(right)
+    if zone_dim is not None and class_dim is not None and class_dim > zone_dim:
+        raise ValueError('类别图层维度不能高于分区图层：点 ≤ 线 ≤ 面')
     fields_exist(source, data.zone_field)
     fields_exist(overlay, data.class_field, data.sum_field)
     if data.sum_field is not None:
@@ -194,24 +203,36 @@ def tabulate_intersection(data, source, overlay, left, right, metadata):
             value = attribute(feature).get(data.sum_field)
             if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value)):
                 raise ValueError('分摊字段必须为有限数值或空值：'+data.sum_field)
-    columns = ['zone_value', 'class_value', 'area_m2', 'percentage', 'feature_count']
+    dim = 2 if class_dim is None else class_dim
+    measure_field = MEASURE_FIELDS[dim]
+    columns = ['zone_value', 'class_value', measure_field, 'percentage', 'feature_count']
     if data.sum_field is not None:
         columns += ['apportioned_sum']
-    notes = '面与面交集面积表，单位平方米；百分比以分区面积为分母。重叠面按记录累加，百分比可能超过 100%。'
+    same_dimension = zone_dim == class_dim
+    notes = ('交集按'+{0:'点数',1:'长度（米）',2:'面积（平方米）'}[dim]+'汇总；百分比以'
+             +('分区总量' if same_dimension else '类别总量')+'为分母。重叠记录累加，百分比可能超过 100%。'
+             '相交数值按每条类别记录的交集比例分摊；点含边界，线、面仅统计正长度、正面积。')
+    metadata = {**metadata, 'zone_dimension': zone_dim, 'class_dimension': class_dim,
+                'measure_field': measure_field, 'measure_unit': MEASURE_UNITS[dim],
+                'percentage_basis': 'zone' if same_dimension else 'class'}
     if not left or not right:
         return table([], columns, metadata, notes)
-    crs, forward, _ = metric_context([source, overlay])
-    zone_keys, zones, zone_areas = [], {}, {}
+    crs, forward, _ = metric_context([source, overlay]) if dim > 0 else (None, None, None)
+    zone_keys, zones, zone_totals = [], {}, {}
     for i, geometry in enumerate(left):
         value = attribute(source['features'][i]).get(data.zone_field) if data.zone_field is not None else i
         key = typed_key(value) if data.zone_field is not None else ('index', i)
         zone_keys.append(key)
         zones[key] = value
-        zone_areas[key] = zone_areas.get(key, 0.0) + transform(forward, geometry).area
+        if same_dimension:
+            zone_totals[key] = zone_totals.get(key, 0) + measure(geometry, dim, forward)
     classes = [attribute(feature).get(data.class_field) if data.class_field is not None else None
                for feature in overlay['features']]
     class_keys = [typed_key(value) for value in classes]
-    class_areas = [transform(forward, geometry).area for geometry in right]
+    class_measures = [measure(geometry, dim, forward) for geometry in right]
+    class_totals = {}
+    for key, amount in zip(class_keys, class_measures):
+        class_totals[key] = class_totals.get(key, 0) + amount
     tree = STRtree(right)
     rows = OrderedDict()
     checked = 0
@@ -220,26 +241,27 @@ def tabulate_intersection(data, source, overlay, left, right, metadata):
             checked += 1
             if checked > MAX_PAIR_CHECKS:
                 raise ValueError('相交候选过多，请缩小分析范围')
-            area = float(transform(forward, geometry.intersection(right[j])).area)
-            if area <= 0:
+            amount = measure(geometry.intersection(right[j]), dim, forward)
+            if amount <= 0:
                 continue
             key = (zone_keys[i], class_keys[j])
             if key not in rows:
                 if len(rows) >= MAX_FEATURES:
                     raise ValueError('结果表超过 10000 行，请选择分组字段或缩小范围')
                 rows[key] = {'zone_value': zones[zone_keys[i]], 'class_value': classes[j],
-                             'area_m2': 0.0, 'percentage': 0.0, 'feature_count': 0}
+                             measure_field: 0, 'percentage': 0.0, 'feature_count': 0}
                 if data.sum_field is not None:
                     rows[key]['apportioned_sum'] = None
             row = rows[key]
-            row['area_m2'] += area
+            row[measure_field] += amount
             row['feature_count'] += 1
-            row['percentage'] = row['area_m2'] / zone_areas[zone_keys[i]] * 100
+            denominator = zone_totals[zone_keys[i]] if same_dimension else class_totals[class_keys[j]]
+            row['percentage'] = row[measure_field] / denominator * 100
             if data.sum_field is not None:
                 value = attribute(overlay['features'][j]).get(data.sum_field)
                 if value is not None:
-                    row['apportioned_sum'] = (row['apportioned_sum'] or 0) + value * area / class_areas[j]
-    return table(list(rows.values()), columns, {**metadata, 'calculation_crs': crs.to_string(),
+                    row['apportioned_sum'] = (row['apportioned_sum'] or 0) + value * min(1., amount/class_measures[j])
+    return table(list(rows.values()), columns, {**metadata, 'calculation_crs': crs.to_string() if crs is not None else 'EPSG:4326',
                                                 'zone_field': data.zone_field, 'class_field': data.class_field,
                                                 'sum_field': data.sum_field}, notes)
 
@@ -314,10 +336,21 @@ def preflight(operation, data, sources):
         if state.collection is not None:
             geometries(state.collection, allowed)
     if operation == 'tabulate_intersection':
+        zone_dim = descriptor_dimension(sources['source'])
+        class_dim = descriptor_dimension(sources['overlay'])
+        if zone_dim is not None and class_dim is not None and class_dim > zone_dim:
+            raise ValueError('类别图层维度不能高于分区图层：点 ≤ 线 ≤ 面')
         for slot, field in [('source', data.zone_field), ('overlay', data.class_field), ('overlay', data.sum_field)]:
             state = sources[slot]
             if field is not None and state.fields_known and field not in {f.name for f in state.descriptor.fields}:
                 raise ValueError('输入字段不存在：'+field)
+        if data.sum_field is not None:
+            overlay = sources['overlay']
+            info = next((field for field in overlay.descriptor.fields if field.name == data.sum_field), None)
+            if overlay.fields_known and info is not None and info.type not in {'number', 'mixed', 'null'}:
+                raise ValueError('分摊字段必须为数值或空值：'+data.sum_field)
+            if overlay.collection is not None:
+                numeric_summary(overlay.collection['features'], data.sum_field)
     descriptor = sources['source'].descriptor.model_copy(update={
         'geometry_types': [] if operation in TABLES else sorted(POLYGONS), 'fields': []})
     return SourceState(descriptor, fields_known=False)
@@ -327,6 +360,14 @@ def eligible(operation, primary, secondary):
     allowed = POLYGONS if operation in POLYGON_OPERATIONS else GEOMETRY_TYPES
     if primary is None or set(primary.geometry_types)-allowed:
         return False
+    if operation == 'tabulate_intersection' and secondary is not None:
+        from .summary_geometry import dimension
+        try:
+            a, b = dimension(primary.geometry_types), dimension(secondary.geometry_types)
+            if a is not None and b is not None and b > a:
+                return False
+        except ValueError:
+            return False
     return operation not in {'generate_near_table', 'tabulate_intersection', 'update'} or (
         secondary is not None and not set(secondary.geometry_types)-allowed)
 
@@ -336,8 +377,8 @@ TOOLS = [
      ['Generate Near Table', '近邻表', '邻近表', 'Point Distance', '点距离表', 'nearest neighbors']),
     ('polygon_neighbors', '面邻接表', '统计每对相邻面的共享边长、边界交点及可选重叠面积，输出关系表。', PolygonNeighbors,
      ['Polygon Neighbors', '多边形邻域', '面邻居', '邻接关系', '共享边界']),
-    ('tabulate_intersection', '交集制表', '按分区与类别汇总两个面图层的交集面积、百分比及可选数值分摊。', TabulateIntersection,
-     ['Tabulate Intersection', '交叉制表', '面积交叉表', '分类面积统计']),
+    ('tabulate_intersection', '交集制表', '按分区与类别汇总点数、相交线长或面积、占比及可选数值分摊；类别维度不得高于分区。', TabulateIntersection,
+     ['Tabulate Intersection', '交叉制表', '面积交叉表', '分类面积统计', '点交集制表', '线交集制表']),
     ('count_overlaps', '重叠面计数', '将一个面图层平面分区，输出每个区域的重叠要素数，可设最小重叠数。', CountOverlaps,
      ['Count Overlapping Features', '重叠计数', '重叠次数', '覆盖次数']),
     ('update', '面更新', '用更新面替换输入面的对应区域，保留输入字段；更新面可扩展原范围。', PolygonPair,
@@ -350,7 +391,7 @@ def definitions():
     for operation, name, description, model, aliases in TOOLS:
         kind = 'DatasetSummary' if operation in TABLES else 'FeatureCollection'
         spec = GeoToolSpec(id='vector.'+operation, name=name, description=description,
-                           input_schema=model.model_json_schema(), version='1.0.0', output_kind=kind,
+                           input_schema=model.model_json_schema(), version='1.1.0' if operation == 'tabulate_intersection' else '1.0.0', output_kind=kind,
                            output_media_type='application/json' if operation in TABLES else 'application/geo+json',
                            localizations={'zh-CN': {'name': name, 'description': description, 'aliases': aliases}})
         slots = ('source', 'overlay') if 'overlay' in model.model_fields else ('source',)

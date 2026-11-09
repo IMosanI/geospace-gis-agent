@@ -10,6 +10,15 @@ export function resolveInput(schema, node) {
   return node || {};
 }
 
+const geometryDimensions = {Point:0,MultiPoint:0,LineString:1,MultiLineString:1,Polygon:2,MultiPolygon:2};
+export function referenceGeometryCompatible(node, types = [], sourceTypes = []) {
+  const dimensions = new Set(types.map(type=>geometryDimensions[type]));
+  if (node['x-geospace-homogeneous-geometry'] && dimensions.size > 1) return false;
+  if (node['x-geospace-max-dimension-from'] && types.length && sourceTypes.length &&
+      Math.max(...dimensions) > Math.max(...sourceTypes.map(type=>geometryDimensions[type]))) return false;
+  return true;
+}
+
 export function formKind(key, node, toolId) {
   if (node.type === 'object' && node.properties?.kind && node.properties?.id) return 'reference';
   if (key === 'bbox' && node.type === 'array' && node.minItems === 4 && node.maxItems === 4 && node.prefixItems?.every(item => item.type === 'number')) return 'bbox';
@@ -93,7 +102,7 @@ export function validateForm(schema, values, toolId, queryFields = [], available
       if (['gt', 'gte', 'lt', 'lte'].includes(values.operator) && (typeof values.value !== 'number' || !['number', 'mixed'].includes(field.type))) return 'value：大小比较需要数值字段和数值';
     } else if (Object.hasOwn(values, 'operator') || Object.hasOwn(values, 'value')) return 'field：请先选择字段';
   }
-  if(toolId==='vector.multiple_ring_buffer'&&values.distances?.some((value,index)=>value<=0||value>100000||index>0&&value<=values.distances[index-1]))return 'distances：半径必须严格递增，范围为 0–100000 米';
+  if(['vector.multiple_ring_buffer','vector.summarize_nearby'].includes(toolId)&&values.distances?.some((value,index)=>value<=0||value>100000||index>0&&value<=values.distances[index-1]))return 'distances：距离必须严格递增，范围为 0–100000 米';
   if(toolId==='raster.reclassify'&&values.breaks&&values.new_values&&(values.breaks.some((value,index)=>index>0&&value<=values.breaks[index-1])||values.new_values.length!==values.breaks.length-1))return 'breaks：分界值必须严格递增，新值数量必须少一项';
   if(toolId==='raster.focal'&&values.window_size%2===0)return 'window_size：窗口边长必须是奇数';
   return '';
