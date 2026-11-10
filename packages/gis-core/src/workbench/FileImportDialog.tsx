@@ -10,6 +10,8 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
   const [encoding, setEncoding] = useState('utf-8-sig'), [delimiter, setDelimiter] = useState(',');
   const [csvX, setCsvX] = useState(''), [csvY, setCsvY] = useState(''), [skipInvalid, setSkipInvalid] = useState(false);
   const [filter, setFilter] = useState(false), [bbox, setBbox] = useState<string[]>(['', '', '', '']);
+  const [csvFilterField,setCsvFilterField]=useState(''),[csvFilterValues,setCsvFilterValues]=useState('');
+  const [batch,setBatch]=useState(false),[batchSize,setBatchSize]=useState(10000),[batchOffset,setBatchOffset]=useState(0),[batchNotice,setBatchNotice]=useState('');
   const [progress, setProgress] = useState(0);
   const uploadRef = useRef<string | null>(null);
   const [repair, setRepair] = useState(false);
@@ -44,17 +46,19 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
   }, [file, selectedFiles, encoding, delimiter]);
   const selected = info?.kind === 'vector' ? info.layers?.find((l: any) => l.name === layer) : info;
   const bounds = bbox.map(Number);
-  const csvError = !isCsv ? '' : !csvX || !csvY || csvX === csvY ? '请选择不同的 X/经度和 Y/纬度字段' : filter && (bbox.some(v => !v.trim()) || bounds.some(v => !Number.isFinite(v)) || !(-180 <= bounds[0] && bounds[0] < bounds[2] && bounds[2] <= 180 && -90 <= bounds[1] && bounds[1] < bounds[3] && bounds[3] <= 90)) ? '请填写有效的 WGS84 筛选范围' : '';
+  const csvError = isCsv && (!csvX || !csvY || csvX === csvY) ? '请选择不同的 X/经度和 Y/纬度字段' : filter && (bbox.some(v => !v.trim()) || bounds.some(v => !Number.isFinite(v)) || !(-180 <= bounds[0] && bounds[0] < bounds[2] && bounds[2] <= 180 && -90 <= bounds[1] && bounds[1] < bounds[3] && bounds[3] <= 90)) ? '请填写有效的 WGS84 筛选范围' : csvFilterField&&!csvFilterValues.trim()?'请填写 CSV 筛选值':batch&&(!Number.isInteger(batchSize)||batchSize<1||batchSize>10000)?'每批要素数需为 1–10000 的整数':'';
   async function importData() {
     const abort = abortRef.current; if (!abort || abort.signal.aborted) return;
     setBusy(true); setError('');
     try {
-      const options = { name: name.trim(), ...(crs.trim() ? { source_crs: crs.trim(), override_source_crs: override } : {}) };
+      const options = { name: name.trim()+(batch?' · 批次'+(Math.floor(batchOffset/batchSize)+1):''), ...(crs.trim() ? { source_crs: crs.trim(), override_source_crs: override } : {}) };
       const result = uploadRef.current
         ? await api('POST', '/v1/files/uploads/' + uploadRef.current + '/finalize', options, abort.signal)
-        : await api('POST', '/v1/files/import', { ...payload, ...options, repair_geometry: repair, ...(isCsv ? {csv:{encoding,delimiter,x_field:csvX,y_field:csvY,invalid_rows:skipInvalid?'skip':'error',...(filter?{filter_bounds:bounds}:{})}} : {}), ...(layer ? { layer } : {}) }, abort.signal);
+        : await api('POST', '/v1/files/import', { ...payload, ...options, repair_geometry: repair, ...(isCsv ? {csv:{encoding,delimiter,x_field:csvX,y_field:csvY,invalid_rows:skipInvalid?'skip':'error',...(filter?{filter_bounds:bounds}:{}),...(csvFilterField?{filter_field:csvFilterField,filter_values:csvFilterValues.split('\n').map(v=>v.trim()).filter(Boolean)}:{})}} : info?.kind==='vector'?{...(filter?{filter_bounds:bounds}:{}),...(batch?{feature_offset:batchOffset,feature_limit:batchSize}:{})}:{}), ...(layer ? { layer } : {}) }, abort.signal);
       if (abort.signal.aborted) return;
-      await onImported(result); onClose();
+      await onImported(result);
+      if(batch&&result.has_more){setBatchOffset(result.next_offset);setBatchNotice('已添加 '+result.descriptor.feature_count+' 个要素；尚有数据，可继续导入下一批。');}
+      else onClose();
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
@@ -80,12 +84,21 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
         <label><span><input type="checkbox" checked={filter} onChange={e=>setFilter(e.target.checked)}/>按 WGS84 研究范围筛选</span></label>
         {filter&&<fieldset><legend>筛选范围（经纬度，含边界）</legend>{['西','南','东','北'].map((label,i)=><label key={label}><span>{label}</span><input aria-label={'CSV 筛选范围'+label} type="number" step="any" value={bbox[i]} onChange={e=>setBbox(old=>old.map((v,j)=>j===i?e.target.value:v))}/></label>)}</fieldset>}
         {csvError&&<p className="gs-muted">{csvError}</p>}
-        <p className="gs-muted">CSV 最多 16 MiB / 100000 行；筛选后最多 10000 个点。默认遇到无效行即停止，不会静默丢失记录。</p>
+        <label><span>CSV 属性筛选字段（可选）</span><select aria-label="CSV 属性筛选字段" value={csvFilterField} onChange={e=>setCsvFilterField(e.target.value)}><option value="">不按属性筛选</option>{info.fields.map((field:string)=><option key={field} value={field}>{field}</option>)}</select></label>
+        {csvFilterField&&<label><span>精确匹配值（每行一个）</span><textarea aria-label="CSV 属性筛选值" value={csvFilterValues} onChange={e=>setCsvFilterValues(e.target.value)} placeholder="例如 超级市场"/></label>}
+        <p className="gs-muted">CSV 最大约 18 MiB / 100000 行；筛选后最多 10000 个点。默认遇到无效行即停止，不会静默丢失记录。</p>
+      </>}
+      {info?.kind==='vector'&&!/[.](geojson|json)$/i.test(primary?.name||'')&&<>
+        <label><input type="checkbox" checked={filter} onChange={e=>{setFilter(e.target.checked);setBatchOffset(0);}}/>按 WGS84 范围选择相交要素</label>
+        {filter&&<fieldset><legend>矢量选择范围（非几何裁切）</legend>{['西','南','东','北'].map((label,i)=><label key={label}><span>{label}</span><input aria-label={'矢量筛选范围'+label} type="number" step="any" value={bbox[i]} onChange={e=>{setBbox(old=>old.map((v,j)=>j===i?e.target.value:v));setBatchOffset(0);}}/></label>)}</fieldset>}
+        <label><input type="checkbox" checked={batch} disabled={Boolean(rebindName)} onChange={e=>{setBatch(e.target.checked);setBatchOffset(0);}}/>分批导入大矢量（不截断剩余数据）</label>
+        {batch&&<label><span>每批要素数</span><input aria-label="每批要素数" type="number" min={1} max={10000} step={1} value={batchSize} onChange={e=>{setBatchSize(Number(e.target.value));setBatchOffset(0);}}/></label>}
+        {batchNotice&&<p role="status">{batchNotice}</p>}
       </>}
       {info?.kind === 'vector' && <label><span><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)} />修复无效几何与边界浮点残差（保留修复计数）</span></label>}
       <p className="gs-muted">矢量数据会转换到WGS84并保留属性。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
     </div>
     {error && <p className="gs-error" role="alert">{error}</p>}
-    <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || Boolean(csvError) || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':'添加到工程'}</button></footer>
+    <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || Boolean(csvError) || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':batchOffset?'继续导入下一批':'添加到工程'}</button></footer>
   </section>;
 }

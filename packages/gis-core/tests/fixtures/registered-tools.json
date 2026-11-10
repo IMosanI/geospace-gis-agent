@@ -5068,6 +5068,519 @@
       "localizations": {}
     },
     {
+      "id": "raster.kernel_density",
+      "name": "点核密度",
+      "description": "在精确米制网格的像元中心计算四次核点密度；固定半径，可选权重与每平方千米单位。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterGrid": {
+            "additionalProperties": false,
+            "properties": {
+              "crs": {
+                "description": "目标网格坐标系，例如 EPSG:32650。",
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Crs",
+                "type": "string"
+              },
+              "bounds": {
+                "description": "目标坐标系单位的西、南、东、北；西、北确定网格原点。",
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "title": "Bounds",
+                "type": "array"
+              },
+              "cell_size": {
+                "description": "目标坐标系单位的正方形像元边长；范围宽高必须为它的整数倍。",
+                "exclusiveMinimum": 0,
+                "title": "Cell Size",
+                "type": "number"
+              }
+            },
+            "required": [
+              "crs",
+              "bounds",
+              "cell_size"
+            ],
+            "title": "RasterGrid",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "grid": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterGrid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "参考网格栅格"
+          },
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "MultiPoint",
+              "Point"
+            ]
+          },
+          "radius": {
+            "default": 1500.0,
+            "exclusiveMinimum": 0,
+            "maximum": 100000.0,
+            "title": "核密度搜索半径（米）",
+            "type": "number"
+          },
+          "weight_field": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "权重字段（可选）"
+          },
+          "area_unit": {
+            "default": "km2",
+            "enum": [
+              "km2",
+              "m2"
+            ],
+            "title": "Area Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "KernelDensity",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.road_cost",
+      "name": "道路阻力栅格",
+      "description": "按道路数值字段或类别阻力生成秒/米栅格，路口取最低阻力，非道路允许给定阻力通行。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterGrid": {
+            "additionalProperties": false,
+            "properties": {
+              "crs": {
+                "description": "目标网格坐标系，例如 EPSG:32650。",
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Crs",
+                "type": "string"
+              },
+              "bounds": {
+                "description": "目标坐标系单位的西、南、东、北；西、北确定网格原点。",
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "title": "Bounds",
+                "type": "array"
+              },
+              "cell_size": {
+                "description": "目标坐标系单位的正方形像元边长；范围宽高必须为它的整数倍。",
+                "exclusiveMinimum": 0,
+                "title": "Cell Size",
+                "type": "number"
+              }
+            },
+            "required": [
+              "crs",
+              "bounds",
+              "cell_size"
+            ],
+            "title": "RasterGrid",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "grid": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterGrid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "参考网格栅格"
+          },
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "x-geospace-geometry-types": [
+              "LineString",
+              "MultiLineString"
+            ]
+          },
+          "overlays": {
+            "items": {
+              "$ref": "#/$defs/DataRef"
+            },
+            "maxItems": 7,
+            "title": "其他道路批次",
+            "type": "array",
+            "x-geospace-geometry-types": [
+              "LineString",
+              "MultiLineString"
+            ]
+          },
+          "background_cost": {
+            "default": 0.6,
+            "exclusiveMinimum": 0,
+            "maximum": 1000000.0,
+            "title": "非道路阻力（秒/米）",
+            "type": "number"
+          },
+          "road_cost": {
+            "default": 0.12,
+            "exclusiveMinimum": 0,
+            "maximum": 1000000.0,
+            "title": "默认道路阻力（秒/米）",
+            "type": "number"
+          },
+          "cost_field": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "道路阻力数值字段（可选）"
+          },
+          "class_field": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "道路分类字段（可选）"
+          },
+          "class_costs": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "maxProperties": 64,
+            "title": "Class Costs",
+            "type": "object"
+          },
+          "all_touched": {
+            "default": true,
+            "title": "All Touched",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "RoadCost",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.cost_distance",
+      "name": "累计成本距离",
+      "description": "基于道路等阻力面计算到最近设施的最小累计秒数；支持 NoData 屏障和 4/8 邻域。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "目标设施点",
+            "x-geospace-geometry-types": [
+              "MultiPoint",
+              "Point"
+            ]
+          },
+          "cost": {
+            "$ref": "#/$defs/RasterRef",
+            "title": "阻力栅格（秒/米）"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "connectivity": {
+            "default": 8,
+            "enum": [
+              4,
+              8
+            ],
+            "title": "Connectivity",
+            "type": "integer"
+          },
+          "allow_corner_cutting": {
+            "default": false,
+            "title": "允许对角跨越屏障角点",
+            "type": "boolean"
+          },
+          "maximum_cost": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "最大累计成本（秒，可选）"
+          }
+        },
+        "required": [
+          "source",
+          "cost"
+        ],
+        "title": "CostDistance",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
       "id": "insar.describe",
       "name": "InSAR result metadata interpretation",
       "description": "InSAR result metadata interpretation; requires a selected raster and explicit scientific parameters.",

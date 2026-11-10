@@ -247,4 +247,5 @@ def definitions():
         if operation in {'calculator','resample'}:spec=spec.model_copy(update={'version':'1.1.0'})
         result.append(Registration(spec,model,partial(execute,operation),slots,partial(preflight,operation),reference_types={**{slot:'raster' if slot in {'source','reference'} else 'geometry' for slot in slots},**({'rasters':'raster'} if operation=='calculator' else {})},reference_lists=('rasters',) if operation=='calculator' else (),eligibility_context=lambda context:context.get('raster') is not None))
     from .raster_classification import definitions as classification_definitions
-    return result + classification_definitions()
+    from .density_cost import definitions as density_cost_definitions
+    return result + classification_definitions() + density_cost_definitions()

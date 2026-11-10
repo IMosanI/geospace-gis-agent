@@ -4,6 +4,7 @@ import type { Content, Project, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
 import { CartographyDialog } from './CartographyDialog';
 import { RasterAlgebraDialog } from './RasterAlgebraDialog';
+import { DensityCostDialog } from './DensityCostDialog.tsx';
 import { BrowserAnalysis } from './BrowserAnalysis';
 import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { rasterParameterError, browserRasterSourceError } from '../processing/raster-job.mjs';
@@ -172,6 +173,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
 }
 
 export function ToolDialog(props: React.ComponentProps<typeof StandardToolDialog>) {
+  if(['raster.kernel_density','raster.road_cost','raster.cost_distance'].includes(props.tool.id))return <DensityCostDialog {...props}/>;
   if(['raster.align','raster.calculator'].includes(props.tool.id))return <RasterAlgebraDialog {...props}/>;
   return ['map.thematic', 'map.raster'].includes(props.tool.id) ? <CartographyDialog {...props} /> : <StandardToolDialog {...props} />;
 }

@@ -19,9 +19,15 @@ class CsvOptions(StrictModel):
     y_field: str | None = Field(default=None, min_length=1, max_length=200)
     invalid_rows: Literal['error', 'skip'] = 'error'
     filter_bounds: tuple[float, float, float, float] | None = None
+    filter_field: str | None = Field(default=None,min_length=1,max_length=200)
+    filter_values: list[str] | None = Field(default=None,min_length=1,max_length=64)
 
     @model_validator(mode='after')
     def valid_bounds(self):
+        if (self.filter_field is None)!=(self.filter_values is None):
+            raise ValueError('CSV 属性筛选需要同时提供字段和值列表')
+        if self.filter_values and any(len(v)>200 for v in self.filter_values):
+            raise ValueError('CSV 筛选值过长')
         if self.filter_bounds is not None:
             w, s, e, n = self.filter_bounds
             if not all(math.isfinite(v) for v in self.filter_bounds) or not -180 <= w < e <= 180 or not -90 <= s < n <= 90:
@@ -64,6 +70,8 @@ def collection(blob, options, crs):
     fields, rows = read(blob, options)
     if options.x_field not in fields or options.y_field not in fields or options.x_field == options.y_field:
         raise ToolError('请选择不同且存在的 X/经度和 Y/纬度字段')
+    if options.filter_field is not None and options.filter_field not in fields:
+        raise ToolError('CSV 筛选字段不存在')
     x, y = fields.index(options.x_field), fields.index(options.y_field)
     project = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
     features, invalid = [], []
@@ -84,6 +92,9 @@ def collection(blob, options, crs):
             if not w <= lon <= e or not s <= lat <= n:
                 filtered += 1
                 continue
+        if options.filter_field is not None and values[fields.index(options.filter_field)] not in options.filter_values:
+            filtered += 1
+            continue
         if len(features) >= MAX_FEATURES:
             raise ToolError('CSV 筛选后超过 10000 个点；请设置 WGS84 研究范围或先拆分文件', 413)
         features.append({'type': 'Feature', 'id': str(line), 'geometry': {'type': 'Point', 'coordinates': [lon, lat]},

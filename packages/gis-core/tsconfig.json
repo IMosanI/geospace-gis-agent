@@ -28,6 +28,7 @@
     "src/workbench/RasterGridFields.tsx",
     "src/workbench/RasterAlgebraDialog.tsx",
     "src/workbench/FileImportDialog.tsx",
-    "src/workbench/AnalysisReportDialog.tsx"
+    "src/workbench/AnalysisReportDialog.tsx",
+    "src/workbench/DensityCostDialog.tsx"
   ]
 }

@@ -1,5 +1,7 @@
 async function fileEnvelope(file: File, signal: AbortSignal) {
-  if (file.size > 16 * 1024 * 1024) throw new Error('此导入支持 16 MiB；请裁剪/分块后导入。');
+  const csv = /[.]csv$/i.test(file.name);
+  const maximum = csv ? (24*1024*1024-64*1024)*3/4 : 16*1024*1024;
+  if (file.size > maximum) throw new Error(csv?'CSV 最大约 18 MiB；请拆分后导入。':'此导入支持 16 MiB；请裁剪/分块后导入。');
   const content_base64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     const stop = () => reader.abort(); signal.addEventListener('abort', stop, { once: true });

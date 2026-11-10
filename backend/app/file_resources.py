@@ -19,6 +19,7 @@ from pyogrio import raw
 from pyproj import CRS, Transformer
 import rasterio
 from rasterio.io import MemoryFile
+from rasterio.warp import transform_bounds
 from shapely import from_wkb, make_valid
 from shapely.geometry import mapping
 from shapely.ops import transform
@@ -30,6 +31,7 @@ from .registry import ToolError
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
+MAX_CSV_BYTES = (MAX_REQUEST_BYTES - 64 * 1024) * 3 // 4
 VECTOR = {'.geojson', '.json', '.gpkg', '.kml', '.gml', '.gpx', '.fgb', '.zip'}
 RASTER = {'.tif', '.tiff', '.img', '.jp2', '.dem', '.asc'}
 TABLE = {'.csv'}
@@ -61,17 +63,18 @@ def decode_upload(request):
         blob = output.getvalue()
         return '.zip', blob
     suffix = Path(name).suffix.lower()
+    maximum = MAX_CSV_BYTES if suffix == '.csv' else MAX_FILE_BYTES
     if suffix not in VECTOR | RASTER | TABLE:
         raise ToolError('supported files: CSV points, GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile ZIP, TIFF/IMG/JP2/DEM/ASC')
     if getattr(request, 'csv', None) is not None and suffix not in TABLE:
         raise ToolError('CSV 选项只能用于 CSV 文件')
-    if len(request.content_base64) > (MAX_FILE_BYTES + 2) // 3 * 4:
-        raise ToolError('file exceeds 16 MiB', 413)
+    if len(request.content_base64) > (maximum + 2) // 3 * 4:
+        raise ToolError('CSV 超过约 18 MiB' if suffix=='.csv' else 'file exceeds 16 MiB', 413)
     try:
         blob = base64.b64decode(request.content_base64, validate=True)
     except (ValueError, binascii.Error) as error:
         raise ToolError('file content must be valid base64') from error
-    if not blob or len(blob) > MAX_FILE_BYTES:
+    if not blob or len(blob) > maximum:
         raise ToolError('empty or oversized file', 413)
     if suffix in {'.gml', '.kml', '.gpx'}:
         upper = blob.replace(bytes([0]), b'').upper()
@@ -288,6 +291,9 @@ def imported(request, store):
     suffix, blob = decode_upload(request)
     name = request.name or Path(request.filename).stem
     provenance = {'kind': 'uploaded_file', 'filename': request.filename, 'source_sha256': hashlib.sha256(blob).hexdigest()}
+    windowed = request.filter_bounds is not None or request.feature_limit is not None
+    if windowed and (suffix not in VECTOR or suffix in {'.geojson','.json'}):
+        raise ToolError('此范围/分批选项适用于 GPKG、Shapefile 等矢量文件；CSV 请使用 CSV 筛选选项')
     if suffix in TABLE:
         from . import csv_points
         if request.repair_geometry or request.override_source_crs or request.layer:
@@ -332,11 +338,18 @@ def imported(request, store):
         with vector_path(suffix, blob) as path:
             layer = selected_layer(path, request.layer)
             info = pyogrio.read_info(path, layer=layer)
-            if info['features'] > MAX_FEATURES: raise ToolError('vector file exceeds feature limit', 413)
+            if info['features'] > MAX_FEATURES and not windowed: raise ToolError('vector file exceeds feature limit；请设置研究范围或明确分批导入', 413)
             if request.override_source_crs: provenance['declared_source_crs'] = info['crs']
             crs = resolve_crs(info['crs'], request.source_crs, request.override_source_crs)
-            meta, fids, geometries, fields = raw.read(path, layer=layer, max_features=MAX_FEATURES+1, return_fids=True, datetime_as_string=True)
-            if geometries is None or len(geometries) > MAX_FEATURES: raise ToolError('vector file exceeds feature limit', 413)
+            bbox = transform_bounds('EPSG:4326',crs,*request.filter_bounds,densify_pts=21) if request.filter_bounds is not None else None
+            limit=request.feature_limit or MAX_FEATURES
+            meta, fids, geometries, fields = raw.read(path, layer=layer, bbox=bbox,skip_features=request.feature_offset,
+                max_features=limit+1, return_fids=True, datetime_as_string=True)
+            if geometries is None or len(geometries)==0:raise ToolError('所选范围/批次没有要素')
+            has_more=len(geometries)>limit
+            if has_more and request.feature_limit is None:raise ToolError('筛选后仍超过要素上限，请明确分批导入',413)
+            if has_more:
+                geometries=geometries[:limit];fids=fids[:limit];fields=[values[:limit] for values in fields]
             transformer = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
             features = []
             for index, wkb in enumerate(geometries):
@@ -344,11 +357,14 @@ def imported(request, store):
                 geometry = transform(transformer.transform, prepared_geometry(from_wkb(wkb), request.repair_geometry, provenance))
                 features.append({'type': 'Feature', 'id': str(fids[index]), 'geometry': normalized_geometry(geometry, request.repair_geometry, provenance), 'properties': {str(field): scalar(values[index]) for field, values in zip(meta['fields'], fields)}})
             provenance.update(driver=info['driver'], layer=layer, source_crs=crs.to_string(), output_crs='EPSG:4326', encoding=meta.get('encoding'))
+            if windowed:provenance.update(filter_bounds=request.filter_bounds,feature_offset=request.feature_offset,feature_limit=request.feature_limit,
+                source_feature_count=int(info['features']),has_more=has_more,next_offset=request.feature_offset+len(geometries) if has_more else None)
             collection = validated_import_collection({'type': 'FeatureCollection', 'features': features, 'metadata': {'origin': provenance}})
             descriptor = describe_collection(name, collection).model_copy(update={'provenance': provenance})
             try: store.save_dataset(descriptor, collection)
             except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
-            return {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version}}
+            return {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version},
+                    'has_more':has_more,'next_offset':provenance.get('next_offset')}
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO'):
         with raster_source(blob, suffix) as ds:
             if ds.driver == 'VRT': raise ToolError('external VRT resources require a controlled resource bundle')

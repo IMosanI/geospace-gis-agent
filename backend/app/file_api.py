@@ -2,7 +2,8 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
+import math
 from .schemas import StrictModel
 from .store import get_store
 from .registry import ToolError
@@ -23,6 +24,17 @@ class FileUpload(StrictModel):
     layer: str | None = Field(default=None, min_length=1, max_length=200)
     source_crs: str | None = Field(default=None, pattern='^EPSG:[0-9]{4,6}$')
     csv: CsvOptions | None = None
+    filter_bounds: tuple[float,float,float,float] | None = None
+    feature_offset: int = Field(default=0,ge=0,le=1000000,strict=True)
+    feature_limit: int | None = Field(default=None,ge=1,le=10000,strict=True)
+
+    @model_validator(mode='after')
+    def bounded_filter(self):
+        if self.feature_offset and self.feature_limit is None:raise ValueError('分批偏移需要明确每批要素数')
+        if self.filter_bounds is not None:
+            w,s,e,n=self.filter_bounds
+            if not all(math.isfinite(v) for v in self.filter_bounds) or not -180<=w<e<=180 or not -90<=s<n<=90:raise ValueError('筛选范围必须是 WGS84 西南东北坐标')
+        return self
 
 router = APIRouter(prefix='/v1/files')
 
