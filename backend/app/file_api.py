@@ -7,6 +7,7 @@ from .schemas import StrictModel
 from .store import get_store
 from .registry import ToolError
 from . import file_resources
+from .csv_points import CsvOptions
 
 class FileComponent(StrictModel):
     filename: str = Field(min_length=1, max_length=200)
@@ -21,6 +22,7 @@ class FileUpload(StrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     layer: str | None = Field(default=None, min_length=1, max_length=200)
     source_crs: str | None = Field(default=None, pattern='^EPSG:[0-9]{4,6}$')
+    csv: CsvOptions | None = None
 
 router = APIRouter(prefix='/v1/files')
 

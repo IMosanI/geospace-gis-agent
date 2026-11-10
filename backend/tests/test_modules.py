@@ -260,7 +260,7 @@ def test_no_eligible_tools_is_controlled_503_without_model_call(monkeypatch):
     assert response.status_code == 503 and response.json()["detail"] == "no eligible registered tools"
 
 
-@pytest.mark.parametrize("disabled,expected", [("data.catalog",76),("vector.analysis",74),("vector.analysis,data.catalog",73),("vector.analysis,vector.operations,data.catalog,raster.analysis,insar.analysis,map.cartography,terrain.analysis,spectral.analysis,qgis.processing,data.postgis,python.gis,earthengine.cloud",0),("vector.operations",40),("test.unknown",None)])
+@pytest.mark.parametrize("disabled,expected", [("data.catalog",78),("vector.analysis",76),("vector.analysis,data.catalog",75),("vector.analysis,vector.operations,data.catalog,raster.analysis,insar.analysis,map.cartography,terrain.analysis,spectral.analysis,qgis.processing,data.postgis,python.gis,earthengine.cloud",0),("vector.operations",42),("test.unknown",None)])
 def test_startup_disabled_configuration_in_fresh_process(disabled, expected):
     code = "import json; from app.main import tools,modules; print(json.dumps({'count':len(tools()['tools']),'modules':[m.model_dump() for m in modules()['modules']]}))"
     result = subprocess.run([sys.executable,"-c",code], env={**os.environ,"GEOSPACE_DISABLED_MODULES":disabled}, capture_output=True, text=True, timeout=10)

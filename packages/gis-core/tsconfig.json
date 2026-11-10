@@ -26,6 +26,8 @@
     "src/workbench/OpacityControl.tsx",
     "src/workbench/QgisEnvironment.tsx",
     "src/workbench/RasterGridFields.tsx",
-    "src/workbench/RasterAlgebraDialog.tsx"
+    "src/workbench/RasterAlgebraDialog.tsx",
+    "src/workbench/FileImportDialog.tsx",
+    "src/workbench/AnalysisReportDialog.tsx"
   ]
 }

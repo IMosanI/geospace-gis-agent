@@ -289,7 +289,7 @@ class RasterAnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.run_tool('resample',cell_size=.001)
 
     def test_new_tools_dispatch_and_atomic_raster_persistence(self):
-        self.assertEqual(len(list_tools()),77)
+        self.assertEqual(len(list_tools()),79)
         record=dispatch('raster.calculator',{'source':self.reference,'expression':'B1+1'},self.store,GeoContext())
         self.assertEqual(record.status,'succeeded')
         artifact,_=self.store.get_artifact(record.artifact_id)

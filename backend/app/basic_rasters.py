@@ -246,4 +246,5 @@ def definitions():
         spec=GeoToolSpec(id='raster.'+operation,name=name,description=description,input_schema=model.model_json_schema(),version='1.0.0',output_kind='FeatureCollection' if operation in {'zonal','polygonize'} else 'RasterResult',output_media_type='application/geo+json' if operation in {'zonal','polygonize'} else 'application/json')
         if operation in {'calculator','resample'}:spec=spec.model_copy(update={'version':'1.1.0'})
         result.append(Registration(spec,model,partial(execute,operation),slots,partial(preflight,operation),reference_types={**{slot:'raster' if slot in {'source','reference'} else 'geometry' for slot in slots},**({'rasters':'raster'} if operation=='calculator' else {})},reference_lists=('rasters',) if operation=='calculator' else (),eligibility_context=lambda context:context.get('raster') is not None))
-    return result
+    from .raster_classification import definitions as classification_definitions
+    return result + classification_definitions()

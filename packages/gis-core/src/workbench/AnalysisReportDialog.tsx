@@ -1,16 +1,18 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {api,download} from './api';
-import {useFloatingWindow} from './useFloatingWindow';
+import {api,download} from './api.ts';
+import {useFloatingWindow} from './useFloatingWindow.tsx';
 const names:Record<string,string>={group:'分组值',feature_count:'相交要素对数',count:'有效值数',sum:'总和',mean:'均值',min:'最小值',max:'最大值',std:'总体标准差',source_index:'输入序号（从 0 开始）',source_id:'输入 ID',near_index:'近邻序号（从 0 开始）',near_id:'近邻 ID',distance_m:'距离（米）',near_rank:'近邻排名',from_x:'输入经度',from_y:'输入纬度',near_x:'近邻经度',near_y:'近邻纬度',near_angle:'方向角（度）',neighbor_index:'邻接序号（从 0 开始）',neighbor_id:'邻接 ID',length_m:'共享边长（米）',node_count:'边界交点数',area_m2:'面积（平方米）',zone_value:'分区值',class_value:'类别值',percentage:'占比（%）',point_count:'点数',apportioned_sum:'比例分摊合计'};
 export function AnalysisReportDialog({artifactId,onClose}:{artifactId:string;onClose:()=>void}){
   const element=useRef<HTMLElement>(null),header=useFloatingWindow(element);
   const [artifact,setArtifact]=useState<any>(null),[error,setError]=useState('');
   useEffect(()=>{const abort=new AbortController();api('GET','/v1/artifacts/'+artifactId,undefined,abort.signal).then(setArtifact).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[artifactId]);
+  Object.assign(names,{class:'等级',lower:'下界',upper:'上界（含）',area_km2:'面积（km²）',shortboard_count:'主导短板数',grids:'治理单元数',valid_km2:'有效面积（km²）'});
   const value=(item:any)=>item===null?'—':typeof item==='object'?JSON.stringify(item):String(item??'');
-  const notes=artifact?.metadata?.notes || (artifact?.metadata?.operation==='frequency'?'空值单独计为一组。':artifact?.metadata?.operation==='summary'?'忽略统计字段中的空值，总体标准差采用除以 N 的定义。':'');
+  const report=artifact?.metadata?.report || artifact;
+  const notes=report?.metadata?.notes || (artifact?.metadata?.operation==='frequency'?'空值单独计为一组。':artifact?.metadata?.operation==='summary'?'忽略统计字段中的空值，总体标准差采用除以 N 的定义。':'');
   return <section ref={element} className="gs-tool gs-analysis-report" role="dialog" aria-label="统计分析报告" style={{left:80,top:90,width:680,height:520}}>
     <header {...header}><span>统计分析报告</span><button onClick={onClose} aria-label="关闭统计报告">×</button></header>
-    {error?<p className="gs-error" role="alert">{error}</p>:!artifact?<p>正在读取报告…</p>:<div className="gs-tool-fields"><p>{artifact.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-db-result"><table><thead><tr>{artifact.columns?.map((column:string)=><th key={column}>{column==='feature_count'&&artifact.metadata?.operation!=='tabulate_intersection'?'要素数':column==='length_m'&&artifact.metadata?.operation==='tabulate_intersection'?'相交长度（米）':names[column]||column}</th>)}</tr></thead><tbody>{artifact.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{artifact.columns.map((column:string)=><td key={column}>{value(row[column])}</td>)}</tr>)}</tbody></table></div>{artifact.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</div>}
+    {error?<p className="gs-error" role="alert">{error}</p>:!artifact?<p>正在读取报告…</p>:<div className="gs-tool-fields"><p>{report.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-db-result"><table><thead><tr>{report.columns?.map((column:string)=><th key={column}>{column==='feature_count'&&artifact.metadata?.operation!=='tabulate_intersection'?'要素数':column==='length_m'&&artifact.metadata?.operation==='tabulate_intersection'?'相交长度（米）':names[column]||column}</th>)}</tr></thead><tbody>{report.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{report.columns.map((column:string)=><td key={column}>{value(row[column])}</td>)}</tr>)}</tbody></table></div>{report.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</div>}
     <footer><span>报告保存在当前工程的任务记录中</span><button disabled={!artifact} onClick={()=>download('/v1/artifacts/'+artifactId,'统计报告.json').catch(e=>setError(e.message))}>下载报告</button></footer>
   </section>;
 }

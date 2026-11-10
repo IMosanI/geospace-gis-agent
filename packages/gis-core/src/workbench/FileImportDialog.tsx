@@ -1,11 +1,15 @@
-import { useFloatingWindow } from "./useFloatingWindow";
+import { useFloatingWindow } from "./useFloatingWindow.tsx";
 import React, { useEffect, useRef, useState } from 'react';
-import { api } from './api';
-import { importEnvelope, uploadTiff } from './file-import';
+import { api } from './api.ts';
+import { importEnvelope, uploadTiff } from './file-import.ts';
 export function FileImportDialog({ file, files: selectedFiles, rebindName, onClose, onImported }: { file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const files = selectedFiles || (file ? [file] : []);
   const primary = files.find(f => /[.]shp$/i.test(f.name)) || files[0];
+  const isCsv = /[.]csv$/i.test(primary?.name || '');
+  const [encoding, setEncoding] = useState('utf-8-sig'), [delimiter, setDelimiter] = useState(',');
+  const [csvX, setCsvX] = useState(''), [csvY, setCsvY] = useState(''), [skipInvalid, setSkipInvalid] = useState(false);
+  const [filter, setFilter] = useState(false), [bbox, setBbox] = useState<string[]>(['', '', '', '']);
   const [progress, setProgress] = useState(0);
   const uploadRef = useRef<string | null>(null);
   const [repair, setRepair] = useState(false);
@@ -24,7 +28,12 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
           if (abort.signal.aborted) { await api('DELETE', '/v1/files/uploads/' + result.uploadId); return; }
           uploadRef.current = result.uploadId; setPayload({ managed: true }); setInfo(result.info); return;
         }
-        const body = await importEnvelope(files, abort.signal); const result = await api('POST', '/v1/files/inspect', body, abort.signal); if (abort.signal.aborted) return; setPayload(body); setInfo(result); if (result.layers?.length === 1) setLayer(result.layers[0].name); }
+        const envelope = await importEnvelope(files, abort.signal);
+        const body = isCsv ? {...envelope,csv:{encoding,delimiter}} : envelope;
+        const result = await api('POST', '/v1/files/inspect', body, abort.signal); if (abort.signal.aborted) return;
+        setPayload(body); setInfo(result);
+        if (result.kind === 'csv') { setCsvX(result.suggested_x || ''); setCsvY(result.suggested_y || ''); }
+        if (result.layers?.length === 1) setLayer(result.layers[0].name); }
       catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     })();
     return () => {
@@ -32,8 +41,10 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
       const id = uploadRef.current; uploadRef.current = null;
       if (id) api('DELETE', '/v1/files/uploads/' + id).catch(() => {});
     };
-  }, [file, selectedFiles]);
+  }, [file, selectedFiles, encoding, delimiter]);
   const selected = info?.kind === 'vector' ? info.layers?.find((l: any) => l.name === layer) : info;
+  const bounds = bbox.map(Number);
+  const csvError = !isCsv ? '' : !csvX || !csvY || csvX === csvY ? '请选择不同的 X/经度和 Y/纬度字段' : filter && (bbox.some(v => !v.trim()) || bounds.some(v => !Number.isFinite(v)) || !(-180 <= bounds[0] && bounds[0] < bounds[2] && bounds[2] <= 180 && -90 <= bounds[1] && bounds[1] < bounds[3] && bounds[3] <= 90)) ? '请填写有效的 WGS84 筛选范围' : '';
   async function importData() {
     const abort = abortRef.current; if (!abort || abort.signal.aborted) return;
     setBusy(true); setError('');
@@ -41,7 +52,7 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
       const options = { name: name.trim(), ...(crs.trim() ? { source_crs: crs.trim(), override_source_crs: override } : {}) };
       const result = uploadRef.current
         ? await api('POST', '/v1/files/uploads/' + uploadRef.current + '/finalize', options, abort.signal)
-        : await api('POST', '/v1/files/import', { ...payload, ...options, repair_geometry: repair, ...(layer ? { layer } : {}) }, abort.signal);
+        : await api('POST', '/v1/files/import', { ...payload, ...options, repair_geometry: repair, ...(isCsv ? {csv:{encoding,delimiter,x_field:csvX,y_field:csvY,invalid_rows:skipInvalid?'skip':'error',...(filter?{filter_bounds:bounds}:{})}} : {}), ...(layer ? { layer } : {}) }, abort.signal);
       if (abort.signal.aborted) return;
       await onImported(result); onClose();
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
@@ -52,15 +63,29 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
     {rebindName&&<p className="gs-description">确认文件后替换此图层的数据源，保留图层名称、顺序与样式。历史分析成果仍保留原数据引用。</p>}
     <p className="gs-description">{files.map(f => f.name).join('、')} · {(files.reduce((sum, f) => sum + f.size, 0) / 1024).toFixed(1)} KiB</p>
     <div className="gs-tool-fields"><label><span>图层名称</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
+      {isCsv && <>
+        <label><span>CSV 编码</span><select aria-label="CSV 编码" value={encoding} onChange={e=>setEncoding(e.target.value)}><option value="utf-8-sig">UTF-8（含 BOM）</option><option value="gb18030">GB18030 / GBK</option></select></label>
+        <label><span>CSV 分隔符</span><select aria-label="CSV 分隔符" value={delimiter} onChange={e=>setDelimiter(e.target.value)}><option value=",">逗号</option><option value=";">分号</option><option value={'\t'}>制表符</option></select></label>
+      </>}
       {!info && !error && <p className="gs-muted">正在上传和识别文件… {progress > 0 ? progress + '%' : ''}</p>}
       {info?.kind === 'vector' && <label><span>文件中的图层</span><select value={layer} onChange={e => { setLayer(e.target.value); setCrs(''); setOverride(false); }}><option value="">选择图层</option>{info.layers.map((l: any) => <option key={l.name} value={l.name}>{l.name} · {l.feature_count < 0 ? '数量待读取' : l.feature_count + ' 要素'}</option>)}</select></label>}
       {selected && <p className="gs-muted">{selected.driver} · 坐标系：{selected.crs || '文件未声明'}{info.kind === 'raster' ? ' · ' + info.width + '×' + info.height + ' 像元 / ' + info.count + ' 波段' : ''}</p>}
       {selected?.crs && <label><span><input type="checkbox" checked={override} onChange={e => { setOverride(e.target.checked); setCrs(''); }} />纠正文件声明的源坐标系</span></label>}
       {selected && (!selected.crs || override) && <label><span>实际源坐标系 *</span><input value={crs} onChange={e => setCrs(e.target.value.toUpperCase())} placeholder="例如 EPSG:32648" /></label>}
+      {info?.kind === 'csv' && <>
+        {[['X / 经度字段',csvX,setCsvX],['Y / 纬度字段',csvY,setCsvY]].map(([label,value,setValue]:any)=><label key={label}><span>{label} *</span><select aria-label={label} value={value} onChange={e=>setValue(e.target.value)}><option value="">选择字段</option>{info.fields.map((field:string)=><option key={field} value={field}>{field}</option>)}</select></label>)}
+        <p className="gs-muted">共 {info.row_count} 行。坐标列建议仅供选择，请确认实际源坐标系；含有 WGS84 和其他地图坐标时应选择匹配的列。属性按原始文本保留。</p>
+        {csvX&&csvY&&<div className="gs-db-result"><table><thead><tr><th>{csvX}</th><th>{csvY}</th></tr></thead><tbody>{info.preview.map((row:string[],i:number)=><tr key={i}><td>{row[info.fields.indexOf(csvX)]}</td><td>{row[info.fields.indexOf(csvY)]}</td></tr>)}</tbody></table></div>}
+        <label><span><input type="checkbox" checked={skipInvalid} onChange={e=>setSkipInvalid(e.target.checked)}/>跳过无效坐标行（导入记录保留数量和行号）</span></label>
+        <label><span><input type="checkbox" checked={filter} onChange={e=>setFilter(e.target.checked)}/>按 WGS84 研究范围筛选</span></label>
+        {filter&&<fieldset><legend>筛选范围（经纬度，含边界）</legend>{['西','南','东','北'].map((label,i)=><label key={label}><span>{label}</span><input aria-label={'CSV 筛选范围'+label} type="number" step="any" value={bbox[i]} onChange={e=>setBbox(old=>old.map((v,j)=>j===i?e.target.value:v))}/></label>)}</fieldset>}
+        {csvError&&<p className="gs-muted">{csvError}</p>}
+        <p className="gs-muted">CSV 最多 16 MiB / 100000 行；筛选后最多 10000 个点。默认遇到无效行即停止，不会静默丢失记录。</p>
+      </>}
       {info?.kind === 'vector' && <label><span><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)} />修复无效几何与边界浮点残差（保留修复计数）</span></label>}
       <p className="gs-muted">矢量数据会转换到WGS84并保留属性。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
     </div>
     {error && <p className="gs-error" role="alert">{error}</p>}
-    <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':'添加到工程'}</button></footer>
+    <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || Boolean(csvError) || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':'添加到工程'}</button></footer>
   </section>;
 }

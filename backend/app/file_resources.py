@@ -32,6 +32,7 @@ MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
 VECTOR = {'.geojson', '.json', '.gpkg', '.kml', '.gml', '.gpx', '.fgb', '.zip'}
 RASTER = {'.tif', '.tiff', '.img', '.jp2', '.dem', '.asc'}
+TABLE = {'.csv'}
 # This service does not fetch remote schemas or decode executable VRT pixels.
 pyogrio.set_gdal_config_options({'GML_FETCH_REMOTE_SCHEMA': 'NO'})
 
@@ -60,8 +61,10 @@ def decode_upload(request):
         blob = output.getvalue()
         return '.zip', blob
     suffix = Path(name).suffix.lower()
-    if suffix not in VECTOR | RASTER:
-        raise ToolError('supported files: GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile ZIP, TIFF/IMG/JP2/DEM/ASC')
+    if suffix not in VECTOR | RASTER | TABLE:
+        raise ToolError('supported files: CSV points, GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile ZIP, TIFF/IMG/JP2/DEM/ASC')
+    if getattr(request, 'csv', None) is not None and suffix not in TABLE:
+        raise ToolError('CSV 选项只能用于 CSV 文件')
     if len(request.content_base64) > (MAX_FILE_BYTES + 2) // 3 * 4:
         raise ToolError('file exceeds 16 MiB', 413)
     try:
@@ -227,6 +230,9 @@ def raster_source(blob, suffix):
 
 def inspect(request):
     suffix, blob = decode_upload(request)
+    if suffix in TABLE:
+        from . import csv_points
+        return {**csv_points.inspect(blob, request.csv or csv_points.CsvOptions()), 'filename': request.filename, 'byte_size': len(blob)}
     if suffix in {'.geojson','.json'}:
         body, crs = json_collection(blob)
         fields = sorted({key for f in body['features'] for key in (f.get('properties') or {})})
@@ -282,6 +288,19 @@ def imported(request, store):
     suffix, blob = decode_upload(request)
     name = request.name or Path(request.filename).stem
     provenance = {'kind': 'uploaded_file', 'filename': request.filename, 'source_sha256': hashlib.sha256(blob).hexdigest()}
+    if suffix in TABLE:
+        from . import csv_points
+        if request.repair_geometry or request.override_source_crs or request.layer:
+            raise ToolError('CSV 点导入不使用图层选择、几何修复或声明坐标系纠正')
+        crs = resolve_crs(None, request.source_crs)
+        collection, details = csv_points.collection(blob, request.csv or csv_points.CsvOptions(), crs)
+        provenance.update(details, driver='CSV', source_crs=crs.to_string(), output_crs='EPSG:4326')
+        collection['metadata'] = {'origin': provenance}
+        collection = validated_import_collection(collection)
+        descriptor = describe_collection(name, collection).model_copy(update={'provenance': provenance})
+        try: store.save_dataset(descriptor, collection)
+        except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
+        return {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version}}
     if request.repair_geometry and suffix in RASTER:
         raise ToolError('geometry repair is available only for vector files')
     if request.repair_geometry:

@@ -4919,6 +4919,155 @@
       "localizations": {}
     },
     {
+      "id": "raster.jenks",
+      "name": "自然断点分级",
+      "description": "确定性 Fisher–Jenks 自然断点；输出分类栅格、分界、像元数量和面积报告，可限定共同有效区。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "classes": {
+            "default": 3,
+            "maximum": 12,
+            "minimum": 2,
+            "title": "分类数",
+            "type": "integer"
+          },
+          "sample_size": {
+            "default": 1000,
+            "description": "按排序后等频位置确定性采样；小于此数时使用全部有效值。",
+            "maximum": 2000,
+            "minimum": 100,
+            "title": "最大样本数",
+            "type": "integer"
+          },
+          "mask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "使用其第一波段有效掩膜，不按像元值是否为零筛选；必须与来源网格完全一致。",
+            "title": "共同有效区栅格（可选）"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Jenks",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.governance_grid",
+      "name": "治理单元统计",
+      "description": "将整数短板位编码聚合到较粗网格，统计主导编码、短板数与实际有效面积，并输出分组报告。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "cell_size": {
+            "default": 2000.0,
+            "description": "从来源左上角对齐；必须是两个方向像元尺寸的整数倍。",
+            "exclusiveMinimum": 0,
+            "title": "治理网格边长（米）",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Governance",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
       "id": "insar.describe",
       "name": "InSAR result metadata interpretation",
       "description": "InSAR result metadata interpretation; requires a selected raster and explicit scientific parameters.",

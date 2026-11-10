@@ -55,6 +55,8 @@ const placement = {
   'raster.align':['management','栅格 / 栅格处理'],
   'raster.calculator':['spatial','地图代数'],
   'raster.reclassify':['spatial','重分类'],
+  'raster.jenks':['spatial','重分类'],
+  'raster.governance_grid':['spatial','分区分析'],
   'raster.focal':['spatial','邻域分析'],
   'raster.clip_mask':['spatial','提取分析'],
   'raster.zonal':['spatial','分区分析'],

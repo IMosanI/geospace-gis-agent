@@ -54,7 +54,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     return layer ? contents[layer.id] : undefined;
   }
   const selectedContent = sourceContent(values), queryFields = selectedContent?.descriptor?.fields || [];
-  const fieldLabel=(key:string)=>key==='cell_size'?(tool.id==='raster.resample'?'目标像元大小（栅格坐标系单位）':'网格边长（米）'):tool.id==='raster.index'&&['band_a','band_b'].includes(key)?spectralLabels[values.index]?.[key==='band_a'?0:1]||labels[key]:labels[key];
+  const fieldLabel=(key:string)=>tool.id==='raster.jenks'&&key==='mask'?'共同有效区栅格（可选）':key==='cell_size'?(tool.id==='raster.resample'?'目标像元大小（栅格坐标系单位）':'网格边长（米）'):tool.id==='raster.index'&&['band_a','band_b'].includes(key)?spectralLabels[values.index]?.[key==='band_a'?0:1]||labels[key]:labels[key];
   const queryField = queryFields.find((field: any) => field.name === values.field);
   const bounds = selectedContent?.bounds || selectedContent?.descriptor?.bounds || selectedContent?.descriptor?.bbox;
   useEffect(() => {
@@ -62,6 +62,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     for (const [key, raw] of fields) {
       const node = resolveInput(schema, raw), kind = formKind(key, node, tool.id);
       if (kind === 'reference' || key === 'dataset_id') {
+        if(tool.id==='raster.jenks'&&key==='mask')continue;
         const list = key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : compatible(node, key);
         const layer = preferredLayer(list, initialLayerId);
         if (layer) initial[key] = key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id };
