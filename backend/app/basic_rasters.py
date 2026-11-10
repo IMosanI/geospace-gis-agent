@@ -25,16 +25,13 @@ from .raster_core import opened, band_values, stats, MAX_PIXELS, MAX_CELLS
 from .data import describe_collection, MAX_FEATURES
 from .geometry import checked_collection
 from .builtin_modules.basic_analysis import geometries, extra_fields
+from .raster_algebra import Align, Calculator
 
 Finite=Annotated[float,Field(strict=True,allow_inf_nan=False)]
 
 class RasterInput(StrictModel):
     source: RasterRef
     band: int=Field(default=1,ge=1,le=16,strict=True)
-
-class Calculator(StrictModel):
-    source: RasterRef
-    expression: str=Field(min_length=1,max_length=2000,description='波段以 B1、B2 等表示；支持四则运算、比较及 abs/sqrt/log/exp/minimum/maximum/where/clip。')
 
 class Reclassify(RasterInput):
     breaks: list[Finite]=Field(min_length=2,max_length=257)
@@ -68,7 +65,7 @@ class Polygonize(RasterInput):
 
 class Resample(RasterInput):
     cell_size: float=Field(gt=0,strict=True,description='使用输入栅格坐标系的地图单位；经纬度栅格为度，投影栅格通常为米。')
-    resampling: Literal['nearest','bilinear','cubic']='nearest'
+    resampling: Literal['nearest','bilinear','cubic','average']='nearest'
 
 FUNCTIONS={'abs':np.abs,'sqrt':np.sqrt,'log':np.log,'exp':np.exp,'minimum':np.minimum,'maximum':np.maximum,'where':np.where,'clip':np.clip,'sin':np.sin,'cos':np.cos}
 BINARY={ast.Add:np.add,ast.Sub:np.subtract,ast.Mult:np.multiply,ast.Div:np.divide,ast.Pow:np.power,ast.Mod:np.mod}
@@ -87,9 +84,13 @@ def parse_expression(expression,count):
             except OverflowError:finite=False
             if not finite:raise ValueError('表达式只允许有限数值常量')
         elif isinstance(node,ast.Name):
-            match=re.fullmatch(r'B([1-9][0-9]?)',node.id)
-            if not match or int(match[1])>count:raise ValueError('未知波段：'+node.id)
-            bands.add(int(match[1]))
+            if isinstance(count,int):
+                match=re.fullmatch(r'B([1-9][0-9]?)',node.id)
+                if not match or int(match[1])>count:raise ValueError('未知波段：'+node.id)
+                bands.add(int(match[1]))
+            else:
+                if node.id not in count:raise ValueError('未知图层变量：'+node.id)
+                bands.add(node.id)
         elif isinstance(node,ast.BinOp) and type(node.op) in BINARY:check(node.left,depth+1);check(node.right,depth+1)
         elif isinstance(node,ast.UnaryOp) and isinstance(node.op,(ast.UAdd,ast.USub,ast.Not)):check(node.operand,depth+1)
         elif isinstance(node,ast.Compare) and all(type(op) in COMPARE for op in node.ops):
@@ -150,6 +151,9 @@ def raster_output(values,valid,ds,descriptor,parent,operation,metadata,transform
     return generated(values,valid,ds,descriptor,parent,(operation+' / '+descriptor.name)[:200],operation,metadata,transform=transform)
 
 def execute(operation,data,store):
+    if operation in {'calculator','align'}:
+        from .raster_algebra import execute as algebra
+        return algebra(operation,data,store)
     descriptor,blob,parent=get(data,store)
     if operation=='clip_mask':
         _,collection,mask_parent=resolve_source(store,data.mask);geometries(collection,{'Polygon','MultiPolygon'})
@@ -165,14 +169,6 @@ def execute(operation,data,store):
             result=raster_output(values,valid&inside,ds,descriptor,parent,operation,{'mask_source':mask_parent,'all_touched':data.all_touched,'crop':data.crop},transform=affine)
             result.sources.append(mask_parent);return result
     with opened(blob) as ds:
-        if operation=='calculator':
-            tree,indices=parse_expression(data.expression,ds.count)
-            if ds.width*ds.height*len(indices)>MAX_CELLS:raise ValueError('引用波段的总像元数超过上限')
-            arrays={};valid=np.ones((ds.height,ds.width),dtype=bool)
-            for index in sorted(indices):
-                values,mask=band_values(ds,index);arrays['B'+str(index)]=values;valid&=mask
-            values=np.broadcast_to(evaluate(tree,arrays),(ds.height,ds.width)).astype('float64')
-            return raster_output(values,valid,ds,descriptor,parent,operation,{'expression':data.expression,'source_bands':sorted(indices),'mask_policy':'intersection of referenced bands; finite result'})
         values,valid=band_values(ds,data.band)
         if operation=='reclassify':
             output=values.copy() if data.unmatched=='keep' else np.zeros_like(values);selected=np.zeros_like(valid)
@@ -218,9 +214,11 @@ def execute(operation,data,store):
     raise ValueError('unknown raster operation')
 
 def preflight(operation,data,sources):
+    if operation in {'calculator','align'}:
+        from .raster_algebra import preflight as algebra
+        return algebra(operation,data,sources)
     descriptor=sources['source'].descriptor
-    if operation=='calculator':parse_expression(data.expression,descriptor.count)
-    elif data.band>descriptor.count:raise ValueError('波段编号超出来源范围')
+    if data.band>descriptor.count:raise ValueError('波段编号超出来源范围')
     if operation in {'clip_mask','zonal'}:
         slot='mask' if operation=='clip_mask' else 'zones'
         if set(sources[slot].descriptor.geometry_types)-{'Polygon','MultiPolygon'}:raise ValueError('掩膜与分区图层必须为面')
@@ -231,19 +229,21 @@ def preflight(operation,data,sources):
     return SourceState(descriptor.model_copy(update={'count':1,'bands':[first],'role':'generic'}),fields_known=False)
 
 TOOLS=[
- ('calculator','栅格计算器','用 B1、B2 等波段变量执行安全的地图代数和条件运算，原始标定仅应用一次。',Calculator),
+ ('calculator','栅格计算器','支持单影像波段或命名的多个图层；可明确统一目标网格，按共同有效像元执行地图代数。',Calculator),
+ ('align','统一栅格网格','按目标坐标系、范围和像元大小，或参考栅格，精确对齐影像；支持面积平均。',Align),
  ('reclassify','重分类','按分界值和对应新值重新分类，支持保留或屏蔽未匹配像元。',Reclassify),
  ('focal','焦点统计','计算方形邻域内的均值、总和、极值、总体标准差、极差或有效像元数。',Focal),
  ('clip_mask','按掩膜提取','按面图层提取有效像元，可裁剪到掩膜外包范围，保留原像元网格。',ClipMask),
  ('zonal','分区统计','逐面独立统计栅格数值，支持重叠分区，并把统计字段加入面图层。',Zonal),
  ('polygonize','栅格转面','将相邻整数类别像元转换为面，保留类别值并排除 NoData。',Polygonize),
- ('resample','重采样','按栅格坐标系单位设置像元尺寸，支持最近邻、双线性与三次插值。',Resample),
+ ('resample','重采样','按栅格坐标系单位设置像元尺寸，支持最近邻、双线性、三次插值与面积平均。',Resample),
 ]
 
 def definitions():
     result=[]
     for operation,name,description,model in TOOLS:
-        slots=('source','mask') if operation=='clip_mask' else ('source','zones') if operation=='zonal' else ('source',)
+        slots=('source','reference') if operation in {'calculator','align'} else ('source','mask') if operation=='clip_mask' else ('source','zones') if operation=='zonal' else ('source',)
         spec=GeoToolSpec(id='raster.'+operation,name=name,description=description,input_schema=model.model_json_schema(),version='1.0.0',output_kind='FeatureCollection' if operation in {'zonal','polygonize'} else 'RasterResult',output_media_type='application/geo+json' if operation in {'zonal','polygonize'} else 'application/json')
-        result.append(Registration(spec,model,partial(execute,operation),slots,partial(preflight,operation),reference_types={slot:'raster' if slot=='source' else 'geometry' for slot in slots},eligibility_context=lambda context:context.get('raster') is not None))
+        if operation in {'calculator','resample'}:spec=spec.model_copy(update={'version':'1.1.0'})
+        result.append(Registration(spec,model,partial(execute,operation),slots,partial(preflight,operation),reference_types={**{slot:'raster' if slot in {'source','reference'} else 'geometry' for slot in slots},**({'rasters':'raster'} if operation=='calculator' else {})},reference_lists=('rasters',) if operation=='calculator' else (),eligibility_context=lambda context:context.get('raster') is not None))
     return result

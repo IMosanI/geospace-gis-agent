@@ -64,7 +64,16 @@ def validate(data,contract,vectors,rasters):
     return scalars
 
 def calculation_crs(data,vectors,rasters,scalars,contract):
-    if rasters:
+    if data.algorithm_id == 'native:alignsingleraster':
+        if vectors:raise ToolError('raster alignment accepts raster inputs only')
+        binding=data.bindings.get('REFERENCE_LAYER')
+        if not isinstance(binding,str) or not binding.startswith('raster:'):
+            raise ToolError('raster alignment requires a reference raster')
+        reference=get_binding(binding,vectors,rasters)[0]
+        crs=safe_crs(scalars['CRS']) if scalars.get('CRS') else CRS.from_user_input(reference.crs)
+        if data.calculation_crs and safe_crs(data.calculation_crs)!=crs:
+            raise ToolError('calculation_crs does not match the alignment target CRS')
+    elif rasters:
         crs=CRS.from_user_input(rasters[0][0].crs)
         if any(CRS.from_user_input(item[0].crs)!=crs for item in rasters):raise ToolError('raster sources must share a CRS; reproject them explicitly before QGIS execution')
         if data.calculation_crs and safe_crs(data.calculation_crs)!=crs:raise ToolError('calculation_crs does not match raster grids; use raster.reproject first')
@@ -142,6 +151,12 @@ def execute(data,store):
         for index,(_,blob,_) in enumerate(rasters):
             destination=root/('raster-'+str(index)+'.tif');prepare_raster(blob,destination);files['raster:'+str(index)]=qgis.external_path(destination,bridge)
         inputs=dict(scalars)
+        for name,node in contract['parameters'].items():
+            if node['kind']=='extent' and name in scalars:
+                west,south,east,north=scalars[name]
+                # The public contract uses ordinary bounds. QGIS expects its
+                # own x-min,x-max,y-min,y-max string with an explicit CRS.
+                inputs[name]=f'{west},{east},{south},{north} [{crs.to_string()}]'
         for name,value in data.bindings.items():inputs[name]=[files[item] for item in value] if isinstance(value,list) else files[value]
         outputs={name:root/(name+('.fgb' if spec['kind']=='vector' else '.tif')) for name,spec in contract['outputs'].items()}
         for name,destination in outputs.items():inputs[name]=qgis.external_path(destination,bridge)

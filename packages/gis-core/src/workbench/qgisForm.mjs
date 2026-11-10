@@ -58,6 +58,7 @@ export function validateQgisForm(contract, selections, values, output, crs, proj
       if (node.kind==='field') {const selected=Array.isArray(value)?value:[value];if(selected.some(item=>!descriptor.fields?.some(field=>field.name===item))) return node.label+'：字段不存在';}
     }
     if (node.kind==='string'&&(typeof value!=='string'||value.length>300||/^(field|expression):/.test(value))) return node.label+'：请输入普通文本';
+    if (node.kind==='extent'&&(!Array.isArray(value)||value.length!==4||value.some(v=>typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1e12)||value[0]>=value[2]||value[1]>=value[3]))return node.label+'：请填写目标坐标系中的西、南、东、北，且西 < 东、南 < 北';
   }
   try {qgisPayload('native:fixture',selections,values,output,crs,{...project,layers:project.layers.map(l=>({...l,__qgisKind:contents[l.id]?.kind}))});} catch(e){return e.message;}
   return '';

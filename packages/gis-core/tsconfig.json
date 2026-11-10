@@ -24,6 +24,8 @@
     "src/workbench/TaskDiagnostics.tsx",
     "src/workbench/TaskPanel.tsx",
     "src/workbench/OpacityControl.tsx",
-    "src/workbench/QgisEnvironment.tsx"
+    "src/workbench/QgisEnvironment.tsx",
+    "src/workbench/RasterGridFields.tsx",
+    "src/workbench/RasterAlgebraDialog.tsx"
   ]
 }

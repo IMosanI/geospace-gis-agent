@@ -32,6 +32,8 @@ def compile_contract(help):
                     if not optional:reasons.append(name+': unsupported multiple layer type')
                 if layer_type in (0,1,2):node['data_types']=[layer_type]
 
+        elif type=='extent' and identifier=='native:alignsingleraster' and name=='EXTENT':
+            node.update(kind='extent',coordinate_order=['west','south','east','north'],units='alignment target CRS')
         elif type in SCALARS and not SENSITIVE.search(name):
             node['kind']=type
             if type in ('number','distance'):node.update(integer=raw.get('data_type')==0,minimum=raw.get('min'),maximum=raw.get('max'))
@@ -44,7 +46,8 @@ def compile_contract(help):
         params[name]=node
     if not outputs:reasons.append('No supported spatial output destination')
     if not any(p['kind']=='resource' for p in params.values()):reasons.append('No resource based input')
-    return {'supported':not reasons,'reasons':reasons,'tool_id':'qgis.run','parameters':params,'outputs':outputs,'crs_policy':'vector: regional UTM or explicit metre CRS; raster: retain source CRS/grid','identity_policy':'QGIS may regenerate output IDs; inputs remain versioned','status':'parameter_contract_ready' if not reasons else 'catalog_only'}
+    crs_policy='alignment: retain each input CRS; reference raster or CRS override defines target' if identifier=='native:alignsingleraster' else 'vector: regional UTM or explicit metre CRS; raster: retain source CRS/grid'
+    return {'supported':not reasons,'reasons':reasons,'tool_id':'qgis.run','parameters':params,'outputs':outputs,'crs_policy':crs_policy,'identity_policy':'QGIS may regenerate output IDs; inputs remain versioned','status':'parameter_contract_ready' if not reasons else 'catalog_only'}
 
 def safe_crs(value):
     if not isinstance(value,str) or not re.fullmatch('EPSG:[0-9]{4,6}',value):raise ToolError('CRS must be an EPSG code')
@@ -72,6 +75,9 @@ def scalar(node,value,fields=None,band_count=None):
     elif kind=='field':
         values=value if node.get('multiple') and isinstance(value,list) else [value]
         if not node.get('multiple') and isinstance(value,list) or len(values)>32 or any(not isinstance(item,str) or fields is None or item not in fields for item in values):raise ToolError(name+' field does not exist in its bound parent resource')
+    elif kind=='extent':
+        if not isinstance(value,list) or len(value)!=4 or any(not finite_web_number(v) or abs(v)>1e12 for v in value) or value[0]>=value[2] or value[1]>=value[3]:
+            raise ToolError(name+' requires finite west,south,east,north bounds in the target CRS')
     elif kind=='crs':safe_crs(value)
     elif kind=='string':
         if not isinstance(value,str) or len(value)>300 or any(ord(c)<32 for c in value):raise ToolError(name+' invalid string')

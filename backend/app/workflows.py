@@ -95,6 +95,12 @@ def compile_workflow(graph: WorkflowRequest, store):
             descriptor, collection, _ = resolve_source(store, DataRef(kind="dataset", id=node.input["dataset_id"]))
             sources["source"] = SourceState(descriptor, collection)
         data = registration.model.model_validate(raw)
+        for slot in registration.reference_lists:
+            sources[slot] = []
+            for reference in getattr(data, slot, []) or []:
+                kind = registration.reference_types.get(slot, 'geometry')
+                descriptor, collection, _ = resolve_reference(store, reference, kind)
+                sources[slot].append(SourceState(descriptor, None if kind == 'raster' else collection))
         if registration.preflight is not None:
             state = registration.preflight(data, sources)
             states[node_id] = state if isinstance(state, SourceState) else SourceState(*state)

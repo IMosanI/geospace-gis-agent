@@ -4077,9 +4077,94 @@
     {
       "id": "raster.calculator",
       "name": "栅格计算器",
-      "description": "用 B1、B2 等波段变量执行安全的地图代数和条件运算，原始标定仅应用一次。",
+      "description": "支持单影像波段或命名的多个图层；可明确统一目标网格，按共同有效像元执行地图代数。",
       "input_schema": {
         "$defs": {
+          "NamedRaster": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "alias": {
+                "description": "公式中的变量名，例如 company、P；区分大小写。",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+                "title": "Alias",
+                "type": "string"
+              },
+              "band": {
+                "default": 1,
+                "maximum": 16,
+                "minimum": 1,
+                "title": "Band",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "alias"
+            ],
+            "title": "NamedRaster",
+            "type": "object"
+          },
+          "RasterGrid": {
+            "additionalProperties": false,
+            "properties": {
+              "crs": {
+                "description": "目标网格坐标系，例如 EPSG:32650。",
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Crs",
+                "type": "string"
+              },
+              "bounds": {
+                "description": "目标坐标系单位的西、南、东、北；西、北确定网格原点。",
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "title": "Bounds",
+                "type": "array"
+              },
+              "cell_size": {
+                "description": "目标坐标系单位的正方形像元边长；范围宽高必须为它的整数倍。",
+                "exclusiveMinimum": 0,
+                "title": "Cell Size",
+                "type": "number"
+              }
+            },
+            "required": [
+              "crs",
+              "bounds",
+              "cell_size"
+            ],
+            "title": "RasterGrid",
+            "type": "object"
+          },
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
@@ -4108,11 +4193,70 @@
         },
         "additionalProperties": false,
         "properties": {
+          "grid": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterGrid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "复用此栅格的 CRS、原点、行列数和像元大小；与自定义网格二选一。",
+            "x-geospace-label": "参考栅格"
+          },
+          "resampling": {
+            "default": "nearest",
+            "enum": [
+              "nearest",
+              "bilinear",
+              "cubic",
+              "average"
+            ],
+            "title": "Resampling",
+            "type": "string"
+          },
+          "minimum_valid_coverage": {
+            "default": 0,
+            "description": "面积平均时要求的有效源覆盖比例，0 表示只要存在有效贡献；例如 0.5。",
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Minimum Valid Coverage",
+            "type": "number"
+          },
           "source": {
-            "$ref": "#/$defs/RasterRef"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "rasters": {
+            "items": {
+              "$ref": "#/$defs/NamedRaster"
+            },
+            "maxItems": 8,
+            "title": "Rasters",
+            "type": "array"
           },
           "expression": {
-            "description": "波段以 B1、B2 等表示；支持四则运算、比较及 abs/sqrt/log/exp/minimum/maximum/where/clip。",
+            "description": "单影像用 B1/B2；多图层用命名变量，例如 (company+tourism+foodhotel)/3。",
             "maxLength": 2000,
             "minLength": 1,
             "title": "Expression",
@@ -4120,10 +4264,155 @@
           }
         },
         "required": [
-          "source",
           "expression"
         ],
         "title": "Calculator",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.1.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.align",
+      "name": "统一栅格网格",
+      "description": "按目标坐标系、范围和像元大小，或参考栅格，精确对齐影像；支持面积平均。",
+      "input_schema": {
+        "$defs": {
+          "RasterGrid": {
+            "additionalProperties": false,
+            "properties": {
+              "crs": {
+                "description": "目标网格坐标系，例如 EPSG:32650。",
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Crs",
+                "type": "string"
+              },
+              "bounds": {
+                "description": "目标坐标系单位的西、南、东、北；西、北确定网格原点。",
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "title": "Bounds",
+                "type": "array"
+              },
+              "cell_size": {
+                "description": "目标坐标系单位的正方形像元边长；范围宽高必须为它的整数倍。",
+                "exclusiveMinimum": 0,
+                "title": "Cell Size",
+                "type": "number"
+              }
+            },
+            "required": [
+              "crs",
+              "bounds",
+              "cell_size"
+            ],
+            "title": "RasterGrid",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "grid": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterGrid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "复用此栅格的 CRS、原点、行列数和像元大小；与自定义网格二选一。",
+            "x-geospace-label": "参考栅格"
+          },
+          "resampling": {
+            "default": "average",
+            "enum": [
+              "nearest",
+              "bilinear",
+              "cubic",
+              "average"
+            ],
+            "title": "Resampling",
+            "type": "string"
+          },
+          "minimum_valid_coverage": {
+            "default": 0,
+            "description": "面积平均时要求的有效源覆盖比例，0 表示只要存在有效贡献；例如 0.5。",
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Minimum Valid Coverage",
+            "type": "number"
+          },
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Align",
         "type": "object"
       },
       "output_media_type": "application/json",
@@ -4557,7 +4846,7 @@
     {
       "id": "raster.resample",
       "name": "重采样",
-      "description": "按栅格坐标系单位设置像元尺寸，支持最近邻、双线性与三次插值。",
+      "description": "按栅格坐标系单位设置像元尺寸，支持最近邻、双线性、三次插值与面积平均。",
       "input_schema": {
         "$defs": {
           "RasterRef": {
@@ -4609,7 +4898,8 @@
             "enum": [
               "nearest",
               "bilinear",
-              "cubic"
+              "cubic",
+              "average"
             ],
             "title": "Resampling",
             "type": "string"
@@ -4623,7 +4913,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "output_kind": "RasterResult",
       "module_id": "raster.analysis",
       "localizations": {}

@@ -72,6 +72,70 @@ def save_raster(store):
     return {"kind": "raster", "id": descriptor.id}, descriptor, blob
 
 
+def alignment_help():
+    return {'algorithm_details':{'id':'native:alignsingleraster','name':'Align raster'},'parameters':{
+        'INPUT':parameter('raster'),'REFERENCE_LAYER':parameter('raster'),
+        'CRS':parameter('crs',optional=True),
+        'EXTENT':parameter('extent',optional=True),
+        'RESAMPLING_METHOD':parameter('enum',default=5,options=['Nearest','Bilinear','Cubic','Spline','Lanczos','Average']),
+        'RESCALE':parameter('boolean',default=False),
+        'OUTPUT':parameter('rasterDestination',destination=True)}}
+
+
+def test_alignment_passes_different_crs_rasters_unchanged_to_qgis(isolated_store,monkeypatch):
+    from app.registry import dispatch
+    from app.schemas import GeoContext
+    reference,descriptor,blob=save_raster(isolated_store)
+    with MemoryFile(blob) as source:
+        with source.open() as ds:
+            profile={**ds.profile,'crs':'EPSG:32649'};values=ds.read()
+        with MemoryFile() as destination:
+            with destination.open(**profile) as ds:ds.write(values)
+            other_blob=destination.read()
+    other=describe_raster(other_blob,'Different source CRS');isolated_store.save_raster(other,other_blob)
+    monkeypatch.setattr(qgis,'executable',lambda:Path('/synthetic/qgis_process'))
+    monkeypatch.setattr(qgis,'algorithm_help',lambda identifier:alignment_help())
+    def invoke(command,identifier,parameters,**kwargs):
+        assert command=='run' and identifier=='native:alignsingleraster'
+        assert parameters['EXTENT']=='200000.0,200090.0,2499910.0,2500000.0 [EPSG:32650]'
+        with MemoryFile(Path(parameters['INPUT']).read_bytes()) as mem:
+            with mem.open() as ds:assert ds.crs.to_epsg()==32649
+        with MemoryFile(Path(parameters['REFERENCE_LAYER']).read_bytes()) as mem:
+            with mem.open() as ds:assert ds.crs.to_epsg()==32650
+        Path(parameters['OUTPUT']).write_bytes(blob)
+    monkeypatch.setattr(qgis,'invoke',invoke)
+    record=dispatch('qgis.run',{'algorithm_id':'native:alignsingleraster',
+        'rasters':[{'kind':'raster','id':other.id},reference],
+        'bindings':{'INPUT':'raster:0','REFERENCE_LAYER':'raster:1'},'parameters':{'EXTENT':[200000.,2499910.,200090.,2500000.]}},isolated_store,GeoContext())
+    artifact=isolated_store.get_artifact(record.artifact_id)[0]
+    assert artifact['metadata']['calculation_crs']=='EPSG:32650'
+    assert artifact['raster']['crs']=='EPSG:32650' and len(artifact['metadata']['sources'])==2
+    assert 'retain each input CRS' in compile_contract(alignment_help())['crs_policy']
+
+
+@pytest.mark.parametrize('value',['0,1,0,1','/private/file',[0,0,1],[1,0,0,1],[0,0,float('inf'),1],[False,0,1,1]])
+def test_alignment_extent_requires_structured_finite_target_coordinates(value):
+    node=compile_contract(alignment_help())['parameters']['EXTENT']
+    assert node['kind']=='extent'
+    with pytest.raises(ToolError):scalar(node,value)
+    other=algorithm_help(extra={'EXTENT':parameter('extent')})
+    assert compile_contract(other)['supported'] is False
+
+
+def test_mixed_raster_crs_remain_rejected_for_other_algorithms():
+    from types import SimpleNamespace
+    from app.qgis_processing.executor import calculation_crs
+    rasters=[(SimpleNamespace(crs='EPSG:32649'),None,None),(SimpleNamespace(crs='EPSG:32650'),None,None)]
+    data=QgisRunInput.model_validate({'algorithm_id':'native:synthetic','rasters':[{'kind':'raster','id':'a'},{'kind':'raster','id':'b'}],
+        'bindings':{'INPUT':'raster:0','REFERENCE_LAYER':'raster:1'}})
+    with pytest.raises(ToolError,match='share a CRS'):calculation_crs(data,[],rasters,{},compile_contract(alignment_help()))
+    data.algorithm_id='native:alignsingleraster'
+    assert calculation_crs(data,[],rasters,{},compile_contract(alignment_help())).to_epsg()==32650
+    assert calculation_crs(data,[],rasters,{'CRS':'EPSG:32648'},compile_contract(alignment_help())).to_epsg()==32648
+    data.calculation_crs='EPSG:32649'
+    with pytest.raises(ToolError,match='target CRS'):calculation_crs(data,[],rasters,{},compile_contract(alignment_help()))
+
+
 def assert_no_processing_writes(store):
     assert store.list_runs() == []
     with store._connect() as connection:

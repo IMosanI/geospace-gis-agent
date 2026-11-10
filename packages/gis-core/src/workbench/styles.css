@@ -166,3 +166,14 @@
 .gs-workbench .gs-map-north button{display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;margin:1px;border-top:1px solid var(--gs-line);border-radius:0;color:var(--gs-text);line-height:normal}
 .gs-map-north .ol-compass{display:grid;place-items:center;width:18px;height:18px;color:inherit}
 .gs-map-north svg{display:block}
+.gs-raster-algebra{width:min(620px,calc(100% - 28px));height:min(700px,calc(100% - 65px))}
+.gs-raster-grid,.gs-raster-bindings{border:1px solid var(--gs-line);padding:10px;margin:10px 0;min-width:0}
+.gs-raster-grid small,.gs-raster-bindings>small{display:block;line-height:1.6}
+.gs-raster-grid-bounds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gs-raster-grid-bounds label{display:flex;gap:8px;align-items:center;min-width:0}
+.gs-raster-grid-bounds input{min-width:0;width:100%}
+.gs-raster-input-row{border-bottom:1px solid var(--gs-line);padding:8px 0}
+.gs-raster-input-row label{display:flex;align-items:center;gap:10px;margin:6px 0;min-width:0}
+.gs-raster-input-row label>span{flex:0 0 72px}
+.gs-raster-input-row label>input,.gs-raster-input-row label>select{min-width:0;flex:1}
+.gs-raster-algebra .gs-tool-parameters>label>textarea{min-width:0;width:100%;min-height:72px}

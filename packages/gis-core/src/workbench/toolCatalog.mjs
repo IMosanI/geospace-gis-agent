@@ -52,6 +52,7 @@ const placement = {
   'raster.describe':['management','栅格 / 栅格属性'],
   'raster.stats':['management','栅格 / 栅格属性'],
   'raster.resample':['management','栅格 / 栅格处理'],
+  'raster.align':['management','栅格 / 栅格处理'],
   'raster.calculator':['spatial','地图代数'],
   'raster.reclassify':['spatial','重分类'],
   'raster.focal':['spatial','邻域分析'],
