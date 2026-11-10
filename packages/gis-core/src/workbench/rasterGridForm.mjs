@@ -6,8 +6,16 @@ export function rasterLayers(project, contents) {
 }
 export const resourceKey = ref => ref ? ref.kind + ':' + ref.id : '';
 export const rasterRef = layer => layer ? {kind:layer.resource.kind,id:layer.resource.id} : undefined;
+export function rasterGridBounds(descriptor) {
+  const t=descriptor?.transform,w=descriptor?.width,h=descriptor?.height;
+  if(!t||t.length<6||!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1)return undefined;
+  const corners=[[0,0],[w,0],[0,h],[w,h]].map(([col,row])=>[t[0]*col+t[1]*row+t[2],t[3]*col+t[4]*row+t[5]]);
+  if(corners.some(point=>point.some(value=>!Number.isFinite(value))))return undefined;
+  return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
+}
 export function gridDefaults(descriptor) {
-  const t=descriptor?.transform, bounds=descriptor?.bounds;
+  // Descriptor.bounds is the WGS84 display extent, not grid coordinates.
+  const t=descriptor?.transform, bounds=rasterGridBounds(descriptor);
   if(t&&bounds&&t[1]===0&&t[3]===0&&t[0]>0&&t[4]===-t[0])return {crs:descriptor.crs,bounds:[...bounds],cell_size:t[0]};
   return {crs:'EPSG:32650',bounds:['','','',''],cell_size:''};
 }

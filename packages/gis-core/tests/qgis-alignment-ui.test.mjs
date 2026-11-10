@@ -3,7 +3,7 @@ import {compileComponent,domHarness,React} from './helpers/react-dom.mjs';
 import {validateQgisForm} from '../src/workbench/qgisForm.mjs';
 const Dialog=await compileComponent(new URL('../src/workbench/QgisRunDialog.tsx',import.meta.url),'QgisRunDialog');
 const project={id:'project',layers:['A','B'].map(id=>({id,name:id,resource:{kind:'raster',id:'r'+id,version:'v'}}))};
-const contents={A:{kind:'raster',descriptor:{count:1,crs:'EPSG:32649',bounds:[1,2,3,4]}},B:{kind:'raster',descriptor:{count:1,crs:'EPSG:32650',bounds:[269000,2836500,308000,2870500]}}};
+const contents={A:{kind:'raster',descriptor:{count:1,crs:'EPSG:32649',bounds:[1,2,3,4]}},B:{kind:'raster',descriptor:{count:1,width:78,height:68,crs:'EPSG:32650',bounds:[114.6,25.6,115.1,26],transform:[500,0,269000,0,-500,2870500]}}};
 const contract={supported:true,outputs:{OUTPUT:{kind:'raster',label:'Aligned'}},parameters:{
  INPUT:{kind:'resource',resource_kind:'raster',label:'Input',optional:false},REFERENCE_LAYER:{kind:'resource',resource_kind:'raster',label:'Reference',optional:false},
  EXTENT:{kind:'extent',label:'Extent',optional:true},CRS:{kind:'crs',label:'CRS',optional:true}}};

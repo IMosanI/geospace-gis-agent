@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileComponent,domHarness,React} from './helpers/react-dom.mjs';
-import {algebraFormError,gridError} from '../src/workbench/rasterGridForm.mjs';
+import {algebraFormError,gridError,gridDefaults,rasterGridBounds} from '../src/workbench/rasterGridForm.mjs';
 const Dialog=await compileComponent(new URL('../src/workbench/ToolDialog.tsx',import.meta.url),'ToolDialog');
 const Inspector=await compileComponent(new URL('../src/workbench/modelBuilder/ModelInspector.tsx',import.meta.url),'ModelInspector');
 const tools=JSON.parse(readFileSync(new URL('./fixtures/registered-tools.json',import.meta.url))).tools;
 const layers=['A','B'].map(id=>({id,name:'栅格'+id,resource:{kind:'raster',id:'r'+id,version:'v1'}}));
 const project={id:'project',layers};
-const descriptor={count:1,width:2,height:2,crs:'EPSG:32650',bounds:[269000,2870100,269400,2870500],transform:[200,0,269000,0,-200,2870500]};
+const descriptor={count:1,width:2,height:2,crs:'EPSG:32650',bounds:[114.6,25.6,115.1,26],transform:[200,0,269000,0,-200,2870500]};
 const contents=Object.fromEntries(layers.map(l=>[l.id,{kind:'raster',descriptor:structuredClone(descriptor)}]));
 async function setup(t,id='raster.calculator',overrides={}){
  const v=await domHarness();t.after(()=>v.cleanup());const calls=[],accepted=[];
@@ -44,7 +44,7 @@ test('exact grid editor exposes CRS, origin, bounds, dimensions and valid covera
  await e.v.setInput(e.byLabel('目标网格像元大小'),'150');assert.ok(e.button('运行分析').disabled);assert.match(e.v.container.textContent,/正整数倍/);
  await e.v.setInput(e.byLabel('目标网格像元大小'),'100');await e.v.setInput(e.byLabel('有效源覆盖比例'),'0.5');assert.match(e.v.container.textContent,/4 行 × 4 列/);
  await e.v.click(e.button('运行分析'));const input=e.calls[0].body.input;
- assert.deepEqual(input.grid,{crs:'EPSG:32650',bounds:descriptor.bounds,cell_size:100});assert.equal(input.minimum_valid_coverage,.5);
+ assert.deepEqual(input.grid,{crs:'EPSG:32650',bounds:[269000,2870100,269400,2870500],cell_size:100});assert.equal(input.minimum_valid_coverage,.5);
 });
 test('switching from custom grid to reference drops stale bounds and removed layers disable submission',async t=>{
  const e=await setup(t,'raster.align');await e.choose('目标网格方式','reference');await e.choose('参考栅格','raster:rB');
@@ -58,6 +58,10 @@ test('duplicate names, unavailable bands and unused bindings have actionable err
  assert.match(algebraFormError({...base,rasters:base.rasters.map(r=>({...r,band:2}))},layers,contents),/波段/);
  assert.match(algebraFormError({...base,expression:'P'},layers,contents),/未使用/);
  assert.match(gridError({crs:'EPSG:32650',bounds:[0,0,2000,2000],cell_size:.1}),/超过/);
+});
+test('grid defaults use native affine coordinates and dimensions, never WGS84 display bounds',()=>{
+ assert.deepEqual(gridDefaults(descriptor).bounds,[269000,2870100,269400,2870500]);
+ assert.deepEqual(rasterGridBounds({...descriptor,transform:[200,10,269000,10,-200,2870500]}),[269000,2870100,269420,2870520]);
 });
 test('model inspector lists raster resources for named inputs instead of vector checkboxes',async t=>{
  const v=await domHarness();t.after(()=>v.cleanup());const changed=[];
