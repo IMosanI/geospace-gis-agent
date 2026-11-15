@@ -37,7 +37,15 @@ export function FeatureWorkspace({state:s,project,contents,activeLayerId,onTable
  const planar=project.view.mode==='2d';
  function property(field:string,value:any){s.patch({...s.changes,[key]:{...draft,properties:{...draft.properties,[field]:value}}});}
  return <><div className="gs-feature-toolbar" role="toolbar" aria-label="地图要素操作">
- <button aria-pressed={s.mode==='click'} disabled={!planar||!!s.edit} onClick={()=>s.setMode('click')}>点选</button><button aria-pressed={s.mode==='box'} disabled={!planar||!!s.edit} onClick={()=>s.setMode('box')}>框选</button><button disabled={!!s.edit} onClick={()=>s.setPanel(!s.panel)}>属性 / 查询</button><button disabled={!s.selection.length||!!s.edit} onClick={()=>s.select([])}>清除选择 ({s.selection.length})</button><button disabled={!s.selection.length} onClick={s.send}>发送到 Agent</button><small>{s.edit?'拖动顶点修改几何；保存后生效':planar?'Shift 点选可增减选择':'切换二维进行地图选择和编辑'}</small></div>
+ {s.edit?<>
+ <button aria-expanded={s.panel} disabled={s.busy} onClick={()=>s.setPanel(!s.panel)}>编辑面板</button>
+ <button disabled={s.busy||!Object.keys(s.changes).length} onClick={s.save}>{s.busy?'保存中…':'保存编辑'}</button>
+ <button disabled={s.busy||!s.history.length} onClick={s.undo}>撤销修改</button>
+ <button disabled={s.busy} onClick={s.cancel}>取消编辑</button>
+ <small>拖动顶点修改几何；保存后生效</small>
+ </>:<>
+ <button aria-pressed={s.mode==='click'} disabled={!planar} onClick={()=>s.setMode('click')}>点选</button><button aria-pressed={s.mode==='box'} disabled={!planar} onClick={()=>s.setMode('box')}>框选</button><button aria-expanded={s.panel} onClick={()=>s.setPanel(!s.panel)}>属性 / 查询</button><button disabled={!s.selection.length} onClick={()=>s.select([])}>清除选择 ({s.selection.length})</button><button disabled={!s.selection.length} onClick={s.send}>发送到 Agent</button><small>{planar?'Shift 点选可增减选择':'切换二维进行地图选择和编辑'}</small>
+ </>}</div>
  {s.context&&<><div className="gs-context-dismiss" onClick={()=>s.setContext(null)}/><div className="gs-feature-context" role="menu" aria-label="地图快捷菜单" style={{left:Math.min(s.context.x,window.innerWidth-230),top:Math.min(s.context.y,window.innerHeight-300)}}>
  <button role="menuitem" disabled={!s.selection.length} onClick={()=>{s.setPanel(true);s.setContext(null);}}>查看要素属性</button><button role="menuitem" onClick={()=>{onTable();s.setContext(null);}}>打开属性表</button><button role="menuitem" onClick={()=>{s.setPanel(true);s.setContext(null);}}>按属性查询 / 选择</button><button role="menuitem" disabled={!s.selection.length} onClick={s.send}>发送选中要素到 Agent</button><button role="menuitem" disabled={!s.selection.length||!planar||!canEdit} onClick={s.beginEdit}>编辑属性与几何</button><button role="menuitem" onClick={()=>s.select([])}>清除选择</button></div></>}
  {s.panel&&<section className="gs-feature-panel" role="dialog" aria-label="要素属性与查询"><header><strong>{s.edit?'编辑选中要素':'要素属性与查询'}</strong><button disabled={s.busy} onClick={()=>s.setPanel(false)}>×</button></header>
