@@ -4,7 +4,7 @@ import attributeTableCss from './attribute-table.css';
 import { PanelResize } from './PanelResize';
 import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
-export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange }: { name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
+export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices=[],onSelect }: { selectedIndices?:number[];onSelect?:(index:number,additive:boolean)=>void; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
   const features = useMemo(() => attributeFeatures(geojson), [geojson]);
   const columns = useMemo(() => attributeColumns(features), [features]);
   const [sort, setSort] = useState<{ column: string; direction: 'asc' | 'desc' } | null>(null);
@@ -41,7 +41,7 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
           <thead><tr><th scope="col">原始序号</th>{columns.map(column => <th scope="col" key={column} aria-sort={sort?.column === column ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><button onClick={() => toggleSort(column)} title={'按 ' + column + ' 排序'}>{column} {sort?.column === column ? sort.direction === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
           <tbody>
             {range.before > 0 && <tr aria-hidden="true" className="gs-attribute-spacer"><td colSpan={columns.length + 1} style={{ height: range.before }} /></tr>}
-            {indices.slice(range.start, range.end).map((index: number, offset: number) => <tr key={index} aria-rowindex={range.start + offset + 2}><td>{index + 1}</td>{columns.map(column => { const text = formatAttribute(attributeValue(features[index], column)); return <td key={column} title={text}>{text}</td>; })}</tr>)}
+            {indices.slice(range.start, range.end).map((index: number, offset: number) => <tr key={index} aria-selected={selectedIndices.includes(index)} style={selectedIndices.includes(index)?{background:'rgba(0,190,220,0.18)'}:undefined} aria-rowindex={range.start + offset + 2}><td>{onSelect&&<input aria-label={'选择要素 '+(index+1)} type="checkbox" checked={selectedIndices.includes(index)} onChange={()=>onSelect(index,true)}/>}<button disabled={!onSelect} onClick={e=>onSelect?.(index,e.shiftKey)}>{index + 1}</button></td>{columns.map(column => { const text = formatAttribute(attributeValue(features[index], column)); return <td key={column} title={text}>{text}</td>; })}</tr>)}
             {range.after > 0 && <tr aria-hidden="true" className="gs-attribute-spacer"><td colSpan={columns.length + 1} style={{ height: range.after }} /></tr>}
           </tbody>
         </table>

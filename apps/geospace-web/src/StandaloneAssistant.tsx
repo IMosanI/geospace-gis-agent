@@ -10,7 +10,7 @@ function readDraft(projectId: string) {
   catch { return {}; }
 }
 
-export function StandaloneAssistant({project}: any) {
+export function StandaloneAssistant({project,agentDraft}: any) {
   const saved = readDraft(project?.id);
   const [state, setState] = useState<any>(null);
   const [draft, setDraft] = useState(saved.text || '');
@@ -38,6 +38,9 @@ export function StandaloneAssistant({project}: any) {
     if (project) localStorage.setItem('geospace:chat:' + project.id, JSON.stringify({text: draft, references: selected}));
   }, [project?.id, draft, selected]);
   useEffect(() => { bottom.current?.scrollIntoView({block: 'end'}); }, [state?.messages?.length, state?.partial]);
+
+  const consumedDraft=useRef<string>();
+  useEffect(()=>{if(!agentDraft?.id||consumedDraft.current===agentDraft.id)return;consumedDraft.current=agentDraft.id;setDraft((old:string)=>[old,agentDraft.text].filter(Boolean).join('\n\n'));},[agentDraft?.id]);
 
   async function action(name: string, body?: any) {
     setBusy(true);

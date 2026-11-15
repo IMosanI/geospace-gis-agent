@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from ..registry import ToolError, get_registration
 from ..workspace_models import LayerRecord, ResourceRef, TaskCreate
 from ..workspace_store import now, version
+from ..reference_paths import entries, substitute
 
 ACTIVE = ('queued','running','cancelling')
 MAX_PARALLEL_STEPS = 2
@@ -89,13 +90,13 @@ def advance_run(models,c,run):
     if node.kind=='tool':
         reg=get_registration(node.tool_id)
         if reg is None or reg.spec.version!=run.tool_versions[node.id]:raise ToolError('工具版本已变化，请重新验证模型')
-        raw=deepcopy(run.tool_inputs[node.id])
-        for slot in reg.reference_slots:
-            if isinstance(raw.get(slot),dict) and 'node_id' in raw[slot]:
-                upstream=steps[raw[slot]['node_id']]
-                task=repo._task(c,run.project_id,upstream.task_id)
-                if task.status!='succeeded' or not task.artifact_id:raise ToolError('上游节点尚未产生有效成果')
-                raw[slot]={'kind':'artifact','id':task.artifact_id}
+        refs={path:value['node_id'] for path,_,value in entries(reg,run.tool_inputs[node.id]) if isinstance(value,dict) and 'node_id' in value}
+        def resolve(upstream_id):
+            upstream=steps[upstream_id]
+            task=repo._task(c,run.project_id,upstream.task_id)
+            if task.status!='succeeded' or not task.artifact_id:raise ToolError('上游节点尚未产生有效成果')
+            return {'kind':'artifact','id':task.artifact_id}
+        raw=substitute(run.tool_inputs[node.id],refs,resolve)
         # Only validated frozen inputs and this run's successful artifacts may
         # bypass map-layer membership for internal intermediate tasks.
         allowed={(ref.kind,ref.id) for ref in run.resolved_inputs.values()}

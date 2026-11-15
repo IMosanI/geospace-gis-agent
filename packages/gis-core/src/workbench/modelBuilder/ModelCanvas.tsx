@@ -1,10 +1,11 @@
+import {inputPorts} from './referencePorts.mjs';
 import React,{useRef,useEffect} from 'react';
 export function ModelCanvas({graph,catalog,layers=[],selected,armed,statuses,onSelect,onMove,onArm,onConnect,onRemoveEdge,onError}:any){
  const drag=useRef<any>(null),portDrag=useRef<string|null>(null),lastLinked=useRef(0);
  useEffect(()=>{const reset=()=>{portDrag.current=null;};document.addEventListener("pointerup",reset);return()=>document.removeEventListener("pointerup",reset);},[]);
  const byId=new Map<string,any>(graph.nodes.map((n:any)=>[n.id,n])),tools=new Map<string,any>(catalog.map((t:any)=>[t.id,t]));
  const label=(node:any)=>node.label||(node.kind==='input'?layers.find((layer:any)=>layer.id===node.layer_id)?.name:tools.get(node.tool_id)?.name)||node.tool_id||node.id;
- const ports=(node:any)=>node.kind==='input'?[]:node.kind==='output'?[{name:'source',kind:'any'}]:tools.get(node.tool_id)?.ports||[];
+ const ports=(node:any)=>node.kind==='input'?[]:node.kind==='output'?[{name:'source',kind:'any'}]:inputPorts(tools.get(node.tool_id),node);
  const dimensions=(node:any)=>({width:208,height:96+ports(node).length*26});
  const width=Math.max(1000,...graph.nodes.map((n:any)=>n.position.x+260)),height=Math.max(650,...graph.nodes.map((n:any)=>n.position.y+dimensions(n).height+80));
  function point(node:any,port?:string){const index=ports(node).findIndex((p:any)=>p.name===port);return {x:node.position.x+(port?0:208),y:node.position.y+(port?70+Math.max(index,0)*26:56)};}

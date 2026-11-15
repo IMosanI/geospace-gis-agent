@@ -30,7 +30,7 @@ export function apply(ctx: any) {
     return ()=>{active=false;controller.abort();poll.stop();window.removeEventListener('focus',wake);dispose?.();feedback.clear();};
   },'geospace: project references');
   ctx.effect(() => { const style = document.createElement('style'); style.dataset.geospace = 'true'; style.textContent = styles; document.head.appendChild(style); return () => { abort.abort(); style.remove(); }; });
-  function Panel({SessionProvider,renderSlot}:any) {return <Workbench renderAssistant={project=><GisAssistant ctx={ctx} project={project} SessionProvider={SessionProvider} renderSlot={renderSlot} signal={abort.signal} onReference={(id:string,actions:any)=>openProjectReferences(ctx,id,actions)} subscribeReferenceError={feedback.subscribe} restoreDraftReferences={restoreDraftReferences}/>}/>;}
+  function Panel({SessionProvider,renderSlot}:any) {return <Workbench renderAssistant={(project,context)=><GisAssistant agentDraft={context?.agentDraft} ctx={ctx} project={project} SessionProvider={SessionProvider} renderSlot={renderSlot} signal={abort.signal} onReference={(id:string,actions:any)=>openProjectReferences(ctx,id,actions)} subscribeReferenceError={feedback.subscribe} restoreDraftReferences={restoreDraftReferences}/>}/>;}
   function Icon({ size }: any) { return <span style={{ fontSize: size || 16, fontWeight: 700 }}>◎</span>; }
   registerAssistantSlots(ctx,Panel,ScopedGisConversation,Icon);
 }

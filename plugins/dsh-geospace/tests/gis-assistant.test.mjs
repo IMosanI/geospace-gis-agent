@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {compileComponent,domHarness,React,act,deferred} from './helpers/react-dom.mjs';
 const entry=new URL('../src/workbench/GisAssistant.tsx',import.meta.url);
 const Assistant=await compileComponent(entry,'GisAssistant'),Scoped=await compileComponent(entry,'ScopedGisConversation');
+test('map selection appends once to the scoped draft and waits while input is submitting',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const drafts=[];let phase='submitting';
+ const props={sessionId:'gis',useSession:select=>select({removed:false,running:false}),useInput:select=>select({draft:'Existing question',phase}),inputActions:{setDraft:text=>drafts.push(text)},agentDraft:{id:'selection-1',text:'Selected feature version v1'},renderFactorySlot:()=>null};
+ await v.render(React.createElement(Scoped,props));assert.deepEqual(drafts,[]);
+ phase='idle';await v.render(React.createElement(Scoped,props));assert.deepEqual(drafts,['Existing question\n\nSelected feature version v1']);
+ await v.render(React.createElement(Scoped,{...props}));assert.equal(drafts.length,1);
+});
 async function fixture(t){
  const v=await domHarness();t.after(()=>v.cleanup());const calls=[],refs=[],storage=v.window.localStorage;
  globalThis.fetch=async(_url,options)=>({ok:true,json:async()=>({cwd:'/gis/'+JSON.parse(options.body).project_id})});

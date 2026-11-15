@@ -1,3 +1,4 @@
+import {inputPorts} from './referencePorts.mjs';
 import {browserContracts, contractFor} from '../../processing/contract.mjs';
 export const modelBrowserEngine = tool => tool && typeof tool.version === 'string' ? contractFor(tool) : undefined;
 const validImplementation = node => node.implementation_id == null || node.implementation_id === '' || node.implementation_id === 'qgis' && node.tool_id === 'vector.buffer' || node.implementation_id === 'arcpy' && ['vector.buffer','vector.intersection','raster.stats','raster.reproject'].includes(node.tool_id) || node.implementation_id === 'python' || node.implementation_id === 'earthengine' && node.tool_id === 'earthengine.ndvi' || browserContracts.some(engine => engine.id === node.implementation_id && Object.hasOwn(engine.tools, node.tool_id));
@@ -81,12 +82,12 @@ export function graphIssues(graph, catalog = [], layerKinds = {}) {
     if (node.kind === "input" && node.layer_id && !layerKind(node.layer_id)) report(node, "输入图层类型未知或图层不存在");
     if (node.kind === "tool" && !tools.has(node.tool_id)) report(node, "未知工具");
     if (node.kind === "tool" && (!validImplementation(node) || node.implementation_id && !['python','earthengine','arcpy','qgis'].includes(node.implementation_id) && modelBrowserEngine(tools.get(node.tool_id))?.id !== node.implementation_id)) report(node, "此工具版本不支持所选执行位置");
-    const ports = node.kind === "output" ? [{ name: "source", required: true }] : node.kind === "tool" ? tools.get(node.tool_id)?.ports || [] : [];
+    const ports = node.kind === "output" ? [{ name: "source", required: true }] : node.kind === "tool" ? inputPorts(tools.get(node.tool_id),node) : [];
     for (const port of ports) {
-      const value = node.parameters?.[port.name];
+      const [slot,index]=port.name.split(':'); const value=index===undefined?node.parameters?.[slot]:node.parameters?.[slot]?.[Number(index)]; const fixed=index===undefined?value:value?.id;
       const connected = graph.edges.some(edge => edge.target === node.id && edge.target_port === port.name);
-      if (connected && value !== undefined && value !== null && value !== "") report(node, "输入端口同时有连线和固定参数：" + port.name);
-      if (port.required && !graph.edges.some(edge => edge.target === node.id && edge.target_port === port.name) && (value === undefined || value === null || value === "")) report(node, "缺少必填输入：" + port.name);
+      if (connected && fixed !== undefined && fixed !== null && fixed !== "") report(node, "输入端口同时有连线和固定参数：" + port.name);
+      if (port.required && !graph.edges.some(edge => edge.target === node.id && edge.target_port === port.name) && (fixed === undefined || fixed === null || fixed === "")) report(node, "缺少必填输入：" + port.name);
     }
   }
   for (const edge of graph.edges) {
@@ -95,7 +96,7 @@ export function graphIssues(graph, catalog = [], layerKinds = {}) {
     const key = JSON.stringify([edge.target, edge.target_port]);
     if (seen.has(key)) report(target, "输入端口存在重复连接：" + edge.target_port);
     seen.add(key);
-    const port = target.kind === "output" ? (edge.target_port === "source" ? { name: "source" } : undefined) : tools.get(target.tool_id)?.ports?.find(port => port.name === edge.target_port);
+    const port = target.kind === "output" ? (edge.target_port === "source" ? { name: "source" } : undefined) : inputPorts(tools.get(target.tool_id),target).find(port => port.name === edge.target_port);
     if (source.kind === "output" || target.kind === "input") report(target, "节点连接方向无效");
     if (!port) report(target, "未知输入端口：" + edge.target_port);
     if (port?.kind && outputKind(source) && port.kind !== outputKind(source)) report(target, "输入类型不匹配：" + edge.target_port);

@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from ..schemas import WorkflowNode
 from ..workflows import compile_workflow, geometry_output
 from ..workspace_models import ResourceRef
+from copy import deepcopy
+from ..reference_paths import entries, read, write, binding, substitute
 
 class GraphError(ToolError):
     def __init__(self, message, node_id=None):
@@ -27,7 +29,8 @@ def model_catalog(store=None):
         tools.append({**spec.model_dump(mode='json'), 'output_type': output_type(spec.output_kind),
             'ports': [{'name': slot, 'kind': 'cloud' if registration.reference_types.get(slot) == 'resource' else 'raster' if registration.reference_types.get(slot) == 'raster' else 'vector',
                        'required': slot in schema.get('required', [])} for slot in registration.reference_slots],
-            'reference_lists': list(registration.reference_lists)})
+            'reference_lists': list(registration.reference_lists),
+            'reference_list_types': {slot:'raster' if registration.reference_types.get(slot)=='raster' else 'vector' for slot in registration.reference_lists}})
     return {'tools': tools, 'excluded': excluded, 'graph_version': 1}
 
 
@@ -54,10 +57,10 @@ def compile_model(repo, project_id, graph):
             require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             types[node.id] = output_type(reg.spec.output_kind)
             versions[node.id] = reg.spec.version
-            for slot in reg.reference_slots:
-                if isinstance(node.parameters.get(slot),dict) and 'node_id' in node.parameters[slot]:
+            for _, slot, value in entries(reg, node.parameters):
+                if isinstance(value,dict) and 'node_id' in value:
                     raise GraphError('节点依赖必须通过画板连线，不能写入固定参数',node.id)
-            raw_inputs[node.id] = dict(node.parameters)
+            raw_inputs[node.id] = deepcopy(node.parameters)
     dependencies = {node.id: set() for node in graph.nodes}
     for edge in graph.edges:
         source, target = nodes.get(edge.source), nodes.get(edge.target)
@@ -71,12 +74,15 @@ def compile_model(repo, project_id, graph):
             if edge.target_port != 'source': raise GraphError('输出节点只接受 source 端口', target.id)
         else:
             reg = get_registration(target.tool_id)
-            if edge.target_port not in reg.reference_slots: raise GraphError('未知数据端口：'+edge.target_port, target.id)
-            expected = 'cloud' if reg.reference_types.get(edge.target_port) == 'resource' else 'raster' if reg.reference_types.get(edge.target_port) == 'raster' else 'vector'
+            try: slot = binding(reg, raw_inputs[target.id], edge.target_port)
+            except ValueError as error: raise GraphError(str(error), target.id) from error
+            expected = 'cloud' if reg.reference_types.get(slot) == 'resource' else 'raster' if reg.reference_types.get(slot) == 'raster' else 'vector'
             if types[source.id] != expected: raise GraphError('端口类型不匹配，需要'+expected, target.id)
-            if edge.target_port in raw_inputs[target.id] and raw_inputs[target.id][edge.target_port] is not None:
+            previous = read(raw_inputs[target.id], edge.target_port) if ':' in edge.target_port else raw_inputs[target.id].get(edge.target_port)
+            if previous is not None and (':' not in edge.target_port or any(key in previous for key in ('kind','id','version','node_id'))):
                 raise GraphError('输入端口同时设置了连接和固定参数', target.id)
-            raw_inputs[target.id][edge.target_port] = {key: value for key,value in inputs[source.id].items() if key != 'version'} if source.kind == 'input' else {'node_id': source.id}
+            value = {key: value for key,value in inputs[source.id].items() if key != 'version'} if source.kind == 'input' else {'node_id': source.id}
+            write(raw_inputs[target.id], edge.target_port, {**(previous or {}), **value})
     order, remaining = [], {key: set(value) for key, value in dependencies.items()}
     while remaining:
         ready = [node.id for node in graph.nodes if node.id in remaining and not remaining[node.id]]
@@ -93,9 +99,8 @@ def compile_model(repo, project_id, graph):
     for node in graph.nodes:
         if node.kind != 'tool': continue
         reg = get_registration(node.tool_id)
-        raw = dict(raw_inputs[node.id])
-        for slot in reg.reference_slots:
-            if isinstance(raw.get(slot), dict) and 'node_id' in raw[slot]: raw[slot] = {'kind':'artifact','id':'compile-placeholder'}
+        node_refs = {path: value['node_id'] for path, _, value in entries(reg, raw_inputs[node.id]) if isinstance(value,dict) and 'node_id' in value}
+        raw = substitute(raw_inputs[node.id], node_refs, lambda _: {'kind':'artifact','id':'compile-placeholder'})
         # Accept versioned resource bindings in model JSON, but do not add
         # unsupported fields to registered DataRef input contracts.
         for slot in (*reg.reference_slots, *reg.reference_lists):
@@ -117,16 +122,14 @@ def compile_model(repo, project_id, graph):
                 # Share registration, availability and input restrictions with
                 # ordinary tasks, including connected intermediate resources.
                 choose(node.tool_id, node.implementation_id, reg.handler, data)
-            for slot, ref in iter_references(reg, data):
-                if ref.id == 'compile-placeholder' and isinstance(raw_inputs[node.id].get(slot),dict) and 'node_id' in raw_inputs[node.id][slot]: continue
-                actual = allowed.get((ref.kind, ref.id))
+            for path, slot, value in entries(reg, data.model_dump(mode='json')):
+                if path in node_refs: continue
+                actual = allowed.get((value['kind'], value['id']))
                 if actual is None: raise GraphError('固定输入资源不属于本工程', node.id)
                 repo.resource_info(actual)
-                inputs['fixed:'+node.id+':'+slot+':'+ref.id] = actual.model_dump(mode='json')
+                inputs['fixed:'+node.id+':'+path+':'+value['id']] = actual.model_dump(mode='json')
                 # DataRef versions are optional in standalone APIs; models freeze them.
-                if slot in reg.reference_lists:
-                    raw_inputs[node.id][slot] = [value.model_dump(mode='json') for value in getattr(data,slot)]
-                else: raw_inputs[node.id][slot] = ref.model_dump(mode='json')
+                write(raw_inputs[node.id], path, value)
             dataset_id = getattr(data,'dataset_id',None)
             if dataset_id is not None:
                 actual = allowed.get(('dataset', dataset_id))

@@ -8,6 +8,7 @@ from .data import describe_collection
 from .registry import ToolError, dispatch, get_registration, resolve_source, SourceState, resolve_reference
 from .resource_models import RasterRef
 from .schemas import DataRef, NodeRef, StepRecord, WorkflowRecord, WorkflowRequest
+from .reference_paths import entries, substitute
 
 MAX_WORKFLOW_BYTES = 128 * 1024
 def geometry_output(output_kind):
@@ -36,13 +37,12 @@ def compile_workflow(graph: WorkflowRequest, store):
             raise ValueError("duplicate explicit dependency: " + node.id)
         raw = dict(node.input)
         refs = {}
-        for slot in registration.reference_slots:
-            value = raw.get(slot)
+        for path, slot, value in entries(registration, raw):
             if isinstance(value, dict) and "node_id" in value:
-                reference = NodeRef.model_validate(value)
-                refs[slot] = reference.node_id
+                reference = NodeRef.model_validate({'node_id': value['node_id']})
+                refs[path] = reference.node_id
                 deps.add(reference.node_id)
-                raw[slot] = {"kind": "artifact", "id": "compile-placeholder"}
+        raw = substitute(raw, refs, lambda _: {'kind':'artifact','id':'compile-placeholder'})
         # Strict input models reject unknown arguments and NodeRefs anywhere
         # except the declared slots. Ordinary query values are never evaluated.
         data = registration.model.model_validate(raw)
@@ -53,11 +53,10 @@ def compile_workflow(graph: WorkflowRequest, store):
             if slot not in refs and getattr(data, slot, None) is not None:
                 reference = getattr(data, slot)
                 resolve_reference(store, reference, registration.reference_types.get(slot,"geometry"))
-        # Repeated references are concrete resources. NodeRef lists deliberately
-        # stay unsupported until their compile/output compatibility is declared.
         for slot in registration.reference_lists:
-            for reference in getattr(data,slot,[]) or []:
-                resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))
+            for index, reference in enumerate(getattr(data,slot,[]) or []):
+                if f'{slot}:{index}' not in refs:
+                    resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))
         if getattr(data, "dataset_id", None) is not None:
             resolve_source(store, DataRef(kind="dataset", id=data.dataset_id))
         dependencies[node.id], references[node.id] = deps, refs
@@ -94,11 +93,19 @@ def compile_workflow(graph: WorkflowRequest, store):
         if node.input.get("dataset_id") is not None:
             descriptor, collection, _ = resolve_source(store, DataRef(kind="dataset", id=node.input["dataset_id"]))
             sources["source"] = SourceState(descriptor, collection)
+        raw = substitute(raw, references[node_id], lambda _: {'kind':'artifact','id':'compile-placeholder'})
         data = registration.model.model_validate(raw)
         for slot in registration.reference_lists:
             sources[slot] = []
-            for reference in getattr(data, slot, []) or []:
+            for index, reference in enumerate(getattr(data, slot, []) or []):
                 kind = registration.reference_types.get(slot, 'geometry')
+                upstream = references[node_id].get(f'{slot}:{index}')
+                if upstream is not None:
+                    output = registrations[upstream].spec.output_kind
+                    if not (output == 'RasterResult' if kind == 'raster' else geometry_output(output)):
+                        raise ValueError('incompatible output type cannot feed '+node_id+'.'+slot)
+                    sources[slot].append(states[upstream])
+                    continue
                 descriptor, collection, _ = resolve_reference(store, reference, kind)
                 sources[slot].append(SourceState(descriptor, None if kind == 'raster' else collection))
         if registration.preflight is not None:
@@ -122,9 +129,7 @@ def execute_workflow(graph: WorkflowRequest, store, compiled):
     store.save_workflow(record)
     for node_id in order:
         step, node = by_id[node_id], requests[node_id]
-        raw = dict(node.input)
-        for slot, upstream in references[node_id].items():
-            raw[slot] = {"kind": "artifact", "id": by_id[upstream].artifact_id}
+        raw = substitute(node.input, references[node_id], lambda upstream: {'kind':'artifact','id':by_id[upstream].artifact_id})
         step.status = "running"
         record.execution_order.append(node_id)
         store.save_workflow(record)

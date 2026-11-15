@@ -29,6 +29,9 @@
     "src/workbench/RasterAlgebraDialog.tsx",
     "src/workbench/FileImportDialog.tsx",
     "src/workbench/AnalysisReportDialog.tsx",
-    "src/workbench/DensityCostDialog.tsx"
+    "src/workbench/DensityCostDialog.tsx",
+    "src/workbench/useFeatureWorkspace.tsx",
+    "src/workbench/RasterEvaluationDialog.tsx",
+    "src/workbench/modelBuilder/ReferenceListField.tsx"
   ]
 }

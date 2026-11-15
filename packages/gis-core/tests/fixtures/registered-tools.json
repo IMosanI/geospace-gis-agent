@@ -5581,6 +5581,285 @@
       "localizations": {}
     },
     {
+      "id": "raster.normalize",
+      "name": "极差标准化",
+      "description": "在来源或共同有效区内计算正向、反向 0–1 指标，明确处理常量。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "mask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "共同有效区；只读取掩膜有效性，零值有效，网格必须相同。"
+          },
+          "direction": {
+            "default": "positive",
+            "description": "正向：(x-min)/(max-min)；反向：(max-x)/(max-min)。",
+            "enum": [
+              "positive",
+              "negative"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "constant_policy": {
+            "default": "zero",
+            "description": "统计域全部相同时：输出零或报错；零表示无区分信息。",
+            "enum": [
+              "zero",
+              "error"
+            ],
+            "title": "Constant Policy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Normalize",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
+      "id": "raster.weighted_mean",
+      "name": "多指标加权评价",
+      "description": "按非负权重归一化求加权均值，使用正权重指标共同有效区。",
+      "input_schema": {
+        "$defs": {
+          "RasterGrid": {
+            "additionalProperties": false,
+            "properties": {
+              "crs": {
+                "description": "目标网格坐标系，例如 EPSG:32650。",
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Crs",
+                "type": "string"
+              },
+              "bounds": {
+                "description": "目标坐标系单位的西、南、东、北；西、北确定网格原点。",
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "title": "Bounds",
+                "type": "array"
+              },
+              "cell_size": {
+                "description": "目标坐标系单位的正方形像元边长；范围宽高必须为它的整数倍。",
+                "exclusiveMinimum": 0,
+                "title": "Cell Size",
+                "type": "number"
+              }
+            },
+            "required": [
+              "crs",
+              "bounds",
+              "cell_size"
+            ],
+            "title": "RasterGrid",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          },
+          "WeightedRaster": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "alias": {
+                "description": "公式中的变量名，例如 company、P；区分大小写。",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+                "title": "Alias",
+                "type": "string"
+              },
+              "band": {
+                "default": 1,
+                "maximum": 16,
+                "minimum": 1,
+                "title": "Band",
+                "type": "integer"
+              },
+              "weight": {
+                "default": 1,
+                "minimum": 0,
+                "title": "Weight",
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "alias"
+            ],
+            "title": "WeightedRaster",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "grid": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterGrid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RasterRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "复用此栅格的 CRS、原点、行列数和像元大小；与自定义网格二选一。",
+            "x-geospace-label": "参考栅格"
+          },
+          "resampling": {
+            "default": "nearest",
+            "enum": [
+              "nearest",
+              "bilinear",
+              "cubic",
+              "average"
+            ],
+            "title": "Resampling",
+            "type": "string"
+          },
+          "minimum_valid_coverage": {
+            "default": 0,
+            "description": "面积平均时要求的有效源覆盖比例，0 表示只要存在有效贡献；例如 0.5。",
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Minimum Valid Coverage",
+            "type": "number"
+          },
+          "rasters": {
+            "items": {
+              "$ref": "#/$defs/WeightedRaster"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Rasters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rasters"
+        ],
+        "title": "Weighted",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {}
+    },
+    {
       "id": "insar.describe",
       "name": "InSAR result metadata interpretation",
       "description": "InSAR result metadata interpretation; requires a selected raster and explicit scientific parameters.",

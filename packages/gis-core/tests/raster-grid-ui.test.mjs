@@ -68,6 +68,6 @@ test('model inspector lists raster resources for named inputs instead of vector 
  const tool=tools.find(t=>t.id==='raster.calculator');
  const node={id:'calc',kind:'tool',tool_id:tool.id,label:'计算',parameters:{expression:'R1'}};
  await v.render(React.createElement(Inspector,{node,graph:{nodes:[node],edges:[]},catalog:[{...tool,ports:[],reference_lists:['rasters']}],project,contents,issues:[],onChange:n=>changed.push(n),onDisconnect:()=>{},onConnect:()=>{},onDelete:()=>{},onKeep:()=>{}}));
- await v.click([...v.container.querySelectorAll('button')].find(b=>b.textContent==='＋ 添加计算图层'));
- assert.equal(changed.at(-1).parameters.rasters[0].id,'rA');assert.equal(changed.at(-1).parameters.source,undefined);
+ await v.click([...v.container.querySelectorAll('button')].find(b=>b.textContent==='＋ 添加输入'));
+ assert.deepEqual(changed.at(-1).parameters.rasters[0],{alias:'R1',band:1});assert.equal(changed.at(-1).parameters.source,undefined);
 });
