@@ -1,0 +1,17 @@
+.gs-attribute-selection{max-width:calc(100% - 20px);max-height:calc(100% - 110px)}
+.gs-attribute-selection .gs-tool-fields{display:block;padding:12px;min-height:0;overflow:auto}
+.gs-attribute-selection label{display:grid;gap:5px;margin:9px 0;font-size:12px}
+.gs-attribute-selection select,.gs-attribute-selection input:not([type=checkbox]),.gs-attribute-selection textarea{width:100%;box-sizing:border-box;min-width:0}
+.gs-attribute-selection textarea{resize:vertical;min-height:65px;font:12px/1.5 monospace}
+.gs-attribute-selection p{line-height:1.5;margin:8px 0;font-size:12px}
+.gs-attribute-selection fieldset{min-width:0;margin:12px 0;padding:10px;border:1px solid var(--gs-line)}
+.gs-attribute-selection fieldset:disabled{opacity:.55}
+.gs-query-mode{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--gs-muted)}
+.gs-query-clause{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;padding:10px;margin:10px 0;background:var(--gs-surface);border:1px solid var(--gs-line);border-radius:4px}
+.gs-query-clause-title,.gs-query-values{grid-column:1 / -1}
+.gs-query-clause-title{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.gs-query-clause-title button{padding:2px 6px}
+.gs-attribute-selection .gs-query-check{display:flex;align-items:center;gap:8px}
+.gs-query-result{flex-shrink:0;padding:6px 12px;background:var(--gs-surface);border-left:3px solid #00a9c2;font-size:12px;line-height:1.6}
+.gs-query-error{color:var(--gs-danger,#ef8080)}
+.gs-attribute-selection>footer{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:9px}

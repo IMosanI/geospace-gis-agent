@@ -4,7 +4,7 @@ import attributeTableCss from './attribute-table.css';
 import { PanelResize } from './PanelResize.tsx';
 import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
-export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, selectionDisabled = false }: { selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
+export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, onQuery, selectionDisabled = false }: { selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; onQuery?: () => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
   const features: any[] = useMemo(() => attributeFeatures(geojson), [geojson]);
   const columns: string[] = useMemo(() => attributeColumns(features), [features]);
   const [sort, setSort] = useState<{ column: string; direction: 'asc' | 'desc' } | null>(null);
@@ -63,6 +63,7 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
     {kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <>
       <div className="gs-attribute-actions" role="toolbar" aria-label="属性表要素选择">
         <span role="status">已选择 {selected.size} / {features.length} 个要素</span>
+        {onQuery && <button disabled={selectionDisabled} onClick={onQuery}>按属性选取</button>}
         {onSelectionChange && <>
           <button disabled={!canSelect || !features.length || selected.size === features.length} onClick={() => changeSelection(features.map((_, index) => index))}>全选</button>
           <button disabled={!canSelect || !features.length} onClick={() => changeSelection(features.flatMap((_, index) => selected.has(index) ? [] : [index]))}>反选</button>
