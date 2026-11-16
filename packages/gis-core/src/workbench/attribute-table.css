@@ -12,5 +12,14 @@
 .gs-attribute-table>footer{flex-shrink:0;padding:4px 14px;border-top:1px solid var(--gs-line);color:var(--gs-muted);font-size:11px}
 .gs-attribute-table>p,.gs-attribute-viewport>p{padding:0 14px}
 
+.gs-attribute-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 10px;border-bottom:1px solid var(--gs-line);flex-shrink:0}
+.gs-attribute-actions>span{margin-right:6px;color:var(--gs-secondary)}
+.gs-attribute-actions>button{padding:3px 8px}
+.gs-attribute-actions>button[aria-pressed=true]{background:var(--gs-hover);outline:1px solid var(--gs-line)}
+.gs-attribute-actions>small{color:var(--gs-muted)}
+.gs-attribute-viewport input[type=checkbox]{vertical-align:middle;margin:0 6px 0 0;accent-color:#00a9c2}
+.gs-attribute-viewport td:first-child>button{padding:0 4px;border:0;background:transparent;color:inherit}
+.gs-attribute-viewport tbody tr:not(.gs-attribute-spacer){cursor:pointer}
 .gs-attribute-viewport tbody tr:not(.gs-attribute-spacer):hover { background:var(--gs-hover); }
+.gs-attribute-viewport tbody tr[aria-selected=true],.gs-attribute-viewport tbody tr[aria-selected=true]:hover{background:rgba(0,190,220,.18)}
 .gs-attribute-viewport th button:hover { background:var(--gs-hover); }

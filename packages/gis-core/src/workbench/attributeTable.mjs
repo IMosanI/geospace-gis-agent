@@ -49,6 +49,13 @@ export function sortAttributeIndices(features, column, direction = 'asc') {
     return result || a - b;
   });
 }
+// Selection always uses original feature positions, never sorted row numbers or IDs.
+export function selectAttributeRange(indices, selected, anchor, target, additive = false) {
+  const end = indices.indexOf(target), start = indices.indexOf(anchor);
+  if (end < 0) return [...selected];
+  const range = start < 0 ? [target] : indices.slice(Math.min(start, end), Math.max(start, end) + 1);
+  return [...new Set([...(additive ? selected : []), ...range])];
+}
 export function attributeVirtualRange(count, scrollTop, viewportHeight, rowHeight = ATTRIBUTE_ROW_HEIGHT, overscan = 6) {
   if (!Number.isFinite(rowHeight) || rowHeight <= 0) throw new RangeError('rowHeight must be positive');
   const total = Math.max(0, Math.floor(count));

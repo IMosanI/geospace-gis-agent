@@ -1,21 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ATTRIBUTE_HEADER_HEIGHT, attributeFeatures, attributeColumns, attributeValue, attributeVirtualRange, formatAttribute, sortAttributeIndices } from './attributeTable.mjs';
+import { ATTRIBUTE_HEADER_HEIGHT, attributeFeatures, attributeColumns, attributeValue, attributeVirtualRange, formatAttribute, sortAttributeIndices, selectAttributeRange } from './attributeTable.mjs';
 import attributeTableCss from './attribute-table.css';
-import { PanelResize } from './PanelResize';
+import { PanelResize } from './PanelResize.tsx';
 import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
-export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices=[],onSelect }: { selectedIndices?:number[];onSelect?:(index:number,additive:boolean)=>void; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
-  const features = useMemo(() => attributeFeatures(geojson), [geojson]);
-  const columns = useMemo(() => attributeColumns(features), [features]);
+export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, selectionDisabled = false }: { selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
+  const features: any[] = useMemo(() => attributeFeatures(geojson), [geojson]);
+  const columns: string[] = useMemo(() => attributeColumns(features), [features]);
   const [sort, setSort] = useState<{ column: string; direction: 'asc' | 'desc' } | null>(null);
   const [scrollTop, setScrollTop] = useState(0), [viewportHeight, setViewportHeight] = useState(160);
   const bounds = panelBounds(PANEL_LIMITS.tableHeight.min, maxHeight), tableHeight = clampPanelSize(height, bounds.min, bounds.max, DEFAULT_PANEL_LAYOUT.tableHeight);
-  const viewport = useRef<HTMLDivElement>(null);
-  const indices = useMemo(() => sortAttributeIndices(features, sort?.column, sort?.direction), [features, sort]);
+  const viewport = useRef<HTMLDivElement>(null), selectAll = useRef<HTMLInputElement>(null), anchor = useRef<number | null>(null);
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const selected = useMemo(() => new Set(selectedIndices.filter(index => Number.isInteger(index) && index >= 0 && index < features.length)), [selectedIndices, features.length]);
+  const sorted: number[] = useMemo(() => sortAttributeIndices(features, sort?.column, sort?.direction), [features, sort]);
+  const indices = useMemo(() => selectedOnly ? sorted.filter(index => selected.has(index)) : sorted, [sorted, selectedOnly, selected]);
+  const canSelect = !selectionDisabled && !!(onSelectionChange || onSelect);
+  const visibleSelected = indices.filter(index => selected.has(index)).length;
+  const allSelected = indices.length > 0 && visibleSelected === indices.length;
   useEffect(() => {
-    setSort(null); setScrollTop(0);
+    setSort(null); setSelectedOnly(false); setScrollTop(0); anchor.current = null;
     if (viewport.current) viewport.current.scrollTop = 0;
   }, [geojson, kind]);
+  useEffect(() => {
+    setScrollTop(0);
+    if (viewport.current) viewport.current.scrollTop = 0;
+  }, [selectedOnly, indices.length]);
+  useEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = visibleSelected > 0 && !allSelected;
+  }, [visibleSelected, allSelected]);
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
@@ -31,23 +44,45 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
     setScrollTop(0);
     if (viewport.current) viewport.current.scrollTop = 0;
   }
+  function changeSelection(next: number[]) {
+    if (canSelect) onSelectionChange?.(next);
+  }
+  function choose(index: number, event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, checkbox = false) {
+    if (!canSelect) return;
+    if (!onSelectionChange) { onSelect?.(index, checkbox || event.shiftKey || event.ctrlKey || event.metaKey); return; }
+    const additive = event.ctrlKey || event.metaKey;
+    if (event.shiftKey) changeSelection(selectAttributeRange(indices, [...selected], anchor.current, index, additive || checkbox));
+    else if (checkbox || additive) changeSelection(selected.has(index) ? [...selected].filter(value => value !== index) : [...selected, index]);
+    else changeSelection([index]);
+    if (!event.shiftKey || anchor.current === null) anchor.current = index;
+  }
   return <section className="gs-attribute-table" aria-label={name + ' 属性表'} style={{ height: tableHeight, minHeight: bounds.min, maxHeight: bounds.max }}>
     <style>{attributeTableCss}</style>
     {onHeightChange && <PanelResize axis="vertical" value={tableHeight} min={bounds.min} max={bounds.max} direction={-1} defaultValue={DEFAULT_PANEL_LAYOUT.tableHeight} onChange={onHeightChange} label="调整属性表高度" />}
     <header><strong>{name} · 属性表</strong><span>{kind === 'raster' ? '栅格图层' : features.length + ' 个要素 · ' + columns.length + ' 个字段'}</span><button onClick={onClose} aria-label="隐藏属性表">×</button></header>
     {kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <>
+      <div className="gs-attribute-actions" role="toolbar" aria-label="属性表要素选择">
+        <span role="status">已选择 {selected.size} / {features.length} 个要素</span>
+        {onSelectionChange && <>
+          <button disabled={!canSelect || !features.length || selected.size === features.length} onClick={() => changeSelection(features.map((_, index) => index))}>全选</button>
+          <button disabled={!canSelect || !features.length} onClick={() => changeSelection(features.flatMap((_, index) => selected.has(index) ? [] : [index]))}>反选</button>
+          <button disabled={!canSelect || !selected.size} onClick={() => changeSelection([])}>清除选择</button>
+        </>}
+        <button aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>仅显示选中要素</button>
+        {selectionDisabled && <small>编辑期间锁定选择，保存或取消编辑后可重新选择</small>}
+      </div>
       <div className="gs-attribute-viewport" ref={viewport} onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
-        <table aria-rowcount={features.length + 1}><colgroup><col style={{ width: 90 }} />{columns.map(column => <col key={column} style={{ width: 180 }} />)}</colgroup>
-          <thead><tr><th scope="col">原始序号</th>{columns.map(column => <th scope="col" key={column} aria-sort={sort?.column === column ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><button onClick={() => toggleSort(column)} title={'按 ' + column + ' 排序'}>{column} {sort?.column === column ? sort.direction === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
+        <table aria-rowcount={indices.length + 1}><colgroup><col style={{ width: 100 }} />{columns.map(column => <col key={column} style={{ width: 180 }} />)}</colgroup>
+          <thead><tr><th scope="col">{onSelectionChange && <input ref={selectAll} type="checkbox" aria-label="选择表中全部要素" disabled={!canSelect || !indices.length} checked={allSelected} onChange={() => changeSelection(allSelected ? [...selected].filter(index => !indices.includes(index)) : [...new Set([...selected, ...indices])])} />}原始序号</th>{columns.map(column => <th scope="col" key={column} aria-sort={sort?.column === column ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><button onClick={() => toggleSort(column)} title={'按 ' + column + ' 排序'}>{column} {sort?.column === column ? sort.direction === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
           <tbody>
             {range.before > 0 && <tr aria-hidden="true" className="gs-attribute-spacer"><td colSpan={columns.length + 1} style={{ height: range.before }} /></tr>}
-            {indices.slice(range.start, range.end).map((index: number, offset: number) => <tr key={index} aria-selected={selectedIndices.includes(index)} style={selectedIndices.includes(index)?{background:'rgba(0,190,220,0.18)'}:undefined} aria-rowindex={range.start + offset + 2}><td>{onSelect&&<input aria-label={'选择要素 '+(index+1)} type="checkbox" checked={selectedIndices.includes(index)} onChange={()=>onSelect(index,true)}/>}<button disabled={!onSelect} onClick={e=>onSelect?.(index,e.shiftKey)}>{index + 1}</button></td>{columns.map(column => { const text = formatAttribute(attributeValue(features[index], column)); return <td key={column} title={text}>{text}</td>; })}</tr>)}
+            {indices.slice(range.start, range.end).map((index: number, offset: number) => <tr key={index} aria-selected={selected.has(index)} aria-rowindex={range.start + offset + 2} onClick={event => choose(index, event)}><td>{(onSelect || onSelectionChange) && <input aria-label={'选择要素 ' + (index + 1)} type="checkbox" disabled={!canSelect} checked={selected.has(index)} onChange={() => {}} onClick={event => { event.stopPropagation(); choose(index, event, true); }} />}<button disabled={!canSelect} aria-label={'选取原始要素 ' + (index + 1)} onClick={event => { event.stopPropagation(); choose(index, event); }}>{index + 1}</button></td>{columns.map(column => { const text = formatAttribute(attributeValue(features[index], column)); return <td key={column} title={text}>{text}</td>; })}</tr>)}
             {range.after > 0 && <tr aria-hidden="true" className="gs-attribute-spacer"><td colSpan={columns.length + 1} style={{ height: range.after }} /></tr>}
           </tbody>
         </table>
-        {!features.length && <p className="gs-muted">图层没有要素。</p>}
+        {!indices.length && <p className="gs-muted">{features.length ? '当前没有选中的要素。点击“仅显示选中要素”可返回全部记录。' : '图层没有要素。'}</p>}
       </div>
-      <footer>点击字段名切换升序 / 降序 · 空值排在末尾 · 序号对应原始要素顺序</footer>
+      <footer>单击行选取 · Ctrl / ⌘ 增减 · Shift 连续选择 · 点击字段名排序 · 选择与地图同步，仅作用于当前图层</footer>
     </>}
   </section>;
 }

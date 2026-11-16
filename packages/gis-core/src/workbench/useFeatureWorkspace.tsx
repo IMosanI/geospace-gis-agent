@@ -9,6 +9,13 @@ export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onR
  useEffect(()=>{setSelection(old=>old.filter(h=>project?.layers.some((l:any)=>l.id===h.layerId&&l.visible&&(!h.version||h.version===l.resource.version))&&contents[h.layerId]?.geojson?.features?.[h.index]));},[project?.layers,contents]);
  useEffect(()=>{if(edit&&project?.layers.find((l:any)=>l.id===edit.layerId)?.resource.version!==edit.resource.version){setEdit(null);setChanges({});setHistory([]);setError('图层数据已变化，编辑草稿已停止。请重新选择要素。');}},[project?.layers,edit]);
  function select(hits:any[],additive=false){if(edit)return;setSelection(old=>mergeSelection(old,hits.map(h=>({...h,version:project?.layers.find((l:any)=>l.id===h.layerId)?.resource.version})),additive));if(hits[0])onActive(hits[0].layerId);setContext(null);}
+ function selectLayer(layerId:string,indices:number[]){
+  if(edit)return;
+  const layer=project?.layers.find((l:any)=>l.id===layerId),items=contents[layerId]?.geojson?.features;
+  if(!layer?.visible||!items)return;
+  const hits=[...new Set(indices)].filter(index=>Number.isInteger(index)&&index>=0&&items[index]).map(index=>({layerId,index,version:layer.resource.version}));
+  setSelection(old=>[...old.filter(h=>h.layerId!==layerId),...hits]);onActive(layerId);setContext(null);
+ }
  function openContext(value:any){if(edit)return;const hit=value.hits[0];if(hit&&!selection.some(h=>featureKey(h)===featureKey(hit)))select([hit]);setContext(value);}
  function beginEdit(){const hit=selection[0],layer=project?.layers.find((l:any)=>l.id===hit?.layerId);if(!layer)return;const chosen=selection.filter(h=>h.layerId===layer.id);if(chosen.length>1000){setError('单次最多编辑 1000 个要素，请减少选择。');setPanel(true);setContext(null);return;}onStartEdit?.();setSelection(chosen);setEdit({layerId:layer.id,resource:{...layer.resource}});setChanges({});setHistory([]);setPanel(true);setContext(null);setError('');retry.current=null;}
  function patch(next:Record<string,any>){setHistory(old=>[...old.slice(-19),changes]);setChanges(next);setError('');}
@@ -20,7 +27,7 @@ export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onR
   try{await api('POST','/v1/projects/'+id+'/layers/'+edit.layerId+'/features',{...body,request_key:retry.current.key});if(token!==epoch.current||currentProject.current!==id)return;cancel();await onRefresh(id);}
   catch(e:any){if(token===epoch.current)setError(e.message);}finally{if(token===epoch.current)setBusy(false);}
  }
- return {selection,mode,setMode,context,setContext,panel,setPanel,edit,changes,history,error,setError,busy,select,openContext,beginEdit,geometry,cancel,send,save,patch,
+ return {selection,mode,setMode,context,setContext,panel,setPanel,edit,changes,history,error,setError,busy,select,selectLayer,openContext,beginEdit,geometry,cancel,send,save,patch,
   undo:()=>{if(history.length){setChanges(history.at(-1));setHistory(old=>old.slice(0,-1));}},
   query:(field:string,operator:string,text:string)=>{const ids=queryFeatureIndices(contents[activeLayerId]?.geojson,field,operator,text);select(ids.map(index=>({layerId:activeLayerId,index})));setPanel(true);},
  };

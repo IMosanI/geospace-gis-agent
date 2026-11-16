@@ -21,6 +21,7 @@
     "typechecks/**/*.ts",
     "client.ts",
     "src/workbench/use*.ts",
+    "src/workbench/AttributeTable.tsx",
     "src/workbench/TaskDiagnostics.tsx",
     "src/workbench/TaskPanel.tsx",
     "src/workbench/OpacityControl.tsx",
