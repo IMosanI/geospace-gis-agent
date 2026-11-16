@@ -5,9 +5,10 @@ import {mergeSelection,featureKey,selectionMessage} from './featureSelection.mjs
 export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onRefresh,onAgent,onStartEdit}:any){
  const [selection,setSelection]=useState<any[]>([]),[mode,setMode]=useState<'click'|'box'>('click'),[context,setContext]=useState<any>(null),[panel,setPanel]=useState(false),[edit,setEdit]=useState<any>(null),[changes,setChanges]=useState<Record<string,any>>({}),[history,setHistory]=useState<any[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const epoch=useRef(0),retry=useRef<any>(null),currentProject=useRef(project?.id);currentProject.current=project?.id;
- const [queryOpen,setQueryOpen]=useState(false);
- useEffect(()=>setQueryOpen(false),[project?.id]);
- function openQuery(){if(edit)return;setQueryOpen(true);setContext(null);}
+ const [queryOpen,setQueryOpen]=useState(false),[locationOpen,setLocationOpen]=useState(false);
+ useEffect(()=>{setQueryOpen(false);setLocationOpen(false);},[project?.id]);
+ function openQuery(){if(edit)return;setQueryOpen(true);setLocationOpen(false);setContext(null);}
+ function openLocation(){if(edit)return;setLocationOpen(true);setQueryOpen(false);setContext(null);}
  useEffect(()=>{epoch.current++;setSelection([]);setContext(null);setPanel(false);setEdit(null);setChanges({});setHistory([]);setError('');setBusy(false);},[project?.id]);
  useEffect(()=>{setSelection(old=>old.filter(h=>project?.layers.some((l:any)=>l.id===h.layerId&&l.visible&&(!h.version||h.version===l.resource.version))&&contents[h.layerId]?.geojson?.features?.[h.index]));},[project?.layers,contents]);
  useEffect(()=>{if(edit&&project?.layers.find((l:any)=>l.id===edit.layerId)?.resource.version!==edit.resource.version){setEdit(null);setChanges({});setHistory([]);setError('图层数据已变化，编辑草稿已停止。请重新选择要素。');}},[project?.layers,edit]);
@@ -30,7 +31,7 @@ export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onR
   try{await api('POST','/v1/projects/'+id+'/layers/'+edit.layerId+'/features',{...body,request_key:retry.current.key});if(token!==epoch.current||currentProject.current!==id)return;cancel();await onRefresh(id);}
   catch(e:any){if(token===epoch.current)setError(e.message);}finally{if(token===epoch.current)setBusy(false);}
  }
- return {selection,mode,setMode,context,setContext,panel,setPanel,queryOpen,setQueryOpen,openQuery,edit,changes,history,error,setError,busy,select,selectLayer,openContext,beginEdit,geometry,cancel,send,save,patch,
+ return {selection,mode,setMode,context,setContext,panel,setPanel,queryOpen,setQueryOpen,openQuery,locationOpen,setLocationOpen,openLocation,edit,changes,history,error,setError,busy,select,selectLayer,openContext,beginEdit,geometry,cancel,send,save,patch,
   undo:()=>{if(history.length){setChanges(history.at(-1));setHistory(old=>old.slice(0,-1));}},
  };
 }
@@ -51,10 +52,10 @@ export function FeatureWorkspace({state:s,project,contents,activeLayerId,onTable
  <button disabled={s.busy} onClick={s.cancel}>取消编辑</button>
  <small>拖动顶点修改几何；保存后生效</small>
  </>:<>
- <button aria-pressed={s.mode==='click'} disabled={!planar} onClick={()=>s.setMode('click')}>点选</button><button aria-pressed={s.mode==='box'} disabled={!planar} onClick={()=>s.setMode('box')}>框选</button><button aria-expanded={s.queryOpen} onClick={s.openQuery}>按属性选取</button><button aria-expanded={s.panel} onClick={()=>s.setPanel(!s.panel)}>属性 / 查询</button><button disabled={!s.selection.length} onClick={()=>s.select([])}>清除选择 ({s.selection.length})</button><button disabled={!s.selection.length} onClick={s.send}>发送到 Agent</button><small>{planar?'Shift 点选可增减选择':'切换二维进行地图选择和编辑'}</small>
+ <button aria-pressed={s.mode==='click'} disabled={!planar} onClick={()=>s.setMode('click')}>点选</button><button aria-pressed={s.mode==='box'} disabled={!planar} onClick={()=>s.setMode('box')}>框选</button><button aria-expanded={s.queryOpen} onClick={s.openQuery}>按属性选取</button><button aria-expanded={s.locationOpen} onClick={s.openLocation}>按位置选取</button><button aria-expanded={s.panel} onClick={()=>s.setPanel(!s.panel)}>属性 / 查询</button><button disabled={!s.selection.length} onClick={()=>s.select([])}>清除选择 ({s.selection.length})</button><button disabled={!s.selection.length} onClick={s.send}>发送到 Agent</button><small>{planar?'Shift 点选可增减选择':'切换二维进行地图选择和编辑'}</small>
  </>}</div>
  {s.context&&<><div className="gs-context-dismiss" onClick={()=>s.setContext(null)}/><div className="gs-feature-context" role="menu" aria-label="地图快捷菜单" style={{left:Math.min(s.context.x,window.innerWidth-230),top:Math.min(s.context.y,window.innerHeight-300)}}>
- <button role="menuitem" disabled={!s.selection.length} onClick={()=>{s.setPanel(true);s.setContext(null);}}>查看要素属性</button><button role="menuitem" onClick={()=>{onTable();s.setContext(null);}}>打开属性表</button><button role="menuitem" onClick={s.openQuery}>按属性选取</button><button role="menuitem" disabled={!s.selection.length} onClick={s.send}>发送选中要素到 Agent</button><button role="menuitem" disabled={!s.selection.length||!planar||!canEdit} onClick={s.beginEdit}>编辑属性与几何</button><button role="menuitem" onClick={()=>s.select([])}>清除选择</button></div></>}
+ <button role="menuitem" disabled={!s.selection.length} onClick={()=>{s.setPanel(true);s.setContext(null);}}>查看要素属性</button><button role="menuitem" onClick={()=>{onTable();s.setContext(null);}}>打开属性表</button><button role="menuitem" onClick={s.openQuery}>按属性选取</button><button role="menuitem" onClick={s.openLocation}>按位置选取</button><button role="menuitem" disabled={!s.selection.length} onClick={s.send}>发送选中要素到 Agent</button><button role="menuitem" disabled={!s.selection.length||!planar||!canEdit} onClick={s.beginEdit}>编辑属性与几何</button><button role="menuitem" onClick={()=>s.select([])}>清除选择</button></div></>}
  {s.panel&&<section className="gs-feature-panel" role="dialog" aria-label="要素属性与查询"><header><strong>{s.edit?'编辑选中要素':'要素属性与查询'}</strong><button disabled={s.busy} onClick={()=>s.setPanel(false)}>×</button></header>
  {!s.edit&&<><button onClick={s.openQuery}>打开按属性选取面板</button><p>已选择 {s.selection.length} 个要素 · 地图与属性表同步</p></>}
  {feature&&<><strong>{project.layers.find((l:any)=>l.id===hit.layerId)?.name} · 原始序号 {hit.index+1}</strong>{s.selection.length>1&&<select aria-label="当前选中要素" value={key} disabled={!!s.edit} onChange={e=>{const found=s.selection.find((h:any)=>featureKey(h)===e.target.value);s.select([found,...s.selection.filter((h:any)=>h!==found)]);}}>{s.selection.map((h:any)=><option key={featureKey(h)} value={featureKey(h)}>{project.layers.find((l:any)=>l.id===h.layerId)?.name} · {h.index+1}</option>)}</select>}

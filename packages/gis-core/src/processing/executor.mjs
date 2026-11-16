@@ -1,5 +1,9 @@
 import { browserContract } from './contract.mjs';
-/** One disposable Worker per task. Termination also interrupts CPU-bound geometry. */
+/** One disposable Worker per task. Termination also interrupts CPU-bound geometry.
+ * @param {string} source
+ * @param {unknown} payload
+ * @param {{signal?:AbortSignal,timeoutMs?:number,WorkerCtor?:typeof Worker,urlApi?:Pick<typeof URL,'createObjectURL'|'revokeObjectURL'>}} [options]
+ */
 export function executeInWorker(source, payload, { signal, timeoutMs = browserContract.limits.timeout_ms, WorkerCtor = globalThis.Worker, urlApi = globalThis.URL } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new DOMException('计算已取消', 'AbortError')); return; }
