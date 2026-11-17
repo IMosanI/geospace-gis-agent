@@ -23,3 +23,11 @@
 .gs-attribute-viewport tbody tr:not(.gs-attribute-spacer):hover { background:var(--gs-hover); }
 .gs-attribute-viewport tbody tr[aria-selected=true],.gs-attribute-viewport tbody tr[aria-selected=true]:hover{background:rgba(0,190,220,.18)}
 .gs-attribute-viewport th button:hover { background:var(--gs-hover); }
+.gs-field-manager{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--gs-line);flex-shrink:0}
+.gs-field-manager label{display:flex;gap:5px;align-items:center}.gs-field-manager input{max-width:160px}.gs-field-manager small{color:var(--gs-muted)}
+.gs-cell-editor{position:relative;display:flex;align-items:center;gap:2px;line-height:24px;width:100%;min-width:140px}
+.gs-cell-editor select{width:56px;min-width:0;padding:1px;font-size:10px}.gs-cell-editor input{width:35px;min-width:0;flex:1;padding:1px 3px;font-size:11px}
+.gs-cell-editor button{flex-shrink:0;padding:0 3px!important;min-width:16px!important;height:22px;line-height:20px}
+.gs-attribute-viewport td:has([data-cell-editor]){overflow:visible;position:relative;z-index:2}
+.gs-cell-editor span[role=alert]{position:absolute;bottom:100%;left:0;min-width:180px;white-space:normal;background:var(--gs-raised);border:1px solid var(--gs-danger,#ed6666);color:var(--gs-danger,#ed6666);padding:5px;line-height:1.5;z-index:3}
+.gs-attribute-viewport td:focus-visible{outline:1px solid var(--gs-accent);outline-offset:-2px}

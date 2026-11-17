@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ATTRIBUTE_HEADER_HEIGHT, attributeFeatures, attributeColumns, attributeValue, attributeVirtualRange, formatAttribute, sortAttributeIndices, selectAttributeRange } from './attributeTable.mjs';
 import attributeTableCss from './attribute-table.css';
+import {AttributeCell} from './AttributeCell.tsx';
 import { PanelResize } from './PanelResize.tsx';
 import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
-export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, onQuery, onLocation, selectionDisabled = false, onCalculate, onExport, onAnalyze, canSnapshot = true }: { onCalculate?:()=>void; onExport?:()=>void; onAnalyze?:()=>void; canSnapshot?:boolean; selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; onQuery?: () => void; onLocation?: () => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
+export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, onQuery, onLocation, selectionDisabled = false, onCalculate, onExport, onAnalyze, canSnapshot = true, onAttributeEdit, editHistory, attributeBusy = false, attributeError = '', resourceKey = '' }: { onAttributeEdit?:(operation:any)=>Promise<any>; editHistory?:any; attributeBusy?:boolean; attributeError?:string; resourceKey?:string; onCalculate?:()=>void; onExport?:()=>void; onAnalyze?:()=>void; canSnapshot?:boolean; selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; onQuery?: () => void; onLocation?: () => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
   const features: any[] = useMemo(() => attributeFeatures(geojson), [geojson]);
   const columns: string[] = useMemo(() => attributeColumns(features), [features]);
   const [sort, setSort] = useState<{ column: string; direction: 'asc' | 'desc' } | null>(null);
@@ -12,6 +13,13 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
   const bounds = panelBounds(PANEL_LIMITS.tableHeight.min, maxHeight), tableHeight = clampPanelSize(height, bounds.min, bounds.max, DEFAULT_PANEL_LAYOUT.tableHeight);
   const viewport = useRef<HTMLDivElement>(null), selectAll = useRef<HTMLInputElement>(null), anchor = useRef<number | null>(null);
   const [selectedOnly, setSelectedOnly] = useState(false);
+  const [manageFields,setManageFields]=useState(false),[managedField,setManagedField]=useState(''),[renamed,setRenamed]=useState(''),[fieldError,setFieldError]=useState('');
+  const field=columns.includes(managedField)?managedField:columns[0]||'';
+  async function editField(operation:'rename'|'delete'){
+    if(!onAttributeEdit||selectionDisabled||attributeBusy)return;
+    setFieldError('');
+    try{await onAttributeEdit({operation,field,...(operation==='rename'?{name:renamed}: {})});setRenamed('');}catch(reason:any){setFieldError(reason.message);}
+  }
   const selected = useMemo(() => new Set(selectedIndices.filter(index => Number.isInteger(index) && index >= 0 && index < features.length)), [selectedIndices, features.length]);
   const sorted: number[] = useMemo(() => sortAttributeIndices(features, sort?.column, sort?.direction), [features, sort]);
   const indices = useMemo(() => selectedOnly ? sorted.filter(index => selected.has(index)) : sorted, [sorted, selectedOnly, selected]);
@@ -19,9 +27,11 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
   const visibleSelected = indices.filter(index => selected.has(index)).length;
   const allSelected = indices.length > 0 && visibleSelected === indices.length;
   useEffect(() => {
-    setSort(null); setSelectedOnly(false); setScrollTop(0); anchor.current = null;
+    setScrollTop(0); anchor.current = null;
     if (viewport.current) viewport.current.scrollTop = 0;
-  }, [geojson, kind]);
+  }, [kind]);
+  useEffect(()=>{if(sort&&!columns.includes(sort.column))setSort(null);},[columns,sort]);
+  useEffect(()=>{if(!features.length){setSelectedOnly(false);anchor.current=null;}},[features.length]);
   useEffect(() => {
     setScrollTop(0);
     if (viewport.current) viewport.current.scrollTop = 0;
@@ -63,7 +73,8 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
     {kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <>
       <div className="gs-attribute-actions" role="toolbar" aria-label="属性表要素选择">
         <span role="status">已选择 {selected.size} / {features.length} 个要素</span>
-        {onCalculate && <button disabled={selectionDisabled} onClick={onCalculate}>字段计算器 / 新增字段</button>}
+        {onAttributeEdit && <><button disabled={selectionDisabled||attributeBusy} aria-expanded={manageFields} onClick={()=>setManageFields(value=>!value)}>管理字段</button><button disabled={selectionDisabled||attributeBusy||!editHistory?.can_undo} title={editHistory?.undo_label||''} onClick={()=>void onAttributeEdit({operation:'undo'}).catch(()=>{})}>撤销属性修改</button><button disabled={selectionDisabled||attributeBusy||!editHistory?.can_redo} title={editHistory?.redo_label||''} onClick={()=>void onAttributeEdit({operation:'redo'}).catch(()=>{})}>重做属性修改</button></>}
+        {onCalculate && <button disabled={selectionDisabled||attributeBusy} onClick={onCalculate}>字段计算器 / 新增字段</button>}
         {onExport && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onExport}>导出选中要素</button>}
         {onAnalyze && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onAnalyze}>仅分析选中要素</button>}
         {onQuery && <button disabled={selectionDisabled} onClick={onQuery}>按属性选取</button>}
@@ -76,18 +87,25 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
         <button aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>仅显示选中要素</button>
         {selectionDisabled && <small>编辑期间锁定选择，保存或取消编辑后可重新选择</small>}
       </div>
+      {manageFields&&onAttributeEdit&&<div className="gs-field-manager" role="group" aria-label="字段管理">
+        <label>字段<select aria-label="管理的字段" disabled={attributeBusy||selectionDisabled} value={field} onChange={e=>{setManagedField(e.target.value);setRenamed('');}}>{columns.map(name=><option key={name}>{name}</option>)}</select></label>
+        <label>新名称<input aria-label="字段新名称" disabled={attributeBusy||selectionDisabled} value={renamed} maxLength={100} onChange={e=>setRenamed(e.target.value)}/></label>
+        <button disabled={attributeBusy||selectionDisabled||!field||!renamed.trim()||columns.includes(renamed)} onClick={()=>void editField('rename')}>重命名字段</button>
+        <button disabled={attributeBusy||selectionDisabled||!field} onClick={()=>void editField('delete')}>删除字段</button><small>作用于整层；删除字段会清除引用它的专题样式，可撤销。</small>
+      </div>}
+      {(attributeError||fieldError)&&<p className="gs-error" role="alert">{attributeError||fieldError}</p>}
       <div className="gs-attribute-viewport" ref={viewport} onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
         <table aria-rowcount={indices.length + 1}><colgroup><col style={{ width: 100 }} />{columns.map(column => <col key={column} style={{ width: 180 }} />)}</colgroup>
           <thead><tr><th scope="col">{onSelectionChange && <input ref={selectAll} type="checkbox" aria-label="选择表中全部要素" disabled={!canSelect || !indices.length} checked={allSelected} onChange={() => changeSelection(allSelected ? [...selected].filter(index => !indices.includes(index)) : [...new Set([...selected, ...indices])])} />}原始序号</th>{columns.map(column => <th scope="col" key={column} aria-sort={sort?.column === column ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><button onClick={() => toggleSort(column)} title={'按 ' + column + ' 排序'}>{column} {sort?.column === column ? sort.direction === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
           <tbody>
             {range.before > 0 && <tr aria-hidden="true" className="gs-attribute-spacer"><td colSpan={columns.length + 1} style={{ height: range.before }} /></tr>}
-            {indices.slice(range.start, range.end).map((index: number, offset: number) => <tr key={index} aria-selected={selected.has(index)} aria-rowindex={range.start + offset + 2} onClick={event => choose(index, event)}><td>{(onSelect || onSelectionChange) && <input aria-label={'选择要素 ' + (index + 1)} type="checkbox" disabled={!canSelect} checked={selected.has(index)} onChange={() => {}} onClick={event => { event.stopPropagation(); choose(index, event, true); }} />}<button disabled={!canSelect} aria-label={'选取原始要素 ' + (index + 1)} onClick={event => { event.stopPropagation(); choose(index, event); }}>{index + 1}</button></td>{columns.map(column => { const text = formatAttribute(attributeValue(features[index], column)); return <td key={column} title={text}>{text}</td>; })}</tr>)}
+            {indices.slice(range.start, range.end).map((index: number, offset: number) => <tr key={index} aria-selected={selected.has(index)} aria-rowindex={range.start + offset + 2} onClick={event => choose(index, event)}><td>{(onSelect || onSelectionChange) && <input aria-label={'选择要素 ' + (index + 1)} type="checkbox" disabled={!canSelect} checked={selected.has(index)} onChange={() => {}} onClick={event => { event.stopPropagation(); choose(index, event, true); }} />}<button disabled={!canSelect} aria-label={'选取原始要素 ' + (index + 1)} onClick={event => { event.stopPropagation(); choose(index, event); }}>{index + 1}</button></td>{columns.map(column => <AttributeCell key={column} value={attributeValue(features[index],column)} index={index} field={column} resourceKey={resourceKey} disabled={selectionDisabled||attributeBusy} selected={selected.has(index)} onEdit={onAttributeEdit}/>)}</tr>)}
             {range.after > 0 && <tr aria-hidden="true" className="gs-attribute-spacer"><td colSpan={columns.length + 1} style={{ height: range.after }} /></tr>}
           </tbody>
         </table>
         {!indices.length && <p className="gs-muted">{features.length ? '当前没有选中的要素。点击“仅显示选中要素”可返回全部记录。' : '图层没有要素。'}</p>}
       </div>
-      <footer>单击行选取 · Ctrl / ⌘ 增减 · Shift 连续选择 · 点击字段名排序 · 选择与地图同步，仅作用于当前图层</footer>
+      <footer>{onAttributeEdit&&'双击单元格编辑 · Enter 保存 / Esc 取消 · '}单击行选取 · Ctrl / ⌘ 增减 · Shift 连续选择 · 点击字段名排序 · 选择与地图同步，仅作用于当前图层</footer>
     </>}
   </section>;
 }

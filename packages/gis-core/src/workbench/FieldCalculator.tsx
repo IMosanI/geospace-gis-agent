@@ -4,7 +4,7 @@ import {attributeColumns,formatAttribute} from './attributeTable.mjs';
 import {useFloatingWindow} from './useFloatingWindow.tsx';
 import panelCss from './attribute-selection.css';
 
-export function FieldCalculator({action,project,contents,editing,onClose,onApplied}:any){
+export function FieldCalculator({action,project,contents,editing,onClose,onApplied,onStart,onFinished}:any){
  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element),alive=useRef(true),retry=useRef<any>(null);
  const layer=project.layers.find((item:any)=>item.id===action.layerId),content=contents[action.layerId];
  const fields:string[]=attributeColumns(content?.geojson?.features||[]);
@@ -30,12 +30,12 @@ export function FieldCalculator({action,project,contents,editing,onClose,onAppli
  async function run(apply=false){
   if(busy||stale||editing||localError||apply&&!ready)return;
   if(retry.current?.fingerprint!==fingerprint)retry.current={fingerprint,key:crypto.randomUUID()};
-  setBusy(true);setError('');
+  setBusy(true);setError('');const selectionToken=apply?onStart?.(project.id,action.layerId,action.resource):null;
   try{
    const result=await api('POST','/v1/projects/'+project.id+'/layers/'+action.layerId+'/calculate-field',{...body,request_key:retry.current.key,preview:!apply});
    if(!alive.current)return;
    if(apply){setSaved(result);await onApplied(result);}else setPreview({fingerprint,result});
-  }catch(reason:any){if(alive.current)setError(reason.message);}finally{if(alive.current)setBusy(false);}
+  }catch(reason:any){if(alive.current)setError(reason.message);}finally{if(apply)onFinished?.(selectionToken);if(alive.current)setBusy(false);}
  }
  return <section ref={element} className="gs-tool gs-attribute-selection gs-field-calculator" role="dialog" aria-label="字段计算器" style={{right:16,top:90,width:500,height:580}}><style>{panelCss}</style>
   <header {...header}><span>字段计算器 · {layer?.name||'图层'}</span><button aria-label="关闭字段计算器" onClick={onClose}>×</button></header>

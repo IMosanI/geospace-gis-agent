@@ -11,6 +11,29 @@ from .feature_edits import FeatureEdit, save_edits
 router = APIRouter(prefix='/v1/projects', tags=['Layer resource recovery'])
 
 
+@router.get('/{project_id}/layers/{layer_id}/attribute-history')
+def attribute_history(project_id: str, layer_id: str, repo: Repo):
+    from .attribute_history import history
+    return call(history, repo, project_id, layer_id)
+
+
+@router.post('/{project_id}/layers/{layer_id}/attributes')
+async def attribute_edit(project_id: str, layer_id: str, request: Request, repo: Repo):
+    import json
+    import sqlite3
+    from fastapi import HTTPException
+    from fastapi.concurrency import run_in_threadpool
+    from .attribute_edits import Request as EditRequest, edit_attributes
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>256*1024: raise HTTPException(413,'属性请求超过 256 KiB')
+        body.extend(chunk)
+    try: model = EditRequest.validate_python(json.loads(body))
+    except ValueError: raise HTTPException(422,'属性请求无效') from None
+    try: return await run_in_threadpool(call, edit_attributes, repo, project_id, layer_id, model)
+    except sqlite3.Error: raise HTTPException(503,'GIS resource storage unavailable') from None
+
+
 @router.post('/{project_id}/layers/{layer_id}/calculate-field')
 async def field_calculation(project_id: str, layer_id: str, request: Request, repo: Repo):
     import json

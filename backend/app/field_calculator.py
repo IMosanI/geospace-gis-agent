@@ -181,18 +181,7 @@ def calculate_field(repo, project_id, layer_id, request):
         receipt = {'project_id': project_id, 'layer_id': layer_id, 'field': request.field, 'changed_count': len(indices), 'total_count': len(features), 'rows': rows, 'preview': request.preview}
         if request.preview: return receipt
         origin = {'kind': 'field_calculation', 'parent': layer.resource.model_dump(mode='json'), 'project_id': project_id, 'layer_id': layer_id, 'field': request.field, 'field_type': request.field_type, 'new_field': request.new_field, 'expression': request.expression, 'source_indices': request.indices, 'changed_count': len(indices), 'created_at': now().isoformat()}
-        collection['metadata'] = {'origin': origin}
-        try:
-            collection = checked_collection(collection)
-            if layer.style.classification:
-                from .vector_style import validate_classification
-                validate_classification(collection, layer.style.classification)
-            descriptor = describe_collection(layer.name, collection).model_copy(update={'provenance': origin})
-        except ValueError as error: raise ToolError(str(error)) from error
-        repo.store._save_dataset_in(connection, descriptor, collection)
-        layer.resource = ResourceRef(kind='dataset', id=descriptor.id, version=descriptor.version)
-        layer.source_revision += 1
-        repo._save_project(connection, project)
-        receipt['resource'] = layer.resource.model_dump(mode='json')
+        from .attribute_history import commit
+        receipt.update(commit(repo, connection, project, layer, collection, origin, '字段计算：'+request.field))
         connection.execute('INSERT INTO gis_field_calculations VALUES (?,?,?,?)', (project_id, request.request_key, fingerprint, canonical(receipt)))
         return receipt

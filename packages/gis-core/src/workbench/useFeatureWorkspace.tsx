@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {retainedSelection,recordAttributeTransition} from './attributeEditing.mjs';
 import {captureSelection} from './selectionActions.mjs';
 import {api} from './api.ts';
 import {mergeSelection,featureKey,selectionMessage} from './featureSelection.mjs';
@@ -6,6 +7,11 @@ import {mergeSelection,featureKey,selectionMessage} from './featureSelection.mjs
 export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onRefresh,onAgent,onStartEdit}:any){
  const [selection,setSelection]=useState<any[]>([]),[mode,setMode]=useState<'click'|'box'>('click'),[context,setContext]=useState<any>(null),[panel,setPanel]=useState(false),[edit,setEdit]=useState<any>(null),[changes,setChanges]=useState<Record<string,any>>({}),[history,setHistory]=useState<any[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const epoch=useRef(0),retry=useRef<any>(null),currentProject=useRef(project?.id);currentProject.current=project?.id;
+ const attributeTransitions=useRef(new Map()),attributePending=useRef(new Map()),latestWorkspace=useRef({project,contents});latestWorkspace.current={project,contents};
+ function reconcileAttributes(){const latest=latestWorkspace.current;setSelection(old=>retainedSelection(old,latest.project,latest.contents,attributeTransitions.current,attributePending.current));}
+ function beginAttributes(projectId:string,layerId:string,resource:any){const token=crypto.randomUUID();attributePending.current.set(token,{projectId,layerId,resource});return token;}
+ function finishAttributes(token:string){if(attributePending.current.delete(token))reconcileAttributes();}
+ async function acceptAttributes(receipt:any){if(currentProject.current!==receipt.project_id)return;recordAttributeTransition(attributeTransitions.current,receipt);reconcileAttributes();await onRefresh(receipt.project_id);}
  const [selectionAction,setSelectionAction]=useState<any>(null);
  const [calculationAction,setCalculationAction]=useState<any>(null);
  function openCalculation(layerId=activeLayerId){if(edit)return;const layer=project?.layers.find((l:any)=>l.id===layerId);if(!layer||contents[layerId]?.kind!=="vector")return;setCalculationAction({id:crypto.randomUUID(),layerId,resource:{...layer.resource},indices:selection.filter(h=>h.layerId===layerId&&h.version===layer.resource.version).map(h=>h.index)});setContext(null);}
@@ -14,8 +20,8 @@ export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onR
  useEffect(()=>{setQueryOpen(false);setLocationOpen(false);setSelectionAction(null);setCalculationAction(null);},[project?.id]);
  function openQuery(){if(edit)return;setQueryOpen(true);setLocationOpen(false);setContext(null);}
  function openLocation(){if(edit)return;setLocationOpen(true);setQueryOpen(false);setContext(null);}
- useEffect(()=>{epoch.current++;setSelection([]);setContext(null);setPanel(false);setEdit(null);setChanges({});setHistory([]);setError('');setBusy(false);},[project?.id]);
- useEffect(()=>{setSelection(old=>old.filter(h=>project?.layers.some((l:any)=>l.id===h.layerId&&l.visible&&(!h.version||h.version===l.resource.version))&&contents[h.layerId]?.geojson?.features?.[h.index]));},[project?.layers,contents]);
+ useEffect(()=>{epoch.current++;attributeTransitions.current.clear();attributePending.current.clear();setSelection([]);setContext(null);setPanel(false);setEdit(null);setChanges({});setHistory([]);setError('');setBusy(false);},[project?.id]);
+ useEffect(()=>{setSelection(old=>retainedSelection(old,project,contents,attributeTransitions.current,attributePending.current));},[project?.layers,contents]);
  useEffect(()=>{if(edit&&project?.layers.find((l:any)=>l.id===edit.layerId)?.resource.version!==edit.resource.version){setEdit(null);setChanges({});setHistory([]);setError('图层数据已变化，编辑草稿已停止。请重新选择要素。');}},[project?.layers,edit]);
  function select(hits:any[],additive=false){if(edit)return;setSelection(old=>mergeSelection(old,hits.map(h=>({...h,version:project?.layers.find((l:any)=>l.id===h.layerId)?.resource.version})),additive));if(hits[0])onActive(hits[0].layerId);setContext(null);}
  function selectLayer(layerId:string,indices:number[]){
@@ -36,7 +42,7 @@ export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onR
   try{await api('POST','/v1/projects/'+id+'/layers/'+edit.layerId+'/features',{...body,request_key:retry.current.key});if(token!==epoch.current||currentProject.current!==id)return;cancel();await onRefresh(id);}
   catch(e:any){if(token===epoch.current)setError(e.message);}finally{if(token===epoch.current)setBusy(false);}
  }
- return {calculationAction,setCalculationAction,openCalculation,selection,mode,setMode,context,setContext,panel,setPanel,queryOpen,setQueryOpen,openQuery,selectionAction,setSelectionAction,openSelectionAction,locationOpen,setLocationOpen,openLocation,edit,changes,history,error,setError,busy,select,selectLayer,openContext,beginEdit,geometry,cancel,send,save,patch,
+ return {beginAttributes,finishAttributes,acceptAttributes,calculationAction,setCalculationAction,openCalculation,selection,mode,setMode,context,setContext,panel,setPanel,queryOpen,setQueryOpen,openQuery,selectionAction,setSelectionAction,openSelectionAction,locationOpen,setLocationOpen,openLocation,edit,changes,history,error,setError,busy,select,selectLayer,openContext,beginEdit,geometry,cancel,send,save,patch,
   undo:()=>{if(history.length){setChanges(history.at(-1));setHistory(old=>old.slice(0,-1));}},
  };
 }
