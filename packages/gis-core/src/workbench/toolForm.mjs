@@ -196,3 +196,10 @@ export function mapDownloadName(name, result = {}, mediaType = '') {
   const extension = ['png', 'svg', 'pdf', 'jpg'].includes(format) ? format : mediaExtensions[mediaType.split(';')[0]] || (result.type === 'RasterResult' || result.kind === 'raster' ? 'tif' : result.kind === 'vector' ? 'geojson' : 'svg');
   return name.replace(/[.](?:json|geojson|png|svg|pdf|jpg|jpeg|tif|tiff)$/i, '') + '.' + extension;
 }
+
+export function toolGeometryTypes(toolId,key,node={}){
+ const polygons=['Polygon','MultiPolygon'],lines=['LineString','MultiLineString'];
+ if(['vector.dissolve','vector.difference'].includes(toolId)||toolId==='vector.intersection'&&key==='right')return polygons;
+ const overlayTools=['vector.overlay_intersection','vector.union','vector.identity','vector.symmetric_difference'];
+ return node['x-geospace-geometry-types'] ?? (['vector.simplify_degrees','vector.vertices'].includes(toolId)?lines:overlayTools.includes(toolId)||toolId==='vector.boundary'||toolId==='vector.summarize_within'&&key==='source'||toolId==='raster.clip_mask'&&key==='mask'||toolId==='raster.zonal'&&key==='zones'?polygons:['vector.voronoi','vector.delaunay'].includes(toolId)?['Point']:['vector.smooth','vector.extract_vertices','vector.points_along','vector.simplify'].includes(toolId)?[...polygons,...lines]:null);
+}

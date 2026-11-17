@@ -9,7 +9,7 @@ import { DensityCostDialog } from './DensityCostDialog.tsx';
 import { BrowserAnalysis } from './BrowserAnalysis';
 import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { rasterParameterError, browserRasterSourceError } from '../processing/raster-job.mjs';
-import { formKind, initialScalarValue, parseIntegerList, parseNumberList, parseScalar, preferredLayer, queryFieldValues, referenceGeometryCompatible, resolveInput, validateForm } from './toolForm.mjs';
+import { formKind, initialScalarValue, parseIntegerList, parseNumberList, parseScalar, preferredLayer, queryFieldValues, referenceGeometryCompatible, toolGeometryTypes, resolveInput, validateForm } from './toolForm.mjs';
 import {toolFormSchema} from './toolCatalog.mjs';
 
 const labels: Record<string, string> = {
@@ -27,7 +27,7 @@ const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段',
 Object.assign(optionLabels,{within:'在内部',contains:'包含',covers:'覆盖（含边界）',touches:'接触',overlaps:'重叠',disjoint:'不相交',left:'保留全部输入',inner:'仅保留匹配项',first:'首个匹配',all:'全部匹配（一对多）',nodata:'设为 NoData',keep:'保留原值',mean:'均值',sum:'总和',min:'最小值',max:'最大值',std:'总体标准差',range:'极差',count:'有效像元数',nearest:'最近邻',bilinear:'双线性',cubic:'三次卷积',average:'面积平均','4':'4 邻域（边相接）','8':'8 邻域（边或角相接）'});
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
-function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void }) {
+function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation, fixedSelection }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count:number}; onClose: () => void; onAccepted: () => void }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const schema = toolFormSchema(tool);
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -42,9 +42,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   const options = project.layers.map(l => ({ ...l, kind: contents[l.id]?.kind || (l.resource.kind === 'raster' ? 'raster' : 'vector') }));
   function compatible(node: any, key?: string) {
     const kinds = node.properties?.kind?.enum || [node.properties?.kind?.const];
-    const polygons=['Polygon','MultiPolygon'],lines=['LineString','MultiLineString'];
-    const overlayTools=['vector.overlay_intersection','vector.union','vector.identity','vector.symmetric_difference'];
-    const allowed=node['x-geospace-geometry-types'] ?? (['vector.simplify_degrees','vector.vertices'].includes(tool.id)?lines:overlayTools.includes(tool.id)||tool.id==='vector.boundary'||tool.id==='vector.summarize_within'&&key==='source'||tool.id==='raster.clip_mask'&&key==='mask'||tool.id==='raster.zonal'&&key==='zones'?polygons:['vector.voronoi','vector.delaunay'].includes(tool.id)?['Point']:['vector.smooth','vector.extract_vertices','vector.points_along','vector.simplify'].includes(tool.id)?[...polygons,...lines]:null);
+    const allowed=toolGeometryTypes(tool.id,key,node);
     const anchor=options.find(layer=>layer.resource.kind===values[node['x-geospace-max-dimension-from']]?.kind&&layer.resource.id===values[node['x-geospace-max-dimension-from']]?.id);
     return options.filter(l => kinds.includes(l.resource.kind) && (kinds.includes('raster') ? l.kind === 'raster' : l.kind === 'vector') &&
       referenceGeometryCompatible(node,contents[l.id]?.descriptor?.geometry_types,anchor?contents[anchor.id]?.descriptor?.geometry_types:[])&&
@@ -66,7 +64,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       if (kind === 'reference' || key === 'dataset_id') {
         if(tool.id==='raster.jenks'&&key==='mask')continue;
         const list = key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : compatible(node, key);
-        const layer = preferredLayer(list, initialLayerId);
+        const layer = preferredLayer(fixedSelection&&key!==fixedSelection.field?list.filter(item=>item.id!==fixedSelection.layerId):list, initialLayerId);
         if (layer) initial[key] = key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id };
       } else if (kind !== 'unsupported') {
         const value = initialScalarValue(key, raw, node, schema.required?.includes(key));
@@ -79,6 +77,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       if (extent) initial.bbox = [...extent];
     }
     Object.assign(initial,tool.catalog?.defaults);
+    if(fixedSelection)initial[fixedSelection.field]={kind:fixedSelection.resource.kind,id:fixedSelection.resource.id};
     setValues(initial); setListDrafts({}); setQueryType('string');
   }, [tool.id]);
   useEffect(() => {
@@ -100,9 +99,12 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   }, [tool.id, values.source?.kind, values.source?.id, values.dataset_id, sourceValid]);
   const listError = Object.entries(listDrafts).map(([key, draft]) => {const node=resolveInput(schema,schema.properties[key]);return formKind(key,node,tool.id)==='numbers'?parseNumberList(draft,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'}).error:parseIntegerList(draft,node.maxItems).error;}).find(Boolean);
   const rasterEngine = contractFor(tool)?.kind === 'raster';
-  const validation = listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
+  const frozenLayer=fixedSelection&&project.layers.find(layer=>layer.id===fixedSelection.layerId);
+  const selectionError=fixedSelection&&(!frozenLayer||['kind','id','version'].some(key=>(frozenLayer.resource as any)[key]!==fixedSelection.resource[key]))?'选择快照已移除或重新绑定，请重新准备选中要素分析。':'';
+  const validation = selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const engines = engineOptions(tool, implementations);
   function change(key: string, value: any, keepEmpty = false) {
+    if(key===fixedSelection?.field)return;
     setValues(v => {
       let next = { ...v };
       if (value === undefined || value === '' && !keepEmpty) delete next[key]; else next[key] = value;
@@ -133,6 +135,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   return <section ref={floatingRef} className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
     <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
     {tool.catalog&&<p className="gs-tool-path" aria-label="工具分类">{tool.catalog.path.join(' › ')}</p>}
+    {fixedSelection&&<p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
     <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
       {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => setImplementation(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
@@ -163,7 +166,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         if (key === 'elevation_unit') return <React.Fragment key={key}><label><span>{label} *</span><select value={values[key] ?? ''} onChange={e => change(key, e.target.value || undefined)}><option value="">请选择高程单位</option>{node.enum.map((value: string) => <option key={value} value={value}>{optionLabels[value] || value}</option>)}</select></label><div className="gs-muted">源波段声明单位：{selectedContent?.descriptor?.bands?.find((band: any) => band.index === (values.band || 1))?.unit || '未声明，请核对数据来源'}</div></React.Fragment>;
         const reference = kind === 'reference';
         const choices = reference ? compatible(node, key) : key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : [];
-        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabels[String(v)] || String(v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? 'text' : 'number'} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}{node.description&&<small className="gs-muted">{node.description}</small>}</label>;
+        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select disabled={key===fixedSelection?.field} aria-label={key===fixedSelection?.field?'选中要素输入快照':undefined} value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabels[String(v)] || String(v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? 'text' : 'number'} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}{node.description&&<small className="gs-muted">{node.description}</small>}</label>;
       })}
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
     </fieldset>

@@ -24,7 +24,7 @@ const patterns = {
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/(reconnect|disconnect|workspaces|catalog|publish-shapefile|publish-postgis|remove-layer|map-layers|wms-info))?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
-    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(rebind|features)$'),
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(rebind|features|selection)$'),
     new RegExp('^/v1/projects/' + id + '/browser-raster-(input|results)$'), new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/browser/(claim|input|heartbeat|release|fallback|result)$'),
     new RegExp('^/v1/projects/' + id + '/browser-results$'),
     new RegExp('^/v1/projects/' + id + '/sources(/' + id + '/import)?$'),

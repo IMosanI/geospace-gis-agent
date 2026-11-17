@@ -48,7 +48,7 @@ test('selection edit stages typed properties, undo and sends correct version-che
 });
 test('map context menu exposes selection actions and project switch clears state',async t=>{
  const v=await domHarness();t.after(()=>v.cleanup());let state;const props=setupFeature();function Harness({project}){state=FeatureHook({...props,project,activeLayerId:'layer',onActive(){},onRefresh(){},onAgent(){}});return React.createElement(FeaturePanel,{state,...props,project,activeLayerId:'layer',onTable(){}});}
- await v.render(React.createElement(Harness,{project:props.project}));await act(()=>state.openContext({x:100,y:100,hits:[{layerId:'layer',index:0}]}));assert.equal(v.container.querySelectorAll('[role="menuitem"]').length,7);
+ await v.render(React.createElement(Harness,{project:props.project}));await act(()=>state.openContext({x:100,y:100,hits:[{layerId:'layer',index:0}]}));assert.equal(v.container.querySelectorAll('[role="menuitem"]').length,9);
  await v.click(button(v,'查看要素属性'));assert.match(v.container.textContent,/原始序号 1/);
  await v.render(React.createElement(Harness,{project:{...props.project,id:'other'}}));assert.deepEqual(state.selection,[]);assert.equal(state.context,null);
 });

@@ -11,6 +11,23 @@ from .feature_edits import FeatureEdit, save_edits
 router = APIRouter(prefix='/v1/projects', tags=['Layer resource recovery'])
 
 
+@router.post('/{project_id}/layers/{layer_id}/selection', status_code=201)
+async def selection_snapshot(project_id: str, layer_id: str, request: Request, repo: Repo):
+    import json
+    import sqlite3
+    from fastapi import HTTPException
+    from fastapi.concurrency import run_in_threadpool
+    from .selection_snapshots import SelectionSnapshot, create_snapshot
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>1024*1024: raise HTTPException(413,'选择请求超过 1 MiB')
+        body.extend(chunk)
+    try: model = SelectionSnapshot.model_validate(json.loads(body))
+    except ValueError: raise HTTPException(422,'选择请求无效') from None
+    try: return await run_in_threadpool(call, create_snapshot, repo, project_id, layer_id, model)
+    except sqlite3.Error: raise HTTPException(503,'GIS resource storage unavailable') from None
+
+
 class LayerRebind(StrictModel):
     revision: int = Field(ge=1, strict=True)
     expected_resource: ResourceRef
