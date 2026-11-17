@@ -22,6 +22,7 @@
     "client.ts",
     "src/workbench/use*.ts",
     "src/workbench/AttributeTable.tsx",
+    "src/workbench/FieldCalculator.tsx",
     "src/workbench/SelectionActionsPanel.tsx",
     "src/workbench/AttributeSelectionPanel.tsx",
     "src/workbench/LocationSelectionPanel.tsx",

@@ -11,6 +11,23 @@ from .feature_edits import FeatureEdit, save_edits
 router = APIRouter(prefix='/v1/projects', tags=['Layer resource recovery'])
 
 
+@router.post('/{project_id}/layers/{layer_id}/calculate-field')
+async def field_calculation(project_id: str, layer_id: str, request: Request, repo: Repo):
+    import json
+    import sqlite3
+    from fastapi import HTTPException
+    from fastapi.concurrency import run_in_threadpool
+    from .field_calculator import FieldCalculation, calculate_field
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>256*1024: raise HTTPException(413,'字段计算请求超过 256 KiB')
+        body.extend(chunk)
+    try: model = FieldCalculation.model_validate(json.loads(body))
+    except ValueError: raise HTTPException(422,'字段计算请求无效') from None
+    try: return await run_in_threadpool(call, calculate_field, repo, project_id, layer_id, model)
+    except sqlite3.Error: raise HTTPException(503,'GIS resource storage unavailable') from None
+
+
 @router.post('/{project_id}/layers/{layer_id}/selection', status_code=201)
 async def selection_snapshot(project_id: str, layer_id: str, request: Request, repo: Repo):
     import json

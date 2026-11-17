@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {compileComponent,domHarness,React,act} from './helpers/react-dom.mjs';
 const Panel=await compileComponent(new URL('../src/workbench/AttributeSelectionPanel.tsx',import.meta.url),'AttributeSelectionPanel');
 const Hook=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'useFeatureWorkspace');
+const Commands=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'FeatureCommands');
 const FeaturePanel=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'FeatureWorkspace');
 const Table=await compileComponent(new URL('../src/workbench/AttributeTable.tsx',import.meta.url),'AttributeTable');
 const button=(v,name)=>[...v.container.querySelectorAll('button')].find(b=>b.textContent===name);
@@ -56,7 +57,7 @@ test('input switching resets conditions, table targets chosen layer, raster and 
 });
 test('resource update resets expression drafts and all entry points share panel state',async t=>{
  const v=await domHarness();t.after(()=>v.cleanup());let state;const p=props();
- function Harness({project}){state=Hook({...p,project,onActive(){},onRefresh(){},onAgent(){}});return React.createElement(FeaturePanel,{state,project,contents:p.contents,activeLayerId:'a',onTable(){}});}
+ function Harness({project}){state=Hook({...p,project,onActive(){},onRefresh(){},onAgent(){}});return React.createElement(React.Fragment,null,React.createElement(Commands,{state,project,onTable(){}}),React.createElement(FeaturePanel,{state,project,contents:p.contents,activeLayerId:'a',onTable(){}}));}
  await v.render(React.createElement(Harness,{project:p.project}));await v.click(button(v,'按属性选取'));assert.equal(state.queryOpen,true);
  await act(()=>state.setQueryOpen(false));await act(()=>state.openContext({x:10,y:10,hits:[]}));await v.click([...v.container.querySelectorAll('[role=menuitem]')].find(b=>b.textContent==='按属性选取'));assert.equal(state.queryOpen,true);assert.equal(state.context,null);
  await v.render(React.createElement(Harness,{project:{...p.project,id:'next'}}));assert.equal(state.queryOpen,false);

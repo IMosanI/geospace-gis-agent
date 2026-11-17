@@ -4,6 +4,7 @@ import {compileComponent,domHarness,React,act} from './helpers/react-dom.mjs';
 import {executeSpatialSelection} from '../src/processing/spatial-selection.mjs';
 const Panel=await compileComponent(new URL('../src/workbench/LocationSelectionPanel.tsx',import.meta.url),'LocationSelectionPanel');
 const Hook=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'useFeatureWorkspace');
+const Commands=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'FeatureCommands');
 const FeaturePanel=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'FeatureWorkspace');
 const Table=await compileComponent(new URL('../src/workbench/AttributeTable.tsx',import.meta.url),'AttributeTable');
 const button=(v,name)=>[...v.container.querySelectorAll('button')].find(b=>b.textContent===name);
@@ -88,7 +89,7 @@ test('invalid geometry preserves the selection and input switching targets the c
  await select(v,'位置选取输入图层','b');await v.click(button(v,'属性表'));assert.deepEqual(tables,['b']);assert.equal(label(v,'位置选取输入图层').options.length,2);
 });
 test('map and table entries share panel state, and project switch closes both selection panels',async t=>{
- const v=await setup(t);let state;const p=props();function Harness({project}){state=Hook({...p,project,onActive(){},onRefresh(){},onAgent(){}});return React.createElement(React.Fragment,null,React.createElement(FeaturePanel,{state,project,contents:p.contents,activeLayerId:'a',onTable(){}}),React.createElement(Table,{name:'a',kind:'vector',geojson:p.contents.a.geojson,onClose(){},onLocation:state.openLocation}));}
+ const v=await setup(t);let state;const p=props();function Harness({project}){state=Hook({...p,project,onActive(){},onRefresh(){},onAgent(){}});return React.createElement(React.Fragment,null,React.createElement(Commands,{state,project,onTable(){}}),React.createElement(FeaturePanel,{state,project,contents:p.contents,activeLayerId:'a',onTable(){}}),React.createElement(Table,{name:'a',kind:'vector',geojson:p.contents.a.geojson,onClose(){},onLocation:state.openLocation}));}
  await v.render(React.createElement(Harness,{project:p.project}));await act(()=>state.openQuery());await v.click([...v.container.querySelectorAll('[aria-label="地图要素操作"] button')].find(item=>item.textContent==='按位置选取'));assert.equal(state.locationOpen,true);assert.equal(state.queryOpen,false);
  await act(()=>state.setLocationOpen(false));await v.click(v.container.querySelector('[aria-label="属性表要素选择"] button'));assert.equal(state.locationOpen,true);
  await act(()=>state.openQuery());assert.equal(state.locationOpen,false);await v.render(React.createElement(Harness,{project:{...p.project,id:'other'}}));assert.equal(state.queryOpen,false);assert.equal(state.locationOpen,false);

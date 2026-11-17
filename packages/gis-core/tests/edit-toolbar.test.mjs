@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {compileComponent,domHarness,React,act,deferred} from './helpers/react-dom.mjs';
 const Hook=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'useFeatureWorkspace');
 const Panel=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'FeatureWorkspace');
+const Commands=await compileComponent(new URL('../src/workbench/useFeatureWorkspace.tsx',import.meta.url),'FeatureCommands');
 const original={type:'Feature',id:'line',properties:{score:1},geometry:{type:'LineString',coordinates:[[114,26],[114.001,26.001],[114.002,26.001]]}};
 const reply=data=>({ok:true,json:async()=>({data})});
 async function setup(t){
  const view=await domHarness();t.after(()=>view.cleanup());let state;
  const project={id:'p',view:{mode:'2d'},layers:[{id:'l',name:'line',visible:true,resource:{kind:'dataset',id:'r',version:'v1'}}]},contents={l:{kind:'vector',geojson:{type:'FeatureCollection',features:[structuredClone(original)]}}};
- function Harness(){state=Hook({project,contents,activeLayerId:'l',onActive(){},onRefresh(){},onAgent(){}});return React.createElement(Panel,{state,project,contents,activeLayerId:'l',onTable(){}});}
+ function Harness(){state=Hook({project,contents,activeLayerId:'l',onActive(){},onRefresh(){},onAgent(){}});return React.createElement(React.Fragment,null,React.createElement(Commands,{state,project,activeLayerId:'l',onTable(){}}),React.createElement(Panel,{state,project,contents,activeLayerId:'l',onTable(){}}));}
  await view.render(React.createElement(Harness));await act(()=>state.select([{layerId:'l',index:0}]));await act(()=>state.beginEdit());
  return {...view,project,contents,get state(){return state;},toolbar(text){return [...view.container.querySelectorAll('[role="toolbar"] button')].find(b=>b.textContent===text);},close(){return view.click(view.container.querySelector('[role="dialog"] header button'));}};
 }

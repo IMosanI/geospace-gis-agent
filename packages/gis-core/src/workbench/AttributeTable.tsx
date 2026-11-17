@@ -4,7 +4,7 @@ import attributeTableCss from './attribute-table.css';
 import { PanelResize } from './PanelResize.tsx';
 import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
-export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, onQuery, onLocation, selectionDisabled = false }: { selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; onQuery?: () => void; onLocation?: () => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
+export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, onQuery, onLocation, selectionDisabled = false, onCalculate, onExport, onAnalyze, canSnapshot = true }: { onCalculate?:()=>void; onExport?:()=>void; onAnalyze?:()=>void; canSnapshot?:boolean; selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; onQuery?: () => void; onLocation?: () => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
   const features: any[] = useMemo(() => attributeFeatures(geojson), [geojson]);
   const columns: string[] = useMemo(() => attributeColumns(features), [features]);
   const [sort, setSort] = useState<{ column: string; direction: 'asc' | 'desc' } | null>(null);
@@ -63,6 +63,9 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
     {kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <>
       <div className="gs-attribute-actions" role="toolbar" aria-label="属性表要素选择">
         <span role="status">已选择 {selected.size} / {features.length} 个要素</span>
+        {onCalculate && <button disabled={selectionDisabled} onClick={onCalculate}>字段计算器 / 新增字段</button>}
+        {onExport && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onExport}>导出选中要素</button>}
+        {onAnalyze && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onAnalyze}>仅分析选中要素</button>}
         {onQuery && <button disabled={selectionDisabled} onClick={onQuery}>按属性选取</button>}
         {onLocation && <button disabled={selectionDisabled} onClick={onLocation}>按位置选取</button>}
         {onSelectionChange && <>
