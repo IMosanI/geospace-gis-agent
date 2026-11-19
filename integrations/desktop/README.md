@@ -1,6 +1,6 @@
 # QGIS / ArcGIS Pro 桌面适配器
 
-先启动独立 GeoSpace Web（Node 24+，应用0.3.0、GIS0.20.0），默认 http://127.0.0.1:18780 。客户端仅连接本机127.0.0.1，不分发DSH产品、QGIS、ArcPy或宿主SDK。
+先启动[独立 GeoSpace Web](../../apps/geospace-web/README.md)，默认地址为 `http://127.0.0.1:18780`。客户端连接本机服务，QGIS 或 ArcGIS Pro 使用本机安装。
 
 ## QGIS
 
@@ -11,9 +11,9 @@ QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.1.0.zip → GeoSpace菜单�
 
 ## ArcGIS Pro
 
-解压 geospace-arcgis-pro-0.1.0.zip，目录中保留GeoSpace.pyt和geospace_desktop。目录添加到Pro文件夹连接，打开Python工具箱，按1–5使用。工具箱支持工程列举、新建、图层快照、对话/模型生成、成果回载、Web模型审查。先明确保存编辑，再勾选核实；工具不会替用户保存/丢弃编辑。
+解压 `geospace-arcgis-pro-<版本>.zip`，目录中保留GeoSpace.pyt和geospace_desktop。目录添加到Pro文件夹连接，打开Python工具箱，按1–5使用。工具箱支持工程列举、新建、图层快照、对话/模型生成、成果回载、Web模型审查。先明确保存编辑，再勾选核实；工具不会替用户保存/丢弃编辑。
 
-可选.NET侧栏包 geospace-pro-3.0-0.1.0.esriAddinX，目标Pro3.0 / .NET6，引用宿主WebView2，不附带Esri DLL。侧栏复用紧凑Web助手；模型仍在完整Web画板审查。不要把该编译版本当成Pro3.3+的.NET8兼容包；升级宿主后应针对对应SDK重新编译。
+可选 .NET 侧栏包 `geospace-pro-3.0-<版本>.esriAddinX` 面向 Pro 3.0 / .NET 6，使用宿主 WebView2。侧栏复用紧凑 Web 助手，模型在完整 Web 画板审查。其他版本的 Pro 应先核对 SDK 兼容性。已验证的操作见[Pro 3.0.1 实机记录](../../docs/archive/milestones/阶段H7-Pro侧栏实机验收.md)。
 
 ## 可选计算引擎
 
