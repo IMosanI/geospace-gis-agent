@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {Content, Task, Tool} from './api.ts';
 import {toolName} from './api.ts';
 import {emptyVector} from './resultPresentation.mjs';
@@ -10,21 +10,30 @@ const matchesFilter = (task: Task, filter: string) => filter === 'all' || (filte
 
 type Props = {
   tasks: Task[]; tools: Tool[]; contents: Record<string, Content>; notice: string; pythonEnabled: boolean;
+  focusTask?: {id:string};
   onReport?: (id:string)=>void; onResult: (id: string) => void; onDiagnostics: (id: string) => void;
   onPython: (id: string) => void; onTable: (id: string) => void; onMap: (id: string) => void;
   onDownload: (task: Task) => void; onCancel: (id: string) => Promise<void>;
 };
 
-export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, onReport, onResult, onDiagnostics, onPython, onTable, onMap, onDownload, onCancel}: Props) {
+export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusTask, onReport, onResult, onDiagnostics, onPython, onTable, onMap, onDownload, onCancel}: Props) {
   const [filter, setFilter] = useState<string>('all'), [search, setSearch] = useState('');
   const [pending, setPending] = useState<Set<string>>(() => new Set()), [error, setError] = useState('');
   const cancelling = useRef(new Set<string>());
+  const target = useRef<HTMLElement>(null);
+  useEffect(() => { if(focusTask){setSearch('');setFilter('all');} }, [focusTask]);
   const names = useMemo(() => new Map(tools.map(tool => [tool.id, toolName(tool)])), [tools]);
   const name = (task: Task) => task.request.output_name || names.get(task.request.tool_id) || 'GIS 分析';
   const query = search.trim().normalize('NFKC').toLowerCase();
   const visible = tasks.filter(task => matchesFilter(task, filter) && [name(task), names.get(task.request.tool_id), task.request.tool_id].join(' ').normalize('NFKC').toLowerCase().includes(query));
   // Keep the server's chronological order within each group; active work comes first.
   const ordered = [...visible.filter(active), ...visible.filter(task => !active(task))];
+  const targetVisible=ordered.some(task=>task.id===focusTask?.id);
+  useEffect(()=>{
+    if(!targetVisible)return;
+    target.current?.scrollIntoView?.({block:'nearest'});
+    target.current?.focus({preventScroll:true});
+  }, [focusTask,targetVisible]);
   async function cancel(id: string) {
     if (cancelling.current.has(id)) return;
     cancelling.current.add(id); setPending(new Set(cancelling.current)); setError('');
@@ -38,7 +47,7 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, onRepo
     <div className="gs-task-filters" role="group" aria-label="筛选任务状态">{filters.map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label} ({tasks.filter(task => matchesFilter(task, item.id)).length})</button>)}</div>
     {notice && <p role="status">{notice}</p>}{error && <p className="gs-error" role="alert">{error}</p>}
     <div className="gs-task-list">
-      {!tasks.length ? <div className="gs-empty"><strong>还没有分析任务</strong><p>添加数据后，打开“分析工具”或向 GIS 助手描述目标。任务进度、成果和失败诊断都会保存在这里。</p></div> : !ordered.length ? <div className="gs-empty"><p>没有符合条件的任务。</p><button onClick={() => {setSearch(''); setFilter('all');}}>清除筛选</button></div> : ordered.map(task => <article className="gs-task" key={task.id}>
+      {!tasks.length ? <div className="gs-empty"><strong>还没有分析任务</strong><p>添加数据后，打开“分析工具”或向 GIS 助手描述目标。任务进度、成果和失败诊断都会保存在这里。</p></div> : !ordered.length ? <div className="gs-empty"><p>没有符合条件的任务。</p><button onClick={() => {setSearch(''); setFilter('all');}}>清除筛选</button></div> : ordered.map(task => <article className="gs-task" key={task.id} ref={task.id===focusTask?.id?target:undefined} tabIndex={task.id===focusTask?.id?-1:undefined}>
         <div><strong>{name(task)}</strong><span className={'gs-state ' + task.status}>{task.status === 'queued' && task.request.tool_id === 'python.run' && !task.execution?.confirmed ? '待确认代码' : states[task.status] || task.status}</span></div>
         <small className="gs-muted">{names.get(task.request.tool_id) || task.request.tool_id}</small>
         {task.error && <p className="gs-error">{task.error}</p>}

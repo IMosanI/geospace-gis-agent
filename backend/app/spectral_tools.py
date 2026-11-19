@@ -60,4 +60,8 @@ def preflight(data,sources):
 def module_definition():
     spec = GeoToolSpec(id='raster.index',name='NDVI NDWI NDBI spectral index',description='Normalized index (A-B)/(A+B): NDVI=NIR/red, NDWI=green/NIR (McFeeters), NDBI=SWIR/NIR. Verify spectral band roles before execution.',version='1.0.0',input_schema=IndexInput.model_json_schema(),output_kind='RasterResult',output_media_type='application/json')
     item = Registration(spec,IndexInput,handler,('source',),preflight,reference_types={'source':'raster'},eligibility_context=lambda context: context.get('raster') is not None and context['raster'].count>=2)
-    return ModuleDefinition(GeoModuleSpec(id='spectral.analysis',name='Spectral indices',version='1.0.0',description='Calibrated normalized spectral indices',tool_ids=[spec.id]),(item,))
+    from .imagery_tools import definitions
+    registrations = (item, *definitions())
+    return ModuleDefinition(GeoModuleSpec(id='spectral.analysis',name='Remote sensing imagery',version='1.1.0',
+        description='Band processing, spectral indices, PCA and unsupervised classification',
+        tool_ids=[tool.spec.id for tool in registrations]), registrations)

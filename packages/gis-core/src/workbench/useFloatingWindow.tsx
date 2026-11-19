@@ -1,11 +1,13 @@
 
 import React, { useEffect, useRef } from "react";
 import { clampWindow, keyboardWindowDelta, isWindowControl } from "./floatingWindow.mjs";
+import {useDockedPanel} from './WorkspaceViews.tsx';
 
 let foregroundWindow=100;
 
 /** Shared title-bar movement across the full GIS workbench window layer. */
 export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
+  const docked = useDockedPanel();
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; header: HTMLElement } | null>(null);
   const stop = () => {
     const current = drag.current; drag.current = null;
@@ -13,7 +15,7 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
   };
   const geometry = () => {
     const element = ref.current;
-    if (!element) return null;
+    if (!element || element.parentElement?.hasAttribute('data-docked')) return null;
     const native = element.tagName === "DIALOG";
     const container = native ? element.closest(".gs-workbench") : element.offsetParent || element.parentElement;
     const area = container?.getBoundingClientRect();
@@ -37,7 +39,8 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
     Object.assign(element.style, { left: position.x + "px", top: position.y + "px", right: "auto", bottom: "auto", margin: "0" });
   };
   useEffect(() => {
-    const element = ref.current; if (!element) return;
+    if (docked) return;
+    const element = ref.current; if (!element || element.parentElement?.hasAttribute('data-docked')) return;
     const foreground=()=>{element.style.zIndex=String(++foregroundWindow);};
     foreground();element.addEventListener('pointerdown',foreground,true);element.addEventListener('focusin',foreground);
     const resize = () => { if (!drag.current) move(undefined, undefined, true); };
@@ -49,7 +52,8 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
     window.addEventListener("resize", resize); window.addEventListener("blur", stop);
     const frame = window.requestAnimationFrame(resize);
     return () => { window.cancelAnimationFrame(frame); stop(); observer?.disconnect(); mutation?.disconnect(); element.removeEventListener('pointerdown',foreground,true);element.removeEventListener('focusin',foreground);window.removeEventListener("resize", resize); window.removeEventListener("blur", stop); };
-  }, []);
+  }, [docked]);
+  if (docked) return {};
   return {
     className: "gs-floating-header", tabIndex: 0,
     title: "拖动标题移动窗口；聚焦标题后按方向键移动，Shift 加速",

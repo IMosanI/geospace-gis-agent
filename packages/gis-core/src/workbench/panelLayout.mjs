@@ -3,7 +3,7 @@ export const PANEL_SEPARATOR_SIZE = 8;
 export const MIN_MAP_WIDTH = 240;
 export const MIN_MAP_HEIGHT = 120;
 export const PANEL_LIMITS = Object.freeze({ leftWidth: { min: 160, max: 480 }, rightWidth: { min: 200, max: 560 }, tableHeight: { min: 100, max: 640 } });
-export const DEFAULT_PANEL_LAYOUT = Object.freeze({ leftWidth: 232, rightWidth: 288, tableHeight: 230, leftVisible: true, rightVisible: true, tableVisible: false });
+export const DEFAULT_PANEL_LAYOUT = Object.freeze({ leftWidth: 224, rightWidth: 320, tableHeight: 230, leftVisible: true, rightVisible: false, tableVisible: false });
 
 export function panelBounds(min, max) {
   const lower = Number.isFinite(min) ? Math.max(0, Math.ceil(min)) : 0;

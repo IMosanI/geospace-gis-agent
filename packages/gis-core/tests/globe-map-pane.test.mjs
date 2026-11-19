@@ -11,7 +11,7 @@ class MockMap extends EventEmitter{
  addLayer(layer){this.layers.set(layer.id,layer);}getLayer(id){return this.layers.get(id);}removeLayer(id){this.layers.delete(id);}
  setLayoutProperty(id,key,value){this.layers.get(id).layout[key]=value;}setPaintProperty(id,key,value){this.layers.get(id).paint[key]=value;}
  moveLayer(){} getCanvas(){return this.canvas;}getCenter(){return {lng:190,lat:25};}getZoom(){return 4;}getBearing(){return 190;}getPitch(){return 20;}
- queryRenderedFeatures(){return [{properties:{name:"Feature"}}];} fitBounds(bounds){this.fitted=bounds;}
+ queryRenderedFeatures(){return this.hits||[];} fitBounds(bounds){this.fitted=bounds;}
  getContainer(){return this.options.container;}
  resize(){this.resized=true;}remove(){this.removed=true;for(const control of this.controls||[])control.onRemove();this.removeAllListeners();}flyTo(options){this.flown=options;}easeTo(){}
 }
@@ -51,7 +51,8 @@ test("globe waits for style readiness, shares vector resources and drawing, pers
  assert.equal(globeButton.disabled,false);globeButton.click();assert.equal(map.flown.bearing,0);assert.equal(map.flown.pitch,0);assert.ok(map.flown.zoom>=-1&&map.flown.zoom<=3);
  assert.equal([...map.sources.values()].find(s=>s.type==="geojson"&&s.data===geojson)?.data,geojson);
  assert.deepEqual(map.fitted,[[100,20],[110,40]]);
- const sourceId=[...map.sources.keys()].find(id=>id!=="gs-draft"),originalSource=map.getSource(sourceId);
+ const sourceId=[...map.sources.keys()].find(id=>!['gs-draft','gs-selection'].includes(id)),originalSource=map.getSource(sourceId);
+ assert.equal(originalSource.generateId,true);
  await v.render(React.createElement(GlobeMapPane,{...v.props,project:{...v.props.project,view:{...v.props.project.view,center:[106,31],zoom:6}},contents:{...v.props.contents}}));
  assert.equal(instances.length,1);assert.equal(map.getSource(sourceId),originalSource);
  const draft={type:"FeatureCollection",features:[{type:"Feature",geometry:{type:"Point",coordinates:[105,30]},properties:{}}]},points=[];
@@ -60,9 +61,12 @@ test("globe waits for style readiness, shares vector resources and drawing, pers
  map.emit("click",{lngLat:{lng:190,lat:25},point:{x:1,y:2}});assert.deepEqual(points,[[-170,25]]);
  await v.render(React.createElement(GlobeMapPane,v.props));map.emit("moveend");
  assert.deepEqual(v.views.at(-1),[[-170,25],5,{bearing:-170,pitch:20}]);
- map.emit("click",{lngLat:{lng:190,lat:25},point:{x:1,y:2}});assert.equal(v.identified[0].__gsProperties.name,"Feature");
+ map.hits=[{id:0,layer:{id:sourceId+'-point'}}];
+ map.emit("click",{lngLat:{lng:190,lat:25},point:{x:1,y:2}});assert.equal(v.identified[0].__gsFeatureSelection,true);
+ map.hits=[];
+ map.emit("click",{lngLat:{lng:190,lat:25},point:{x:1,y:2}});assert.equal(v.identified[1],null);
  await v.render(React.createElement(GlobeMapPane,{...v.props,project:{...v.props.project,layers:[]}}));
- assert.equal(map.getSource(sourceId),undefined);assert.deepEqual([...map.sources.keys()],["gs-draft"]);
+ assert.equal(map.getSource(sourceId),undefined);assert.deepEqual([...map.sources.keys()],["gs-selection","gs-draft"]);
  await v.render(null);assert.equal(map.removed,true);assert.equal(map.listenerCount("move"),0);assert.equal(v.scale.textContent,"");assert.equal(v.exports.at(-1),null);assert.equal(observers[0].disconnected,true);assert.deepEqual(v.errors,[]);
 });
 test("unmount cancels pending raster requests and export readiness; late style callbacks cannot reattach",async t=>{
@@ -73,5 +77,5 @@ test("unmount cancels pending raster requests and export readiness; late style c
  await act(async()=>{map.emit("style.load");await Promise.resolve();});assert.ok(signal);assert.equal(signal.aborted,false);
  await v.render(null);assert.equal(signal.aborted,true);await rejected;
  await act(async()=>{pending.resolve();await pending.promise;style();await Promise.resolve();});
- assert.equal(map.sources.size,1);assert.deepEqual(v.errors,[]);
+ assert.equal(map.sources.size,2);assert.deepEqual(v.errors,[]);
 });

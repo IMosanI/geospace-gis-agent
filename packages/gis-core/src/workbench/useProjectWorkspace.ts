@@ -16,10 +16,14 @@ export function useProjectWorkspace(onError:(error:unknown)=>void) {
     invalidate();requested.current=id;current.current=null;cache.current={};versions.current={};
     setProject(null);setContents({});setTasks([]);setSelected('');setFit(null);setUnavailable({});
   },[invalidate]);
-  const refresh=useCallback(async(id:string)=>{
+  const refresh=useCallback(async function refreshProject(id:string, afterPending=false){
     if(requested.current!==id||!alive.current)return;
     const token=loadToken.current,existing=pending.current.get(id);
-    if(existing?.token===token)return existing.promise;
+    if(existing?.token===token){
+      await existing.promise;
+      if(afterPending&&token===loadToken.current)await refreshProject(id);
+      return;
+    }
     const controller=new AbortController();controllers.current.add(controller);
     const valid=()=>alive.current&&!controller.signal.aborted&&token===loadToken.current&&requested.current===id;
     const operation=(async()=>{

@@ -12,9 +12,10 @@ async function request(body,signal,fetcher){
 }
 function decode(value){
  if(typeof value!=='string'||value.length>2000)throw new Error('工程引用格式无效');
- const decoded=JSON.parse(value),{session_id,project_id,type,id,version}=decoded;
- if(Object.keys(decoded).some(key=>!['session_id','project_id','type','id','version'].includes(key))||typeof session_id!=='string'||!session_id||session_id.length>128||![project_id,id].every(validId)||!validVersion(version)||!['layer','task'].includes(type))throw new Error('工程引用格式无效');
- return {session_id,project_id,type,id,version};
+ const decoded=JSON.parse(value),{session_id,project_id,type,id,version,indices}=decoded;
+ if(Object.keys(decoded).some(key=>!['session_id','project_id','type','id','version',...(type==='selection'?['indices']:[])].includes(key))||typeof session_id!=='string'||!session_id||session_id.length>128||![project_id,id].every(validId)||!validVersion(version)||!['layer','task','selection'].includes(type))throw new Error('工程引用格式无效');
+ if(type==='selection'&&(!Array.isArray(indices)||!indices.length||indices.length>20||new Set(indices).size!==indices.length||indices.some(index=>!Number.isSafeInteger(index)||index<0||index>9999)))throw new Error('选中要素序号无效');
+ return {session_id,project_id,type,id,version,...(type==='selection'?{indices}:{})};
 }
 export function createReferenceFeedback(){
  const messages=new Map(),listeners=new Map();
@@ -64,6 +65,15 @@ export function openProjectReferences(ctx,sessionId,inputActions){
  const span=inputActions.captureInsertion();
  ctx.inputTriggers.sessionOf(scoped).toggleSource(sourceName,{trigger:'@',query:'',quoted:false,position:span.start===0?'leading':'inline',span});
 }
+export function insertSelectionReference(ctx,sessionId,inputActions,item){
+ const scoped=ctx.sessions.scope(sessionId);
+ if(!scoped)return false;
+ const {name,...data}=item,ref=JSON.stringify(decode(JSON.stringify({session_id:sessionId,...data})));
+ return Boolean(scoped.bail(scoped,'slash/input-insert-reference',{
+  reference:{source:sourceName,ref,label:name+' · '+item.indices.length+' 个要素',appearance:'file',clipboardText:'@GIS('+ref+')'},
+  span:inputActions.captureInsertion()
+ }));
+}
 // DSH persists the clipboard projection. Restore source-owned chips through the
 // public revision-guarded event, never replace the draft or mutate its editor.
 export async function restoreGisDraftReferences(ctx,sessionId,input,signal,fetcher=(...args)=>globalThis.fetch(...args)){
@@ -84,10 +94,11 @@ export async function restoreGisDraftReferences(ctx,sessionId,input,signal,fetch
   for(const match of matches){
    let ref;try{ref=decode(match[1]);}catch{continue;}
    ref.session_id=sessionId; // Pasted references must validate against the receiving Session.
-   const item=(catalog.references||[]).find(value=>value.project_id===ref.project_id&&value.type===ref.type&&value.id===ref.id&&value.version===ref.version);
+   const item=(catalog.references||[]).find(value=>value.project_id===ref.project_id&&value.type===(ref.type==='selection'?'layer':ref.type)&&value.id===ref.id&&value.version===ref.version);
    const encoded=JSON.stringify(ref);
    const start=match.index-(input.occurrences||[]).filter(item=>item.offset<match.index).reduce((count,item)=>count+item.length-1,0);
-   const applied=scoped.bail(scoped,'slash/input-insert-reference',{reference:{source:sourceName,ref:encoded,label:item?.name||'失效的工程引用',appearance:'file',clipboardText:'@GIS('+encoded+')'},span:{start,end:start+match[0].length,draftRev:input.draftRev}});
+   const label=item?item.name+(ref.type==='selection'?' · '+ref.indices.length+' 个要素':''):'失效的工程引用';
+   const applied=scoped.bail(scoped,'slash/input-insert-reference',{reference:{source:sourceName,ref:encoded,label,appearance:'file',clipboardText:'@GIS('+encoded+')'},span:{start,end:start+match[0].length,draftRev:input.draftRev}});
    // One edit advances the revision. The next hook invocation restores the rest.
    if(applied)break;
   }

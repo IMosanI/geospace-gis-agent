@@ -39,6 +39,12 @@ test('file uploads use bounded explicit GIS endpoints, not server paths', () => 
 
 test('layer previews and bounded TIFF upload operations are exposed without arbitrary paths',()=>{
  assert.equal(validateCall({path:'/v1/projects/a/layers/b/preview.png'}).method,'GET');
+ const fingerprint='a'.repeat(64);
+ const versioned='/v1/projects/a/layers/b/preview.png?style='+fingerprint;
+ assert.equal(validateCall({path:versioned}).path,versioned);
+ for(const path of [versioned+'&style='+fingerprint,versioned+'&band=1',versioned.slice(0,-1),'/v1/rasters/a/preview.png?style='+fingerprint]){
+   assert.throws(()=>validateCall({path}));
+ }
  for(const path of ['/v1/files/uploads','/v1/files/uploads/ab12/chunks','/v1/files/uploads/ab12/inspect','/v1/files/uploads/ab12/finalize'])assert.equal(validateCall({method:'POST',path,body:{}}).method,'POST');
  assert.equal(validateCall({method:'DELETE',path:'/v1/files/uploads/ab12'}).method,'DELETE');
  for(const path of ['/v1/files/uploads/ab12?revision=1','/v1/projects/a/layers/b/preview.png?band=3','/v1/files/uploads/ab12/file','/v1/files/uploads/../../credentials'])assert.throws(()=>validateCall({method:path.includes('uploads')?'DELETE':'GET',path}));

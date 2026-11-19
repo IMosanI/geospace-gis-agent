@@ -63,6 +63,16 @@ export function preferredLayer(layers, initialLayerId) {
   return layers.find(layer => layer.id === initialLayerId) || layers[0];
 }
 
+export function imageryBandError(toolId, values, count) {
+  if (!['raster.band_subset','raster.pca','raster.kmeans'].includes(toolId)) return '';
+  const bands = values.bands;
+  if (bands?.some(index=>!Number.isInteger(index) || index < 1 || index > (count ?? 16))) return '所选波段超出输入影像的范围';
+  if (bands && new Set(bands).size !== bands.length) return '输入波段不能重复';
+  const size = bands?.length ?? count;
+  if (toolId === 'raster.pca' && size != null && (size < 2 || values.components > size)) return 'PCA 至少需要两个输入波段，输出主成分数不能超过输入波段数';
+  return '';
+}
+
 export function validateForm(schema, values, toolId, queryFields = [], availableReferences) {
   for (const [key, raw] of Object.entries(schema.properties || {})) {
     if (['coordinate', 'geometry'].includes(key) || key === 'dataset_id' && schema.properties.source) continue;

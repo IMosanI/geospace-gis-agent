@@ -6,7 +6,7 @@ import {ToolDialog} from './ToolDialog';
 import {useFloatingWindow} from './useFloatingWindow.tsx';
 import panelCss from './attribute-selection.css';
 
-export function SelectionActionsPanel({action,project,contents,tools,editing,onClose,onAccepted}:any){
+export function SelectionActionsPanel({action,project,contents,tools,editing,onClose,onAccepted,onViewTask}:any){
  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element),alive=useRef(true),retry=useRef<any>(null),saved=useRef<any>(null);
  const [layerId,setLayerId]=useState(action.groups[0]?.layerId||''),[name,setName]=useState((action.groups[0]?.name||'图层').slice(0,180)+'·选中要素'),[toolId,setToolId]=useState('vector.buffer'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState<any>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -26,7 +26,7 @@ export function SelectionActionsPanel({action,project,contents,tools,editing,onC
    if(!alive.current)return;setReceipt(result);await onAccepted(result,!analysis);
   }catch(reason:any){if(alive.current)setError(reason.message);}finally{if(alive.current)setBusy(false);}
  }
- if(analysis&&receipt&&tool&&snapshotLayer&&contents[receipt.layer_id])return <ToolDialog tool={tool} project={project} contents={contents} initialLayerId={receipt.layer_id} fixedSelection={{field,layerId:receipt.layer_id,resource:receipt.resource,count:receipt.selected_count}} offset={0} onClose={onClose} onAccepted={()=>void onAccepted(receipt,false)}/>;
+ if(analysis&&receipt&&tool&&snapshotLayer&&contents[receipt.layer_id])return <ToolDialog tool={tool} project={project} contents={contents} initialLayerId={receipt.layer_id} fixedSelection={{field,layerId:receipt.layer_id,resource:receipt.resource,count:receipt.selected_count}} offset={0} onViewTask={onViewTask} onClose={onClose} onAccepted={()=>void onAccepted(receipt,false)}/>;
  return <section ref={element} className="gs-tool gs-attribute-selection" role="dialog" aria-label={analysis?'仅分析选中要素':'导出选中要素'} style={{right:16,top:100,width:460,height:440}}><style>{panelCss}</style>
   <header {...header}><span>{analysis?'仅分析选中要素':'导出选中要素为新图层'}</span><button aria-label="关闭选择操作" onClick={onClose}>×</button></header>
   <div className="gs-tool-fields"><fieldset disabled={busy||!!receipt}>

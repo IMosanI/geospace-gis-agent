@@ -1,3 +1,4 @@
+import {useDockedPanel} from './WorkspaceViews';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useFloatingWindow } from './useFloatingWindow';
@@ -7,6 +8,7 @@ const emptyConnection = { name: '', endpoint: '', user: '', password: '' };
 export function GeoServerDialog({ projectId, onClose, onImported, onConnectionChanged }: {
   projectId: string; onClose: () => void; onImported: (receipt: any) => Promise<void>; onConnectionChanged: () => Promise<void>;
 }) {
+ const docked=useDockedPanel();
   const floating = useRef<HTMLElement>(null), header = useFloatingWindow(floating);
   const lifetime = useRef<AbortController | null>(null), attempts = useRef<Record<string, any>>({});
   const [connections, setConnections] = useState<any[]>([]), [connectionId, setConnectionId] = useState('');
@@ -124,8 +126,8 @@ export function GeoServerDialog({ projectId, onClose, onImported, onConnectionCh
       if (current(controller)) setSelected(result.layer_name);
     });
   }
-  return <section ref={floating} className="gs-tool gs-stac-dialog" role="dialog" aria-label="GeoServer 发布管理" style={{ left: 24, top: 42 }}>
-    <header {...header}><span>GeoServer 发布管理</span><button aria-label="关闭 GeoServer 窗口" onClick={onClose}>×</button></header>
+  return <section ref={floating} className="gs-tool gs-stac-dialog" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label="GeoServer 发布管理" style={docked?undefined:{ left: 24, top: 42 }}>
+    <header {...header}><span>GeoServer 发布管理</span>{!docked&&<button aria-label="关闭 GeoServer 窗口" onClick={onClose}>×</button>}</header>
     <div className="gs-stac-body"><div>
       <h3>服务连接</h3><div className="gs-db-toolbar"><select aria-label="GeoServer 连接" value={connectionId} disabled={!!busy} onChange={e => { setConnectionId(e.target.value); setEditing(false); setForm(emptyConnection); setError(''); }}><option value="">选择已保存连接</option>{connections.map(value => <option key={value.id} value={value.id}>{value.name} · {value.connected ? '已连接' : '未连接'}</option>)}</select><button disabled={!!busy} onClick={() => edit()}>新建连接</button>{connection && <><button disabled={!!busy} onClick={() => edit(true)}>重新连接</button><button disabled={!!busy || !connection.connected} onClick={() => operate('正在断开…', async controller => { await api('POST', base + '/' + connectionId + '/disconnect', undefined, controller.signal); if (!current(controller)) return; await reload(controller, connectionId); if (current(controller)) await onConnectionChanged(); })}>断开连接</button></>}</div>
       {connection && <p className="gs-muted">{connection.endpoint} · {connection.user}</p>}
@@ -142,6 +144,6 @@ export function GeoServerDialog({ projectId, onClose, onImported, onConnectionCh
       <button className="gs-primary" disabled={!!busy || !connection?.connected || !workspace || !storeName.trim() || (mode === 'shapefile' ? !file : !table || !shareCredentials)}>发布到 GeoServer</button>
     </form></div></div>
     {busy && <p role="status">{busy === 'loading' ? '正在读取服务连接…' : busy}</p>}{error && <p className="gs-error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    <footer><span>工作区：{workspace || '未选择'}</span><button onClick={onClose}>关闭</button></footer>
+    <footer><span>工作区：{workspace || '未选择'}</span>{!docked&&<button onClick={onClose}>关闭</button>}</footer>
   </section>;
 }

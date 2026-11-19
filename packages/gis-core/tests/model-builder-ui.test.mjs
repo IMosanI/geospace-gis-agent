@@ -33,7 +33,12 @@ test('keyboard/click ports connect, edges delete, node movement and arrange upda
  await v.click(v.container.querySelector('[aria-label="连接到 Buffer source"]'));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,1);
  const move=v.container.querySelector('[aria-label="移动节点 Buffer"]');await v.event(move,new v.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
  assert.equal(JSON.parse(sessionStorage.getItem('geospace-model-draft-p')).graph.nodes[1].position.x,370);
- await v.event(v.container.querySelector('.gs-model-wire-hit'),new v.window.MouseEvent('click',{bubbles:true}));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,0);
+ await v.event(v.container.querySelector('.gs-model-wire-hit'),new v.window.MouseEvent('click',{bubbles:true}));
+ assert.equal(v.container.querySelectorAll('.gs-model-wire.selected').length,1);
+ await v.click(button(v,'删除选中连接'));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,0);
+ await v.event(move,new v.window.KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true}));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,1);
+ await v.event(move,new v.window.KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true}));assert.equal(v.container.querySelectorAll('.gs-model-wire').length,0);
+ await v.click(v.container.querySelector('[aria-label="放大画布"]'));assert.equal(v.container.querySelector('[aria-label="还原画布缩放"]').textContent,'110%');
  await v.click(button(v,'自动排列'));assert.equal(v.container.querySelectorAll('.gs-model-node').length,3);
 });
 test('cyclic imported graph arrange displays an error without crashing',async t=>{

@@ -25,6 +25,10 @@ def version(value):
     return hashlib.sha256(canonical(value).encode()).hexdigest()
 
 
+def raster_preview_version(layer):
+    return version([layer.resource.model_dump(mode="json"), layer.style.raster.model_dump(mode="json")])
+
+
 def spatial_artifact(body):
     if body.get("type") in ("Feature", "FeatureCollection"):
         return "vector"
@@ -315,9 +319,13 @@ class WorkspaceStore:
             descriptor = info["descriptor"]
             rid = descriptor["id"]
             preview = info.get("preview", {"url": f"/v1/rasters/{rid}/preview.png", "bounds": descriptor["bounds"]})
-            if layer.style.raster is not None:
+            display = layer.style.raster
+            if display is not None:
                 preview = {"url": f"/v1/projects/{project_id}/layers/{layer_id}/preview.png", "bounds": descriptor["bounds"]}
-            return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"], "download_url": "/v1/rasters/" + rid + "/download.tif"}
+            return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"],
+                    "preview_raster_style": display.model_dump(mode="json") if display else None,
+                    "preview_style_version": raster_preview_version(layer) if display else None,
+                    "download_url": "/v1/rasters/" + rid + "/download.tif"}
         if layer.resource.kind == "dataset":
             body = self.store.get_dataset(layer.resource.id)[1]
         else:
@@ -326,11 +334,13 @@ class WorkspaceStore:
             body = {"type": "FeatureCollection", "features": [body]}
         return {"kind": "vector", "descriptor": info["descriptor"], "geojson": body}
 
-    def layer_preview(self, project_id, layer_id):
+    def layer_preview(self, project_id, layer_id, legend=None, expected_style=None):
         project = self.get_project(project_id)
         layer = next((value for value in project.layers if value.id == layer_id), None)
         if layer is None:
             raise ToolError("layer not found in project", 404)
+        if expected_style and (layer.style.raster is None or expected_style != raster_preview_version(layer)):
+            raise ToolError("图层预览样式已更新，请重新读取图层", 409)
         info = self.resource_info(layer.resource)
         if info["kind"] != "raster":
             raise ToolError("preview requires a raster layer")
@@ -341,7 +351,7 @@ class WorkspaceStore:
             raise ToolError("raster not found", 404)
         from .raster_display import render_preview
         try:
-            return render_preview(item[1], item[0], layer.style.raster)
+            return render_preview(item[1], item[0], layer.style.raster, legend=legend)
         except ValueError as error:
             raise ToolError(str(error)) from error
 

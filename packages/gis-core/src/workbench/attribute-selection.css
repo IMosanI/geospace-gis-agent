@@ -12,7 +12,7 @@
 .gs-query-clause-title{display:flex;justify-content:space-between;align-items:center;font-size:12px}
 .gs-query-clause-title button{padding:2px 6px}
 .gs-attribute-selection .gs-query-check{display:flex;align-items:center;gap:8px}
-.gs-query-result{flex-shrink:0;padding:6px 12px;background:var(--gs-surface);border-left:3px solid #00a9c2;font-size:12px;line-height:1.6}
+.gs-query-result{flex-shrink:0;padding:6px 12px;background:var(--gs-surface);border-left:3px solid var(--gs-accent);font-size:12px;line-height:1.6}
 .gs-query-error{color:var(--gs-danger,#ef8080)}
 .gs-attribute-selection>footer{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:9px}
 .gs-location-distance{display:grid;grid-template-columns:2fr 1fr;gap:10px}

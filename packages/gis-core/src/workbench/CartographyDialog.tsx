@@ -1,3 +1,6 @@
+import {useTaskSubmission} from './useTaskSubmission.ts';
+import {TaskSubmissionFooter} from './TaskSubmissionFooter.tsx';
+import {useDockedPanel} from './WorkspaceViews';
 import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Content, Project, Tool } from './api';
@@ -32,13 +35,16 @@ const descriptions: Record<string, string> = {
 };
 const tupleLabels: Record<string, string[]> = { rgb: ['红通道', '绿通道', '蓝通道'], stretch_pct: ['下限（%）', '上限（%）'], figsize: ['宽（英寸）', '高（英寸）'], extent: ['西（经度）', '南（纬度）', '东（经度）', '北（纬度）'] };
 const groups = [{ id: 'basic', title: '基本信息', open: true }, { id: 'theme', title: '专题分级 / 栅格显示', open: true }, { id: 'layout', title: '版式输出', open: false }, { id: 'advanced', title: '高级设置', open: false }];
-type Props = { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: () => void };
+type Props = { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: (task: {id:string}) => void; onViewTask?:(id:string)=>void };
 
-export function CartographyDialog({ tool, project, contents, offset, initialLayerId, defaultImplementation = 'python', onClose, onAccepted }: Props) {
+export function CartographyDialog({ tool, project, contents, offset, initialLayerId, defaultImplementation = 'python', onClose, onAccepted, onViewTask }: Props) {
+ const docked=useDockedPanel();
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const schema = tool.input_schema, id = useId();
   const [values, setValues] = useState<Record<string, any>>({}), [drafts, setDrafts] = useState<Record<string, string>>({}), [name, setName] = useState(toolName(tool) + '结果');
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [implementation, setImplementation] = useState(defaultImplementation), [implementations, setImplementations] = useState<any[]>([]);
+  const submission=useTaskSubmission(project.id,onAccepted);
+  const busy=submission.busy||!!submission.receipt;
+  const [implementation, setImplementation] = useState(defaultImplementation), [implementations, setImplementations] = useState<any[]>([]);
   const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
   const fields = Object.entries(schema.properties || {});
   function layersFor(key: string) {
@@ -94,18 +100,12 @@ export function CartographyDialog({ tool, project, contents, offset, initialLaye
     const control = node.enum ? <select id={controlId} disabled={busy} value={values[key] ?? ''} onChange={event => change(key, event.target.value === '' ? undefined : event.target.value)}><option value="">{key === 'method' ? '不覆盖分级方法' : '使用默认值'}</option>{node.enum.map((value: any) => <option key={String(value)} value={value}>{optionLabels[value] || value}</option>)}</select> : kind === 'boolean' ? <input id={controlId} type="checkbox" disabled={busy} checked={Boolean(values[key])} onChange={event => change(key, event.target.checked)} /> : <input id={controlId} disabled={busy} type={['background', 'edge_color', 'missing_color'].includes(key) ? 'color' : kind === 'string' ? 'text' : 'number'} step={kind === 'integer' ? 1 : 'any'} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} maxLength={node.maxLength} value={values[key] ?? ''} onChange={event => change(key, kind === 'string' ? event.target.value : event.target.value === '' ? undefined : Number(event.target.value))} />;
     return <div className="gs-map-field" key={key}><label htmlFor={controlId}><span>{label}{required ? ' *' : ''}</span>{control}</label>{help}</div>;
   }
-  async function run() {
-    if (busy || validation || !name.trim()) return;
-    setBusy(true); setError('');
-    try { await api('POST', '/v1/projects/' + project.id + '/tasks', { request_key: crypto.randomUUID(), tool_id: tool.id, implementation_id: implementation, input: values, output_name: name.trim() }); onAccepted(); }
-    catch (e: any) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-  return <section ref={floatingRef} className="gs-tool gs-cartography" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y }}>
-    <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭制图窗口">×</button></header>
+  const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name.trim()};
+  return <section ref={floatingRef} className="gs-tool gs-cartography" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label={toolName(tool) + '工具'} style={docked?undefined:{ left: position.x, top: position.y }}>
+    <header {...headerProps}><span>{toolName(tool)}</span>{!docked&&<button onClick={onClose} aria-label="关闭制图窗口">×</button>}</header>
     <p className="gs-description">{toolDescription(tool)}</p><div className="gs-tool-fields">
       {implementations.length > 1 && <label><span>执行引擎</span><select value={implementation} disabled={busy} onChange={event => setImplementation(event.target.value)}>{implementations.map(item => <option key={item.id} value={item.id} disabled={!item.available}>{item.id === 'python' ? 'Python GIS' : 'QGIS Processing'}{item.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {groups.map(group => <details className="gs-map-group" key={group.id} open={group.open}><summary>{group.title}</summary>{group.id === 'basic' && <div className="gs-map-field"><label><span>工程中的结果名称</span><input value={name} maxLength={200} disabled={busy} onChange={event => setName(event.target.value)} /></label></div>}{fields.filter(([key]) => cartographyGroup(key) === group.id).map(([key, raw]) => renderField(key, raw))}</details>)}
-    </div>{validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}{error && <p className="gs-error" role="alert">{error}</p>}<footer><span>{busy ? '正在提交…' : '地图保存为产物，可下载所选格式'}</span><button className="gs-primary" onClick={run} disabled={busy || Boolean(validation) || !name.trim()}>生成地图</button></footer>
+    </div>{validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}<TaskSubmissionFooter submission={submission} payload={payload} disabled={Boolean(validation)} onViewTask={onViewTask} hint="地图保存为产物，可下载所选格式" action="生成地图"/>
   </section>;
 }

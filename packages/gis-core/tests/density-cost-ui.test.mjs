@@ -34,7 +34,7 @@ test('road UI submits class mappings and clears stale class field on numeric mod
  await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='raster.road_cost'),project,contents,offset:0,onClose(){},onAccepted(){}}));
  await choose(v,'道路赋值方式','class');assert.ok(button(v,'运行分析').disabled);await choose(v,'道路赋值字段','fclass');
  await v.click(button(v,'运行分析'));assert.equal(calls[0].body.input.class_costs.motorway,.06);assert.equal(calls[0].body.input.class_field,'fclass');
- await choose(v,'道路赋值方式','numeric');await choose(v,'道路赋值字段','TimeCost');await v.click(button(v,'运行分析'));
+ await v.click(button(v,'再次运行'));await choose(v,'道路赋值方式','numeric');await choose(v,'道路赋值字段','TimeCost');await v.click(button(v,'运行分析'));
  assert.equal(calls[1].body.input.cost_field,'TimeCost');assert.equal(calls[1].body.input.class_field,undefined);assert.equal(calls[1].body.input.class_costs,undefined);
 });
 test('distance UI binds raster and point inputs with explicit limits and connectivity',async t=>{
@@ -50,7 +50,7 @@ test('road UI combines multiple vector batches as declared references and remove
  await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='raster.road_cost'),project:{...project,layers:[...project.layers,extra]},contents:{...contents,other:contents.l},offset:0,onClose(){},onAccepted(){}}));
  await v.click(input(v,'叠加道路批次 道路2'));await v.click(button(v,'运行分析'));
  assert.deepEqual(calls[0].body.input.overlays,[extra.resource]);
- await choose(v,'分析矢量图层','dataset:roads2');await v.click(button(v,'运行分析'));
+ await v.click(button(v,'再次运行'));await choose(v,'分析矢量图层','dataset:roads2');await v.click(button(v,'运行分析'));
  assert.deepEqual(calls[1].body.input.overlays,[]);assert.deepEqual(calls[1].body.input.source,extra.resource);
 });
 test('bounded vector imports expose a second explicit batch and never close after a partial import',async t=>{

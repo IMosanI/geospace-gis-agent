@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {chartTicks,reportNumericColumns,reportSeries} from '../src/workbench/analysisChart.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createToolCatalog} from '../src/workbench/toolCatalog.mjs';
@@ -62,4 +63,66 @@ test('all table-producing tasks offer reports and report viewers show algorithm 
   globalThis.fetch=async()=>({ok:true,json:async()=>({status:200,data:{type:'DatasetSummary',columns:['distance_m','near_rank'],rows:[{distance_m:50,near_rank:1}],metadata:{operation:'generate_near_table',notes:'距离采用 UTM 投影；单位米。'}}})});
   await v.render(React.createElement(Report,{artifactId:opened,onClose(){}}));
   assert.match(v.container.textContent,/距离采用 UTM 投影/);assert.match(v.container.textContent,/距离（米）/);assert.doesNotMatch(v.container.textContent,/总体标准差/);
+  await v.click([...v.container.querySelectorAll('button')].find(button=>button.textContent==='图表'));
+  assert.equal(v.container.querySelector('svg[role=img]').getAttribute('aria-label'),'距离（米） · 按行比较');
+  assert.match(v.container.querySelector('svg').textContent,/50/);
+  assert.equal(v.container.querySelector('table'),null);
+  await select(v,v.container.querySelector('select'),'histogram');
+  assert.match(v.container.textContent,/全部 1 个有效数值/);
+  assert.match(v.container.querySelector('svg').textContent,/50：1/);
+});
+
+test('report charts preserve negative values, exclude missing values, and bin the full result',()=>{
+  const rows=Array.from({length:40},(_,index)=>({district:'D'+index,measure:index-20,empty:null}));
+  rows.push({district:'missing',measure:'20',empty:null});
+  assert.deepEqual(reportNumericColumns(['district','measure','empty'],rows),['measure']);
+  const bars=reportSeries(rows,'measure','district','bars');
+  assert.deepEqual(bars.points[0],{label:'D0',value:-20});
+  assert.equal(bars.total,40);
+  assert.equal(bars.points.length,24);
+  assert.deepEqual(reportSeries(rows,'measure','district','bars','desc',2).points.map(point=>point.value),[19,18]);
+  assert.deepEqual(chartTicks(-3,18),[-5,0,5,10,15,20]);
+  const histogram=reportSeries(rows,'measure','','histogram');
+  assert.equal(histogram.points.reduce((sum,bin)=>sum+bin.value,0),40);
+  assert.ok(histogram.points.every(bin=>bin.value>0));
+  assert.equal(histogram.boundaries.length,histogram.points.length+1);
+  assert.ok(histogram.boundaries.every((edge,index)=>index===0||edge>histogram.boundaries[index-1]));
+});
+
+
+test('a lost task acknowledgment is retried using the same key until receipt or explicit rerun',async t=>{
+  const Dialog=await compileComponent(new URL('../src/workbench/ToolDialog.tsx',import.meta.url),'ToolDialog');
+  const v=await domHarness();t.after(()=>v.cleanup());
+  const submissions=[], tasks=new Map(), viewed=[];
+  globalThis.fetch=async(_url,options)=>{
+    const req=JSON.parse(options.body);
+    if(req.method==='GET')return {ok:true,json:async()=>({data:{implementations:[]}})};
+    submissions.push(req.body);
+    const id='task-'+(tasks.size+1);
+    if(!tasks.has(req.body.request_key))tasks.set(req.body.request_key,{id,status:'queued'});
+    if(submissions.length===1)throw new DOMException('回执连接超时','TimeoutError');
+    return {ok:true,json:async()=>({data:tasks.get(req.body.request_key)})};
+  };
+  const tool=tools.find(item=>item.id==='vector.frequency');
+  const layer={id:'states',name:'州界',resource:{id:'data',kind:'dataset'}};
+  const data={states:{kind:'vector',descriptor:{geometry_types:['Polygon'],fields:[{name:'State',type:'string'}]}}};
+  await v.render(React.createElement(Dialog,{tool,project:{id:'project',layers:[layer]},contents:data,offset:0,onClose(){},onAccepted(){},onViewTask:id=>viewed.push(id)}));
+  const field=[...v.container.querySelectorAll('label')].find(label=>label.textContent.includes('属性字段')).querySelector('select');
+  await select(v,field,'field:State');
+  const button=text=>[...v.container.querySelectorAll('button')].find(b=>b.textContent===text);
+  await v.click(button('运行分析'));
+  assert.equal(tasks.size,1);
+  assert.match(v.container.textContent,/重试将沿用本次提交/);
+  await v.click(button('重试提交'));
+  assert.deepEqual(submissions[0],submissions[1]);
+  assert.equal(tasks.size,1);
+  assert.match(v.container.textContent,/已提交/);
+  assert.equal(button('运行分析'),undefined);
+  await v.click(button('查看任务'));
+  assert.deepEqual(viewed,['task-1']);
+  await v.click(button('再次运行'));
+  assert.equal(submissions.length,2);
+  await v.click(button('运行分析'));
+  assert.equal(tasks.size,2);
+  assert.notEqual(submissions[1].request_key,submissions[2].request_key);
 });

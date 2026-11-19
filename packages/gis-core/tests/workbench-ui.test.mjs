@@ -18,15 +18,18 @@ const tools=JSON.parse(await readFile(new URL('./fixtures/registered-tools.json'
 const entries=createToolCatalog(tools);
 
 test('all registered tools remain discoverable, with distinct runnable preset keys and a fallback for future tools',()=>{
-  assert.equal(tools.length,84);
-  assert.equal(entries.length,88);
-  assert.equal(new Set(entries.map(catalogKey)).size,88);
+  assert.equal(tools.length,87);
+  assert.equal(entries.length,91);
+  assert.equal(new Set(entries.map(catalogKey)).size,91);
   assert.deepEqual(new Set(entries.map(tool=>tool.id)),new Set(tools.map(tool=>tool.id)));
   const buffer=entries.find(tool=>tool.id==='vector.buffer');
   assert.deepEqual(buffer.catalog.path,['分析工具','邻近分析']);
   const groups=groupToolCatalog(entries);
-  assert.equal(groups.length,6);
-  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),88);
+  assert.equal(groups.length,7);
+  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),91);
+  const imagery=groups.find(group=>group.id==='imagery');
+  assert.equal(imagery.count,7);
+  assert.deepEqual(new Set(imagery.sets.map(set=>set.name)),new Set(['光谱指数','波段处理','影像变换','影像分类']));
   const future=createToolCatalog([{id:'future.operation',name:'Future',description:'New',input_schema:{}}]);
   assert.equal(future[0].catalog.boxId,'extensions');
   assert.equal(future[0].catalog.set,'其他工具');
@@ -106,7 +109,7 @@ test('toolbox folders expand, collapse and reveal matching search results withou
   const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
   try{
     await act(async()=>{root.render(React.createElement(ToolCatalogTree,{entries,onRun(){}}));await settle();});
-    assert.deepEqual([...document.querySelectorAll('.gs-catalog-box')].map(box=>box.open),[true,true,false,false,false,false]);
+    assert.deepEqual([...document.querySelectorAll('.gs-catalog-box[open]>summary strong')].map(node=>node.textContent),['分析工具','空间分析工具','遥感影像处理']);
     await act(async()=>{[...document.querySelectorAll('button')].find(button=>button.textContent==='全部折叠').click();await settle();});
     assert.ok([...document.querySelectorAll('details')].every(folder=>!folder.open));
     await act(async()=>{[...document.querySelectorAll('button')].find(button=>button.textContent==='全部展开').click();await settle();});

@@ -22,3 +22,17 @@ test('gateway exposes exact recovery operations and rejects arbitrary paths and 
  assert.doesNotThrow(()=>validateCall({method:'POST',path:'/v1/projects/p/layers/l/rebind',body:{}}));
  for(const path of ['/v1/projects/p/layers/l/rebind?path=/tmp','/v1/projects/p/rebind','/v1/projects/p/resource-status?url=x'])assert.throws(()=>validateCall({method:'POST',path,body:{}}));
 });
+
+test('raster preview identity comes from the loaded content, with a fallback for an older GIS service', async()=>{
+ const item={...layer('raster'),style:{raster:{mode:'single',band:1}}};
+ const path='/v1/projects/p/layers/raster/preview.png', token='a'.repeat(64);
+ const saved={mode:'single',band:2};
+ const loaded=await loadLayerContents({layers:[item]},[],{},{},async()=>({
+   kind:'raster',preview_url:path,preview_raster_style:saved,preview_style_version:token,
+ }));
+ assert.equal(loaded.contents.raster.preview_url,path+'?style='+token);
+ assert.deepEqual(loaded.contents.raster.preview_raster_style,saved);
+ const legacy=await loadLayerContents({layers:[item]},[],{},{},async()=>({kind:'raster',preview_url:path}));
+ assert.equal(legacy.contents.raster.preview_url,path);
+ assert.deepEqual(legacy.contents.raster.preview_raster_style,item.style.raster);
+});

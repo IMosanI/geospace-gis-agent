@@ -1,5 +1,6 @@
 // Shared validation for the authenticated Host proxy and model-facing tools.
 const id = '[A-Za-z0-9-]{1,128}';
+const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
 const patterns = {
   GET: [/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
@@ -54,6 +55,8 @@ export function validateCall(input) {
   const allowedQuery = url.pathname.endsWith('/events') ? ['after'] : method === 'DELETE' && url.pathname.startsWith('/v1/projects/') ? ['revision'] : url.pathname.startsWith('/v1/rasters/') && url.pathname.endsWith('/preview.png') ? ['band'] : [];
   const catalog=method==='GET'&&url.pathname==='/v1/crs/catalog';
   for (const [key, value] of url.searchParams) {
+    if (method === 'GET' && layerPreviewPath.test(url.pathname) && key === 'style' &&
+      /^[0-9a-f]{64}$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
     if(catalog){
       if(!['kind','search','limit','offset'].includes(key)||url.searchParams.getAll(key).length!==1)throw new Error('invalid CRS catalog query');
       if(key==='kind'&&!['geographic','projected'].includes(value)||key==='search'&&(value.length>200||/[\x00-\x1f\x7f]/.test(value))||['limit','offset'].includes(key)&&(!/^\d{1,9}$/.test(value)||key==='limit'&&(Number(value)<1||Number(value)>100)))throw new Error('invalid CRS catalog query');
@@ -94,7 +97,13 @@ export function clientFor(value, {beforeCall} = {}) {
     const reader=response.body?.getReader(),chunks=[];let size=0;
     if(reader){try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>limit){await reader.cancel();throw new Error('GIS response exceeds 32 MiB');}chunks.push(Buffer.from(item.value));}}finally{reader.releaseLock();}}
     const bytes=Buffer.concat(chunks,size);
-    return { status: response.status, data: bytes.toString('base64'), encoding: 'base64', media_type: media };
+    const legendHeader=response.ok&&layerPreviewPath.test(call.path.split('?')[0])
+      ? response.headers.get('x-geospace-raster-legend') : null;
+    const result={status:response.status,data:bytes.toString('base64'),encoding:'base64',media_type:media};
+    if(legendHeader&&legendHeader.length<=1024){
+      try{result.raster_legend=JSON.parse(legendHeader);}catch{/* Older services return only the image. */}
+    }
+    return result;
   }
   async function data(input, signal) {
     const result = await reply(input, signal);

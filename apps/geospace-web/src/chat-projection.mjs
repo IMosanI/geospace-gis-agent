@@ -20,7 +20,15 @@ export function createChatProjection(metadata,{limit=512}={}){
   }
   return {event,
     seed(events){for(const value of events)event(value);},
-    state(value){const changed={};if(value.status!==undefined&&value.status!==status){status=value.status;changed.status=status;}if('error' in value&&value.error!==error){error=value.error;changed.error=error;}if(Object.keys(changed).length)commit([{kind:'state',value:changed}]);},
+    state(value){
+      const changed={};
+      if(value.status!==undefined&&value.status!==status){status=value.status;changed.status=status;}
+      if('error' in value&&value.error!==error){error=value.error;changed.error=error;}
+      for(const key of ['provider','model','configured']){
+        if(key in value&&value[key]!==metadata[key])metadata[key]=changed[key]=value[key];
+      }
+      if(Object.keys(changed).length)commit([{kind:'state',value:changed}]);
+    },
     append(text){if(text){partial+=text;commit([{kind:'append',text}]);}},
     clearPartial(){if(partial){partial='';commit([{kind:'partial',text:''}]);}},
     snapshot(){return {kind:'snapshot',cursor:cursor(),...metadata,status,error,partial,messages:[...rows.values()]};},

@@ -32,6 +32,26 @@ test('inline invalid number is retained without submission, escape cancels, and 
  await v.event(label(v,'单元格新值'),new v.window.KeyboardEvent('keydown',{bubbles:true,key:'Escape'}));assert.equal(label(v,'单元格新值'),null);
  await v.event(cell,new v.window.MouseEvent('dblclick',{bubbles:true}));await v.render(React.createElement(Table,{...p,resourceKey:'v2'}));assert.equal(label(v,'单元格新值'),null);
 });
+test('Tab saves and advances within the same original feature after sorting',async t=>{
+ const v=await setup(t),calls=[];
+ await v.render(React.createElement(Table,{
+  name:'Layer',geojson:fc(),kind:'vector',resourceKey:'v1',selectedIndices:[1,2],
+  onAttributeEdit:async operation=>{calls.push(operation);},onClose(){}
+ }));
+ await v.click(button(v,'score ↕'));await v.click(button(v,'score ↑'));
+ const score=label(v,'原始要素 3 字段 score'),name=label(v,'原始要素 3 字段 name');
+ await v.event(score,new v.window.MouseEvent('dblclick',{bubbles:true}));
+ const key=shiftKey=>new v.window.KeyboardEvent('keydown',{bubbles:true,key:'Tab',shiftKey});
+ await v.setInput(label(v,'单元格新值'),'bad');
+ await v.event(label(v,'单元格新值'),key(false));assert.deepEqual(calls,[]);
+ assert.ok(score.contains(document.activeElement));
+ await v.setInput(label(v,'单元格新值'),'73');
+ await v.event(label(v,'单元格新值'),key(false));assert.ok(name.contains(document.activeElement));
+ await v.setInput(label(v,'单元格新值'),'编辑过');
+ await v.event(label(v,'单元格新值'),key(true));assert.ok(score.contains(document.activeElement));
+ assert.deepEqual(calls,[{operation:'cell',index:2,field:'score',value:73},{operation:'cell',index:2,field:'name',value:'编辑过'}]);
+ assert.equal(v.container.querySelectorAll('tbody tr[aria-selected=true]').length,2);
+});
 test('explicit NULL boolean and JSON values preserve types',()=>{
  assert.equal(parseCell('string',''), '');assert.equal(parseCell('null',''),null);assert.equal(parseCell('boolean','false'),false);assert.equal(parseCell('number','0'),0);assert.deepEqual(parseCell('json','{"a":[true,null]}'),{a:[true,null]});
  assert.throws(()=>parseCell('number',''));assert.throws(()=>parseCell('number','Infinity'));assert.throws(()=>parseCell('boolean','0'));assert.throws(()=>parseCell('json','{bad}'));

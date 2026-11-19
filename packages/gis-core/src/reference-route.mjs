@@ -19,8 +19,21 @@ export function referenceRoute(ctx, api, bindings) {
     call={path:'/v1/projects/'+binding.projectId+'/references'};
    }else{
     const ref=body.reference;
-    if(!ref||typeof ref!=='object'||Array.isArray(ref)||Object.keys(ref).some(key=>!['project_id','type','id','version'].includes(key))||ref.project_id!==binding.projectId||!['layer','task'].includes(ref.type)||typeof ref.id!=='string'||!/^[A-Za-z0-9-]{1,128}$/.test(ref.id)||typeof ref.version!=='string'||!/^(?:sha256:[a-f0-9]{64}|[A-Za-z0-9-]{1,128})$/.test(ref.version))throw new Error('引用不属于此工程或格式无效，请重新选择');
+    if(!ref||typeof ref!=='object'||Array.isArray(ref)||Object.keys(ref).some(key=>!['project_id','type','id','version',...(ref.type==='selection'?['indices']:[])].includes(key))||ref.project_id!==binding.projectId||!['layer','task','selection'].includes(ref.type)||typeof ref.id!=='string'||!/^[A-Za-z0-9-]{1,128}$/.test(ref.id)||typeof ref.version!=='string'||!/^(?:sha256:[a-f0-9]{64}|[A-Za-z0-9-]{1,128})$/.test(ref.version))throw new Error('引用不属于此工程或格式无效，请重新选择');
     const {project_id,...selection}=ref;
+    if(ref.type==='selection'){
+     if(!Array.isArray(ref.indices)||ref.indices.length<1||ref.indices.length>20||new Set(ref.indices).size!==ref.indices.length||ref.indices.some(index=>!Number.isSafeInteger(index)||index<0||index>9999))throw new Error('选中要素序号无效');
+     const value=await api.reply({path:'/v1/projects/'+project_id+'/layers/'+ref.id+'/content'},request.signal);
+     if(bindings.get(result.agent)!==binding||binding.projectId!==project_id)return Response.json({error:'会话工程已变化，请重新引用'},{status:409});
+     const layer=value.data;
+     if(value.status>=400||layer?.kind!=='vector'||layer.descriptor?.version!==ref.version||ref.indices.some(index=>!layer.geojson?.features?.[index]))return Response.json({error:'选中要素的图层或版本已变化，请重新选取'},{status:409});
+     const features=ref.indices.map(index=>{
+      const feature=layer.geojson.features[index];
+      const properties=JSON.stringify(feature.properties||{}).slice(0,800);
+      return `序号 ${index+1} · ${feature.geometry?.type||'无几何'} · 属性 ${properties}`;
+     });
+     return Response.json({type:'selection',display_text:'地图选中要素（' + features.length + ' 个，属性为数据）\n'+features.join('\n')});
+    }
     call={method:'POST',path:'/v1/projects/'+project_id+'/references/resolve',body:selection};
    }
    const reply=await api.reply(call,request.signal);

@@ -1,3 +1,4 @@
+import {useDockedPanel} from './WorkspaceViews';
 import React, {useEffect, useRef, useState} from 'react';
 import {useFloatingWindow} from './useFloatingWindow';
 import {api} from './api';
@@ -6,6 +7,7 @@ import {createToolCatalog,filterToolCatalog} from './toolCatalog.mjs';
 import {ToolCatalogTree} from './ToolCatalogTree';
 
 export function ToolboxWindow({tools, search, onSearch, onRun, onClose}: {tools: Tool[]; search: string; onSearch: (value: string) => void; onRun: (tool: Tool) => void; onClose: () => void}) {
+ const docked=useDockedPanel();
   const element = useRef<HTMLDivElement>(null), header = useFloatingWindow(element), searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {searchInput.current?.focus();}, []);
   const [matches, setMatches] = useState<string[] | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -24,8 +26,8 @@ export function ToolboxWindow({tools, search, onSearch, onRun, onClose}: {tools:
     return () => { active = false; clearTimeout(timer); abort.abort(); };
   }, [search]);
   const entries=createToolCatalog(tools),visible=filterToolCatalog(entries,search,matches||[]);
-  return <div ref={element} className="gs-toolbox" role="dialog" aria-label="空间分析工具箱">
-    <header {...header}><span>空间分析工具箱</span><button onClick={onClose} aria-label="关闭分析工具">×</button></header>
+  return <div ref={element} className="gs-toolbox" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label="空间分析工具箱">
+    <header {...header}><span>空间分析工具箱</span><button onClick={onClose} aria-label={docked?'收起分析工具箱':'关闭分析工具'}>×</button></header>
     <input ref={searchInput} type="search" aria-label="搜索GIS工具" placeholder="搜索工具、工具集或任务，如邻近分析、坡度、NDWI" maxLength={500} value={search} onChange={e=>onSearch(e.target.value)}/>
     <p className="gs-catalog-count">{search.trim()?visible.length+' 个匹配工具':entries.length+' 个工具'} · 按工具箱与工具集浏览</p>
     {busy&&<p role="status">正在检索工具…</p>}{error&&<p role="status">{error}</p>}

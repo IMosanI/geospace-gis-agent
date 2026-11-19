@@ -147,7 +147,7 @@ def test_http_catalog_bounds_saved_draft_and_validation(setup,monkeypatch):
     monkeypatch.setattr(workspace_api,'runner_for',lambda store:SimpleNamespace(repository=repo))
     with TestClient(app) as client:
         catalog=client.get('/v1/model-tools').json()
-        assert len(catalog['tools'])==76
+        assert len(catalog['tools'])==79
         assert {'vector.buffer','vector.union','raster.calculator','raster.zonal'} <= {t['id'] for t in catalog['tools']}
         root='/v1/projects/'+p.id
         assert client.post(root+'/models/validate',json=graph.model_dump(mode='json')).json()['valid']

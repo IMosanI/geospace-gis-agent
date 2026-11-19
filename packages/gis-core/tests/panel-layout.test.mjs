@@ -52,7 +52,7 @@ function remainingMapWidth(layout, width) {
 }
 
 test('viewport fitting reserves map space and temporarily hides panels without modifying saved preferences', () => {
-  const desired = { ...DEFAULT_PANEL_LAYOUT, leftWidth: 480, rightWidth: 560, tableVisible: true, tableHeight: 640 };
+  const desired = { ...DEFAULT_PANEL_LAYOUT, leftWidth: 480, rightWidth: 560, rightVisible: true, tableVisible: true, tableHeight: 640 };
   const fit = fitPanelLayout(desired, 800, 600);
   assert.ok(fit.leftVisible && fit.rightVisible);
   assert.ok(remainingMapWidth(fit, 800) >= MIN_MAP_WIDTH);
@@ -79,7 +79,7 @@ test('hidden sidebar widths consume no map budget and explicit table visibility 
   assert.deepEqual(fitted, hidden);
   assert.equal(remainingMapWidth(fitted, 300), 300);
   for (let width = 241; width <= 1300; width += 17) {
-    const fit = fitPanelLayout({ ...DEFAULT_PANEL_LAYOUT, leftWidth: 480, rightWidth: 560 }, width);
+    const fit = fitPanelLayout({ ...DEFAULT_PANEL_LAYOUT, leftWidth: 480, rightWidth: 560, rightVisible: true }, width);
     assert.ok(remainingMapWidth(fit, width) >= MIN_MAP_WIDTH, 'viewport ' + width);
   }
 });

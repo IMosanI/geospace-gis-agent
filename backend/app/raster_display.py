@@ -26,7 +26,7 @@ def validate_display(display, count):
         raise ValueError("display band index exceeds actual source band count")
 
 
-def stretch_values(values, valid, display):
+def stretch_values(values, valid, display, legend=None):
     selected = values[valid]
     if not selected.size:
         return np.zeros(values.shape, dtype="float64")
@@ -36,6 +36,9 @@ def stretch_values(values, valid, display):
         low, high = np.percentile(selected, [2, 98])
     else:
         low, high = selected.min(), selected.max()
+    if legend is not None:
+        legend.update(minimum=float(low), maximum=float(high), gamma=display.gamma,
+                      colors=PALETTES[display.palette])
     if high == low:
         result = np.full(values.shape, 0.5, dtype="float64")
     else:
@@ -54,10 +57,10 @@ def palette_rgb(values, name):
     return np.rint(colors).astype("uint8")
 
 
-def rgba_samples(values, masks, display):
+def rgba_samples(values, masks, display, legend=None):
     """Testable display mapping; calibration has already been applied to values."""
     valid = np.logical_and.reduce(masks)
-    channels = [stretch_values(value, valid, display) for value in values]
+    channels = [stretch_values(value, valid, display, legend if display.mode == "single" else None) for value in values]
     rgba = np.zeros((*valid.shape, 4), dtype="uint8")
     if display.mode == "rgb":
         rgba[:, :, :3] = np.rint(np.stack(channels, axis=-1) * 255).astype("uint8")
@@ -68,7 +71,7 @@ def rgba_samples(values, masks, display):
     return rgba
 
 
-def render_preview(handle, descriptor, display):
+def render_preview(handle, descriptor, display, *, legend=None):
     """Never read the entire raster; at most 3 x 512 x 512 source samples."""
     validate_display(display, descriptor.count)
     with opened(handle, allow_large=True) as ds:
@@ -99,4 +102,4 @@ def render_preview(handle, descriptor, display):
                       resampling=Resampling.nearest, num_threads=1)
             values.append(warped)
             masks.append(np.isfinite(warped))
-        return png(rgba_samples(values, masks, display))
+        return png(rgba_samples(values, masks, display, legend))

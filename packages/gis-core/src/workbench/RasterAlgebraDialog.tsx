@@ -1,16 +1,20 @@
+import {useTaskSubmission} from './useTaskSubmission.ts';
+import {TaskSubmissionFooter} from './TaskSubmissionFooter.tsx';
 import React,{useRef,useState} from 'react';
 import type {Content,Project,Tool} from './api.ts';
-import {api,toolName} from './api.ts';
+import {toolName} from './api.ts';
 import {useFloatingWindow} from './useFloatingWindow.tsx';
 import {NamedRasterInputs,RasterGridFields} from './RasterGridFields.tsx';
 import {algebraFormError,gridDefaults,rasterLayers,rasterMethods,rasterRef,resourceKey} from './rasterGridForm.mjs';
 
-export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAccepted,initialLayerId}: {tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;initialLayerId?:string}){
+export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAccepted,onViewTask,initialLayerId}: {tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;onViewTask?:(id:string)=>void;initialLayerId?:string}){
   const ref=useRef<HTMLElement>(null),header=useFloatingWindow(ref),align=tool.id==='raster.align';
   const layers:Project['layers']=rasterLayers(project,contents),initial=layers.find(l=>l.id===initialLayerId)||layers[0];
   const [inputMode,setInputMode]=useState('single'),[gridMode,setGridMode]=useState(align?'custom':'same');
   const [values,setValues]=useState<any>(()=>({source:rasterRef(initial),resampling:align?'average':'nearest',minimum_valid_coverage:0,...(align?{band:1,grid:gridDefaults(initial?contents[initial.id]?.descriptor:undefined)}:{expression:''})}));
-  const [name,setName]=useState(toolName(tool)+'结果'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [name,setName]=useState(toolName(tool)+'结果');
+  const submission=useTaskSubmission(project.id,onAccepted);
+  const busy=submission.busy||!!submission.receipt;
   const [position]=useState({left:12+offset*16,top:52+offset*16});
   const change=(key:string,value:any)=>setValues((old:any)=>({...old,[key]:value}));
   const source=layers.find(l=>resourceKey(l.resource)===resourceKey(values.source));
@@ -19,11 +23,7 @@ export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAcce
   function gridModeChange(mode:string){
     setGridMode(mode);setValues((old:any)=>{const {grid,reference,...rest}=old;return {...rest,...(mode==='custom'?{grid:gridDefaults(source?contents[source.id]?.descriptor:undefined)}:mode==='reference'?{reference:rasterRef(initial)}:{})};});
   }
-  async function run(){
-    if(validation)return;setBusy(true);setError('');
-    try{await api('POST','/v1/projects/'+project.id+'/tasks',{request_key:crypto.randomUUID(),tool_id:tool.id,implementation_id:'python',input:values,output_name:name});onAccepted();}
-    catch(e:any){setError(e.message);}finally{setBusy(false);}
-  }
+  const payload={tool_id:tool.id,implementation_id:'python',input:values,output_name:name};
   return <section ref={ref} role="dialog" aria-label={toolName(tool)+'工具'} className="gs-tool gs-raster-algebra" style={position}>
     <header {...header}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
     <p className="gs-description">{align?'将栅格真正重投影到精确的公共网格，保留有效数据和 NoData。':'直接引用多个图层计算；网格不一致时选择明确的目标网格和重采样方法。'}</p>
@@ -38,7 +38,7 @@ export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAcce
       <p className="gs-muted">参与公式的波段取共同有效像元；无数据和除零等非有限结果保持 NoData，原始比例/偏移只应用一次。</p>
       <label><span>结果名称</span><input aria-label="结果名称" value={name} onChange={e=>setName(e.target.value)}/></label>
     </fieldset>
-    {validation&&<p role="status" className="gs-error">{validation}</p>}{error&&<p role="alert" className="gs-error">{error}</p>}
-    <footer><span>{busy?'正在提交…':'结果保存到当前工程'}</span><button className="gs-primary" disabled={busy||!!validation||!name.trim()} onClick={run}>运行分析</button></footer>
+    {validation&&<p role="status" className="gs-error">{validation}</p>}
+    <TaskSubmissionFooter submission={submission} payload={payload} disabled={Boolean(validation)} onViewTask={onViewTask} hint="结果保存到当前工程" action="运行分析"/>
   </section>;
 }

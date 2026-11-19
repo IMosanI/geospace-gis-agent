@@ -10,11 +10,17 @@ import {clientFor} from '@geospace/gis-core/server';
 import {createManagedRuntime,resolveRuntimeRoot} from '@geospace/gis-core/server';
 import {NativeExtensions,components,coreCapabilities,createSynchronizer} from '@geospace/gis-core/server';
 import {createAgentRuntime} from './agent-runtime.mjs';
+import {modelSettings,validateModelConfig,checkModelConfig,saveModelConfig,probeModel,fetchProviderModels} from './model-config.mjs';
 
 const appVersion=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 
-export async function startApp({port=18780,home=join(homedir(),'.geospace','standalone'),runtimeRoot,backendUrl,modelConfig={},publicRoot=fileURLToPath(new URL('../dist/public/',import.meta.url)),qgisExecutable}={}){
+export async function startApp({port=18780,home=join(homedir(),'.geospace','standalone'),runtimeRoot,backendUrl,modelConfig,modelConfigPath,publicRoot=fileURLToPath(new URL('../dist/public/',import.meta.url)),qgisExecutable}={}){
   home=resolve(home);await mkdir(home,{recursive:true});
+  const settingsPath=modelConfigPath?resolve(modelConfigPath):join(home,'model.json');
+  if(modelConfig===undefined){
+    try{modelConfig=JSON.parse(await readFile(settingsPath,'utf8'));}
+    catch(error){if(error.code!=='ENOENT')throw error;modelConfig={};}
+  }
   const runtime=backendUrl?null:await createManagedRuntime({dataDirectory:join(home,'gis-data'),runtimeRoot:await resolveRuntimeRoot(runtimeRoot,{legacyRoot:fileURLToPath(new URL('../runtimes/'+process.platform+'-'+process.arch+'/',import.meta.url))}),qgisExecutable});
   const routes=new Map(),controller=new AbortController(),extensions=new NativeExtensions();
   extensions.activateMany(coreCapabilities);const owners=new Map();let disabled=[];
@@ -26,7 +32,7 @@ export async function startApp({port=18780,home=join(homedir(),'.geospace','stan
   registerCore({connection:{fetch:{register(route){routes.set(route.path,route);}}}},api,{runtime,clientVersion:appVersion});
   routes.set('/api/geospace/extensions',{methods:['GET'],fetch:()=>Response.json(extensions.snapshot())});
   const agent=await createAgentRuntime({api,routes,home,modelConfig});
-  let origin;
+  let origin,settingsWrites=Promise.resolve();
   const server=createServer(async(req,res)=>{
     const abort=new AbortController();res.on('close',()=>abort.abort());
     try{
@@ -36,6 +42,35 @@ export async function startApp({port=18780,home=join(homedir(),'.geospace','stan
       const body=async(limit=192*1024*1024)=>{let n=0;const parts=[];for await(const part of req){n+=part.length;if(n>limit)throw new Error('请求过大');parts.push(part);}return Buffer.concat(parts);};
       const json=async()=>JSON.parse((await body(65536)).toString()||'{}');
       const reply=value=>{res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(value));};
+      if(path==='/api/app/model-config/models'){
+        if(req.method!=='POST'){res.writeHead(405).end();return;}
+        reply(await fetchProviderModels(await json(),abort.signal));return;
+      }
+      if(path==='/api/app/model-config'||path==='/api/app/model-config/test'){
+        if(path.endsWith('/test')&&req.method==='POST'){
+          reply(await probeModel(validateModelConfig(await json(),modelConfig),abort.signal));return;
+        }
+        if(path.endsWith('/model-config')&&req.method==='GET'){
+          reply(modelSettings(modelConfig));return;
+        }
+        if(path.endsWith('/model-config')&&req.method==='PUT'){
+          const value=await json();
+          const operation=settingsWrites.then(async()=>{
+            const next=validateModelConfig(value,modelConfig);
+            await checkModelConfig(next);
+            // Preserve an explicitly selected config file and retain its previous
+            // contents when the SDK refuses a provider update.
+            const state=await agent.reloadModelConfig(next);
+            try{await saveModelConfig(settingsPath,next);}
+            catch(error){await agent.reloadModelConfig(modelConfig);throw error;}
+            modelConfig=next;
+            return {...modelSettings(next),...state};
+          });
+          settingsWrites=operation.catch(()=>{});
+          reply(await operation);return;
+        }
+        res.writeHead(405).end();return;
+      }
       if(path==='/api/app/components'){
         if(req.method==='POST'){const value=await json(),c=components.find(c=>c.id===value.id);if(!c||typeof value.enabled!=='boolean')throw new Error('组件无效');if(value.enabled&&!owners.has(c.id))owners.set(c.id,extensions.activateMany(c.capabilities));else if(!value.enabled&&owners.has(c.id)){if(c.id==='assistant')await agent.cancelAll();owners.get(c.id)();owners.delete(c.id);}await writeFile(join(home,'components.json'),JSON.stringify(components.filter(c=>!owners.has(c.id)).map(c=>c.id)));await runtime?.ready();await synchronize();}
         else if(req.method!=='GET'){res.writeHead(405).end();return;}
@@ -81,7 +116,6 @@ export async function startApp({port=18780,home=join(homedir(),'.geospace','stan
   return {origin,api,agent,runtime,async close(){controller.abort();server.closeAllConnections();await new Promise(done=>server.close(done));await agent.close();await runtime?.stop();}};
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
-  const config=process.env.GEOSPACE_MODEL_CONFIG?JSON.parse(await readFile(process.env.GEOSPACE_MODEL_CONFIG,'utf8')):{};
-  const app=await startApp({port:Number(process.env.GEOSPACE_PORT||18780),home:process.env.GEOSPACE_HOME,runtimeRoot:process.env.GEOSPACE_RUNTIME_ROOT,backendUrl:process.env.GEOSPACE_BACKEND_URL,qgisExecutable:process.env.GEOSPACE_QGIS_EXECUTABLE,modelConfig:config});
+  const app=await startApp({port:Number(process.env.GEOSPACE_PORT||18780),home:process.env.GEOSPACE_HOME,runtimeRoot:process.env.GEOSPACE_RUNTIME_ROOT,backendUrl:process.env.GEOSPACE_BACKEND_URL,qgisExecutable:process.env.GEOSPACE_QGIS_EXECUTABLE,modelConfigPath:process.env.GEOSPACE_MODEL_CONFIG});
   console.log('GeoSpace '+app.origin);let closing=false;for(const sig of ['SIGTERM','SIGINT'])process.on(sig,async()=>{if(closing)return;closing=true;await app.close();process.exit(0);});
 }

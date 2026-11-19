@@ -44,7 +44,7 @@ test('selection edit stages typed properties, undo and sends correct version-che
  await act(()=>state.patch({'layer:0':{...feature,properties:{value:42}}}));await act(()=>state.undo());assert.deepEqual(state.changes,{});
  await act(()=>state.geometry([{layerId:'layer',index:0,geometry:{type:'Point',coordinates:[115,27]}}]));await act(()=>state.save());
  assert.equal(calls.length,1);assert.equal(calls[0].path,'/v1/projects/project/layers/layer/features');assert.equal(calls[0].body.expected_resource.version,'v');assert.deepEqual(calls[0].body.changes[0].feature.geometry.coordinates,[115,27]);
- await act(()=>state.send());assert.match(agents[0].text,/"feature_index": 0/);assert.equal(calls.length,1);
+ await act(()=>state.send());assert.deepEqual(agents[0].references,[{project_id:'project',type:'selection',id:'layer',version:'v',name:'来源',indices:[0]}]);assert.equal(calls.length,1);
 });
 test('map context menu exposes selection actions and project switch clears state',async t=>{
  const v=await domHarness();t.after(()=>v.cleanup());let state;const props=setupFeature();function Harness({project}){state=FeatureHook({...props,project,activeLayerId:'layer',onActive(){},onRefresh(){},onAgent(){}});return React.createElement(FeaturePanel,{state,...props,project,activeLayerId:'layer',onTable(){}});}

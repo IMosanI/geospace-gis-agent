@@ -40,7 +40,16 @@ export function StandaloneAssistant({project,agentDraft}: any) {
   useEffect(() => { bottom.current?.scrollIntoView({block: 'end'}); }, [state?.messages?.length, state?.partial]);
 
   const consumedDraft=useRef<string>();
-  useEffect(()=>{if(!agentDraft?.id||consumedDraft.current===agentDraft.id)return;consumedDraft.current=agentDraft.id;setDraft((old:string)=>[old,agentDraft.text].filter(Boolean).join('\n\n'));},[agentDraft?.id]);
+  useEffect(()=>{
+    if(!agentDraft?.id||consumedDraft.current===agentDraft.id)return;
+    consumedDraft.current=agentDraft.id;
+    if(agentDraft.references?.length){
+      setSelected(items=>[
+        ...items.filter(item=>!agentDraft.references.some((ref:any)=>ref.type===item.type&&ref.id===item.id)),
+        ...agentDraft.references,
+      ].slice(-16));
+    }else if(agentDraft.text)setDraft((old:string)=>[old,agentDraft.text].filter(Boolean).join('\n\n'));
+  },[agentDraft?.id]);
 
   async function action(name: string, body?: any) {
     setBusy(true);
@@ -92,11 +101,20 @@ export function StandaloneAssistant({project,agentDraft}: any) {
     {(error || state?.error) && <p className="chat-error" role="alert">{error || state.error}</p>}
     <form onSubmit={e => {
       e.preventDefault();
-      const references = selected.map(({project_id, type, id, version}) => ({project_id, type, id, version}));
+      if (busy || running || !state || !draft.trim()) return;
+      const references = selected.map(({project_id, type, id, version, indices}) => ({project_id, type, id, version,...(type==='selection'?{indices}:{})}));
       void action('send', {text: draft, references});
     }}>
-      {selected.length > 0 && <div className="chat-selected" aria-label="已引用数据">{selected.map((ref, index) => <button type="button" key={ref.id + ref.type} onClick={() => setSelected(items => items.filter((_, n) => n !== index))} aria-label={'取消引用' + ref.name}>{ref.name} ×</button>)}</div>}
-      <textarea aria-label="向 GIS 助手发送消息" value={draft} onChange={e => setDraft(e.target.value)} placeholder="描述地理任务，或先引用工程数据…" rows={3}/>
+      {selected.length > 0 && <div className="chat-selected" aria-label="已引用数据">{selected.map((ref, index) => <span className="chat-reference-chip" key={ref.id+ref.type}>
+        {ref.type==='selection'?<details><summary>{ref.name} · {ref.indices.length} 个要素</summary><small>原始序号 {ref.indices.map((i:number)=>i+1).join('、')}</small></details>:<span>{ref.name}</span>}
+        <button type="button" onClick={() => setSelected(items => items.filter((_, n) => n !== index))} aria-label={'取消引用' + ref.name}>×</button>
+      </span>)}</div>}
+      <textarea aria-label="向 GIS 助手发送消息" value={draft} onChange={e => setDraft(e.target.value)}
+        onKeyDown={event=>{
+          if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||event.keyCode===229)return;
+          event.preventDefault();
+          event.currentTarget.form?.requestSubmit();
+        }} placeholder="描述地理任务，或先引用工程数据…" rows={3}/>
       <div className="chat-send"><small>{running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state || !draft.trim()}>发送</button>}</div>
     </form>
   </section>;

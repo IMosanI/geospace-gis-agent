@@ -1,10 +1,10 @@
-import type {ResourceRef,LayerRecord,ProjectRecord,TaskRecord,GeoToolSpec,ModelRun} from '../contracts.generated.ts';
+import type {ResourceRef,LayerRecord,ProjectRecord,TaskRecord,GeoToolSpec,ModelRun,RasterDisplay} from '../contracts.generated.ts';
 export type Ref=ResourceRef;
 export type Layer=LayerRecord;
 export type Project=ProjectRecord;
 export type Task=TaskRecord;
 export type Tool=GeoToolSpec & {catalog?:{key:string;name:string;description:string;path:string[];defaults?:Record<string,any>;hiddenFields?:string[];requiredFields?:string[]}};
-export type Content={kind:'vector'|'raster'|'wms';descriptor:any;connection_revision?:number;geojson?:any;preview_url?:string;bounds?:number[]};
+export type Content={kind:'vector'|'raster'|'wms';descriptor:any;connection_revision?:number;geojson?:any;preview_url?:string;preview_raster_style?:RasterDisplay|null;bounds?:number[]};
 
 export type GetResponse<P extends string> =
   P extends '/v1/projects' ? {projects:Project[]} :

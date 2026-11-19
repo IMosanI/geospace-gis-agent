@@ -1,16 +1,21 @@
 import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useRef, useState } from 'react';
-import type { Content, Project, Tool } from './api';
+import type { Content, Project, Task, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
 import { CartographyDialog } from './CartographyDialog';
 import { RasterAlgebraDialog } from './RasterAlgebraDialog';
 import {RasterEvaluationDialog} from './RasterEvaluationDialog';
 import { DensityCostDialog } from './DensityCostDialog.tsx';
 import { BrowserAnalysis } from './BrowserAnalysis';
+import {useTaskSubmission} from './useTaskSubmission.ts';
+import {TaskSubmissionFooter} from './TaskSubmissionFooter.tsx';
 import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { rasterParameterError, browserRasterSourceError } from '../processing/raster-job.mjs';
 import { formKind, initialScalarValue, parseIntegerList, parseNumberList, parseScalar, preferredLayer, queryFieldValues, referenceGeometryCompatible, toolGeometryTypes, resolveInput, validateForm } from './toolForm.mjs';
 import {toolFormSchema} from './toolCatalog.mjs';
+import {imageryBandError} from './toolForm.mjs';
+import {useDockedPanel} from './WorkspaceViews';
+import {rasterBands} from './rasterStyle.mjs';
 
 const labels: Record<string, string> = {
   overlay:'叠加 / 连接图层',zones:'分区面图层',predicate:'空间关系',invert:'反选结果',join_type:'连接类型',match_mode:'匹配方式',target_field:'输入连接字段',join_field:'被连接字段',group_field:'分组字段',maximum_distance:'最大搜索距离（米）',tolerance:'简化容差（米）',iterations:'平滑次数',spacing:'采样间距（米）',include_end:'包含终点',cell_size:'目标单元大小',padding:'范围扩展距离（米）',distances:'缓冲半径列表（米）',expression:'栅格表达式',breaks:'分界值列表',new_values:'对应新值列表',unmatched:'未匹配像元',window_size:'邻域窗口边长（像元）',statistic:'统计量',ignore_nodata:'忽略 NoData',crop:'裁剪到掩膜范围',all_touched:'包括与边界接触的像元',connectivity:'连通方式',resampling:'重采样方法',
@@ -27,10 +32,13 @@ const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段',
 Object.assign(optionLabels,{within:'在内部',contains:'包含',covers:'覆盖（含边界）',touches:'接触',overlaps:'重叠',disjoint:'不相交',left:'保留全部输入',inner:'仅保留匹配项',first:'首个匹配',all:'全部匹配（一对多）',nodata:'设为 NoData',keep:'保留原值',mean:'均值',sum:'总和',min:'最小值',max:'最大值',std:'总体标准差',range:'极差',count:'有效像元数',nearest:'最近邻',bilinear:'双线性',cubic:'三次卷积',average:'面积平均','4':'4 邻域（边相接）','8':'8 邻域（边或角相接）'});
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
-function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, initialLayerId, defaultImplementation, fixedSelection }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count:number}; onClose: () => void; onAccepted: () => void }) {
+function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, onViewTask, initialLayerId, defaultImplementation, fixedSelection }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count:number}; onClose: () => void; onAccepted: (task?:Task) => void; onViewTask?: (id:string)=>void }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
+  const docked = useDockedPanel();
   const schema = toolFormSchema(tool);
-  const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [browserBusy, setBrowserBusy] = useState(false);
+  const submission=useTaskSubmission(project.id,onAccepted);
+  const busy=browserBusy||submission.busy||!!submission.receipt;
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
   const initialEngine = defaultImplementation || contractFor(tool)?.id || 'python';
   const [implementation, setImplementation] = useState(initialEngine), [implementations, setImplementations] = useState<any[]>([{ id: 'python', available: true }]);
@@ -101,7 +109,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   const rasterEngine = contractFor(tool)?.kind === 'raster';
   const frozenLayer=fixedSelection&&project.layers.find(layer=>layer.id===fixedSelection.layerId);
   const selectionError=fixedSelection&&(!frozenLayer||['kind','id','version'].some(key=>(frozenLayer.resource as any)[key]!==fixedSelection.resource[key]))?'选择快照已移除或重新绑定，请重新准备选中要素分析。':'';
-  const validation = selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
+  const validation = selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || imageryBandError(tool.id,values,selectedContent?.descriptor?.count) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const engines = engineOptions(tool, implementations);
   function change(key: string, value: any, keepEmpty = false) {
     if(key===fixedSelection?.field)return;
@@ -123,17 +131,9 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       return next;
     });
   }
-  async function run() {
-    if (validation) return;
-    setBusy(true); setError('');
-    try {
-      await api('POST', '/v1/projects/' + project.id + '/tasks', { request_key: crypto.randomUUID(), tool_id: tool.id, implementation_id: implementation, input: values, output_name: name });
-      onAccepted();
-    } catch (e: any) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-  return <section ref={floatingRef} className="gs-tool" role="dialog" aria-label={toolName(tool) + '工具'} style={{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
-    <header {...headerProps}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
+  const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name};
+  return <section ref={floatingRef} className="gs-tool" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label={toolName(tool) + '工具'} style={docked?undefined:{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
+    <header {...headerProps}><span>{toolName(tool)}</span>{!docked&&<button onClick={onClose} aria-label="关闭工具窗口">×</button>}</header>
     {tool.catalog&&<p className="gs-tool-path" aria-label="工具分类">{tool.catalog.path.join(' › ')}</p>}
     {fixedSelection&&<p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
@@ -142,6 +142,14 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       {fields.map(([key, raw]) => {
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
         const label = node['x-geospace-label'] || fieldLabel(key) || node.title || key;
+        if (key==='bands' && kind==='numbers') return <label key={key}><span>{label}</span>
+          <input value={listDrafts[key]??values.bands?.join(', ')??''} placeholder="全部波段，例如 3, 2, 1" onChange={event=>{
+            const draft=event.target.value;
+            setListDrafts(old=>({...old,bands:draft}));
+            change('bands',parseNumberList(draft,{maxItems:16,integer:true}).value);
+          }}/>
+          <small className="gs-muted">{rasterBands(selectedContent?.descriptor).map(band=>band.label).join(' / ') || '请选择影像'}</small>
+        </label>;
         if(node['x-geospace-field-source'] || tool.id.startsWith('vector.')&&tool.id!=='vector.query'&&['field','group_field','target_field','join_field'].includes(key)){
           const slot=node['x-geospace-field-source'] || (key==='join_field'||tool.id==='vector.summarize_within'&&key==='field'?'overlay':'source');
           const reference=values[slot];
@@ -171,8 +179,8 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
     </fieldset>
     {validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (fieldLabel(key) || key) + '：')}</p>}
-    {error && <p className="gs-error" role="alert">{error}</p>}
-    {implementation === contractFor(tool)?.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBusy} onAccepted={onAccepted}/> : <footer><span>{busy ? '正在提交…' : '计算结果将保存为工程图层或产物'}</span><button onClick={run} disabled={busy || Boolean(validation) || !name.trim()} className="gs-primary">运行分析</button></footer>}
+    {implementation === contractFor(tool)?.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBrowserBusy} onAccepted={onAccepted}/> :
+      <TaskSubmissionFooter submission={submission} payload={payload} disabled={Boolean(validation)} onViewTask={onViewTask} hint="计算结果将保存为工程图层或产物"/>}
   </section>;
 }
 

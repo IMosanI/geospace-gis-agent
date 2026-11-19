@@ -77,6 +77,26 @@ test('same-key synchronization shares in-flight preview work and commits the lat
   assert.equal([...f.attached][0].item.style.opacity, .2);
 });
 
+test('draft styles do not fetch old URLs and fast changes can return to the original preview', async t => {
+  const ready=deferred(), f=fixture((value,call)=>call.content.preview_raster_style ? ready.promise.then(()=>value) : Promise.resolve(value));
+  t.after(()=>f.controller.close());
+  const item=layer('raster','raster');
+  const changed={...item,style:{...item.style,raster:{mode:'single',band:2}}};
+  await f.controller.sync([item],{raster});
+  const original=[...f.attached][0];
+  await f.controller.sync([changed],{raster});
+  assert.equal(f.calls.length,1);
+  const applied={...raster,preview_url:'/v1/projects/p/layers/raster/preview.png',preview_raster_style:changed.style.raster};
+  const pending=f.controller.sync([changed],{raster:applied});
+  await tick();
+  assert.equal(f.calls.length,2);
+  await f.controller.sync([item],{raster});
+  assert.ok(f.calls[1].signal.aborted);
+  ready.resolve();
+  await pending;
+  assert.deepEqual([...f.attached],[original]);
+});
+
 test('a changed raster preview leaves the old image attached until replacement is ready, then releases only the old value', async t => {
   const ready = deferred(), f = fixture((value, call) => call.content.preview_url.endsWith('band=2') ? ready.promise.then(() => value) : Promise.resolve(value)); t.after(() => f.controller.close());
   const item = layer('raster', 'raster'); await f.controller.sync([item], { raster });

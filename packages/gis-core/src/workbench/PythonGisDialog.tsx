@@ -1,3 +1,4 @@
+import {useDockedPanel} from './WorkspaceViews';
 import React,{useEffect,useRef,useState} from 'react';
 import {api,type Project,type Task,type Content} from './api';
 import {useFloatingWindow} from './useFloatingWindow';
@@ -5,6 +6,7 @@ import {pythonExamples,pythonTaskLabel} from './pythonExamples.mjs';
 
 
 export function PythonGisDialog({project,contents,tasks,initialTaskId,onChanged,onClose}:{project:Project;contents:Record<string,Content>;tasks:Task[];initialTaskId?:string;onChanged:()=>void|Promise<void>;onClose:()=>void}){
+ const docked=useDockedPanel();
  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element);
  const [environment,setEnvironment]=useState<any>(null),[code,setCode]=useState(pythonExamples.report),[kind,setKind]=useState('report');
  const [inputIds,setInputIds]=useState<string[]>([]),[name,setName]=useState('Python GIS成果'),[timeout,setTimeout]=useState(30);
@@ -34,7 +36,7 @@ export function PythonGisDialog({project,contents,tasks,initialTaskId,onChanged,
  async function cancel(task:Task){try{await api('POST','/v1/projects/'+project.id+'/tasks/'+task.id+'/cancel');await onChanged();}catch(e:any){setError(e.message);}}
  const shownCode=review?review.request.input?.code:code;
  const logs=artifact?.metadata?.python;
- return <section className="gs-tool gs-python" ref={element} role="dialog" aria-label="Python GIS"><header {...header}><span>Python GIS</span><button onClick={onClose} aria-label="关闭Python GIS">×</button></header>
+ return <section className="gs-tool gs-python" ref={element} role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label="Python GIS"><header {...header}><span>Python GIS</span>{!docked&&<button onClick={onClose} aria-label="关闭Python GIS">×</button>}</header>
   <p className="gs-description">使用GIS服务内的Python，无需另装环境。代码以当前用户权限在独立任务进程执行；仅运行你已查看并信任的代码。</p>
   <div className="gs-python-body"><aside><h3>环境</h3>{environment?<><p>Python {environment.python_version}</p><dl>{Object.entries(environment.packages).map(([name,value])=><React.Fragment key={name}><dt>{name}</dt><dd>{String(value||'未安装')}</dd></React.Fragment>)}</dl></>:<p>正在读取环境…</p>}
    <h3>脚本任务</h3><button onClick={()=>{setReviewId('');setError('');retry.current=null;}}>＋ 新脚本</button>{jobs.map(task=><div className={'gs-python-job '+(reviewId===task.id?'selected':'')} key={task.id}><button onClick={()=>{setReviewId(task.id);setError('');}}>{task.request.output_name||'Python脚本'}<small>{pythonTaskLabel(task)}</small></button>{['queued','running','cancelling'].includes(task.status)&&<button onClick={()=>cancel(task)} disabled={task.status==='cancelling'}>取消</button>}</div>)}
@@ -44,6 +46,6 @@ export function PythonGisDialog({project,contents,tasks,initialTaskId,onChanged,
    <p className="gs-muted">inputs是临时文件路径数组；矢量使用EPSG:4326，栅格保留原CRS、网格与标定信息。将空间结果写入output_path；报告可赋值result（JSON类型），print输出会保留。每种输出示例可修改。</p>
    {review?.error&&<p className="gs-error" role="alert">{review.error}</p>}{logs&&<div className="gs-python-output"><h3>执行输出 · Python {logs.python_version}</h3><pre>{logs.stdout||'（无标准输出）'}{logs.stderr?'\n[stderr]\n'+logs.stderr:''}</pre>{artifact.type==='PythonReport'&&<pre>{JSON.stringify(artifact.result,null,2)}</pre>}{review?.output_layer_id&&<p>空间成果已加入当前工程，可在地图、属性表和其他工具中使用。</p>}</div>}
   </div></div>{error&&<p role="alert" className="gs-error">{error}</p>}
-  <footer><button onClick={onClose}>关闭</button>{review?(review.status==='queued'&&!review.execution?.confirmed&&<button className="gs-primary" disabled={busy} onClick={approve}>{busy?'正在确认…':'已查看代码，确认执行'}</button>):<button className="gs-primary" disabled={busy||!code.trim()||!name.trim()||!Number.isInteger(timeout)||timeout<1||timeout>120} onClick={submit}>{busy?'正在提交…':'运行已查看的脚本'}</button>}</footer>
+  <footer>{!docked&&<button onClick={onClose}>关闭</button>}{review?(review.status==='queued'&&!review.execution?.confirmed&&<button className="gs-primary" disabled={busy} onClick={approve}>{busy?'正在确认…':'已查看代码，确认执行'}</button>):<button className="gs-primary" disabled={busy||!code.trim()||!name.trim()||!Number.isInteger(timeout)||timeout<1||timeout>120} onClick={submit}>{busy?'正在提交…':'运行已查看的脚本'}</button>}</footer>
  </section>;
 }

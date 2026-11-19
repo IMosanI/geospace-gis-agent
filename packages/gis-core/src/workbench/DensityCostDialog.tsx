@@ -1,12 +1,14 @@
+import {useTaskSubmission} from './useTaskSubmission.ts';
+import {TaskSubmissionFooter} from './TaskSubmissionFooter.tsx';
 import React,{useRef,useState} from 'react';
-import {api,toolName} from './api.ts';
+import {toolName} from './api.ts';
 import type {Content,Project,Tool} from './api.ts';
 import {useFloatingWindow} from './useFloatingWindow.tsx';
 import {RasterGridFields} from './RasterGridFields.tsx';
 import {rasterLayers,rasterRef,resourceKey} from './rasterGridForm.mjs';
 import {densityCostError,metricGridDefaults,roadRates} from './densityCostForm.mjs';
 
-export function DensityCostDialog({tool,project,contents,offset,onClose,onAccepted,initialLayerId}:{tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;initialLayerId?:string}){
+export function DensityCostDialog({tool,project,contents,offset,onClose,onAccepted,onViewTask,initialLayerId}:{tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;onViewTask?:(id:string)=>void;initialLayerId?:string}){
   const element=useRef<HTMLElement>(null),header=useFloatingWindow(element);
   const road=tool.id==='raster.road_cost',distance=tool.id==='raster.cost_distance';
   const allowed=road?['LineString','MultiLineString']:['Point','MultiPoint'];
@@ -15,14 +17,16 @@ export function DensityCostDialog({tool,project,contents,offset,onClose,onAccept
   const [gridMode,setGridMode]=useState(rasters.length?'reference':'custom'),[rateMode,setRateMode]=useState('uniform');
   const [values,setValues]=useState<any>(()=>({source:rasterRef(initial),...(distance?{cost:rasterRef(rasters[0]),band:1,connectivity:8,allow_corner_cutting:false}:{...(rasters.length?{reference:rasterRef(rasters[0])}:{grid:metricGridDefaults(initial?contents[initial.id]?.descriptor?.bbox:undefined)}),...(road?{background_cost:.6,road_cost:.12,all_touched:true}:{radius:1500,area_unit:'km2'})})}));
   const [rates,setRates]=useState<any[]>(Object.entries(roadRates));
-  const [name,setName]=useState(toolName(tool)+'结果'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [name,setName]=useState(toolName(tool)+'结果');
+  const submission=useTaskSubmission(project.id,onAccepted);
+  const busy=submission.busy||!!submission.receipt;
   const source=vectors.find(l=>resourceKey(l.resource)===resourceKey(values.source));
   const fields=source?contents[source.id]?.descriptor?.fields||[]:[];
   const request={...values,...(road&&rateMode==='class'?{class_costs:Object.fromEntries(rates)}:{})};
   const validation=(road&&rateMode==='class'&&(rates.some(([key])=>!key.trim())||new Set(rates.map(([key])=>key)).size!==rates.length)?'分类名称不能为空或重复':densityCostError(tool.id,request,project,contents)) || (road&&rateMode!=='uniform'&&!(rateMode==='class'?values.class_field:values.cost_field)?'请选择道路字段':'');
   const change=(key:string,value:any)=>setValues((old:any)=>({...old,[key]:value}));
   function selectMode(mode:string){setGridMode(mode);setValues((old:any)=>{const {grid,reference,...rest}=old;return {...rest,...(mode==='reference'?{reference:rasterRef(rasters[0])}:{grid:metricGridDefaults(source?contents[source.id]?.descriptor?.bbox:undefined)})};});}
-  async function run(){if(validation)return;setBusy(true);setError('');try{await api('POST','/v1/projects/'+project.id+'/tasks',{request_key:crypto.randomUUID(),tool_id:tool.id,implementation_id:'python',input:request,output_name:name});onAccepted();}catch(e:any){setError(e.message);}finally{setBusy(false);}}
+  const payload={tool_id:tool.id,implementation_id:'python',input:request,output_name:name};
   const number=(key:string,label:string,min=0)=><label><span>{label}</span><input aria-label={label} type="number" step="any" min={min} value={values[key]??''} onChange={e=>change(key,e.target.value===''?undefined:Number(e.target.value))}/></label>;
   const rasterSelect=(key:string,label:string)=><label><span>{label}</span><select aria-label={label} value={resourceKey(values[key])} onChange={e=>change(key,rasterRef(rasters.find(l=>resourceKey(l.resource)===e.target.value)))}><option value="">选择栅格</option>{rasters.map(l=><option key={l.id} value={resourceKey(l.resource)}>{l.name}</option>)}</select></label>;
   return <section ref={element} className="gs-tool gs-raster-algebra" role="dialog" aria-label={toolName(tool)+'工具'} style={{left:12+offset*16,top:52+offset*16}}>
@@ -45,7 +49,7 @@ export function DensityCostDialog({tool,project,contents,offset,onClose,onAccept
       </>}
       <label><span>结果名称</span><input aria-label="结果名称" value={name} onChange={e=>setName(e.target.value)}/></label>
     </fieldset>
-    {validation&&<p role="status" className="gs-error">{validation}</p>}{error&&<p role="alert" className="gs-error">{error}</p>}
-    <footer><span>结果保存到工程；来源和参数可追溯</span><button className="gs-primary" disabled={busy||!!validation||!name.trim()} onClick={run}>运行分析</button></footer>
+    {validation&&<p role="status" className="gs-error">{validation}</p>}
+    <TaskSubmissionFooter submission={submission} payload={payload} disabled={Boolean(validation)} onViewTask={onViewTask} hint="结果保存到工程，来源和参数可追溯" action="运行分析"/>
   </section>;
 }

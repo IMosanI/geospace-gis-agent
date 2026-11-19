@@ -93,9 +93,13 @@ def content(project_id: str, layer_id: str, repo: Repo):
 
 
 @router.get("/{project_id}/layers/{layer_id}/preview.png")
-def layer_preview(project_id: str, layer_id: str, repo: Repo):
-    return Response(call(repo.layer_preview, project_id, layer_id), media_type="image/png",
-                    headers={"Cache-Control": "no-store"})
+def layer_preview(project_id: str, layer_id: str, repo: Repo, style: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None):
+    legend = {}
+    pixels = call(repo.layer_preview, project_id, layer_id, legend, style)
+    headers = {"Cache-Control": "no-store"}
+    if legend:
+        headers["X-Geospace-Raster-Legend"] = json.dumps(legend, separators=(",", ":"))
+    return Response(pixels, media_type="image/png", headers=headers)
 
 
 @router.post("/{project_id}/tasks", status_code=202)

@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -113,10 +114,42 @@ def test_layer_preview_endpoint_is_binary_and_band_guard_uses_real_source_count(
         saved = client.patch(path, json={"revision":project.revision,"style":{"raster":{"mode":"single","band":1}}})
         assert saved.status_code == 200
         image = client.get(path + "/preview.png")
+        legend = json.loads(image.headers["X-Geospace-Raster-Legend"])
+        assert legend == {"minimum": 10., "maximum": 20., "gamma": 1., "colors": [[0, 0, 0], [255, 255, 255]]}
         assert image.status_code == 200 and image.headers["content-type"] == "image/png"
         assert image.content.startswith(bytes([137,80,78,71,13,10,26,10]))
         other = repo.create_project(ProjectCreate(name="Other"))
         assert client.get("/v1/projects/" + other.id + "/layers/" + lid + "/preview.png").status_code == 404
+
+
+def test_versioned_preview_never_returns_pixels_from_a_new_style(isolated_store, monkeypatch):
+    repo = WorkspaceStore(isolated_store)
+    monkeypatch.setattr(workspace_api, "runner_for", lambda store: SimpleNamespace(repository=WorkspaceStore(store)))
+    project, _, _ = add_raster(repo, style=LayerStyle(raster=RasterDisplay(band=1)))
+    path = f"/v1/projects/{project.id}/layers/{project.layers[0].id}"
+    with TestClient(app) as client:
+        def preview_state():
+            content = client.get(path + "/content").json()
+            return content, content["preview_url"] + "?style=" + content["preview_style_version"]
+
+        first, old_url = preview_state()
+        assert first["preview_raster_style"]["band"] == 1
+        old_image = client.get(old_url)
+        assert old_image.status_code == 200
+        saved = client.patch(path, json={"revision": project.revision, "style": {"raster": {"band": 2, "palette": "heat"}}})
+        assert saved.status_code == 200
+        current, new_url = preview_state()
+        assert current["preview_raster_style"]["band"] == 2 and new_url != old_url
+        assert client.get(old_url).status_code == 409
+        image = client.get(new_url)
+        assert image.status_code == 200 and image.content != old_image.content
+        assert json.loads(image.headers["X-Geospace-Raster-Legend"])["maximum"] == 40
+        reset = client.patch(path, json={"revision": saved.json()["revision"], "style": {"raster": None}})
+        assert reset.status_code == 200
+        assert client.get(new_url).status_code == 409
+        original = client.get(path + "/content").json()
+        assert original["preview_style_version"] is None
+        assert client.get(original["preview_url"]).status_code == 200
 
 
 def test_layer_cannot_apply_raster_display_to_vector(isolated_store):

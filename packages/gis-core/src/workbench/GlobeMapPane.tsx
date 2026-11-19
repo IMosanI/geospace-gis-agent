@@ -5,7 +5,7 @@ import type {Content} from './api';
 import type {MapPaneProps} from './MapPaneProps';
 import {api} from './api';
 import {MapSyncGate,createFitController} from './mapState.mjs';
-import {StableMapLayers} from './stableMapLayers.mjs';
+import {StableMapLayers,mapLayerKey} from './stableMapLayers.mjs';
 import {mapPng} from './mapExport.mjs';
 import {globeStyle,globeCamera,projectCamera,rasterCorners,vectorSpecs,canonicalLongitude} from './globeLayers.mjs';
 import {GlobeNavigationControl} from './globeNavigation.mjs';
@@ -19,17 +19,28 @@ export function GlobeMapPane(props:MapPaneProps){
  const element=useRef<HTMLDivElement>(null),map=useRef<GlobeMap|null>(null),current=useRef(props);current.current=props;
  const stable=useRef<any>(null),scope=useRef<any>(null),counter=useRef(0),scale=useRef<{control:ScaleControl;element:HTMLElement}|null>(null);
  const locator=useRef(createFitController()),locatorProject=useRef(props.project.id),[ready,setReady]=useState(false);
- function fitCurrent(){const p=current.current,bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,ready||Boolean(scope.current?.ready),value=>{map.current!.fitBounds([[value[0],Math.max(-85,value[1])],[value[2],Math.min(85,value[3])]],{padding:45,maxZoom:15,duration:300});});}
+ function fitCurrent(){const p=current.current;if(p.visible===false)return;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,ready||Boolean(scope.current?.ready),value=>{map.current!.fitBounds([[value[0],Math.max(-85,value[1])],[value[2],Math.min(85,value[3])]],{padding:45,maxZoom:15,duration:300});});}
+ function syncSelection(){
+  const source=map.current?.getSource('gs-selection') as any;
+  if(!source)return;
+  const props=current.current;
+  const features=(props.selection||[]).flatMap(hit=>{
+   if(!props.project.layers.some(layer=>layer.id===hit.layerId&&layer.visible))return [];
+   const feature=props.contents[hit.layerId]?.geojson?.features?.[hit.index];
+   return feature?[feature]:[];
+  });
+  source.setData({type:'FeatureCollection',features});
+ }
  function syncDraft(){const instance=map.current;if(!instance||!scope.current?.ready)return;(instance.getSource('gs-draft') as any)?.setData(current.current.draft||empty);instance.getCanvas().style.cursor=current.current.onDrawPoint?'crosshair':'';if(current.current.onDrawPoint)instance.doubleClickZoom.disable();else instance.doubleClickZoom.enable();}
  async function createLayer(item:any,content:Content,signal:AbortSignal){
   const id='gs-layer-'+(++counter.current),specs=content.kind==='vector'?vectorSpecs(id,item.style):[{id:id+'-image',type:'raster',source:id,paint:{'raster-opacity':item.style.opacity,'raster-fade-duration':0}}];
-  if(content.kind==='vector')return {id,specs,source:{type:'geojson',data:content.geojson},item,order:0};
+  if(content.kind==='vector')return {id,specs,source:{type:'geojson',data:content.geojson,generateId:true},item,order:0};
   if(content.kind==='wms'){const url=wmsTileTemplate(current.current.project.id,item.id,item.resource.version,item.style.wms?.style||'',content.connection_revision||1);return {id,specs,source:{type:'raster',tiles:[url],tileSize:256,maxzoom:22,attribution:wmsAttribution(content.descriptor)},tileUrl:url,connectionRevision:content.connection_revision||1,item,order:0};}
   if(!content.preview_url||!content.bounds)throw new Error('栅格缺少预览地址或范围');
   let url:string|undefined;
   try{const result=await api('GET',content.preview_url,undefined,signal);if(signal.aborted)throw new Error('预览已取消');const bytes=Uint8Array.from(atob(result.data),(c:string)=>c.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:result.media_type}));
    const image=new Image();image.src=url;await image.decode();if(signal.aborted)throw new Error('预览已取消');
-   return {id,specs,source:{type:'image',url,coordinates:rasterCorners(content.bounds)},url,item,order:0};
+   return {id,specs,source:{type:'image',url,coordinates:rasterCorners(content.bounds)},url,item,order:0,legend:result.raster_legend,legendKey:mapLayerKey(item,content,'globe-WGS84')};
   }catch(error){if(url)URL.revokeObjectURL(url);throw error;}
  }
  function updateLayer(value:any,item:any,order:number){value.item=item;value.order=order;const instance=map.current;if(!instance)return;
@@ -39,8 +50,8 @@ export function GlobeMapPane(props:MapPaneProps){
   value.specs=specs.map((spec:any,index:number)=>({...value.specs[index],paint:spec.paint}));
   for(const spec of value.specs)if(instance.getLayer(spec.id)){instance.setLayoutProperty(spec.id,'visibility',item.visible?'visible':'none');for(const [key,val] of Object.entries(spec.paint))instance.setPaintProperty(spec.id,key,val);}
  }
- function reorder(){const instance=map.current;if(!instance||!stable.current)return;const values=Array.from(stable.current.records.values() as Iterable<any>).map(record=>record.value).sort((a,b)=>a.order-b.order);for(const value of values)for(const spec of value.specs)if(instance.getLayer(spec.id))instance.moveLayer(spec.id,'gs-draft-fill');}
- function requestSync(){const owned=map.current;if(!owned||!scope.current?.ready||!stable.current)return;const p=current.current;scope.current.gate.run(stable.current.sync(p.project.layers,p.contents,'globe-WGS84').then(()=>{if(map.current===owned){reorder();syncDraft();fitCurrent();}}));}
+ function reorder(){const instance=map.current;if(!instance||!stable.current)return;const values=Array.from(stable.current.records.values() as Iterable<any>).map(record=>record.value).sort((a,b)=>a.order-b.order);for(const value of values)for(const spec of value.specs)if(instance.getLayer(spec.id))instance.moveLayer(spec.id,'gs-selection-fill');}
+ function requestSync(){const owned=map.current;if(!owned||!scope.current?.ready||!stable.current)return;const p=current.current;scope.current.gate.run(stable.current.sync(p.project.layers,p.contents,'globe-WGS84').then(()=>{if(map.current===owned){reorder();syncDraft();syncSelection();fitCurrent();}}));}
  useEffect(()=>{
   if(!element.current)return;setReady(false);const abort=new AbortController(),gate=new MapSyncGate(),releaseWorker=acquireWorker();scope.current={signal:abort.signal,gate,ready:false};
   if(locatorProject.current!==props.project.id){locator.current=createFitController();locatorProject.current=props.project.id;}
@@ -49,11 +60,36 @@ export function GlobeMapPane(props:MapPaneProps){
    instance=new GlobeMap({container:element.current,style:globeStyle(props.project.view.basemap) as any,...globeCamera(props.project.view),minZoom:-1,maxZoom:23,maxPitch:85,canvasContextAttributes:{preserveDrawingBuffer:true},attributionControl:{compact:true}});map.current=instance;const owned=instance;
    const navigation=new GlobeNavigationControl();instance.addControl(navigation, 'top-right');
    scaleControl=new ScaleControl({unit:'metric',maxWidth:90});const scaleElement=scaleControl.onAdd(instance);(current.current.scaleTarget||document.createElement('span')).appendChild(scaleElement);scale.current={control:scaleControl,element:scaleElement};
-   stable.current=new StableMapLayers({create:createLayer,update:updateLayer,attach:(value:any)=>{owned.addSource(value.id,value.source);for(const spec of value.specs)owned.addLayer({...spec,layout:{visibility:value.item.visible?'visible':'none'}},'gs-draft-fill');},detach:(value:any)=>{for(const spec of value.specs)if(owned.getLayer(spec.id))owned.removeLayer(spec.id);},dispose:(value:any)=>{if(owned.getSource(value.id))owned.removeSource(value.id);if(value.url)URL.revokeObjectURL(value.url);},onError:(message:string)=>{if(map.current===owned&&!abort.signal.aborted)current.current.onError(message);}});
+   stable.current=new StableMapLayers({create:createLayer,update:updateLayer,attach:(value:any)=>{owned.addSource(value.id,value.source);for(const spec of value.specs)owned.addLayer({...spec,layout:{visibility:value.item.visible?'visible':'none'}},'gs-selection-fill');if(value.legend)current.current.onRasterLegend?.(value.item.id,value.legendKey,value.legend);},detach:(value:any)=>{for(const spec of value.specs)if(owned.getLayer(spec.id))owned.removeLayer(spec.id);},dispose:(value:any)=>{if(owned.getSource(value.id))owned.removeSource(value.id);if(value.url)URL.revokeObjectURL(value.url);},onError:(message:string)=>{if(map.current===owned&&!abort.signal.aborted)current.current.onError(message);}});
    current.current.onRegisterExport?.(async()=>{const epoch=await gate.wait({signal:abort.signal});if(map.current!==owned)throw new Error('地图已切换');const blob=await mapPng(owned,{signal:abort.signal});if(epoch!==gate.epoch)throw new Error('地图图层正在更新，请重试');return blob;});
-   instance.once('style.load',()=>{if(abort.signal.aborted||map.current!==owned)return;owned.addSource('gs-draft',{type:'geojson',data:empty as any});for(const spec of vectorSpecs('gs-draft',draftStyle))owned.addLayer(spec as any);scope.current.ready=true;navigation.setReady(true);setReady(true);syncDraft();requestSync();gate.markReady();});
+   instance.once('style.load',()=>{if(abort.signal.aborted||map.current!==owned)return;owned.addSource('gs-selection',{type:'geojson',data:empty as any});for(const spec of vectorSpecs('gs-selection',{color:'#38bdf8',outline:'#0284c7',width:3,point_radius:8,opacity:.55} as any))owned.addLayer(spec as any);owned.addSource('gs-draft',{type:'geojson',data:empty as any});for(const spec of vectorSpecs('gs-draft',draftStyle))owned.addLayer(spec as any);scope.current.ready=true;navigation.setReady(true);setReady(true);syncDraft();requestSync();gate.markReady();});
    instance.on('moveend',()=>{if(abort.signal.aborted)return;const camera=projectCamera(owned);current.current.onView(camera.center,camera.zoom,{bearing:camera.bearing,pitch:camera.pitch});});
-   instance.on('click',event=>{const position:[number,number]=[canonicalLongitude(event.lngLat.lng),event.lngLat.lat];if(current.current.onDrawPoint){current.current.onDrawPoint(position);return;}const ids=Array.from(stable.current?.records.values() as Iterable<any>||[]).flatMap(record=>record.value.specs.map((spec:any)=>spec.id));const feature=ids.length?owned.queryRenderedFeatures(event.point,{layers:ids})[0]:undefined;current.current.onIdentify({__gsPosition:{地图坐标系:'EPSG:4326',坐标类型:'地理坐标系',单位:'度','WGS84 经度':+position[0].toFixed(6),'WGS84 纬度':+position[1].toFixed(6)},...(feature?{__gsProperties:feature.properties}:{})});});
+   instance.on('mousemove',event=>current.current.onCoordinates?.(`${canonicalLongitude(event.lngLat.lng).toFixed(6)}°, ${event.lngLat.lat.toFixed(6)}°`));
+   owned.on('mouseout',()=>current.current.onCoordinates?.(''));
+   function identify(point:any){
+    const layers=new Map<string,string>();
+    for(const value of stable.current?.records.values()||[]){
+     if(value.value.source.type==='geojson'&&value.value.item.visible){
+      for(const spec of value.value.specs)layers.set(spec.id,value.value.item.id);
+     }
+    }
+    const feature=layers.size?owned.queryRenderedFeatures(point,{layers:[...layers.keys()]})[0]:undefined;
+    const layerId=feature&&layers.get(feature.layer.id);
+    return layerId&&typeof feature.id==='number'?{layerId,index:feature.id}:null;
+   }
+   instance.on('click',event=>{
+    const props=current.current;
+    if(props.onDrawPoint){props.onDrawPoint([canonicalLongitude(event.lngLat.lng),event.lngLat.lat]);return;}
+    const hit=identify(event.point);
+    props.onSelectFeatures?.(hit?[hit]:[],Boolean(event.originalEvent?.shiftKey));
+    props.onIdentify(hit?{__gsFeatureSelection:true}:null);
+   });
+   instance.on('contextmenu',event=>{
+    if(current.current.onDrawPoint)return;
+    event.originalEvent.preventDefault();
+    const hit=identify(event.point);
+    current.current.onMapContext?.({x:event.originalEvent.clientX,y:event.originalEvent.clientY,hits:hit?[hit]:[]});
+   });
    let tileErrorReported=false;instance.on('error',event=>{if(abort.signal.aborted||tileErrorReported)return;tileErrorReported=true;const message=event.error?.message||'请检查网络或切换空白底图';current.current.onError(message.includes('/api/geospace/wms?')?'WMS地图瓦片载入失败，请在“数据 → GeoServer / WMS”中刷新或重新连接服务。':'三维地图资源载入失败：'+message);});
    resize=new ResizeObserver(()=>owned.resize());resize.observe(element.current);
   }catch(error:any){gate.run(Promise.reject(error));gate.markReady();current.current.onError('三维地图初始化失败：'+error.message+'。请切回二维地图并检查 WebGL 支持。');}
@@ -62,6 +98,30 @@ export function GlobeMapPane(props:MapPaneProps){
  useEffect(()=>{requestSync();},[props.project.layers,props.contents]);
  useEffect(()=>{if(props.scaleTarget&&scale.current)props.scaleTarget.appendChild(scale.current.element);},[props.scaleTarget]);
  useEffect(()=>{fitCurrent();},[props.fit,props.contents,ready]);
+ useEffect(()=>{syncSelection();},[props.selection,props.contents,ready]);
  useEffect(()=>{syncDraft();},[props.draft,props.onDrawPoint,ready]);
+ useEffect(()=>{
+  if(props.visible===false)return;
+  const frame=window.requestAnimationFrame(()=>{map.current?.resize();fitCurrent();});
+  return()=>window.cancelAnimationFrame(frame);
+ },[props.visible]);
+ useEffect(()=>{
+  if(!props.selectionFit||!map.current||!ready)return;
+  const bounds=[Infinity,Infinity,-Infinity,-Infinity];
+  function visit(coordinates:any){
+   if(!Array.isArray(coordinates))return;
+   if(Number.isFinite(coordinates[0])&&Number.isFinite(coordinates[1])){
+    const [x,y]=coordinates;
+    bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);
+    bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y);
+   }else coordinates.forEach(visit);
+  }
+  function visitGeometry(geometry:any){
+   if(geometry?.type==='GeometryCollection')geometry.geometries.forEach(visitGeometry);
+   else visit(geometry?.coordinates);
+  }
+  for(const hit of current.current.selection||[])visitGeometry(current.current.contents[hit.layerId]?.geojson?.features?.[hit.index]?.geometry);
+  if(bounds.every(Number.isFinite))map.current.fitBounds([[bounds[0],Math.max(-85,Math.min(85,bounds[1]))],[bounds[2],Math.max(-85,Math.min(85,bounds[3]))]],{padding:30,maxZoom:16,duration:250});
+ },[props.selectionFit,ready]);
  return <div className="gs-map gs-globe" ref={element} aria-label="三维 GIS 地球"/>;
 }

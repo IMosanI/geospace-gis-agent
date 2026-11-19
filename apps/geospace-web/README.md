@@ -4,11 +4,11 @@
 
 ## 发布包启动
 
-1. 安装 Node.js 24（含 npm）。解压应用包和本机平台的 GIS 运行包到同一目录，应用解压为 geospace 文件夹；独立 GIS 运行包中的 runtimes 解压到用户目录 .geospace 下（也兼容应用旁的 runtimes）。不要把 Windows Python 包用于 WSL/Linux。
+1. 安装 Node.js 24 或更高版本（含 npm）。将 `geospace-web-<版本>.zip` 解压到应用目录，将同批、与服务所在系统匹配的 GIS 运行包中的 `runtimes` 解压到用户目录 `.geospace` 下。
 2. Windows 双击 start.cmd；Linux/macOS 运行 node scripts/start.mjs。第一次联网安装锁定的 Agent 依赖，后续启动复用。Python GIS 环境已经在运行包中，不需要 pip 或 QGIS 才能使用内置分析。
 3. 浏览器打开终端显示的 http://127.0.0.1:18780/。服务只监听本机。
 
-应用和 GIS 运行包独立更新。应用不附带 Node.js 和 node_modules；首次依赖安装需要网络。本批发行 Linux x64、Windows x64 GIS包，其余平台继续沿用已有构建管线，独立应用实机验收另行记录。
+应用和 GIS 运行包独立更新。首次启动需要联网安装 Node 依赖。交付包支持的平台与校验值见对应交付目录。导入、选择、属性编辑和分析见仓库的[工作台使用指南](../../docs/README.md)。
 
 独立运行包可与 DSH 插件共用，默认查找 `~/.geospace/runtimes/平台/manifest.json`，自定义目录使用 `GEOSPACE_RUNTIME_ROOT`。QGIS 工具库和 GIS 服务检查中的“QGIS 环境与路径”支持自动检测与验证后保存路径。
 
@@ -56,6 +56,6 @@ QGIS 为可选外部引擎：GEOSPACE_QGIS_EXECUTABLE 指向本机 qgis_process 
 
 ## QGIS与ArcGIS Pro桌面兼容
 
-应用0.3.0 / GIS0.20.0提供同工程助手与模型深链接，配套QGIS原生Qt插件和Pro Python工具箱。Pro3.0/.NET6侧栏为编译预览，GUI仍待安装验收。桌面快照与成果均通过服务API交换，样式、视图与原生工程/模型不做无损互转。使用见 integrations/desktop/README.md（源码仓库）或各适配器包内README。
+桌面适配器通过服务 API 交换图层快照与成果，助手和模型链接打开同一工程。安装与适配范围见源码仓库的[桌面适配器说明](../../integrations/desktop/README.md)或适配器包内 README。
 
 ArcPy为可选已许可本机环境。在启动进程设置 GEOSPACE_ARCPY_PYTHON 指向Pro原生Python，例如 E:/Pro/bin/Python/envs/arcgispro-py3/python.exe；在扩展管理启用ArcGIS Pro。用户可在工具/模型中选择注册的四项ArcPy实现，默认内置分析不依赖该环境。不附带或自动安装ArcPy，不自动读取用户Pro账户。

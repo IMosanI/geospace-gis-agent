@@ -31,7 +31,7 @@ async function setup(t,initial=snapshot(1),taskList=[task]){
  };
  const renderAssistant=()=>React.createElement('div',{'data-native-chat':true},'会话');
  await v.render(React.createElement(Workbench,{renderAssistant}));
- return {...v,calls,signals,button:text=>[...v.container.querySelectorAll('button')].find(b=>b.textContent===text),async update(next){current=next;await act(async()=>{v.window.dispatchEvent(new v.window.Event('focus'));});}};
+ return {...v,calls,signals,button:text=>[...v.container.querySelectorAll('button')].find(b=>b.textContent===text||b.getAttribute('aria-label')===text),async update(next){current=next;await act(async()=>{v.window.dispatchEvent(new v.window.Event('focus'));});}};
 }
 
 test('legacy and malformed snapshots preserve availability; native tool ownership controls forms',()=>{
@@ -43,13 +43,14 @@ test('legacy and malformed snapshots preserve availability; native tool ownershi
 
 test('native switches close feature forms, retain tasks and layers, and restore availability without changing the 3D camera',async t=>{
  const v=await setup(t);
- await v.click(v.button('在线要素服务'));await v.click(v.button('模型构建器'));await v.click(v.button('常用分析工具'));await v.click(v.button('Buffer'));
+ for(const name of ['任务与成果','空间数据库','在线要素服务','地理建模','工程与设置','地图面板','分析工具箱','Buffer'])await v.click(v.button(name));
  assert.ok(v.container.querySelector('[data-feature="OnlineSourcesDialog"]'));assert.ok(v.container.querySelector('[data-feature="ModelBuilder"]'));assert.ok(v.container.querySelector('[data-feature="ToolDialog"]'));
  const toolReads=v.calls.filter(call=>call.path==='/v1/tools').length;
  const disabled=ids.filter(id=>id!=='data.catalog');await v.update(snapshot(2,disabled));
  assert.equal(v.button('在线要素服务').disabled,true);assert.match(v.button('在线要素服务').title,/扩展管理/);
  for(const feature of ['OnlineSourcesDialog','ModelBuilder','ToolDialog'])assert.equal(v.container.querySelector(`[data-feature="${feature}"]`),null);
- for(const name of ['STAC 遥感影像','GeoServer / WMS','GeoServer 发布管理','PostGIS 数据库','绘制点 / 线 / 面','QGIS 工具库','制作专题地图','打开工程包…'])assert.equal(v.button(name).disabled,true,name);
+ for(const name of ['STAC 遥感目录','GeoServer / WMS','GeoServer 发布','PostGIS 空间数据库','绘制','QGIS 工具库','专题图制作','打开工程包…'])assert.equal(v.button(name).disabled,true,name);
+ if(v.button('分析工具箱').getAttribute('aria-pressed')==='true')await v.click(v.button('分析工具箱'));
  assert.equal(v.container.querySelector('[data-native-chat]'),null);assert.ok(v.container.textContent.includes('已接受任务'));assert.ok(v.container.textContent.includes('历史图层'));
  assert.equal(v.container.querySelector('[data-background-tasks]').dataset.backgroundTasks,'1');
  assert.equal(v.container.querySelector('[data-map-mode]').dataset.mapMode,'2d');assert.equal(v.container.querySelector('option[value="3d"]').disabled,true);
@@ -64,6 +65,7 @@ test('native switches close feature forms, retain tasks and layers, and restore 
 
 test('older snapshots cannot overwrite newer focus refreshes and unmount aborts pending reads',async t=>{
  const v=await setup(t),older=deferred(),newer=deferred();
+ await v.click(v.button('空间数据库'));
  await v.update(()=>older.promise);await v.update(()=>newer.promise);
  await act(async()=>{newer.resolve({ok:true,json:async()=>snapshot(3,['data.online'])});await newer.promise;});
  assert.equal(v.button('在线要素服务').disabled,true);
@@ -72,12 +74,12 @@ test('older snapshots cannot overwrite newer focus refreshes and unmount aborts 
 });
 
 test('a host without native extension snapshots leaves the legacy workbench connected',async t=>{
- const v=await setup(t,null);assert.equal(v.button('在线要素服务').disabled,false);assert.ok(v.container.querySelector('[data-native-chat]'));assert.equal(v.container.querySelector('[role="alert"]'),null);
+ const v=await setup(t,null);await v.click(v.button('空间数据库'));assert.equal(v.button('在线要素服务').disabled,false);assert.ok(v.container.querySelector('[data-native-chat]'));assert.equal(v.container.querySelector('[role="alert"]'),null);
 });
 
 test('disabled PostGIS keeps historical tables and downloads without exposing query forms',async t=>{
  const v=await setup(t,snapshot(1,['data.postgis','assistant.gis']),[{...task,status:'succeeded',artifact_id:'saved-query',request:{tool_id:'db.query',output_name:'历史查询'}}]);
- await v.click(v.button('查看表格'));
+ await v.click(v.button('任务与成果'));await v.click(v.button('查看表格'));
  assert.ok(v.container.querySelector('[aria-label="数据库任务成果"]'));assert.ok(v.container.textContent.includes('历史查询值'));
  assert.equal(v.container.querySelector('[aria-label="PostGIS数据库"]'),null);assert.ok(v.button('下载成果'));
  assert.equal(v.calls.some(call=>call.method!=='GET'),false);
