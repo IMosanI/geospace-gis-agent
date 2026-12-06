@@ -2,6 +2,14 @@
 from .registry import ToolError
 
 
+def _legacy_reason(legacy):
+    if legacy.origin in ('qgis', 'arcgis'):
+        label = 'QGIS' if legacy.origin == 'qgis' else 'ArcGIS Pro'
+        suffix = f'（子图层：{legacy.layer}）' if legacy.layer else ''
+        return f'{label} 源文件：' + legacy.path + suffix
+    return '旧CCB源文件：' + legacy.path
+
+
 def availability(repo, layer):
     ref = layer.resource
     result = {'layer_id': layer.id, 'resource': ref.model_dump(mode='json'),
@@ -39,7 +47,7 @@ def availability(repo, layer):
         if error.status_code not in (404, 409):
             raise
         return {**result, 'status': 'missing' if error.status_code == 404 else 'version_mismatch',
-                'reason': ('旧CCB源文件：'+layer.legacy_source.path if layer.legacy_source else str(error))}
+                'reason': (_legacy_reason(layer.legacy_source) if layer.legacy_source else str(error))}
     except (OSError, ValueError):
         return {**result, 'status': 'missing', 'reason': 'resource file is unavailable'}
 

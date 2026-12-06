@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 
 export function createChatProjection(metadata,{limit=512}={}){
   const epoch=randomUUID(),rows=new Map(),calls=new Map(),history=[];
-  let revision=0,partial='',status=metadata.status,error=null;
+  let revision=0,partial='',status=metadata.status,error=null,pending_question=metadata.pending_question??null;
   const cursor=()=>epoch+':'+revision;
   function commit(ops){if(!ops.length)return;history.push({revision:++revision,ops});if(history.length>limit)history.shift();}
   const plain=value=>typeof value==='string'?value:(value||[]).filter(item=>item.type==='text').map(item=>item.text).join('\n');
@@ -24,6 +24,7 @@ export function createChatProjection(metadata,{limit=512}={}){
       const changed={};
       if(value.status!==undefined&&value.status!==status){status=value.status;changed.status=status;}
       if('error' in value&&value.error!==error){error=value.error;changed.error=error;}
+      if('pending_question' in value&&JSON.stringify(value.pending_question??null)!==JSON.stringify(pending_question)){pending_question=value.pending_question??null;changed.pending_question=pending_question;}
       for(const key of ['provider','model','configured']){
         if(key in value&&value[key]!==metadata[key])metadata[key]=changed[key]=value[key];
       }
@@ -31,7 +32,7 @@ export function createChatProjection(metadata,{limit=512}={}){
     },
     append(text){if(text){partial+=text;commit([{kind:'append',text}]);}},
     clearPartial(){if(partial){partial='';commit([{kind:'partial',text:''}]);}},
-    snapshot(){return {kind:'snapshot',cursor:cursor(),...metadata,status,error,partial,messages:[...rows.values()]};},
+    snapshot(){return {kind:'snapshot',cursor:cursor(),...metadata,status,error,pending_question,partial,messages:[...rows.values()]};},
     update(after){
       const [prefix,offset]=String(after||'').split(':'),from=Number(offset);
       if(prefix!==epoch||!Number.isSafeInteger(from)||from<0||from>revision||from<(history[0]?.revision??revision+1)-1)return this.snapshot();

@@ -18,25 +18,26 @@ const tools=JSON.parse(await readFile(new URL('./fixtures/registered-tools.json'
 const entries=createToolCatalog(tools);
 
 test('all registered tools remain discoverable, with distinct runnable preset keys and a fallback for future tools',()=>{
-  assert.equal(tools.length,87);
-  assert.equal(entries.length,91);
-  assert.equal(new Set(entries.map(catalogKey)).size,91);
+  assert.equal(tools.length,94);
+  assert.equal(entries.length,99);
+  assert.equal(new Set(entries.map(catalogKey)).size,99);
   assert.deepEqual(new Set(entries.map(tool=>tool.id)),new Set(tools.map(tool=>tool.id)));
   const buffer=entries.find(tool=>tool.id==='vector.buffer');
   assert.deepEqual(buffer.catalog.path,['分析工具','邻近分析']);
   const groups=groupToolCatalog(entries);
   assert.equal(groups.length,7);
-  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),91);
+  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),99);
   const imagery=groups.find(group=>group.id==='imagery');
-  assert.equal(imagery.count,7);
-  assert.deepEqual(new Set(imagery.sets.map(set=>set.name)),new Set(['光谱指数','波段处理','影像变换','影像分类']));
+  assert.equal(imagery.count,13);
+  assert.deepEqual(new Set(imagery.sets.map(set=>set.name)),new Set(['光谱指数','波段处理','影像变换','影像分类','影像增强','分类后处理','变化检测']));
   const future=createToolCatalog([{id:'future.operation',name:'Future',description:'New',input_schema:{}}]);
   assert.equal(future[0].catalog.boxId,'extensions');
   assert.equal(future[0].catalog.set,'其他工具');
 });
 
 test('category search and server search retain specific index presets instead of returning every sibling',()=>{
-  assert.deepEqual(filterToolCatalog(entries,'NDWI',['raster.index']).map(tool=>tool.catalog.defaults.index),['NDWI']);
+  assert.deepEqual(filterToolCatalog(entries,'NDWI',['raster.index']).map(tool=>tool.catalog.defaults.index),['NDWI','MNDWI']);
+  assert.deepEqual(filterToolCatalog(entries,'MNDWI',['raster.index']).map(tool=>tool.catalog.defaults.index),['MNDWI']);
   assert.deepEqual(new Set(filterToolCatalog(entries,'邻近分析').map(tool=>tool.id)),new Set(['vector.buffer','vector.near','vector.generate_near_table','vector.polygon_neighbors','vector.multiple_ring_buffer','vector.voronoi']));
   assert.ok(filterToolCatalog(entries,'Spatial Analyst').some(tool=>tool.id==='terrain.slope'));
   assert.deepEqual(filterToolCatalog(entries,'unknown task',['vector.buffer']).map(tool=>tool.id),['vector.buffer']);
@@ -116,7 +117,9 @@ test('toolbox folders expand, collapse and reveal matching search results withou
     assert.ok([...document.querySelectorAll('details')].every(folder=>folder.open));
     await act(async()=>{root.render(React.createElement(ToolCatalogTree,{entries:filterToolCatalog(entries,'NDWI'),searching:true,onRun(){}}));await settle();});
     assert.ok([...document.querySelectorAll('details')].every(folder=>folder.open));
-    assert.deepEqual([...document.querySelectorAll('.gs-catalog-tool strong')].map(node=>node.textContent),['NDWI 水体指数']);
+    assert.deepEqual([...document.querySelectorAll('.gs-catalog-tool strong')].map(node=>node.textContent),['NDWI 水体指数','MNDWI 改进水体指数']);
+    await act(async()=>{root.render(React.createElement(ToolCatalogTree,{entries:filterToolCatalog(entries,'MNDWI'),searching:true,onRun(){}}));await settle();});
+    assert.deepEqual([...document.querySelectorAll('.gs-catalog-tool strong')].map(node=>node.textContent),['MNDWI 改进水体指数']);
   }finally{await act(async()=>root.unmount());dom.window.close();delete globalThis.window;delete globalThis.document;delete globalThis.IS_REACT_ACT_ENVIRONMENT;}
 });
 

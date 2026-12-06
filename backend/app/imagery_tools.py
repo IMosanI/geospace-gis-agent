@@ -1,11 +1,12 @@
 """Local multispectral transforms on the source pixel grid."""
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 from pydantic import Field, field_validator
 from scipy.spatial.distance import cdist
 
-from .raster_core import band_values, describe, encode, opened
+from .image_enhancement import histogram_equalize, majority_filter, percentile_stretch
+from .raster_core import area, band_values, describe, encode, opened
 from .raster_tools import get, result
 from .registry import Registration, SourceState, StagedResult
 from .resource_models import RasterRef
@@ -38,8 +39,23 @@ class KMeansInput(ImageInput):
     max_iterations: int = Field(30, strict=True, ge=1, le=100, title="最大迭代次数")
 
 
+class EnhancementInput(ImageInput):
+    """Select bands to enhance independently, in output order."""
+
+
+class PercentStretchInput(EnhancementInput):
+    tail_percent: float = Field(2, ge=0, lt=50, allow_inf_nan=False, title="每端裁剪百分比",
+                                description="默认两端各裁剪 2%，填 0 使用最小值和最大值。")
+
+
+class MajorityInput(StrictModel):
+    source: RasterRef
+    band: Band = Field(1, title="分类波段")
+    window_size: Literal[3, 5, 7] = Field(3, title="方形窗口边长（像元）")
+
+
 def band_plan(data, descriptor):
-    bands = data.bands or list(range(1, descriptor.count + 1))
+    bands = [data.band] if isinstance(data, MajorityInput) else data.bands or list(range(1, descriptor.count + 1))
     if max(bands) > descriptor.count:
         raise ValueError("所选波段超过影像波段数")
     if isinstance(data, PCAInput):
@@ -49,7 +65,10 @@ def band_plan(data, descriptor):
         return bands, names, "pca"
     if isinstance(data, KMeansInput):
         return bands, ["Class"], "classification"
-    return bands, [descriptor.bands[index - 1].name for index in bands], "generic"
+    if isinstance(data, MajorityInput):
+        return bands, [descriptor.bands[data.band - 1].name], ("mask" if descriptor.role == "mask" else "classification")
+    role = "enhanced" if isinstance(data, EnhancementInput) else "generic"
+    return bands, [descriptor.bands[index - 1].name for index in bands], role
 
 
 def preflight(data, sources):
@@ -147,21 +166,118 @@ def handler(data, store):
             values[:, valid] = transformed.T
             metadata.update(details, valid_count=len(pixels))
         output = encode(values, valid, dataset.transform, dataset.crs, names, band_units=units)
+    return stage_image(output, title, parent, role, provenance, metadata)
+
+
+def stage_image(output, title, parent, role, provenance, metadata):
     descriptor = describe(output, f"{title} / {parent.name}"[:200], role,
                           {"parents": [provenance], "operation": metadata})
     artifact, sources = result(descriptor, provenance, metadata)
     return StagedResult(artifact, sources, (descriptor, output))
 
 
+def enhance(data, store):
+    parent, blob, provenance = get(data, store)
+    selected, names, role = band_plan(data, parent)
+    stretch = isinstance(data, PercentStretchInput)
+    title = "线性百分比拉伸" if stretch else "直方图均衡化"
+    metadata = {"operation": "percent_stretch" if stretch else "histogram_equalization",
+                "source_bands": selected, "calibrated_once": True, "bands": []}
+    if stretch:
+        metadata["tail_percent"] = data.tail_percent
+    with opened(blob) as dataset:
+        shape = (len(selected), dataset.height, dataset.width)
+        output = np.zeros(shape, dtype="float32")
+        masks = np.empty(shape, dtype=bool)
+        for i, band in enumerate(selected):
+            values, valid = band_values(dataset, band)
+            samples = values[valid]
+            levels, details = percentile_stretch(samples, data.tail_percent) if stretch else histogram_equalize(samples)
+            masks[i] = valid
+            output[i, valid] = levels
+            metadata["bands"].append({"source_band": band, "valid_count": int(samples.size), **details})
+        encoded = encode(output, masks, dataset.transform, dataset.crs, names)
+    return stage_image(encoded, title, parent, role, provenance, metadata)
+
+
+def smooth_classes(data, store):
+    parent, blob, provenance = get(data, store)
+    selected, names, _ = band_plan(data, parent)
+    with opened(blob) as dataset:
+        values, valid = band_values(dataset, data.band)
+        output, changed = majority_filter(values, valid, data.window_size)
+        encoded = encode(output, valid, dataset.transform, dataset.crs, names)
+        valid_vals = output[valid]
+        unique_vals = np.unique(valid_vals) if valid_vals.size else np.array([])
+        is_binary = parent.role == "mask" or (unique_vals.size > 0 and set(unique_vals.tolist()) <= {0.0, 1.0})
+        role = "mask" if is_binary else "classification"
+        metadata = {"operation": "class_majority", "source_bands": selected, "window_size": data.window_size,
+                    "changed_count": changed, "valid_count": int(valid.sum()), "calibrated_once": True}
+        if role == "mask":
+            selected_mask = valid & (output != 0)
+            sel_area_m2, area_method = area(selected_mask, dataset.transform, dataset.crs)
+            val_area_m2, _ = area(valid, dataset.transform, dataset.crs)
+            sel_count = int(selected_mask.sum())
+            val_count = int(valid.sum())
+            sel_km2 = (sel_area_m2 / 1e6) if sel_area_m2 is not None else None
+            val_km2 = (val_area_m2 / 1e6) if val_area_m2 is not None else None
+            bg_km2 = ((val_area_m2 - sel_area_m2) / 1e6) if (val_area_m2 is not None and sel_area_m2 is not None) else None
+            metadata.update(
+                selected_count=sel_count,
+                selected_fraction=(sel_count / val_count) if val_count else 0.0,
+                area_m2=sel_area_m2,
+                area_km2=sel_km2,
+                valid_area_m2=val_area_m2,
+                valid_area_km2=val_km2,
+                area_method=area_method,
+                output_semantics="binary mask: 1 selected after majority filter, 0 unselected within valid source pixels",
+                report={
+                    "columns": ["category", "label", "pixel_count", "area_km2", "share_pct"],
+                    "rows": [
+                        {"category": 1, "label": "目标提取区 (1)", "pixel_count": sel_count, "area_km2": sel_km2, "share_pct": (100.0 * sel_count / val_count) if val_count else 0.0},
+                        {"category": 0, "label": "背景非目标 (0)", "pixel_count": val_count - sel_count, "area_km2": bg_km2, "share_pct": (100.0 * (val_count - sel_count) / val_count) if val_count else 0.0},
+                    ],
+                    "metadata": {"notes": f"{data.window_size}×{data.window_size} 多数滤波（变更 {changed} 像元），保留二值掩膜语义与 NoData。"},
+                },
+            )
+        elif 0 < unique_vals.size <= 32:
+            rounded = np.rint(output).astype("int64")
+            uniq_ints, counts = np.unique(rounded[valid], return_counts=True)
+            rows = []
+            area_method = None
+            val_count = int(valid.sum())
+            for cls_val, cnt in zip(uniq_ints.tolist(), counts.tolist()):
+                cls_area_m2, area_method = area(valid & (rounded == cls_val), dataset.transform, dataset.crs)
+                cls_km2 = (cls_area_m2 / 1e6) if cls_area_m2 is not None else None
+                rows.append({
+                    "class_value": int(cls_val),
+                    "pixel_count": int(cnt),
+                    "area_km2": cls_km2,
+                    "share_pct": (100.0 * int(cnt) / val_count) if val_count else 0.0,
+                })
+            metadata.update(
+                area_method=area_method,
+                report={
+                    "columns": ["class_value", "pixel_count", "area_km2", "share_pct"],
+                    "rows": rows,
+                    "metadata": {"notes": f"{data.window_size}×{data.window_size} 多数滤波（变更 {changed} 像元），按离散类别汇总有效像元面积。"},
+                },
+            )
+    return stage_image(encoded, "分类多数滤波", parent, role, provenance, metadata)
+
+
 def definitions():
     tools = (
-        ("raster.band_subset", "Spectral band subset", "Extract and reorder calibrated bands.", ImageInput, 1),
-        ("raster.pca", "Forward PCA rotation", "Covariance principal components of valid spectra.", PCAInput, 2),
-        ("raster.kmeans", "K-Means classification", "Unsupervised spectral clusters, numbered from one.", KMeansInput, 1),
+        ("raster.band_subset", "Spectral band subset", "Extract and reorder calibrated bands.", ImageInput, handler, 1),
+        ("raster.pca", "Forward PCA rotation", "Covariance principal components of valid spectra.", PCAInput, handler, 2),
+        ("raster.kmeans", "K-Means classification", "Unsupervised spectral clusters, numbered from one.", KMeansInput, handler, 1),
+        ("raster.percent_stretch", "Linear percent stretch", "Stretch each selected band to levels 0–255.", PercentStretchInput, enhance, 1),
+        ("raster.histogram_equalization", "Histogram equalization", "Equalize the valid pixels of each selected band.", EnhancementInput, enhance, 1),
+        ("raster.class_majority", "Classification majority filter", "Replace a class only with a strict local majority.", MajorityInput, smooth_classes, 1),
     )
     return tuple(Registration(
         GeoToolSpec(id=tool_id, name=name, description=description, version="1.0.0",
                     input_schema=model.model_json_schema(), output_kind="RasterResult", output_media_type="application/json"),
-        model, handler, ("source",), preflight, reference_types={"source": "raster"},
+        model, execute, ("source",), preflight, reference_types={"source": "raster"},
         eligibility_context=lambda context, minimum=minimum: context.get("raster") is not None and context["raster"].count >= minimum,
-    ) for tool_id, name, description, model, minimum in tools)
+    ) for tool_id, name, description, model, execute, minimum in tools)

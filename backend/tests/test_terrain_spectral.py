@@ -218,7 +218,7 @@ def test_multidirectional_hillshade_uses_four_lights_at_requested_altitude(isola
 
 
 @pytest.mark.parametrize("index,roles", [
-    ("NDVI", ("NIR", "red")), ("NDWI", ("green", "NIR")), ("NDBI", ("SWIR", "NIR")),
+    ("NDVI", ("NIR", "red")), ("NDWI", ("green", "NIR")), ("MNDWI", ("green", "SWIR1")), ("NDBI", ("SWIR", "NIR")),
 ])
 def test_named_indices_use_explicit_band_roles_and_calibration_once(isolated_store, index, roles):
     # A=band 3, B=band 1; band 2 is an irrelevant decoy.

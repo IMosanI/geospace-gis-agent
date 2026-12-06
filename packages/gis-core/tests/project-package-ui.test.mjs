@@ -42,7 +42,7 @@ test('upload sends the File directly, uses encoded names, and preserves failed r
 test('file selection validates extension and 2 GiB limit without sending an upload', async t => {
   const view = await openImport(t); let requests = 0;
   globalThis.fetch = async () => { requests++; return response(); };
-  assert.equal(view.container.querySelector('input[type="file"]').accept, '.geospace.zip,.zip,.json');
+  assert.equal(view.container.querySelector('input[type="file"]').accept, '.geospace.zip,.zip,.qgz,.qgs,.aprx,.mapx,.json');
   await selectFile(view, new File(['x'], 'bad.txt'));
   assert.match(view.container.querySelector('[role="alert"]').textContent, /请选择/);
   const huge = new File(['zip'], 'huge.zip'); Object.defineProperty(huge, 'size', { value: MAX_PROJECT_PACKAGE_BYTES + 1 });
@@ -161,4 +161,68 @@ test('legacy JSON uses authenticated request proxy and stable import identity', 
   assert.equal(first.body.document.version,1);assert.equal(first.body.request_key,second.body.request_key);
   globalThis.fetch=async()=>response({status:422,data:{detail:'旧格式无效'}});
   await assert.rejects(upload(file),/旧格式无效/);
+});
+
+test('QGIS .qgs XML routes through authenticated request proxy with 8 MiB limit and retry identity', async t => {
+  const saved = globalThis.fetch; t.after(() => { globalThis.fetch = saved; });
+  const calls = [], qgs = new File(['<qgis><title>测试</title></qgis>'], 'study.qgs');
+  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return response({ status: 201, data: receipt }); };
+  const upload = createProjectPackageUpload();
+  assert.deepEqual(await upload(qgs, ''), receipt);
+  await upload(qgs, '');
+  assert.equal(calls[0].url, '/api/geospace/request');
+  const first = JSON.parse(calls[0].body), second = JSON.parse(calls[1].body);
+  assert.equal(first.path, '/v1/project-packages/qgis');
+  assert.equal(first.body.filename, 'study.qgs');
+  assert.equal(first.body.xml, '<qgis><title>测试</title></qgis>');
+  assert.equal(first.body.name, undefined);
+  assert.equal(first.body.request_key, second.body.request_key);
+
+  const oversized = new File(['<qgis/>'], 'huge.qgs');
+  Object.defineProperty(oversized, 'size', { value: 8 * 1024 * 1024 + 1 });
+  await assert.rejects(upload(oversized), /8 MiB/);
+});
+
+test('QGIS .qgz archive streams File directly to project-package endpoint without buffering', async t => {
+  const saved = globalThis.fetch; t.after(() => { globalThis.fetch = saved; });
+  const file = new File(['zipbytes'], 'study.qgz');
+  file.arrayBuffer = () => { throw new Error('must not buffer'); };
+  const calls = [];
+  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return response(); };
+  const upload = createProjectPackageUpload();
+  assert.deepEqual(await upload(file, '新工程'), receipt);
+  assert.equal(calls[0].body, file);
+  assert.equal(calls[0].headers['content-type'], 'application/zip');
+  assert.equal(calls[0].url, '/api/geospace/project-package?name=' + encodeURIComponent('新工程'));
+});
+
+test('ArcGIS .mapx and .aprx upload and export format switcher select .qgis.zip / .arcgis.zip', async t => {
+  const saved = globalThis.fetch; t.after(() => { globalThis.fetch = saved; });
+  const calls = [], mapx = new File(['{"type":"CIMMapDocument"}'], 'study.mapx');
+  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return response({ status: 201, data: receipt }); };
+  const upload = createProjectPackageUpload();
+  assert.deepEqual(await upload(mapx, ''), receipt);
+  const reqBody = JSON.parse(calls[0].body);
+  assert.equal(reqBody.path, '/v1/project-packages/arcgis');
+  assert.equal(reqBody.body.filename, 'study.mapx');
+
+  const aprx = new File(['PK'], 'pro.aprx');
+  aprx.arrayBuffer = () => { throw new Error('must not buffer'); };
+  await upload(aprx, '');
+  assert.equal(calls[1].body, aprx);
+  assert.equal(calls[1].url, '/api/geospace/project-package');
+
+  const view = await domHarness(); t.after(() => view.cleanup());
+  await view.render(React.createElement(Dialog, { mode: 'export', project: { id: 'p', name: '工程A' }, onImported: () => {}, onClose: () => {} }));
+  const select = view.container.querySelector('[aria-label="工程包导出格式"]');
+  const anchor = () => view.container.querySelector('a[download]');
+  assert.equal(anchor().download, '工程A.geospace.zip');
+  select.value = 'qgis';
+  await view.event(select, new view.window.Event('change', { bubbles: true }));
+  assert.equal(anchor().getAttribute('href'), '/api/geospace/project-package?project_id=p&format=qgis');
+  assert.equal(anchor().download, '工程A.qgis.zip');
+  select.value = 'arcgis';
+  await view.event(select, new view.window.Event('change', { bubbles: true }));
+  assert.equal(anchor().getAttribute('href'), '/api/geospace/project-package?project_id=p&format=arcgis');
+  assert.equal(anchor().download, '工程A.arcgis.zip');
 });

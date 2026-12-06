@@ -18,6 +18,44 @@ def output_type(kind):
     return 'vector' if geometry_output(kind) else 'raster' if kind == 'RasterResult' else 'document'
 
 
+def _resolve_schema_node(schema, node):
+    if not isinstance(node, dict):
+        return {}
+    if '$ref' in node:
+        ref_name = node['$ref'].rsplit('/', 1)[-1]
+        base = _resolve_schema_node(schema, (schema.get('$defs') or {}).get(ref_name))
+        return {**base, **{k: v for k, v in node.items() if k != '$ref'}}
+    if 'anyOf' in node:
+        branch = next((item for item in node['anyOf'] if item.get('type') != 'null'), None)
+        base = _resolve_schema_node(schema, branch)
+        return {**base, **{k: v for k, v in node.items() if k != 'anyOf'}}
+    return node
+
+
+def _param_port_types(reg, target_port):
+    schema = reg.spec.input_schema or {}
+    props = schema.get('properties') or {}
+    if target_port not in props:
+        raise ValueError('未知参数端口：' + target_port)
+    if target_port in reg.reference_slots or target_port in reg.reference_lists:
+        raise ValueError('数据端口不能连接共享参数：' + target_port)
+    if 'source' in props and target_port in ('geometry', 'coordinate', 'dataset_id'):
+        raise ValueError('未知参数端口：' + target_port)
+    if reg.spec.id == 'vector.query' and target_port == 'value':
+        return {'number', 'integer', 'string', 'boolean'}
+    resolved = _resolve_schema_node(schema, props[target_port])
+    kind = resolved.get('type')
+    if kind == 'integer':
+        return {'integer'}
+    if kind == 'number':
+        return {'number', 'integer'}
+    if kind == 'string':
+        return {'string'}
+    if kind == 'boolean':
+        return {'boolean'}
+    raise ValueError('该参数不支持共享参数连接：' + target_port)
+
+
 def model_catalog(store=None):
     tools, excluded = [], []
     for spec in list_tools(store):
@@ -40,6 +78,8 @@ def compile_model(repo, project_id, graph):
     nodes = {node.id: node for node in graph.nodes}
     if len(nodes) != len(graph.nodes): raise GraphError('节点 ID 重复')
     if len({edge.id for edge in graph.edges}) != len(graph.edges): raise GraphError('连接 ID 重复')
+    if len({group.id for group in graph.groups}) != len(graph.groups): raise GraphError('分组 ID 重复')
+    if len({note.id for note in graph.notes}) != len(graph.notes): raise GraphError('备注 ID 重复')
     if not any(node.kind == 'output' for node in graph.nodes): raise GraphError('请添加输出节点以保存成果')
     types, inputs, raw_inputs, versions, incoming = {}, {}, {}, {}, {}
     for node in graph.nodes:
@@ -50,6 +90,10 @@ def compile_model(repo, project_id, graph):
             if types[node.id] not in ('vector', 'raster'):
                 raise GraphError('WMS是在线地图图层，不能作为模型分析输入', node.id)
             inputs[node.id] = layer.resource.model_dump(mode='json')
+        elif node.kind == 'param':
+            if node.value is None:
+                raise GraphError('请填写共享参数的值', node.id)
+            types[node.id] = 'param:' + node.value_type
         elif node.kind == 'tool':
             reg = get_registration(node.tool_id)
             if reg is None or reg.provider == 'postgis' or node.tool_id in ('qgis.run','python.run','python.env'):
@@ -65,12 +109,23 @@ def compile_model(repo, project_id, graph):
     for edge in graph.edges:
         source, target = nodes.get(edge.source), nodes.get(edge.target)
         if source is None or target is None: raise GraphError('连接引用了不存在的节点')
-        if source.kind == 'output' or target.kind == 'input': raise GraphError('输入与输出节点的连接方向错误', target.id)
+        if source.kind == 'output' or target.kind in ('input', 'param'): raise GraphError('输入与输出节点的连接方向错误', target.id)
         key = (edge.target, edge.target_port)
         if key in incoming: raise GraphError('同一输入端口存在多条连接', target.id)
         incoming[key] = edge.source
         dependencies[target.id].add(source.id)
-        if target.kind == 'output':
+        if source.kind == 'param':
+            if target.kind != 'tool':
+                raise GraphError('共享参数只能连接到处理工具的参数端口', target.id)
+            reg = get_registration(target.tool_id)
+            try: allowed_param_types = _param_port_types(reg, edge.target_port)
+            except ValueError as error: raise GraphError(str(error), target.id) from error
+            if source.value_type not in allowed_param_types:
+                raise GraphError('参数类型不匹配，需要' + '/'.join(sorted(allowed_param_types)), target.id)
+            if raw_inputs[target.id].get(edge.target_port) is not None:
+                raise GraphError('参数端口同时设置了连接和固定参数', target.id)
+            raw_inputs[target.id][edge.target_port] = deepcopy(source.value)
+        elif target.kind == 'output':
             if edge.target_port != 'source': raise GraphError('输出节点只接受 source 端口', target.id)
         else:
             reg = get_registration(target.tool_id)

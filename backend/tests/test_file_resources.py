@@ -717,3 +717,135 @@ def test_repair_keeps_true_coordinate_overflow_rejected(api, isolated_store, coo
     response = api.post("/v1/files/import", json=envelope("outside.geojson", json.dumps(body).encode(), repair_geometry=True))
     assert response.status_code == 422 and "WGS84" in response.json()["detail"]
     assert_empty_store(isolated_store)
+
+
+def write_multilayer_gdb(gdb_dir):
+    from shapely.geometry import Polygon
+    wkt = CRS.from_epsg(3857).to_wkt()
+    forward = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    pts = [forward.transform(114.1694, 22.3193), forward.transform(114.1744, 22.3193)]
+    raw.write(
+        gdb_dir,
+        geometry=np.array([Point(*p).wkb for p in pts], dtype=object),
+        field_data=[np.array(["站点 A", "站点 B"], dtype=object), np.array([12, 34], dtype=np.int32)],
+        fields=["name", "count"],
+        layer="pts",
+        driver="OpenFileGDB",
+        geometry_type="Point",
+        crs=wkt,
+    )
+    poly = Polygon([
+        forward.transform(114.16, 22.31),
+        forward.transform(114.18, 22.31),
+        forward.transform(114.18, 22.33),
+        forward.transform(114.16, 22.33),
+        forward.transform(114.16, 22.31),
+    ])
+    raw.write(
+        gdb_dir,
+        geometry=np.array([poly.wkb], dtype=object),
+        field_data=[np.array(["园区一"], dtype=object)],
+        fields=["zone"],
+        layer="polys",
+        driver="OpenFileGDB",
+        geometry_type="Polygon",
+        crs=wkt,
+    )
+
+
+@pytest.mark.parametrize("flat_layout", [False, True])
+def test_real_multilayer_filegdb_zip_inspect_and_import(api, isolated_store, tmp_path, flat_layout):
+    gdb_dir = tmp_path / "parcels.gdb"
+    write_multilayer_gdb(gdb_dir)
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for item in sorted(gdb_dir.iterdir()):
+            arcname = item.name if flat_layout else f"parcels.gdb/{item.name}"
+            archive.write(item, arcname)
+    blob = buf.getvalue()
+    payload = envelope("parcels.gdb.zip", blob)
+
+    inspected = api.post("/v1/files/inspect", json=payload)
+    assert inspected.status_code == 200, inspected.text
+    layers = {layer["name"]: layer for layer in inspected.json()["layers"]}
+    assert set(layers) == {"pts", "polys"}
+    assert layers["pts"]["driver"] == "OpenFileGDB"
+    assert layers["pts"]["feature_count"] == 2
+    assert set(layers["pts"]["fields"]) == {"name", "count"}
+    assert_empty_store(isolated_store)
+
+    # Multi-layer FGDB requires explicit layer selection
+    rejected = api.post("/v1/files/import", json=payload)
+    assert rejected.status_code == 422
+    assert "multiple layers" in rejected.json()["detail"]
+    assert_empty_store(isolated_store)
+
+    imported = api.post("/v1/files/import", json={**payload, "layer": "pts"})
+    assert imported.status_code == 201, imported.text
+    descriptor, collection = isolated_store.get_dataset(imported.json()["resource"]["id"])
+    assert descriptor.name == "parcels"
+    assert descriptor.provenance["driver"] == "OpenFileGDB"
+    assert descriptor.provenance["layer"] == "pts"
+    assert descriptor.provenance["source_crs"] == "EPSG:3857"
+    assert descriptor.provenance["output_crs"] == "EPSG:4326"
+    assert len(collection["features"]) == 2
+    by_name = {f["properties"]["name"]: f for f in collection["features"]}
+    assert by_name["站点 A"]["properties"]["count"] == 12
+    assert by_name["站点 A"]["geometry"]["coordinates"] == pytest.approx([114.1694, 22.3193], abs=1e-7)
+
+
+@pytest.mark.parametrize("endpoint", ["inspect", "import"])
+def test_spoofed_filegdb_zip_is_rejected_before_any_gdal_call(api, isolated_store, monkeypatch, endpoint):
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("spoof.gdb/a00000001.gdbtable", b"<OGRVRTDataSource/>")
+        archive.writestr("spoof.gdb/a00000001.gdbtablx", b"\x03\x00\x00\x00" + b"\x00" * 12)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("spoofed File Geodatabase must be rejected before GDAL")
+
+    monkeypatch.setattr(file_resources.pyogrio, "list_layers", forbidden)
+    monkeypatch.setattr(file_resources.pyogrio, "read_info", forbidden)
+    monkeypatch.setattr(file_resources.raw, "read", forbidden)
+
+    response = api.post("/v1/files/" + endpoint, json=envelope("spoof.gdb.zip", buf.getvalue()))
+    assert response.status_code == 422
+    assert "File Geodatabase signature" in response.json()["detail"]
+    assert_empty_store(isolated_store)
+
+
+@pytest.mark.parametrize("member_name,expected_status", [
+    ("fake.gdb/evil.vrt", 422),
+    ("../escape.gdb/a00000001.gdbtable", 422),
+    ("a.gdb/sub/a00000001.gdbtable", 422),
+    ("a.gdb/a00000001.gdbtable", 422),
+])
+def test_unsafe_filegdb_zip_members_rejected_before_gdal(api, isolated_store, monkeypatch, member_name, expected_status):
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("a.gdb/a00000001.gdbtable", b"\x03\x00\x00\x00" + b"\x00" * 12)
+        archive.writestr("a.gdb/a00000001.gdbtablx", b"\x03\x00\x00\x00" + b"\x00" * 12)
+        if member_name != "a.gdb/a00000001.gdbtable":
+            archive.writestr(member_name, b"bad")
+        else:
+            # Missing a00000001.gdbtablx when replaced with another bad member
+            pass
+    if member_name == "a.gdb/a00000001.gdbtable":
+        # symlink entry with valid looking names
+        buf = BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive:
+            info = zipfile.ZipInfo("a.gdb/a00000001.gdbtable")
+            info.external_attr = 0o120777 << 16
+            archive.writestr(info, b"../etc/passwd")
+            archive.writestr("a.gdb/a00000001.gdbtablx", b"\x03\x00\x00\x00")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("unsafe FGDB member must not reach GDAL")
+
+    monkeypatch.setattr(file_resources.pyogrio, "list_layers", forbidden)
+    monkeypatch.setattr(file_resources.pyogrio, "read_info", forbidden)
+    monkeypatch.setattr(file_resources.raw, "read", forbidden)
+
+    response = api.post("/v1/files/import", json=envelope("bad.gdb.zip", buf.getvalue()))
+    assert response.status_code == expected_status
+    assert_empty_store(isolated_store)

@@ -116,6 +116,7 @@ class GeoModuleSpec(StrictModel):
     description: str
     dependencies: list[str] = Field(default_factory=list)
     enabled: bool = False
+    source: Literal["builtin", "external"] = "builtin"
     tool_ids: list[str]
 
 

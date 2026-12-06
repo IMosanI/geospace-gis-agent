@@ -26,17 +26,27 @@ const labels: Record<string, string> = {
   reference: '参考基准', sign: '方向约定', positive_direction: '正值方向', quantity: '形变量类型', dataset_id: '输入数据', target_crs: '目标坐标系', max_features: '最大要素数',
   absolute_threshold_mm: '形变绝对阈值（毫米）', max_regions: '最大区域数', elevation_unit: '高程单位', z_factor: '高程放大系数', azimuth: '光照方位角（度）', altitude: '光照高度角（度）',
   multidirectional: '多方向光照', flat_slope_deg: '平坦坡度阈值（度）', negative_reflectance: '负反射率处理',
+  before: '前期图层', after: '后期图层', before_band: '前期波段', after_band: '后期波段',
+  collection_id: 'GEE 数据集', start: '开始日期', end: '结束日期（不含）', band_preset: '波段组合方案',
+  scale_m: '空间分辨率（米）', max_cloud_percent: '最大云量上限（%）', reducer: '合成方法',
+  bins: '直方图分箱数', direction: '提取方向', value_min: '统计值域下限（可选）', value_max: '统计值域上限（可选）',
+  minimum_valid_coverage: '有效源覆盖比例',
 };
-const optionLabels: Record<string, string> = { m: '米', km: '千米', mm: '毫米', cm: '厘米', ft: '英尺', 'us-ft': '美国测量英尺', degree: '度', percent: '百分比', eq: '等于', gt: '大于', lt: '小于', gte: '大于等于', lte: '小于等于', contains: '包含', intersects: '相交', toward: '朝向传感器', away: '远离传感器', velocity: '形变速率', displacement: '累计形变', 'mm/year': '毫米/年', 'm/year': '米/年', mask: '屏蔽负反射率像元', allow_clipped: '允许负值并裁切指数至 [-1, 1]' };
-const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段', 'B：红光波段'], NDWI: ['A：绿光波段', 'B：近红外波段'], NDBI: ['A：短波红外波段', 'B：近红外波段'] };
+const optionLabels: Record<string, string> = { m: '米', km: '千米', mm: '毫米', cm: '厘米', ft: '英尺', 'us-ft': '美国测量英尺', degree: '度', percent: '百分比', eq: '等于', gt: '大于', lt: '小于', gte: '大于等于', lte: '小于等于', contains: '包含', intersects: '相交', toward: '朝向传感器', away: '远离传感器', velocity: '形变速率', displacement: '累计形变', 'mm/year': '毫米/年', 'm/year': '米/年', mask: '屏蔽负反射率像元', allow_clipped: '允许负值并裁切指数至 [-1, 1]', all_6band: '全6波段 (B2–B12)', water_4band: '水体4波段 (B3/4/8/11)', rgb_nir: '基础4波段 (B2/3/4/8)', median: '中值合成 (Median)', p25: '25%分位合成 (P25)', above: '大于等于阈值 (水体提取)', below: '小于等于阈值' };
+const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段', 'B：红光波段'], NDWI: ['A：绿光波段', 'B：近红外波段'], MNDWI: ['A：绿光波段', 'B：短波红外波段（SWIR1）'], NDBI: ['A：短波红外波段', 'B：近红外波段'] };
 Object.assign(optionLabels,{within:'在内部',contains:'包含',covers:'覆盖（含边界）',touches:'接触',overlaps:'重叠',disjoint:'不相交',left:'保留全部输入',inner:'仅保留匹配项',first:'首个匹配',all:'全部匹配（一对多）',nodata:'设为 NoData',keep:'保留原值',mean:'均值',sum:'总和',min:'最小值',max:'最大值',std:'总体标准差',range:'极差',count:'有效像元数',nearest:'最近邻',bilinear:'双线性',cubic:'三次卷积',average:'面积平均','4':'4 邻域（边相接）','8':'8 邻域（边或角相接）'});
+function optionLabel(key: string, value: any) {
+  if (key === 'reducer' && String(value) === 'mean') return '均值合成 (Mean)';
+  return optionLabels[String(value)] || String(value);
+}
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
-function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, onViewTask, initialLayerId, defaultImplementation, fixedSelection }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count:number}; onClose: () => void; onAccepted: (task?:Task) => void; onViewTask?: (id:string)=>void }) {
-  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
+function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, onViewTask, initialLayerId, defaultImplementation, fixedSelection, dockedRight, onToggleFloat }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count:number}; dockedRight?: boolean; onToggleFloat?: () => void; onClose: () => void; onAccepted: (task?:Task) => void; onViewTask?: (id:string)=>void }) {
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef, Boolean(dockedRight));
   const docked = useDockedPanel();
+  const isDocked = docked || Boolean(dockedRight);
   const schema = toolFormSchema(tool);
-  const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [browserBusy, setBrowserBusy] = useState(false);
+  const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [publishLayer, setPublishLayer] = useState(true), [browserBusy, setBrowserBusy] = useState(false);
   const submission=useTaskSubmission(project.id,onAccepted);
   const busy=browserBusy||submission.busy||!!submission.receipt;
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
@@ -71,6 +81,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       const node = resolveInput(schema, raw), kind = formKind(key, node, tool.id);
       if (kind === 'reference' || key === 'dataset_id') {
         if(tool.id==='raster.jenks'&&key==='mask')continue;
+        if(tool.id==='raster.change_matrix'&&key==='reference')continue;
         const list = key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : compatible(node, key);
         const layer = preferredLayer(fixedSelection&&key!==fixedSelection.field?list.filter(item=>item.id!==fixedSelection.layerId):list, initialLayerId);
         if (layer) initial[key] = key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id };
@@ -86,7 +97,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     }
     Object.assign(initial,tool.catalog?.defaults);
     if(fixedSelection)initial[fixedSelection.field]={kind:fixedSelection.resource.kind,id:fixedSelection.resource.id};
-    setValues(initial); setListDrafts({}); setQueryType('string');
+    setValues(initial); setListDrafts({}); setQueryType('string'); setPublishLayer(true);
   }, [tool.id]);
   useEffect(() => {
     if (tool.id === 'raster.clip' && bounds) setValues(v => v.bbox === undefined ? { ...v, bbox: [...bounds] } : v);
@@ -131,9 +142,10 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
       return next;
     });
   }
-  const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name};
-  return <section ref={floatingRef} className="gs-tool" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label={toolName(tool) + '工具'} style={docked?undefined:{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
-    <header {...headerProps}><span>{toolName(tool)}</span>{!docked&&<button onClick={onClose} aria-label="关闭工具窗口">×</button>}</header>
+  const supportsPublish = ['RasterResult', 'FeatureCollection'].includes(tool.output_kind);
+  const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name,...(supportsPublish&&!publishLayer?{publish_layer:false}:{})};
+  return <section ref={floatingRef} className="gs-tool" role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool) + '工具'} style={isDocked?undefined:{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
+    <header {...(isDocked?{}:headerProps)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button onClick={onClose} aria-label="关闭工具窗口">×</button></div>}</header>
     {tool.catalog&&<p className="gs-tool-path" aria-label="工具分类">{tool.catalog.path.join(' › ')}</p>}
     {fixedSelection&&<p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
@@ -168,15 +180,16 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         }}><option value="">不筛选属性</option>{queryFields.map((field: any) => <option key={field.name} value={'field:' + field.name}>{field.name || '（空字符串字段名）'} / {scalarLabels[field.type] || '混合类型'}</option>)}</select></label>;
         if (tool.id === 'vector.query' && ['operator', 'value'].includes(key) && values.field === undefined) return null;
         if (kind === 'query-value') return <React.Fragment key={key}>{queryField?.type === 'mixed' && <label><span>比较值类型</span><select value={queryType} onChange={e => { setQueryType(e.target.value); change('value', e.target.value === 'null' ? null : undefined); }}>{Object.entries(scalarLabels).map(([type, text]) => <option key={type} value={type}>{text}</option>)}</select></label>}<label><span>{label}（{scalarLabels[queryType]}）</span>{queryType === 'boolean' ? <select value={values.value === undefined ? '' : String(values.value)} onChange={e => change(key, parseScalar(e.target.value, queryType))}><option value="">选择布尔值</option><option value="true">真（true）</option><option value="false">假（false）</option></select> : <input type={queryType === 'number' ? 'number' : 'text'} step="any" disabled={queryType === 'null'} value={queryType === 'null' ? 'null' : values.value ?? ''} onChange={e => change(key, parseScalar(e.target.value, queryType), queryType === 'string')} />}</label></React.Fragment>;
-        if (kind === 'bbox') return <fieldset key={key} style={{ border: '1px solid var(--gs-line)', margin: '11px 0', padding: '8px' }}><legend>{label}{required ? ' *' : ''}</legend>{!required && <label><input type="checkbox" checked={values[key] !== undefined} onChange={e => change(key, e.target.checked ? bounds ? [...bounds] : ['', '', '', ''] : undefined)} />启用范围筛选</label>}{(required || values[key] !== undefined) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>{['西（经度）', '南（纬度）', '东（经度）', '北（纬度）'].map((direction, index) => <label key={direction} style={{ flex: '1 1 90px', minWidth: 0 }}><span>{direction}</span><input style={{ width: '100%' }} type="number" step="any" value={values[key]?.[index] ?? ''} onChange={e => { const extent = [...(values[key] || ['', '', '', ''])]; extent[index] = e.target.value === '' ? '' : Number(e.target.value); change(key, extent); }} /></label>)}</div>}</fieldset>;
+        if (kind === 'bbox') return <fieldset key={key} style={{ border: '1px solid var(--gs-line)', margin: '11px 0', padding: '8px' }}><legend>{label}{required ? ' *' : ''}</legend>{!required && <label><input type="checkbox" checked={values[key] !== undefined} onChange={e => change(key, e.target.checked ? bounds ? [...bounds] : ['', '', '', ''] : undefined)} />启用范围筛选</label>}{(required || values[key] !== undefined) && <div className="gs-bbox-grid">{['西（经度）', '南（纬度）', '东（经度）', '北（纬度）'].map((direction, index) => <label key={direction}><span>{direction}</span><input style={{ width: '100%' }} type="number" step="any" value={values[key]?.[index] ?? ''} onChange={e => { const extent = [...(values[key] || ['', '', '', ''])]; extent[index] = e.target.value === '' ? '' : Number(e.target.value); change(key, extent); }} /></label>)}</div>}</fieldset>;
         if (kind === 'integers') return <label key={key}><span>{label}{required ? ' *' : ''}</span><input value={listDrafts[key] ?? values[key]?.join(', ') ?? ''} placeholder="4, 5, 6（逗号分隔）" onChange={e => { const draft = e.target.value; setListDrafts(v => ({ ...v, [key]: draft })); const parsed = parseIntegerList(draft, node.maxItems); change(key, parsed.value); }} /></label>;
         if (kind === 'unsupported') return <div key={key} className="gs-muted">{label}：{required ? '此必填参数面板待完善，请通过 GIS 助手调用' : '使用默认设置'}</div>;
         if (key === 'elevation_unit') return <React.Fragment key={key}><label><span>{label} *</span><select value={values[key] ?? ''} onChange={e => change(key, e.target.value || undefined)}><option value="">请选择高程单位</option>{node.enum.map((value: string) => <option key={value} value={value}>{optionLabels[value] || value}</option>)}</select></label><div className="gs-muted">源波段声明单位：{selectedContent?.descriptor?.bands?.find((band: any) => band.index === (values.band || 1))?.unit || '未声明，请核对数据来源'}</div></React.Fragment>;
         const reference = kind === 'reference';
         const choices = reference ? compatible(node, key) : key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : [];
-        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select disabled={key===fixedSelection?.field} aria-label={key===fixedSelection?.field?'选中要素输入快照':undefined} value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabels[String(v)] || String(v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? 'text' : 'number'} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}{node.description&&<small className="gs-muted">{node.description}</small>}</label>;
+        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select disabled={key===fixedSelection?.field} aria-label={key===fixedSelection?.field?'选中要素输入快照':undefined} value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabel(key, v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? (node.format === 'date' ? 'date' : 'text') : 'number'} placeholder={node.type === 'string' && node.format === 'date' ? 'YYYY-MM-DD' : undefined} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}{node.description&&<small className="gs-muted">{node.description}</small>}</label>;
       })}
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
+      {supportsPublish && <label className="gs-tool-publish-toggle"><span>结果加入地图图层</span><input type="checkbox" checked={publishLayer} onChange={e => setPublishLayer(e.target.checked)} /></label>}
     </fieldset>
     {validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (fieldLabel(key) || key) + '：')}</p>}
     {implementation === contractFor(tool)?.id ? <BrowserAnalysis tool={tool} input={values} project={project} contents={contents} name={name} validation={validation || ''} onBusy={setBrowserBusy} onAccepted={onAccepted}/> :

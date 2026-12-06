@@ -86,7 +86,7 @@ def select_layer(repo, project_id, connection_id, data):
                                provenance={'protocol': 'WMS', 'operation': 'GetCapabilities', 'display_only': True}, **definition)
         reference = ResourceRef(kind='wms', id=resource.id, version=resource.version)
         layer = LayerRecord(id=str(uuid4()), project_id=project_id, name=data.name, resource=reference,
-                            style=LayerStyle(opacity=0.7, wms={'style': ''}), created_at=now())
+                            style=LayerStyle(wms={'style': ''}), created_at=now())
         c.execute('INSERT INTO gis_wms_resources VALUES (?,?,?,?)', (resource.id, project_id, connection_id, resource.model_dump_json()))
         project.layers.append(layer)
         repo._save_project(c, project)

@@ -1,0 +1,43 @@
+appId: com.geospace.desktop
+productName: GeoSpace
+copyright: MIT
+directories:
+  output: out
+  buildResources: assets
+asar: true
+files:
+  - package.json
+  - src/**
+  - assets/**
+  - "!out/**"
+  - "!stage/**"
+  - "!tests/**"
+extraResources:
+  - from: stage/web-app
+    to: web-app
+  - from: stage/runtimes
+    to: runtimes
+win:
+  icon: assets/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+linux:
+  icon: assets/icon.png
+  category: Science;Geography;Education
+  target:
+    - AppImage
+mac:
+  icon: assets/icon.png
+  category: public.app-category.utilities
+  target:
+    - dmg

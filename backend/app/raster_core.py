@@ -139,6 +139,13 @@ def stats(values,valid):
     return {'valid_count':int(selected.size),'minimum':float(selected.min()) if selected.size else None,
             'maximum':float(selected.max()) if selected.size else None,'mean':float(selected.mean()) if selected.size else None}
 
+def clean_band_name(name, limit=128):
+    text = str(name or '').strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rstrip(' (（/·-—_,，')
+    return (cut or text[:limit - 1]) + '…'
+
 def describe(blob,name,role='generic',provenance=None):
     from .large_rasters import ManagedRasterFile, describe_path
     if isinstance(blob, ManagedRasterFile):
@@ -159,7 +166,7 @@ def describe(blob,name,role='generic',provenance=None):
             values,valid=band_values(ds,index)
             nodata=ds.nodatavals[index-1]
             if nodata is not None and math.isinf(nodata): raise ValueError('infinite nodata is unsupported')
-            bands.append(RasterBand(index=index,name=(ds.descriptions[index-1] or 'Band '+str(index))[:128],dtype=ds.dtypes[index-1],
+            bands.append(RasterBand(index=index,name=clean_band_name(ds.descriptions[index-1] or 'Band '+str(index),128),dtype=ds.dtypes[index-1],
                 nodata=None if nodata is None or math.isnan(nodata) else nodata,nodata_is_nan=nodata is not None and math.isnan(nodata),
                 scale=ds.scales[index-1],offset=ds.offsets[index-1],unit=ds.units[index-1],**stats(values,valid)))
         descriptor=RasterDescriptor(id=str(uuid4()),name=name.strip(),version='sha256:'+hashlib.sha256(blob).hexdigest(),created_at=datetime.now(timezone.utc),
@@ -183,7 +190,7 @@ def encode(values,valid,transform,crs,names=None,unit=None,*,band_units=None):
             if band_units is not None:ds.units=band_units
             elif unit is not None:ds.units=tuple(unit for _ in range(array.shape[0]))
             if names:
-                for i,name in enumerate(names,1): ds.set_band_description(i,name)
+                for i,name in enumerate(names,1): ds.set_band_description(i,clean_band_name(name,128))
         blob=mem.read()
     if len(blob)>MAX_RASTER_BYTES: raise ValueError('output GeoTIFF exceeds byte limit')
     return blob
@@ -208,7 +215,26 @@ def png(rgba):
     raw=b''.join(b'\x00'+row.tobytes() for row in rgba)
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
 
-def preview(blob,descriptor,band=1):
+SOURCE_PREVIEW_ROLES = {'generic', 'enhanced'}
+QUALITATIVE_RGB = (
+    (37, 99, 235), (16, 185, 129), (245, 158, 11), (239, 68, 68),
+    (139, 92, 246), (6, 182, 212), (236, 72, 153), (132, 204, 22),
+    (249, 115, 22), (20, 184, 166), (99, 102, 241), (234, 179, 8),
+    (217, 70, 239), (14, 165, 233), (34, 197, 94), (251, 113, 133),
+)
+CHANGE_MATRIX_BINARY_RGBA = {
+    0: (0, 0, 0, 0),
+    1: (229, 77, 66, 230),
+    2: (16, 185, 129, 235),
+    3: (29, 111, 214, 230),
+}
+
+
+def preview(blob,descriptor,band=None):
+    if band is None and descriptor.role in SOURCE_PREVIEW_ROLES:
+        from .raster_display import render_preview
+        return render_preview(blob, descriptor)
+    band = 1 if band is None else band
     with opened(blob, allow_large=True) as ds:
         if not 1 <= band <= ds.count: raise ValueError('band index exceeds source band count')
         sample_width=min(512,ds.width);sample_height=min(512,ds.height)
@@ -224,9 +250,34 @@ def preview(blob,descriptor,band=1):
         reproject(np.where(valid,values,NODATA),warped,src_transform=source_transform,src_crs=descriptor.crs,src_nodata=NODATA,
                   dst_transform=transform,dst_crs='EPSG:3857',dst_nodata=NODATA,resampling=Resampling.nearest)
         ok=np.isfinite(warped)
-        minimum,maximum=(-1,1) if descriptor.role in ('ndvi','ndwi','ndbi') else (0,1) if descriptor.role=='mask' else (descriptor.bands[band-1].minimum or 0,descriptor.bands[band-1].maximum or 1)
-        scaled=np.where(ok,np.clip((warped-minimum)/(maximum-minimum if maximum!=minimum else 1),0,1),0)
         rgba=np.zeros((height,width,4),dtype='uint8')
+        if descriptor.role=='mask':
+            rgba[ok&(np.rint(warped)!=0)]=(37,132,235,225)
+            return png(rgba)
+        if descriptor.role=='classification':
+            codes=np.rint(np.where(ok,warped,0)).astype('int64')
+            op=descriptor.provenance.get('operation') if isinstance(descriptor.provenance,dict) else None
+            if isinstance(op,dict) and op.get('operation')=='change_matrix' and op.get('binary_mode') is True:
+                for code in np.unique(codes[ok]).tolist():
+                    color=CHANGE_MATRIX_BINARY_RGBA.get(int(code))
+                    if color is None:
+                        rgb=QUALITATIVE_RGB[int(abs(code)-1)%len(QUALITATIVE_RGB)]
+                        color=(*rgb,230)
+                    rgba[ok&(codes==code)]=color
+                return png(rgba)
+            uniq=np.unique(codes[ok]) if ok.any() else np.array([],dtype='int64')
+            has_nonzero=bool(np.any(uniq!=0))
+            for code in uniq.tolist():
+                if code==0 and has_nonzero:
+                    continue
+                if code==0:
+                    rgba[ok&(codes==0)]=(148,163,184,150)
+                else:
+                    rgb=QUALITATIVE_RGB[int(abs(code)-1)%len(QUALITATIVE_RGB)]
+                    rgba[ok&(codes==code)]=(*rgb,230)
+            return png(rgba)
+        minimum,maximum=(-1,1) if descriptor.role in ('ndvi','ndwi','mndwi','ndbi') else (descriptor.bands[band-1].minimum or 0,descriptor.bands[band-1].maximum or 1)
+        scaled=np.where(ok,np.clip((warped-minimum)/(maximum-minimum if maximum!=minimum else 1),0,1),0)
         rgba[:,:,0]=(210*(1-scaled)+30*scaled).astype('uint8')
         rgba[:,:,1]=(70*(1-scaled)+205*scaled).astype('uint8')
         rgba[:,:,2]=(45*(1-scaled)+125*scaled).astype('uint8')
@@ -240,9 +291,9 @@ def preview(blob,descriptor,band=1):
             for channel,choices in enumerate([(chroma,secondary,0,0,secondary,chroma),(secondary,chroma,chroma,secondary,0,0),(0,0,secondary,chroma,chroma,secondary)]):
                 rgba[:,:,channel]=((np.choose(sectors,choices)+base)*255).astype('uint8')
             rgba[ok&(warped<0),:3]=110
-        elif descriptor.role=='ndwi':
+        elif descriptor.role in ('ndwi','mndwi'):
             rgba[:,:,0]=(150*(1-scaled)+35*scaled).astype('uint8')
             rgba[:,:,1]=(130*(1-scaled)+145*scaled).astype('uint8')
             rgba[:,:,2]=(90*(1-scaled)+210*scaled).astype('uint8')
-        rgba[:,:,3]=ok.astype('uint8')*210
+        rgba[:,:,3]=ok.astype('uint8')*255
         return png(rgba)

@@ -13,6 +13,7 @@ catch{
 }
 const home=resolve(process.env.GEOSPACE_HOME||join(homedir(),'.geospace','standalone'));
 const {startApp}=await import('../dist/server.mjs');
-const app=await startApp({port:Number(process.env.GEOSPACE_PORT||18780),home,runtimeRoot:process.env.GEOSPACE_RUNTIME_ROOT,backendUrl:process.env.GEOSPACE_BACKEND_URL,qgisExecutable:process.env.GEOSPACE_QGIS_EXECUTABLE,modelConfigPath:process.env.GEOSPACE_MODEL_CONFIG});
+const app=await startApp({port:Number(process.env.GEOSPACE_PORT||18780),host:process.env.GEOSPACE_HOST||'127.0.0.1',accessToken:process.env.GEOSPACE_ACCESS_TOKEN||null,home,runtimeRoot:process.env.GEOSPACE_RUNTIME_ROOT,backendUrl:process.env.GEOSPACE_BACKEND_URL,qgisExecutable:process.env.GEOSPACE_QGIS_EXECUTABLE,modelConfigPath:process.env.GEOSPACE_MODEL_CONFIG});
 console.log('GeoSpace '+app.origin);
+if(app.accessToken){console.log('Mobile / LAN URL: '+app.lanUrls[0]+'&token='+app.accessToken);}
 let closing=false;for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(closing)return;closing=true;await app.close();process.exit(0);});

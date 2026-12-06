@@ -104,3 +104,62 @@ def test_missing_sdk_or_project_keeps_core_catalog_available(monkeypatch):
     with pytest.raises(ToolError,match='GEOSPACE_GEE_PROJECT'):engine.sdk()
     from app.registry import list_tools
     assert 'vector.buffer' in {t.id for t in list_tools()}
+
+
+def test_composite_grid_alignment_and_budget_refusal(monkeypatch):
+    from app.earthengine.models import Composite
+    monkeypatch.setattr(engine, 'sdk', lambda: pytest.fail('must not contact cloud on budget failure'))
+    transform, width, height, crs_str = engine.composite_grid([116.0, 29.0, 116.1, 29.1], 'EPSG:32650', 200.0, 6)
+    assert crs_str == 'EPSG:32650' and transform[0] == 200.0 and transform[4] == -200.0
+    assert width > 0 and height > 0
+    oversized = Composite(bbox=[115.0, 28.0, 118.0, 31.0], start='2024-07-01', end='2024-09-01', scale_m=10.0, band_preset='all_6band')
+    with pytest.raises(ToolError, match='预算'):
+        engine.compute_composite(oversized)
+
+
+def test_composite_model_zero_input_node_runs_mndwi_pipeline(setup, monkeypatch):
+    repo, p, _ = setup
+    def fake_composite(data):
+        values = np.stack([
+            np.full((4, 4), 0.10, dtype='float64'),  # B3 Green
+            np.full((4, 4), 0.12, dtype='float64'),  # B4 Red
+            np.full((4, 4), 0.25, dtype='float64'),  # B8 NIR
+            np.array([[0.02, 0.02, 0.30, 0.30], [0.02, 0.02, 0.30, 0.30], [0.02, 0.02, 0.30, 0.30], [0.02, 0.02, 0.30, 0.30]], dtype='float64'),  # B11 SWIR1
+        ])
+        mask = np.ones((4, 4, 4), dtype=bool)
+        mask[:, 3, 3] = False
+        return values, mask, Affine(200, 0, 400000, 0, -200, 3250000), 'EPSG:32650', ['Green (B3)', 'Red (B4)', 'NIR (B8)', 'SWIR1 (B11)'], {'cloud_computed': True, 'image_count': 4, 'valid_fraction': 15 / 16}
+    monkeypatch.setattr(engine, 'compute_composite', fake_composite)
+    comp_graph = ModelGraph.model_validate({
+        'name': 'Synthetic GEE composite water extraction',
+        'nodes': [
+            {'id': 'gee', 'kind': 'tool', 'tool_id': 'earthengine.s2_composite', 'implementation_id': 'earthengine',
+             'parameters': {'bbox': [116.16, 28.90, 116.24, 28.98], 'start': '2024-07-01', 'end': '2024-09-01', 'band_preset': 'water_4band', 'target_crs': 'EPSG:32650', 'scale_m': 200}},
+            {'id': 'mndwi', 'kind': 'tool', 'tool_id': 'raster.index', 'parameters': {'index': 'MNDWI', 'band_a': 1, 'band_b': 4}},
+            {'id': 'otsu', 'kind': 'tool', 'tool_id': 'raster.otsu', 'parameters': {'band': 1, 'bins': 32}},
+            {'id': 'out', 'kind': 'output', 'label': '合成水体掩膜'},
+        ],
+        'edges': [
+            {'id': 'e1', 'source': 'gee', 'target': 'mndwi', 'target_port': 'source'},
+            {'id': 'e2', 'source': 'mndwi', 'target': 'otsu', 'target_port': 'source'},
+            {'id': 'e3', 'source': 'otsu', 'target': 'out', 'target_port': 'source'},
+        ],
+    })
+    compile_model(repo, p.id, comp_graph)
+    models = ModelRepository(repo)
+    m = models.save_model(p.id, ModelSave(graph=comp_graph))
+    run = models.create_run(p.id, ModelRunCreate(model_id=m.id, revision=1, request_key='model-composite'))
+    for _ in range(20):
+        advance_models(models)
+        claimed = repo.claim_task()
+        if claimed:
+            task, token = claimed
+            dispatch(task.request.tool_id, task.request.input, TaskOutputStore(repo, p.id, task.id, token), task.request.context, persist_failure=True)
+        run = models.get_run(p.id, run.id)
+        if run.status in ('succeeded', 'failed'):
+            break
+    assert run.status == 'succeeded', run
+    artifact = repo.store.get_artifact(run.outputs[0]['artifact_id'])[0]
+    assert artifact['metadata']['selected_count'] == 8
+    assert artifact['metadata']['valid_count'] == 15
+    assert artifact['metadata']['area_km2'] == pytest.approx(8 * 0.04)

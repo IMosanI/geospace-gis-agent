@@ -108,7 +108,7 @@ def test_route_with_source_offers_real_tools_and_only_compact_metadata(monkeypat
         "vector.merge", "vector.simplify", "vector.smooth", "vector.extract_vertices",
         "vector.points_along", "vector.create_grid", "vector.voronoi", "vector.delaunay",
         "vector.dissolve_field", "vector.multiple_ring_buffer", "vector.summary", "vector.frequency",
-        "vector.boundary", "vector.representative_point", "raster.kernel_density",
+        "vector.boundary", "vector.representative_point", "raster.kernel_density", "vector.rasterize",
     }
     assert captured["dataset"]["id"] == descriptor["id"]
     assert captured["dataset"]["feature_count"] == 1

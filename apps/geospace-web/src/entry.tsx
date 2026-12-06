@@ -3,12 +3,16 @@ import {createRoot} from 'react-dom/client';
 import {Workbench} from '@geospace/gis-core/workbench';
 import {StandaloneAssistant} from './StandaloneAssistant';
 import {ModelConfigWorkspace} from './ModelConfigWorkspace';
+import {MobileWorkbench} from './MobileWorkbench';
+import {useGeoSpaceTheme} from './theme';
+import {ThemeToggleButton} from './ThemeToggleButton';
 
 function CompactAssistant(){
  const [project,setProject]=useState<any>(null),[error,setError]=useState('');
+ const [theme,toggleTheme]=useGeoSpaceTheme();
  const id=new URLSearchParams(location.search).get('project_id');
  useEffect(()=>{fetch('/api/geospace/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'GET',path:'/v1/projects/'+id})}).then(r=>r.json()).then(v=>{if(v.status!==200)throw new Error('工程不存在或GIS服务未就绪');setProject(v.data);}).catch(e=>setError(e.message));},[id]);
- return <main className="compact-assistant"><header><strong>GeoSpace · {project?.name||'GIS 助手'}</strong><a target="_blank" rel="noreferrer" href={'/?project_id='+encodeURIComponent(id||'')+'&workspace=modeling'}>模型审查</a></header>{error?<p role="alert">{error}</p>:project?<StandaloneAssistant key={project.id} project={project}/>:<p>正在连接工程…</p>}</main>;
+ return <main className="compact-assistant"><header><strong>GeoSpace · {project?.name||'GIS 助手'}</strong><div className="compact-assistant-actions"><a target="_blank" rel="noreferrer" href={'/?project_id='+encodeURIComponent(id||'')+'&workspace=modeling'}>模型审查</a><ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="desktop"/></div></header>{error?<p role="alert">{error}</p>:project?<StandaloneAssistant key={project.id} project={project}/>:<p>正在连接工程…</p>}</main>;
 }
 
 function ComponentsWorkspace({onChanged}:{onChanged:()=>void}){
@@ -46,7 +50,9 @@ function ComponentsWorkspace({onChanged}:{onChanged:()=>void}){
 }
 
 function App(){
- return <Workbench host="web" extensionsPanel={onChanged=><ComponentsWorkspace onChanged={onChanged}/>} modelSettings={<ModelConfigWorkspace/>}
+ const [theme,toggleTheme]=useGeoSpaceTheme();
+ return <Workbench host="web" theme={theme} headerActions={<ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="desktop"/>} extensionsPanel={onChanged=><ComponentsWorkspace onChanged={onChanged}/>} modelSettings={<ModelConfigWorkspace/>}
   renderAssistant={(project,context)=><StandaloneAssistant agentDraft={context?.agentDraft} key={project?.id||'none'} project={project}/>}/>;
 }
-createRoot(document.getElementById('root')!).render(new URLSearchParams(location.search).get('view')==='assistant'?<CompactAssistant/>:<App/>);
+const activeView=new URLSearchParams(location.search).get('view');
+createRoot(document.getElementById('root')!).render(activeView==='assistant'?<CompactAssistant/>:activeView==='mobile'?<MobileWorkbench/>:<App/>);

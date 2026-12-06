@@ -10,7 +10,6 @@ import ImageLayer from 'ol/layer/Image.js';
 import TileLayer from 'ol/layer/Tile.js';
 import VectorSource from 'ol/source/Vector.js';
 import ImageStatic from 'ol/source/ImageStatic.js';
-import ImageCanvasSource from 'ol/source/ImageCanvas.js';
 import OSM from 'ol/source/OSM.js';
 import XYZ from 'ol/source/XYZ.js';
 import Style from 'ol/style/Style.js';
@@ -22,25 +21,85 @@ import ScaleLine from 'ol/control/ScaleLine.js';
 import Zoom from 'ol/control/Zoom.js';
 import {createNorthControl} from './planarNavigation.mjs';
 import {transformExtent} from 'ol/proj.js';
-import {createEmpty,extend,isEmpty} from 'ol/extent.js';
+import {createEmpty,extend,intersects,isEmpty} from 'ol/extent.js';
 import {getPointResolution} from 'ol/proj.js';
 import {get as getProjection} from 'ol/proj.js';
 import type {Content,Project} from './api';
 import {api} from './api';
 import {MapSyncGate,createFitController} from './mapState.mjs';
 import {registerProjection,displayCenter,geographicCenter,normalizeProjectedCoordinate,coordinateInformation} from './mapProjection.mjs';
-import {rasterWorldCopies} from './wrapRaster.mjs';
+import {createWrappedRasterSource} from './wrapRaster.mjs';
 import {openLayersPng} from './openLayersExport.mjs';
 import {StableMapLayers,mapLayerKey} from './stableMapLayers.mjs';
 import {prepareRasterImage} from './prepareRasterImage.mjs';
 import {vectorOlStyle} from './vectorOlStyle.mjs';
 import {wmsTileTemplate,wmsAttribution} from './wmsTiles.mjs';
+import {SATELLITE_TILE_URL,SATELLITE_ATTRIBUTION} from './globeLayers.mjs';
+import {worldBordersGeoJson} from './worldBordersData.mjs';
+
+function hasFiniteCoords(coords:any):boolean{
+  if(!Array.isArray(coords))return false;
+  if(coords.length>=2&&typeof coords[0]==='number'&&typeof coords[1]==='number')return Number.isFinite(coords[0])&&Number.isFinite(coords[1]);
+  return coords.every(hasFiniteCoords);
+}
+
+function createBasemapLayers(basemap:string,projection:any,geojsonFormat:GeoJSON,getTheme?:()=>'dark'|'light'|undefined){
+  if(basemap==='osm'){
+    return [new TileLayer({source:new OSM({crossOrigin:'anonymous'})})];
+  }
+  if(basemap==='satellite'){
+    return [new TileLayer({source:new XYZ({url:SATELLITE_TILE_URL,crossOrigin:'anonymous',maxZoom:19,attributions:SATELLITE_ATTRIBUTION})})];
+  }
+  const canWrap=Boolean(projection.canWrapX());
+  const rawFeatures=worldBordersGeoJson();
+  let features:any[]=[];
+  if(canWrap){
+    features=geojsonFormat.readFeatures(rawFeatures,{dataProjection:'EPSG:4326',featureProjection:projection});
+  }else{
+    const projExtent=projection.getExtent?.();
+    let paddedExtent:number[]|null=null;
+    if(projExtent&&projExtent.every(Number.isFinite)){
+      const dx=Math.max(1,(projExtent[2]-projExtent[0])*1.5);
+      const dy=Math.max(1,(projExtent[3]-projExtent[1])*1.5);
+      paddedExtent=[projExtent[0]-dx,projExtent[1]-dy,projExtent[2]+dx,projExtent[3]+dy];
+    }
+    for(const item of rawFeatures.features){
+      try{
+        const feature=geojsonFormat.readFeature(item,{dataProjection:'EPSG:4326',featureProjection:projection});
+        const geom=feature?.getGeometry();
+        const raw=(geom as any)?.getCoordinates?.();
+        if(!geom||!hasFiniteCoords(raw))continue;
+        if(paddedExtent){
+          const ext=geom.getExtent();
+          if(!ext?.every(Number.isFinite)||!intersects(ext,paddedExtent))continue;
+        }
+        features.push(feature);
+      }catch{
+        // Skip border lines outside this regional projection domain.
+      }
+    }
+  }
+  const darkBorderStyle=new Style({stroke:new Stroke({color:'#7dd3fc',width:1.25})});
+  const darkCoastlineStyle=new Style({stroke:new Stroke({color:'#4b729c',width:0.95})});
+  const lightBorderStyle=new Style({stroke:new Stroke({color:'#475569',width:1.25})});
+  const lightCoastlineStyle=new Style({stroke:new Stroke({color:'#94a3b8',width:0.95})});
+  const layer=new VectorLayer({
+    source:new VectorSource({features,wrapX:canWrap}),
+    style:feature=>{
+      const dark=getTheme?.()==='dark';
+      return feature.get('kind')==='border'?(dark?darkBorderStyle:lightBorderStyle):(dark?darkCoastlineStyle:lightCoastlineStyle);
+    },
+    zIndex:-10,
+  });
+  return [layer];
+}
 
 import type {MapPaneProps as Props} from './MapPaneProps';
 export function PlanarMapPane(props:Props){
  const element=useRef<HTMLDivElement>(null),map=useRef<OlMap|null>(null),current=useRef(props);current.current=props;
  const scope=useRef<any>(null),stable=useRef<any>(null),scale=useRef<ScaleLine|null>(null),locator=useRef(createFitController()),locatorProject=useRef(props.project.id),draftLayer=useRef<VectorLayer<any>|null>(null);
  const format=useRef(new GeoJSON());
+ const basemapLayerRef=useRef<VectorLayer<any>|null>(null);
  const selectedLayer=useRef<VectorLayer<any>|null>(null),modifier=useRef<Modify|null>(null);
  function syncSelection(){
   const instance=map.current,layer=selectedLayer.current;if(!instance||!layer)return;
@@ -78,14 +137,7 @@ export function PlanarMapPane(props:Props){
    const nativeImage:any=(await prepareRasterImage(source,extent,signal)).getImage();const previewSize=Math.max(nativeImage.width||512,nativeImage.height||512);const resolution=Math.max(targetExtent[2]-targetExtent[0],targetExtent[3]-targetExtent[1])/previewSize;
    const image:any=await prepareRasterImage(source,targetExtent,signal,{projection,resolution});
    const canvasImage=image.getImage(),actualExtent=image.getExtent();
-   const repeating=new ImageCanvasSource({projection,ratio:1,canvasFunction:(viewExtent,resolution,pixelRatio,size)=>{
-    const canvas=document.createElement('canvas');canvas.width=size[0];canvas.height=size[1];const ctx=canvas.getContext('2d')!;
-    for(const copy of rasterWorldCopies(viewExtent,actualExtent,projection)){
-     const x=(copy.extent[0]-viewExtent[0])/resolution*pixelRatio,y=(viewExtent[3]-copy.extent[3])/resolution*pixelRatio;
-     ctx.drawImage(canvasImage,x,y,(copy.extent[2]-copy.extent[0])/resolution*pixelRatio,(copy.extent[3]-copy.extent[1])/resolution*pixelRatio);
-    }
-    return canvas;
-   }});
+   const repeating=createWrappedRasterSource(canvasImage,actualExtent,projection);
    return {layer:new ImageLayer({source:repeating}),url,originalSource:source, item, legend:result.raster_legend, legendKey:mapLayerKey(item,content,projection.getCode())};
   }catch(error){source?.dispose();if(url)URL.revokeObjectURL(url);throw error;}
  }
@@ -100,13 +152,15 @@ export function PlanarMapPane(props:Props){
  function requestSync(){if(scope.current&&map.current&&stable.current){const p=current.current,owned=map.current;scope.current.gate.run(stable.current.sync(p.project.layers,p.contents,p.project.view.crs||'EPSG:3857').then(()=>{if(map.current===owned){syncDraft();syncSelection();fitCurrent();}}));}}
  useEffect(()=>{
   if(!element.current)return;const abort=new AbortController(),gate=new MapSyncGate();scope.current={signal:abort.signal,gate};if(locatorProject.current!==props.project.id){locator.current=createFitController();locatorProject.current=props.project.id;}
-  let instance:OlMap|undefined,resize:ResizeObserver|undefined;
+  let instance:OlMap|undefined,resize:ResizeObserver|undefined,resizing=false;
   (async()=>{
    try{
     const code=props.project.view.crs||'EPSG:3857';let projection=getProjection(code);
     if(!projection)projection=registerProjection(await api('GET','/v1/crs/'+code,undefined,abort.signal));
     if(abort.signal.aborted)return;
-    const layers:any[]=props.project.view.basemap==='osm'?[new TileLayer({source:new OSM({crossOrigin:'anonymous'})})]:[];
+    const basemapLayers=createBasemapLayers(props.project.view.basemap,projection,format.current,()=>current.current.theme);
+    basemapLayerRef.current=basemapLayers[0] instanceof VectorLayer?basemapLayers[0]:null;
+    const layers:any[]=[...basemapLayers];
     draftLayer.current=new VectorLayer({source:new VectorSource({wrapX:true}),style:new Style({fill:new Fill({color:'rgba(59,130,246,0.16)'}),stroke:new Stroke({color:'#3b82f6',width:2,lineDash:[5,5]}),image:new CircleStyle({radius:4,fill:new Fill({color:'#3b82f6'})})})});draftLayer.current.setZIndex(1000000);layers.push(draftLayer.current);
     const center=displayCenter(current.current.project.view.center,projection);
     // Zoom persisted in the common project is a ground-resolution scale, independent of CRS units.
@@ -124,7 +178,7 @@ export function PlanarMapPane(props:Props){
     box.on('boxend',event=>{const extent=box.getGeometry().getExtent(),hits:any[]=[];owned.getLayers().forEach(layer=>{if(!(layer instanceof VectorLayer)||!layer.getVisible()||!layer.get('gisLayerId')||current.current.activeLayerId&&layer.get('gisLayerId')!==current.current.activeLayerId)return;layer.getSource()?.forEachFeatureIntersectingExtent(extent,(feature:any)=>{hits.push({layerId:layer.get('gisLayerId'),index:feature.get('__gsIndex')});});});current.current.onSelectFeatures?.(hits,Boolean(event.mapBrowserEvent.originalEvent.shiftKey));});
     stable.current=new StableMapLayers({create:createLayer,update:updateLayer,attach:(value:any)=>{owned.addLayer(value.layer);if(value.legend)current.current.onRasterLegend?.(value.item.id,value.legendKey,value.legend);},detach:(value:any)=>owned.removeLayer(value.layer),dispose:(value:any)=>{value.layer.getSource()?.dispose();value.originalSource?.dispose();value.layer.dispose();if(value.url)URL.revokeObjectURL(value.url);},onError:(message:string)=>{if(map.current===owned&&!abort.signal.aborted)current.current.onError(message);}});
     current.current.onRegisterExport?.(async()=>{const epoch=await gate.wait({signal:abort.signal});if(map.current!==instance)throw new Error('地图已切换');const background=getComputedStyle(element.current!).backgroundColor;const blob=await openLayersPng(instance,{signal:abort.signal,background});if(gate.epoch!==epoch)throw new Error('地图图层正在更新，请重试');return blob;});
-    instance.on('moveend',()=>{if(abort.signal.aborted)return;try{const view=instance!.getView(),raw=view.getCenter();if(!raw)return;const canonical=normalizeProjectedCoordinate(raw,view.getProjection());if(Math.abs(canonical[0]-raw[0])>1e-7){view.setCenter(canonical);return;}const center=geographicCenter(canonical,view.getProjection());const meters=getPointResolution(view.getProjection(),view.getResolution()!,canonical,'m');const zoom=Math.log2(156543.03392804097*Math.cos(center[1]*Math.PI/180)/meters);if(Number.isFinite(zoom))current.current.onView(center,Math.max(0,Math.min(24,zoom)));}catch(error:any){current.current.onError(error.message);}});
+    instance.on('moveend',()=>{if(abort.signal.aborted||resizing)return;try{const view=instance!.getView(),raw=view.getCenter();if(!raw)return;const canonical=normalizeProjectedCoordinate(raw,view.getProjection());if(Math.abs(canonical[0]-raw[0])>1e-7){view.setCenter(canonical);return;}const center=geographicCenter(canonical,view.getProjection());const meters=getPointResolution(view.getProjection(),view.getResolution()!,canonical,'m');const zoom=Math.log2(156543.03392804097*Math.cos(center[1]*Math.PI/180)/meters);if(Number.isFinite(zoom))current.current.onView(center,Math.max(0,Math.min(24,zoom)));}catch(error:any){current.current.onError(error.message);}});
     instance.on('pointermove',event=>{
       if(event.dragging)return;
       const p=current.current;
@@ -140,15 +194,29 @@ export function PlanarMapPane(props:Props){
     owned.getViewport().addEventListener('pointerleave',()=>current.current.onCoordinates?.(''),{signal:abort.signal});
     instance.on('singleclick',event=>{try{const p=current.current;if(p.onDrawPoint){p.onDrawPoint(geographicCenter(event.coordinate,owned.getView().getProjection()));return;}if(p.featureEdit||p.selectionMode==='box')return;const hit=hitsAt(event.pixel)[0];p.onSelectFeatures?.(hit?[hit]:[],Boolean(event.originalEvent.shiftKey));p.onIdentify(hit?{__gsFeatureSelection:true}:null);}catch(error:any){current.current.onError(error.message);}});
     instance.on('dblclick',event=>{if(current.current.onDrawPoint){event.preventDefault();return false;}});
-    resize=new ResizeObserver(()=>instance?.updateSize());resize.observe(element.current!);requestSync();gate.markReady();
+    let lastWidth=element.current!.clientWidth,lastHeight=element.current!.clientHeight;
+    resize=new ResizeObserver(()=>{
+      const el=element.current;
+      if(!el||abort.signal.aborted||!instance)return;
+      const width=el.clientWidth,height=el.clientHeight;
+      if(width<=0||height<=0||(width===lastWidth&&height===lastHeight))return;
+      lastWidth=width;lastHeight=height;
+      resizing=true;
+      try{
+        instance.updateSize();
+        if(typeof (instance as any).renderSync==='function')(instance as any).renderSync();
+      }finally{resizing=false;}
+    });
+    resize.observe(element.current!);requestSync();gate.markReady();
    }catch(error:any){if(!abort.signal.aborted){gate.run(Promise.reject(error));gate.markReady();current.current.onError('地图初始化失败：'+error.message);}}
   })();
-  return()=>{abort.abort();gate.close();scope.current=null;stable.current?.close();stable.current=null;resize?.disconnect();current.current.onRegisterExport?.(null);instance?.setTarget(undefined);instance?.dispose();map.current=null;draftLayer.current=null;scale.current=null;};
+  return()=>{abort.abort();gate.close();scope.current=null;stable.current?.close();stable.current=null;basemapLayerRef.current=null;resize?.disconnect();current.current.onRegisterExport?.(null);instance?.setTarget(undefined);instance?.dispose();map.current=null;draftLayer.current=null;scale.current=null;};
  },[props.project.id,props.project.view.basemap,props.project.view.crs]);
+ useEffect(()=>{basemapLayerRef.current?.changed?.();},[props.theme]);
  useEffect(()=>{requestSync();},[props.project.layers,props.contents]);
  useEffect(()=>{const control=scale.current,instance=map.current;if(control&&instance&&props.scaleTarget){control.setMap(null);control.setTarget(props.scaleTarget);control.setMap(instance);}},[props.scaleTarget]);
  useEffect(()=>{fitCurrent();},[props.fit,props.contents]);
- useEffect(()=>{syncDraft();},[props.draft,props.onDrawPoint]);
+ useEffect(()=>{syncDraft();},[props.draft]);
  useEffect(()=>{syncSelection();},[props.selection,props.featureEdit,props.editedFeatures]);
  useEffect(()=>{
   if(props.visible===false)return;

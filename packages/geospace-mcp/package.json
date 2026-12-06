@@ -1,0 +1,27 @@
+{
+  "name": "@geospace/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "AI-native Model Context Protocol (MCP) server and headless CLI for GeoSpace GIS.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "geospace-mcp": "./bin/geospace-mcp.mjs",
+    "geospace": "./bin/geospace.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./server": "./src/mcp-server.mjs",
+    "./tools": "./src/tools.mjs",
+    "./runtime": "./src/runtime.mjs",
+    "./cli": "./src/cli.mjs",
+    "./references": "./src/references.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

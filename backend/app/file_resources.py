@@ -8,6 +8,7 @@ from io import BytesIO
 import json
 import math
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import tempfile
 import zipfile
@@ -18,6 +19,7 @@ import pyogrio
 from pyogrio import raw
 from pyproj import CRS, Transformer
 import rasterio
+from rasterio.enums import ColorInterp
 from rasterio.io import MemoryFile
 from rasterio.warp import transform_bounds
 from shapely import from_wkb, make_valid
@@ -32,6 +34,12 @@ from .registry import ToolError
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
 MAX_CSV_BYTES = (MAX_REQUEST_BYTES - 64 * 1024) * 3 // 4
+MAX_GDB_MEMBERS = 512
+MAX_GDB_EXTRACT_BYTES = 64 * 1024 * 1024
+GDB_FILE_RE = re.compile(
+    r'^(?:gdb|timestamps|a[0-9a-f]{8}\.(?:gdbtable(?:\.cdf)?|gdbtablx|gdbindexes|spx|freelist|horizon)|a[0-9a-f]{8}(?:\.[A-Za-z0-9_-]{1,120})?\.atx)$',
+    re.IGNORECASE,
+)
 VECTOR = {'.geojson', '.json', '.gpkg', '.kml', '.gml', '.gpx', '.fgb', '.zip'}
 RASTER = {'.tif', '.tiff', '.img', '.jp2', '.dem', '.asc'}
 TABLE = {'.csv'}
@@ -65,7 +73,7 @@ def decode_upload(request):
     suffix = Path(name).suffix.lower()
     maximum = MAX_CSV_BYTES if suffix == '.csv' else MAX_FILE_BYTES
     if suffix not in VECTOR | RASTER | TABLE:
-        raise ToolError('supported files: CSV points, GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile ZIP, TIFF/IMG/JP2/DEM/ASC')
+        raise ToolError('supported files: CSV points, GeoJSON/GPKG/KML/GML/GPX/FGB, Shapefile/FileGDB ZIP, TIFF/IMG/JP2/DEM/ASC')
     if getattr(request, 'csv', None) is not None and suffix not in TABLE:
         raise ToolError('CSV 选项只能用于 CSV 文件')
     if len(request.content_base64) > (maximum + 2) // 3 * 4:
@@ -120,6 +128,106 @@ def json_collection(blob):
     return body, crs
 
 
+def _default_layer_name(filename):
+    if filename.lower().endswith('.gdb.zip') and len(filename) > 8:
+        return filename[:-8]
+    return Path(filename).stem
+
+
+def _is_gdb_zip(members):
+    files = [member for member in members if not member.is_dir()]
+    if not files:
+        return False
+    parts_list = [PurePosixPath(member.filename).parts for member in files]
+    if any(len(parts) == 1 and parts[0].lower().endswith('.shp') for parts in parts_list):
+        return False
+    if any(member.filename.lower().endswith('.gdbtable') for member in files):
+        return True
+    tops = {parts[0].casefold() for parts in parts_list if len(parts) == 2 and parts[0].lower().endswith('.gdb')}
+    return len(parts_list) == sum(len(p) == 2 and p[0].lower().endswith('.gdb') for p in parts_list) and len(tops) == 1
+
+
+def _extract_gdb_zip(archive, root):
+    members = archive.infolist()
+    if not 1 <= len(members) <= MAX_GDB_MEMBERS or sum(m.file_size for m in members) > MAX_GDB_EXTRACT_BYTES:
+        raise ToolError('File Geodatabase archive exceeds extraction limits', 413)
+    gdb_dir = root / 'input.gdb'
+    gdb_dir.mkdir()
+    gdb_resolved = gdb_dir.resolve()
+    top_dir = None
+    seen = set()
+    extract_jobs = []
+    for member in members:
+        name = member.filename
+        relative = PurePosixPath(name)
+        mode = member.external_attr >> 16
+        if (
+            member.flag_bits & 1
+            or stat.S_ISLNK(mode)
+            or relative.is_absolute()
+            or not relative.parts
+            or any(c in name for c in (chr(92), ':', chr(0)))
+            or any(part in ('', '.', '..') for part in relative.parts)
+            or len(name) > 260
+            or any(ord(c) < 32 for c in name)
+        ):
+            raise ToolError('File Geodatabase archive must contain regular FGDB files at root or inside a single .gdb directory')
+        if member.is_dir():
+            if len(relative.parts) != 1 or not relative.parts[0].lower().endswith('.gdb'):
+                raise ToolError('File Geodatabase archive must contain regular FGDB files at root or inside a single .gdb directory')
+            folder_key = relative.parts[0].casefold()
+            if top_dir is None:
+                top_dir = folder_key
+            elif top_dir != folder_key:
+                raise ToolError('File Geodatabase archive must contain regular FGDB files at root or inside a single .gdb directory')
+            continue
+        if len(relative.parts) == 1:
+            if top_dir not in (None, ''):
+                raise ToolError('File Geodatabase archive must contain regular FGDB files at root or inside a single .gdb directory')
+            top_dir = ''
+            leaf = relative.parts[0]
+        elif len(relative.parts) == 2 and relative.parts[0].lower().endswith('.gdb'):
+            folder_key = relative.parts[0].casefold()
+            if top_dir is None:
+                top_dir = folder_key
+            elif top_dir != folder_key:
+                raise ToolError('File Geodatabase archive must contain regular FGDB files at root or inside a single .gdb directory')
+            leaf = relative.parts[1]
+        else:
+            raise ToolError('File Geodatabase archive must contain regular FGDB files at root or inside a single .gdb directory')
+        key = leaf.casefold()
+        if key in seen or not GDB_FILE_RE.fullmatch(leaf):
+            raise ToolError('duplicate or unsupported File Geodatabase component')
+        seen.add(key)
+        destination = gdb_dir / leaf
+        if destination.parent.resolve() != gdb_resolved:
+            raise ToolError('invalid archive destination')
+        extract_jobs.append((member, destination, key))
+    if not extract_jobs:
+        raise ToolError('File Geodatabase archive contains no dataset files')
+    extracted = 0
+    extracted_map = {}
+    for member, destination, key in extract_jobs:
+        with archive.open(member) as source, destination.open('wb') as output:
+            while chunk := source.read(65536):
+                extracted += len(chunk)
+                if extracted > MAX_GDB_EXTRACT_BYTES:
+                    raise ToolError('File Geodatabase archive exceeds extraction limits', 413)
+                output.write(chunk)
+        extracted_map[key] = destination
+    if 'a00000001.gdbtable' not in extracted_map or 'a00000001.gdbtablx' not in extracted_map:
+        raise ToolError('invalid File Geodatabase signature')
+    for req_key in ('a00000001.gdbtable', 'a00000001.gdbtablx'):
+        if extracted_map[req_key].read_bytes()[:4] != b'\x03\x00\x00\x00':
+            raise ToolError('invalid File Geodatabase signature')
+    for key, path in extracted_map.items():
+        if key.endswith('.gdbtable') and path.read_bytes()[:4] != b'\x03\x00\x00\x00':
+            raise ToolError('invalid File Geodatabase signature')
+    if 'gdb' in extracted_map and extracted_map['gdb'].read_bytes()[:4] not in (b'\x04\x00\x00\x00', b'\x05\x00\x00\x00'):
+        raise ToolError('invalid File Geodatabase signature')
+    return gdb_dir
+
+
 @contextmanager
 def vector_path(suffix, blob):
     with tempfile.TemporaryDirectory(prefix='geospace-file-') as scratch:
@@ -128,9 +236,12 @@ def vector_path(suffix, blob):
             try:
                 archive = zipfile.ZipFile(BytesIO(blob))
             except zipfile.BadZipFile as error:
-                raise ToolError('invalid Shapefile ZIP') from error
+                raise ToolError('invalid Shapefile or File Geodatabase ZIP') from error
             with archive:
                 members = archive.infolist()
+                if _is_gdb_zip(members):
+                    yield _extract_gdb_zip(archive, root)
+                    return
                 if not 1 <= len(members) <= 16 or sum(m.file_size for m in members) > 32 * 1024 * 1024:
                     raise ToolError('Shapefile archive exceeds extraction limits', 413)
                 paths = []
@@ -170,9 +281,22 @@ def vector_path(suffix, blob):
 
 
 def spatial_layers(path):
-    expected = {'.geojson':'GeoJSON','.json':'GeoJSON','.gpkg':'GPKG','.kml':'KML','.gml':'GML','.gpx':'GPX','.fgb':'FlatGeobuf','.shp':'ESRI Shapefile'}[path.suffix.lower()]
+    expected = {
+        '.geojson': 'GeoJSON', '.json': 'GeoJSON', '.gpkg': 'GPKG', '.kml': 'KML',
+        '.gml': 'GML', '.gpx': 'GPX', '.fgb': 'FlatGeobuf', '.shp': 'ESRI Shapefile',
+        '.gdb': 'OpenFileGDB',
+    }[path.suffix.lower()]
+    if path.suffix.lower() == '.gdb':
+        listed = pyogrio.list_layers(path)
+        layers = [{'name': str(name), 'geometry_type': str(kind)} for name, kind in listed if kind is not None]
+        probe = layers[0]['name'] if layers else (str(listed[0][0]) if len(listed) else None)
+        actual = (pyogrio.read_info(path, layer=probe) if probe is not None else pyogrio.read_info(path))['driver']
+        if actual != expected:
+            raise ToolError('vector driver does not match the declared format')
+        return layers
     actual = pyogrio.read_info(path)['driver']
-    if actual not in ({'KML','LIBKML'} if expected == 'KML' else {expected}): raise ToolError('vector driver does not match the declared format')
+    if actual not in ({'KML', 'LIBKML'} if expected == 'KML' else {expected}):
+        raise ToolError('vector driver does not match the declared format')
     return [{'name': str(name), 'geometry_type': str(kind)} for name, kind in pyogrio.list_layers(path) if kind is not None]
 
 
@@ -253,6 +377,9 @@ def inspect(request):
 
 def prepared_geometry(geometry, repair, provenance):
     if repair and not geometry.is_valid and not geometry.is_empty:
+        from .data import valid_vertical_geometry
+        if valid_vertical_geometry(geometry):
+            return geometry
         geometry = make_valid(geometry)
         provenance['repaired_feature_count'] += 1
         if geometry.is_empty or not geometry.is_valid or geometry.geom_type not in GEOMETRY_TYPES:
@@ -287,9 +414,10 @@ def validated_import_collection(collection):
         raise ToolError('GIS data validation failed: ' + str(error)) from error
 
 
-def imported(request, store):
+def normalize_upload(request):
+    """Validate and decode an uploaded vector, CSV, or raster file without writing to Store."""
     suffix, blob = decode_upload(request)
-    name = request.name or Path(request.filename).stem
+    name = request.name or _default_layer_name(request.filename)
     provenance = {'kind': 'uploaded_file', 'filename': request.filename, 'source_sha256': hashlib.sha256(blob).hexdigest()}
     windowed = request.filter_bounds is not None or request.feature_limit is not None
     if windowed and (suffix not in VECTOR or suffix in {'.geojson','.json'}):
@@ -304,9 +432,7 @@ def imported(request, store):
         collection['metadata'] = {'origin': provenance}
         collection = validated_import_collection(collection)
         descriptor = describe_collection(name, collection).model_copy(update={'provenance': provenance})
-        try: store.save_dataset(descriptor, collection)
-        except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
-        return {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version}}
+        return {'kind': 'dataset', 'name': name, 'descriptor': descriptor, 'collection': collection, 'provenance': provenance}
     if request.repair_geometry and suffix in RASTER:
         raise ToolError('geometry repair is available only for vector files')
     if request.repair_geometry:
@@ -331,9 +457,7 @@ def imported(request, store):
         metadata['origin'] = provenance
         collection = validated_import_collection(collection)
         descriptor = describe_collection(name,collection).model_copy(update={'provenance':provenance})
-        try: store.save_dataset(descriptor,collection)
-        except Exception as error: raise ToolError('GIS resource storage unavailable',503) from error
-        return {'kind':'dataset','descriptor':descriptor,'resource':{'kind':'dataset','id':descriptor.id,'version':descriptor.version}}
+        return {'kind': 'dataset', 'name': name, 'descriptor': descriptor, 'collection': collection, 'provenance': provenance}
     if suffix in VECTOR:
         with vector_path(suffix, blob) as path:
             layer = selected_layer(path, request.layer)
@@ -361,32 +485,58 @@ def imported(request, store):
                 source_feature_count=int(info['features']),has_more=has_more,next_offset=request.feature_offset+len(geometries) if has_more else None)
             collection = validated_import_collection({'type': 'FeatureCollection', 'features': features, 'metadata': {'origin': provenance}})
             descriptor = describe_collection(name, collection).model_copy(update={'provenance': provenance})
-            try: store.save_dataset(descriptor, collection)
-            except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
-            return {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version},
-                    'has_more':has_more,'next_offset':provenance.get('next_offset')}
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO'):
+            return {'kind': 'dataset', 'name': name, 'descriptor': descriptor, 'collection': collection, 'provenance': provenance,
+                    'has_more': has_more, 'next_offset': provenance.get('next_offset')}
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO', GDAL_TIFF_INTERNAL_MASK=True):
         with raster_source(blob, suffix) as ds:
             if ds.driver == 'VRT': raise ToolError('external VRT resources require a controlled resource bundle')
             if not 1 <= ds.count <= MAX_BANDS or ds.width*ds.height > MAX_PIXELS or ds.width*ds.height*ds.count > MAX_CELLS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
                 raise ToolError('raster exceeds supported pixel/band/type limits', 413)
             if request.override_source_crs: provenance['declared_source_crs'] = ds.crs.to_string() if ds.crs else None
             crs = resolve_crs(ds.crs, request.source_crs, request.override_source_crs)
-            provenance.update(driver=ds.driver, source_crs=crs.to_string(), normalization='float64 GeoTIFF with per-band NoData masks')
+            indexed = ds.count == 1 and ds.colorinterp == (ColorInterp.palette,) and ds.dtypes[0] in ('uint8', 'uint16')
+            dtype, nodata = (ds.dtypes[0], None) if indexed else ('float64', float('nan'))
+            normalization = 'indexed GeoTIFF with source color table and mask' if indexed else 'float64 GeoTIFF with per-band NoData masks'
+            provenance.update(driver=ds.driver, source_crs=crs.to_string(), normalization=normalization)
             with MemoryFile() as result:
-                with result.open(driver='GTiff', width=ds.width, height=ds.height, count=ds.count, crs=crs, transform=ds.transform, dtype='float64', nodata=float('nan'), compress='deflate') as output:
+                with result.open(driver='GTiff', width=ds.width, height=ds.height, count=ds.count, crs=crs, transform=ds.transform, dtype=dtype, nodata=nodata, compress='deflate') as output:
                     for index in range(1, ds.count+1):
                         raw_values = ds.read(index, masked=True)
                         if np.dtype(raw_values.dtype).kind in 'ui' and np.dtype(raw_values.dtype).itemsize == 8:
                             valid_values = raw_values.compressed()
                             if np.any(valid_values > 2**53-1) or np.dtype(raw_values.dtype).kind == 'i' and np.any(valid_values < -(2**53-1)):
                                 raise ToolError('64-bit integer pixels exceed exact float64 normalization range')
-                        values = raw_values.astype('float64'); output.write(values.filled(float('nan')), index)
+                        if indexed:
+                            output.write(raw_values.filled(0), index)
+                            output.write_mask(~np.ma.getmaskarray(raw_values))
+                        else:
+                            values = raw_values.astype('float64')
+                            output.write(values.filled(float('nan')), index)
+                            output.update_tags(index, GEOSPACE_SOURCE_DTYPE=ds.dtypes[index-1])
                         if ds.descriptions[index-1]: output.set_band_description(index, ds.descriptions[index-1])
                         if ds.units[index-1]: output.set_band_unit(index, ds.units[index-1])
                     output.scales = ds.scales; output.offsets = ds.offsets
+                    if indexed:
+                        output.write_colormap(1, ds.colormap(1))
+                    else:
+                        supported_colors = (ColorInterp.gray, ColorInterp.red, ColorInterp.green, ColorInterp.blue, ColorInterp.alpha)
+                        output.colorinterp = tuple(color if color in supported_colors else ColorInterp.undefined for color in ds.colorinterp)
                 normalized = result.read()
     descriptor = describe_raster(normalized, name, provenance=provenance)
-    try: store.save_raster(descriptor, normalized)
+    return {'kind': 'raster', 'name': name, 'descriptor': descriptor, 'blob': normalized, 'provenance': provenance}
+
+
+def imported(request, store):
+    normalized = normalize_upload(request)
+    descriptor = normalized['descriptor']
+    if normalized['kind'] == 'dataset':
+        try: store.save_dataset(descriptor, normalized['collection'])
+        except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
+        result = {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version}}
+        if 'has_more' in normalized:
+            result['has_more'] = normalized['has_more']
+            result['next_offset'] = normalized['next_offset']
+        return result
+    try: store.save_raster(descriptor, normalized['blob'])
     except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
     return {'kind': 'raster', 'descriptor': descriptor, 'resource': {'kind': 'raster', 'id': descriptor.id, 'version': descriptor.version}}

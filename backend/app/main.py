@@ -81,10 +81,14 @@ from .system_api import router as system_router
 app.include_router(system_router)
 from .model_builder.api import router as model_router
 app.include_router(model_router)
+from .pipeline_api import router as pipeline_router
+app.include_router(pipeline_router)
 from .provider_api import router as provider_router
 app.include_router(provider_router)
 from .file_api import router as file_router
 app.include_router(file_router)
+from .export_api import router as export_router
+app.include_router(export_router)
 from .projection_api import router as projection_router
 app.include_router(projection_router)
 from .database.api import router as database_router
@@ -401,7 +405,7 @@ def raster_download(id:str,store:Store=Depends(get_store)):
     return Response(blob,media_type='image/tiff',headers={'Content-Disposition':'attachment; filename="geospace-raster.tif"'})
 
 @app.get('/v1/rasters/{id}/preview.png')
-def preview_raster(id:str,band:int=Query(default=1,ge=1,le=16),store:Store=Depends(get_store)):
+def preview_raster(id:str,band:int|None=Query(default=None,ge=1,le=16),store:Store=Depends(get_store)):
     descriptor,blob=required_raster(store,id)
     try:return Response(raster_preview(blob,descriptor,band),media_type='image/png')
     except ValueError as error:raise HTTPException(422,str(error)) from error

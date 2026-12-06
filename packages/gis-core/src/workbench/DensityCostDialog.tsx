@@ -4,12 +4,14 @@ import React,{useRef,useState} from 'react';
 import {toolName} from './api.ts';
 import type {Content,Project,Tool} from './api.ts';
 import {useFloatingWindow} from './useFloatingWindow.tsx';
+import {useDockedPanel} from './WorkspaceViews.tsx';
 import {RasterGridFields} from './RasterGridFields.tsx';
 import {rasterLayers,rasterRef,resourceKey} from './rasterGridForm.mjs';
 import {densityCostError,metricGridDefaults,roadRates} from './densityCostForm.mjs';
 
-export function DensityCostDialog({tool,project,contents,offset,onClose,onAccepted,onViewTask,initialLayerId}:{tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;onViewTask?:(id:string)=>void;initialLayerId?:string}){
-  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element);
+export function DensityCostDialog({tool,project,contents,offset,onClose,onAccepted,onViewTask,initialLayerId,dockedRight,onToggleFloat}:{tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;onViewTask?:(id:string)=>void;initialLayerId?:string;dockedRight?:boolean;onToggleFloat?:()=>void}){
+  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element, Boolean(dockedRight));
+  const docked=useDockedPanel(),isDocked=docked||Boolean(dockedRight);
   const road=tool.id==='raster.road_cost',distance=tool.id==='raster.cost_distance';
   const allowed=road?['LineString','MultiLineString']:['Point','MultiPoint'];
   const vectors=project.layers.filter(l=>contents[l.id]?.kind==='vector'&&contents[l.id]?.descriptor?.geometry_types?.length&&contents[l.id].descriptor.geometry_types.every((type:string)=>allowed.includes(type)));
@@ -29,8 +31,8 @@ export function DensityCostDialog({tool,project,contents,offset,onClose,onAccept
   const payload={tool_id:tool.id,implementation_id:'python',input:request,output_name:name};
   const number=(key:string,label:string,min=0)=><label><span>{label}</span><input aria-label={label} type="number" step="any" min={min} value={values[key]??''} onChange={e=>change(key,e.target.value===''?undefined:Number(e.target.value))}/></label>;
   const rasterSelect=(key:string,label:string)=><label><span>{label}</span><select aria-label={label} value={resourceKey(values[key])} onChange={e=>change(key,rasterRef(rasters.find(l=>resourceKey(l.resource)===e.target.value)))}><option value="">选择栅格</option>{rasters.map(l=><option key={l.id} value={resourceKey(l.resource)}>{l.name}</option>)}</select></label>;
-  return <section ref={element} className="gs-tool gs-raster-algebra" role="dialog" aria-label={toolName(tool)+'工具'} style={{left:12+offset*16,top:52+offset*16}}>
-    <header {...header}><span>{toolName(tool)}</span><button aria-label="关闭工具窗口" onClick={onClose}>×</button></header>
+  return <section ref={element} className="gs-tool gs-raster-algebra" role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool)+'工具'} style={isDocked?undefined:{left:12+offset*16,top:52+offset*16}}>
+    <header {...(isDocked?{}:header)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button aria-label="关闭工具窗口" onClick={onClose}>×</button></div>}</header>
     <p className="gs-description">{distance?'从设施所在像元出发，按相邻像元平均阻力和中心距离求最小累计秒数。':road?'将道路转换为秒/米阻力面，可按类别或已有数值字段赋值；交叉位置取最低阻力。':'在像元中心精确计算固定半径四次核；核面体积等于点数或权重总和。'}</p>
     <fieldset className="gs-tool-fields" disabled={busy}>
       <label><span>{road?'道路线图层':'输入点图层'}</span><select aria-label="分析矢量图层" value={resourceKey(values.source)} onChange={e=>setValues((old:any)=>{const {weight_field,cost_field,class_field,...rest}=old;const source=rasterRef(vectors.find(l=>resourceKey(l.resource)===e.target.value));return {...rest,source,...(old.overlays?{overlays:old.overlays.filter((r:any)=>resourceKey(r)!==resourceKey(source))}:{})};})}><option value="">选择图层</option>{vectors.map(l=><option key={l.id} value={resourceKey(l.resource)}>{l.name}</option>)}</select></label>

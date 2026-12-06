@@ -4,7 +4,8 @@ GeoSpace 是在本机管理图层、编辑要素和执行空间分析的 GIS 工
 
 | 我想做什么 | 从这里开始 |
 |---|---|
-| 第一次安装并打开工作台 | [独立 Web 安装](apps/geospace-web/README.md)（Node.js 24+）或 [DSH 插件安装](plugins/dsh-geospace/README.md) |
+| 第一次安装并打开工作台 | [Electron 桌面端](apps/geospace-desktop/README.md) · [独立 Web 安装](apps/geospace-web/README.md)（Node.js 24+）或 [DSH 插件安装](plugins/dsh-geospace/README.md) |
+| 让 AI 助手/CLI 原生无头调用 GeoSpace | [MCP Server 与无头 CLI](packages/geospace-mcp/README.md)（`geospace-mcp` / `geospace`） |
 | 导入数据、选择要素、编辑属性、运行分析 | [工作台使用指南](docs/README.md) |
 | 从 QGIS 或 ArcGIS Pro 发送图层并回载成果 | [桌面适配器](integrations/desktop/README.md) |
 | 从源码运行、找模块、做本地检查 | [开发指南](docs/development.md) |

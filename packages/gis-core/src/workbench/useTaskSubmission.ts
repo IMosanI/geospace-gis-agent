@@ -6,6 +6,7 @@ export type TaskInput = {
   implementation_id?: string;
   input: unknown;
   output_name: string;
+  publish_layer?: boolean;
 };
 
 export function useTaskSubmission(projectId: string, onAccepted: (task: Task) => void) {

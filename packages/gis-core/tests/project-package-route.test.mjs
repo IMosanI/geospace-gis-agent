@@ -29,12 +29,17 @@ test('project package route streams binary downloads and uploads through exact b
   release();const response=await imported;assert.equal(response.status,201);assert.equal((await response.json()).project.id,'restored');
   assert.deepEqual(requests,[{url:'/v1/projects/p/package',method:'GET',key:undefined},{url:'/v1/project-packages/import?name='+encodeURIComponent('新工程'),method:'POST',key:'retry-1',bytes:'PK-start-end'}]);
   assert.throws(()=>validateCall({path:'/v1/projects/p/package'}),/not exposed/);
+  const qgis=await route.fetch(new Request('http://dsh.test/api/geospace/project-package?project_id=p&format=qgis'));
+  assert.equal(qgis.status,200);
+  const arcgis=await route.fetch(new Request('http://dsh.test/api/geospace/project-package?project_id=p&format=arcgis'));
+  assert.equal(arcgis.status,200);
+  assert.deepEqual(requests.slice(-2).map(r=>r.url),['/v1/projects/p/package?format=qgis','/v1/projects/p/package?format=arcgis']);
 });
 
 test('invalid package references, extra paths, unsupported media and oversized uploads never reach the backend',async t=>{
   const original=globalThis.fetch;let requests=0;globalThis.fetch=async()=>{requests++;throw new Error('must not reach backend');};t.after(()=>globalThis.fetch=original);
   const route=projectPackageRoute(clientFor('http://127.0.0.1:8768'));
-  for(const query of ['','project_id=p&project_id=q','project_id=p/../secret','project_id=p&url=https://evil.test'])assert.equal((await route.fetch(new Request('http://dsh.test/api/geospace/project-package?'+query))).status,400);
+  for(const query of ['','project_id=p&project_id=q','project_id=p/../secret','project_id=p&format=bad','project_id=p&url=https://evil.test'])assert.equal((await route.fetch(new Request('http://dsh.test/api/geospace/project-package?'+query))).status,400);
   const post=(headers,query='')=>new Request('http://dsh.test/api/geospace/project-package'+query,{method:'POST',body:'zip',headers:{'content-type':'application/zip','x-geospace-request-key':'retry-1',...headers}});
   assert.equal((await route.fetch(post({'x-geospace-request-key':'../bad'}))).status,400);
   assert.equal((await route.fetch(post({},'?name=a&name=b'))).status,400);

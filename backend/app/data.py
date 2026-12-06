@@ -53,7 +53,23 @@ def polygon(value):
         positions(ring, minimum=4, ring=True)
 
 
-def validate_geometry(geometry: dict):
+def valid_vertical_geometry(geom):
+    """Validate a vertical line/face in its own plane when XY collapses to a line or point."""
+    if not geom.has_z or geom.geom_type not in ('LineString', 'MultiLineString', 'Polygon', 'MultiPolygon'):
+        return False
+    if geom.convex_hull.geom_type not in ('Point', 'LineString'):
+        return False
+    from shapely.ops import transform
+    west, south, east, north = geom.bounds
+    use_x = east - west >= north - south
+    def vertical_plane(x, y, z=None):
+        if z is None:
+            raise ValueError("vertical geometry requires Z on every vertex")
+        return (x if use_x else y), z
+    return transform(vertical_plane, geom).is_valid
+
+
+def validate_geometry(geometry: dict, *, allow_vertical=False):
     if not isinstance(geometry, dict) or geometry.get("type") not in GEOMETRY_TYPES:
         raise ValueError("geometry must be a non-null supported Point, MultiPoint, LineString, MultiLineString, Polygon or MultiPolygon")
     check_crs(geometry)
@@ -78,7 +94,7 @@ def validate_geometry(geometry: dict):
         result = shape(geometry)
     except (ValueError, TypeError, IndexError, GEOSException) as error:
         raise ValueError("malformed geometry coordinates") from error
-    if result.is_empty or not result.is_valid:
+    if result.is_empty or not (result.is_valid or allow_vertical and valid_vertical_geometry(result)):
         raise ValueError("empty or invalid geometry topology: " + explain_validity(result))
     return result
 
@@ -119,7 +135,7 @@ def describe_collection(name: str, collection: dict) -> DatasetDescriptor:
                 raise ValueError("Feature properties must be an object or null")
             if "id" in feature and (isinstance(feature["id"], bool) or not isinstance(feature["id"], (str, int, float))):
                 raise ValueError("Feature ID must be a string or number")
-            geom = validate_geometry(feature.get("geometry"))
+            geom = validate_geometry(feature.get("geometry"), allow_vertical=True)
             bounds.append(geom.bounds)
             geometry_types.add(geom.geom_type)
             for field, value in (feature["properties"] or {}).items():

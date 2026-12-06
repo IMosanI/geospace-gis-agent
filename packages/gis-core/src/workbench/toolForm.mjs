@@ -64,7 +64,8 @@ export function preferredLayer(layers, initialLayerId) {
 }
 
 export function imageryBandError(toolId, values, count) {
-  if (!['raster.band_subset','raster.pca','raster.kmeans'].includes(toolId)) return '';
+  if (toolId === 'raster.class_majority') return count != null && values.band > count ? '分类波段超出输入影像的范围' : '';
+  if (!['raster.band_subset','raster.pca','raster.kmeans','raster.percent_stretch','raster.histogram_equalization'].includes(toolId)) return '';
   const bands = values.bands;
   if (bands?.some(index=>!Number.isInteger(index) || index < 1 || index > (count ?? 16))) return '所选波段超出输入影像的范围';
   if (bands && new Set(bands).size !== bands.length) return '输入波段不能重复';
@@ -119,7 +120,7 @@ export function validateForm(schema, values, toolId, queryFields = [], available
 }
 
 const cartographyBasic = new Set(['source', 'title', 'subtitle', 'source_label']);
-const cartographyTheme = new Set(['field', 'scheme', 'classes', 'breaks', 'cmap', 'symbol', 'band', 'rgb', 'categorical', 'stretch', 'stretch_pct']);
+const cartographyTheme = new Set(['field', 'scheme', 'classes', 'breaks', 'cmap', 'symbol', 'band', 'rgb', 'categorical', 'category_labels', 'stretch', 'stretch_pct']);
 const cartographyLayout = new Set(['preset', 'fmt', 'dpi', 'figsize', 'output', 'legend', 'scalebar', 'north_arrow', 'graticule']);
 export function cartographyGroup(key) {
   return cartographyBasic.has(key) ? 'basic' : cartographyTheme.has(key) ? 'theme' : cartographyLayout.has(key) ? 'layout' : 'advanced';
@@ -127,10 +128,29 @@ export function cartographyGroup(key) {
 
 export function cartographyKind(key, node) {
   if (['field', 'normalize_by', 'size_field', 'label_field'].includes(key)) return 'field';
+  if (key === 'category_labels' && node.type === 'object') return 'category_labels';
   if (node.type === 'array' && ['breaks', 'rgb', 'stretch_pct', 'figsize', 'extent'].includes(key)) return 'numbers';
   if (key === 'basemap' && node.type === 'array') return 'basemap';
   if (key === 'overlays' && node.type === 'array') return 'overlays';
   return formKind(key, node, 'map.thematic');
+}
+
+export function parseCategoryLabels(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return { value: undefined };
+  const map = {};
+  const entries = trimmed.split(/\r?\n|；|;/).map(item => item.trim()).filter(Boolean);
+  if (entries.length > 64) return { error: '最多填写 64 项类别标签映射' };
+  for (const entry of entries) {
+    const match = entry.match(/^([^=:：]+)\s*[=:：]\s*(.+)$/);
+    if (!match) return { error: '每行请使用“数值=标签”格式，例如 0=持续非水体' };
+    const code = Number(match[1].trim());
+    const label = match[2].trim();
+    if (!Number.isFinite(code)) return { error: '类别编码必须是有限数值' };
+    if (!label || label.length > 80 || /[\x00-\x08\x0b-\x1f]/.test(label)) return { error: '类别标签须为 1–80 个有效字符' };
+    map[String(code)] = label;
+  }
+  return { value: map };
 }
 
 export function parseNumberList(raw, { length, maxItems = 12, integer = false } = {}) {
@@ -173,6 +193,13 @@ export function validateCartographyForm(schema, values, toolId, fields = [], ref
     }
     if (kind === 'basemap' && (!Array.isArray(value) || value.length > (node.maxItems ?? 6) || new Set(value).size !== value.length || value.some(item => !node.items.enum.includes(item)))) return 'basemap：请选择支持的背景要素';
     if (kind === 'overlays' && (!Array.isArray(value) || value.length > (node.maxItems ?? 4) || value.some(item => !references.overlays?.some(ref => ref.kind === item.kind && ref.id === item.id)))) return 'overlays：最多选择 4 个有效矢量图层';
+    if (kind === 'category_labels') {
+      if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 64) return 'category_labels：类别标签映射最多包含 64 项';
+      for (const [k, v] of Object.entries(value)) {
+        if (!String(k).trim() || !Number.isFinite(Number(k))) return 'category_labels：类别编码必须是有限数值';
+        if (typeof v !== 'string' || !v.trim() || v.trim().length > 80 || /[\x00-\x08\x0b-\x1f]/.test(v)) return 'category_labels：类别标签须为 1–80 个有效字符';
+      }
+    }
   }
   if (toolId === 'map.thematic') {
     const scheme = values.method ?? values.scheme;

@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from app.imagery_tools import ImageInput, PCAInput, band_plan, classify, principal_components
+from app.image_enhancement import majority_filter
+from app.registry import SourceState, get_registration
 from app.raster_core import opened
 from app.registry import dispatch
 from app.schemas import GeoContext
@@ -69,3 +71,77 @@ def test_invalid_band_plans_and_degenerate_spectra(isolated_store):
         principal_components(np.ones((3, 2)), 1)
     with pytest.raises(ValueError, match="不同光谱"):
         classify(np.ones((5, 2)), 3, 10)
+
+
+@pytest.mark.parametrize("tool,params,expected", [
+    ("raster.percent_stretch", {"tail_percent": 25}, [0, 0, 128, 255, 255]),
+    ("raster.histogram_equalization", {}, [0, 0, 85, 170, 255]),
+])
+def test_enhancement_uses_calibrated_samples_and_separate_masks(isolated_store, tool, params, expected):
+    source, original = save_raster(isolated_store, [
+        [[0, 0, 1, 2, 5, -9999]], [[-9999, 8, 8, 8, 8, 8]]],
+        scales=(2, 1), offsets=(3, 0), units=("m", "cm"))
+    data, descriptor, meta = run(isolated_store, tool, source, bands=[2, 1], **params)
+    np.testing.assert_equal(data.filled(-1), [[[-1, 0, 0, 0, 0, 0]], [[*expected, -1]]])
+    assert descriptor.transform == original.transform and descriptor.crs == original.crs
+    reg = get_registration(tool)
+    planned = reg.preflight(reg.model(source=source, bands=[2, 1], **params),
+                            {"source": SourceState(original)}).descriptor
+    for desc in (planned, descriptor):
+        assert desc.role == "enhanced"
+        assert [(b.name, b.unit, b.scale, b.offset) for b in desc.bands] == [
+            ("Band 2", None, 1, 0), ("Band 1", None, 1, 0)]
+    assert meta["source_bands"] == [2, 1]
+    if tool == "raster.percent_stretch":
+        assert meta["bands"][1] == {"source_band": 1, "valid_count": 5, "lower": 3, "upper": 7}
+
+
+@pytest.mark.parametrize("tool", ["raster.percent_stretch", "raster.histogram_equalization"])
+def test_empty_band_and_dominant_value(isolated_store, tool):
+    source, _ = save_raster(isolated_store, [[[-9999] * 100], [[4] * 99 + [17]]])
+    data, _, meta = run(isolated_store, tool, source)
+    assert data.mask[0].all() and meta["bands"][0]["valid_count"] == 0
+    np.testing.assert_equal(data[1], [[0] * 99 + [255]])
+
+
+@pytest.mark.parametrize("size", [3, 5, 7])
+def test_majority_matches_direct_vote_across_tile_edges(size):
+    from collections import Counter
+
+    rng = np.random.default_rng(24)
+    classes = rng.choice([-17, 0, 259], size=(132, 130), p=[.32, .21, .47]).astype(float)
+    valid = rng.random(classes.shape) > .2
+    valid[8:16, 5:13] = False
+    values, changed = majority_filter(classes, valid, size)
+    expected = np.where(valid, classes, np.nan)
+    radius = size // 2
+    for y, x in zip(*np.nonzero(valid)):
+        area = np.s_[max(0, y-radius):y+radius+1, max(0, x-radius):x+radius+1]
+        votes = classes[area][valid[area]]
+        label, count = Counter(votes).most_common(1)[0]
+        if count * 2 > len(votes):
+            expected[y, x] = label
+    np.testing.assert_equal(values, expected)
+    assert changed == np.count_nonzero(valid & (expected != classes))
+
+
+def test_class_majority_dispatch_and_integer_validation(isolated_store):
+    source, original = save_raster(isolated_store, [
+        [[.125] * 3] * 3, [[3,3,3], [3,0,3], [3,3,-9999]]])
+    data, out, meta = run(isolated_store, "raster.class_majority", source, band=2)
+    np.testing.assert_equal(data.filled(-1), [[[3,3,3],[3,3,3],[3,3,-1]]])
+    assert out.role == "classification" and out.transform == original.transform
+    assert meta["changed_count"] == 1 and meta["valid_count"] == 8
+    for invalid in [.125, 2**24 + 1]:
+        with pytest.raises(ValueError, match="整数类别"):
+            majority_filter(np.array([[invalid]]), np.ones((1, 1), dtype=bool), 3)
+
+
+@pytest.mark.parametrize("tool,params", [
+    ("raster.class_majority", {"window_size": 4}),
+    ("raster.percent_stretch", {"tail_percent": 50}),
+    ("raster.histogram_equalization", {"bands": [2, 2]}),
+])
+def test_new_operation_rejects_invalid_parameters(tool, params):
+    with pytest.raises(ValueError):
+        get_registration(tool).model(source={"kind": "raster", "id": "ac93b053-f421-4e47-a2ec-c6057d4ca70d"}, **params)

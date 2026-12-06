@@ -7,11 +7,12 @@ from typing import Annotated, Literal
 import numpy as np
 from affine import Affine
 from pydantic import Field, model_validator
-from pyproj import Transformer
+from pyproj import CRS, Transformer
+from rasterio.enums import MergeAlg
 from rasterio.errors import WindowError
-from rasterio.features import geometry_mask, geometry_window, shapes
+from rasterio.features import geometry_mask, geometry_window, rasterize as rio_rasterize, shapes
 from rasterio.windows import Window
-from rasterio.warp import reproject, Resampling
+from rasterio.warp import reproject, Resampling, transform_bounds
 from scipy import ndimage
 from shapely import make_valid
 from shapely.geometry import mapping, shape
@@ -19,13 +20,14 @@ from shapely.ops import transform as transform_geometry
 
 from .schemas import StrictModel, DataRef, GeoToolSpec
 from .resource_models import RasterRef
-from .registry import Registration, SourceState, resolve_source
+from .registry import Registration, SourceState, resolve_source, resolve_raster
 from .raster_tools import get, generated
 from .raster_core import opened, band_values, stats, MAX_PIXELS, MAX_CELLS
 from .data import describe_collection, MAX_FEATURES
 from .geometry import checked_collection
 from .builtin_modules.basic_analysis import geometries, extra_fields
 from .raster_algebra import Align, Calculator
+from .raster_grid import Grid, RasterGrid, target_grid
 
 Finite=Annotated[float,Field(strict=True,allow_inf_nan=False)]
 
@@ -66,6 +68,27 @@ class Polygonize(RasterInput):
 class Resample(RasterInput):
     cell_size: float=Field(gt=0,strict=True,description='使用输入栅格坐标系的地图单位；经纬度栅格为度，投影栅格通常为米。')
     resampling: Literal['nearest','bilinear','cubic','average']='nearest'
+
+class Rasterize(StrictModel):
+    source: DataRef
+    reference: RasterRef | None = Field(default=None, description='参考栅格（复用其 CRS、范围与像元网格）；与 grid / cell_size 三选一。', json_schema_extra={'x-geospace-label': '参考栅格'})
+    grid: RasterGrid | None = None
+    cell_size: float | None = Field(default=None, gt=0, strict=True, allow_inf_nan=False, description='未提供参考栅格或自定义网格时，按矢量范围自动构建网格的像元尺寸。')
+    target_crs: str | None = Field(default=None, pattern=r'^EPSG:[0-9]{4,6}$', description='使用 cell_size 自动构建网格时的目标坐标系，默认 EPSG:4326。')
+    field: str | None = Field(default=None, min_length=1, max_length=128, description='写入像元的数值属性字段；留空则统一写入 burn_value。')
+    burn_value: float = Field(default=1.0, strict=True, allow_inf_nan=False, description='未指定数值字段时写入要素像元的固定值。')
+    fill_value: float | None = Field(default=None, strict=True, allow_inf_nan=False, description='背景像元填充值；留空则要素外部为 NoData。')
+    all_touched: bool = Field(default=False, strict=True)
+    merge_alg: Literal['replace', 'add'] = 'replace'
+
+    @model_validator(mode='after')
+    def grid_spec_exclusive(self):
+        chosen = int(self.reference is not None) + int(self.grid is not None) + int(self.cell_size is not None)
+        if chosen != 1:
+            raise ValueError('请在 reference（参考栅格）、grid（自定义网格）、cell_size（像元尺寸）中选择且仅选择一种方式确定输出网格')
+        if self.target_crs is not None and (self.reference is not None or self.grid is not None):
+            raise ValueError('已指定 reference 或 grid 时请勿额外设置 target_crs')
+        return self
 
 FUNCTIONS={'abs':np.abs,'sqrt':np.sqrt,'log':np.log,'exp':np.exp,'minimum':np.minimum,'maximum':np.maximum,'where':np.where,'clip':np.clip,'sin':np.sin,'cos':np.cos}
 BINARY={ast.Add:np.add,ast.Sub:np.subtract,ast.Mult:np.multiply,ast.Div:np.divide,ast.Pow:np.power,ast.Mod:np.mod}
@@ -150,7 +173,109 @@ def raster_output(values,valid,ds,descriptor,parent,operation,metadata,transform
     valid=valid&representable;metadata.update(stats(values,valid))
     return generated(values,valid,ds,descriptor,parent,(operation+' / '+descriptor.name)[:200],operation,metadata,transform=transform)
 
+def _rasterize_grid(data, bounds, ref_descriptor=None):
+    if data.reference is not None or data.grid is not None:
+        return target_grid(data.grid, ref_descriptor)
+    crs = CRS.from_user_input(data.target_crs or 'EPSG:4326')
+    if not (crs.is_geographic or crs.is_projected) or len(crs.axis_info) != 2:
+        raise ValueError('目标坐标系必须为二维地理或投影坐标系')
+    west, south, east, north = transform_bounds('EPSG:4326', crs, *bounds, densify_pts=21)
+    cell = float(data.cell_size)
+    if east <= west:
+        west -= cell * 0.5
+        east += cell * 0.5
+    if north <= south:
+        south -= cell * 0.5
+        north += cell * 0.5
+    width = max(1, math.ceil((east - west) / cell))
+    height = max(1, math.ceil((north - south) / cell))
+    if width * height > MAX_PIXELS:
+        raise ValueError('矢量转栅格输出像元数超过上限，请增大 cell_size 或缩小要素范围')
+    return Grid(crs, Affine(cell, 0.0, west, 0.0, -cell, north), width, height)
+
+
+def execute_rasterize(data, store):
+    from . import raster_algebra
+    source_desc, collection, source_parent = resolve_source(store, data.source)
+    features = collection.get('features') or []
+    if not features:
+        raise ValueError('输入矢量图层没有要素')
+    parents = [source_parent]
+    ref_desc = None
+    if data.reference is not None:
+        ref_desc, _, ref_parent = resolve_raster(store, data.reference)
+        parents.append(ref_parent)
+    bounds = source_desc.bbox
+    if data.cell_size is not None and not bounds:
+        raise ValueError('输入矢量图层缺少有效空间范围')
+    grid = _rasterize_grid(data, bounds, ref_desc)
+    project = Transformer.from_crs('EPSG:4326', grid.crs, always_xy=True).transform
+    shapes_with_values = []
+    for feature in features:
+        raw_geom = feature.get('geometry') if isinstance(feature, dict) else None
+        if raw_geom is None:
+            continue
+        if data.field is not None:
+            raw_val = (feature.get('properties') or {}).get(data.field)
+            if raw_val is None or isinstance(raw_val, bool) or not isinstance(raw_val, (int, float)) or not math.isfinite(float(raw_val)):
+                continue
+            val = float(raw_val)
+        else:
+            val = float(data.burn_value)
+        geom = transform_geometry(project, shape(raw_geom))
+        if not geom.is_empty:
+            shapes_with_values.append((mapping(geom), val))
+    if not shapes_with_values:
+        raise ValueError('指定属性字段没有有效数值或不存在可栅格化的有效几何' if data.field else '没有可栅格化的有效几何')
+    fill = float('nan') if data.fill_value is None else float(data.fill_value)
+    merge_alg = MergeAlg.add if data.merge_alg == 'add' else MergeAlg.replace
+    arr = rio_rasterize(
+        shapes_with_values,
+        out_shape=(grid.height, grid.width),
+        transform=grid.transform,
+        fill=fill,
+        all_touched=data.all_touched,
+        merge_alg=merge_alg,
+        dtype='float64',
+    )
+    valid = np.isfinite(arr)
+    return raster_algebra.output(
+        arr,
+        valid,
+        grid,
+        parents,
+        ('栅格化 / ' + source_desc.name)[:200],
+        {
+            'operation': 'rasterize',
+            'field': data.field,
+            'burn_value': data.burn_value,
+            'fill_value': data.fill_value,
+            'all_touched': data.all_touched,
+            'merge_alg': data.merge_alg,
+            'burned_feature_count': len(shapes_with_values),
+        },
+    )
+
+
+def preflight_rasterize(data, sources):
+    from . import density_cost
+    source = sources['source']
+    desc = source.descriptor
+    if data.field is not None and source.fields_known:
+        field_obj = next((f for f in desc.fields if f.name == data.field), None)
+        if field_obj is None:
+            raise ValueError('矢量图层中不存在字段：' + data.field)
+        if field_obj.type != 'number':
+            raise ValueError('栅格化字段必须为数值类型：' + data.field)
+    ref_desc = sources['reference'].descriptor if data.reference is not None and 'reference' in sources else None
+    bounds = desc.bbox or (-1.0, -1.0, 1.0, 1.0)
+    grid = _rasterize_grid(data, bounds, ref_desc)
+    return density_cost.output_state(grid)
+
+
 def execute(operation,data,store):
+    if operation=='rasterize':
+        return execute_rasterize(data,store)
     if operation in {'calculator','align'}:
         from .raster_algebra import execute as algebra
         return algebra(operation,data,store)
@@ -246,6 +371,25 @@ def definitions():
         spec=GeoToolSpec(id='raster.'+operation,name=name,description=description,input_schema=model.model_json_schema(),version='1.0.0',output_kind='FeatureCollection' if operation in {'zonal','polygonize'} else 'RasterResult',output_media_type='application/geo+json' if operation in {'zonal','polygonize'} else 'application/json')
         if operation in {'calculator','resample'}:spec=spec.model_copy(update={'version':'1.1.0'})
         result.append(Registration(spec,model,partial(execute,operation),slots,partial(preflight,operation),reference_types={**{slot:'raster' if slot in {'source','reference'} else 'geometry' for slot in slots},**({'rasters':'raster'} if operation=='calculator' else {})},reference_lists=('rasters',) if operation=='calculator' else (),eligibility_context=lambda context:context.get('raster') is not None))
+    rasterize_spec=GeoToolSpec(
+        id='vector.rasterize',
+        name='矢量转栅格',
+        description='将点/线/面矢量要素或数值字段栅格化到参考栅格、自定义网格或指定像元尺寸规则网格，对称于 raster.polygonize。',
+        input_schema=Rasterize.model_json_schema(),
+        version='1.0.0',
+        output_kind='RasterResult',
+        output_media_type='application/json',
+    )
+    result.append(Registration(
+        rasterize_spec,
+        Rasterize,
+        partial(execute, 'rasterize'),
+        ('source', 'reference'),
+        preflight_rasterize,
+        eligibility=lambda primary, secondary: primary is not None,
+        reference_types={'source': 'geometry', 'reference': 'raster'},
+        eligibility_context=lambda context: context.get('dataset') is not None,
+    ))
     from .raster_classification import definitions as classification_definitions
     from .density_cost import definitions as density_cost_definitions
     from .raster_evaluation import definitions as evaluation_definitions

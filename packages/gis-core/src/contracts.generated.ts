@@ -30,6 +30,7 @@ export type InputNode = {
   "id": string;
   "label": string;
   "position": Position;
+  "collapsed": boolean;
   "kind": "input";
   "layer_id": string | null;
 };
@@ -52,6 +53,7 @@ export type LayerStyle = {
   "point_radius": number;
   "wms": WmsDisplay | null;
   "classification": VectorClassification | null;
+  "extrusion": VectorExtrusion | null;
   "raster": RasterDisplay | null;
   "color": string;
   "opacity": number;
@@ -62,14 +64,20 @@ export type LayerStyle = {
 export type LegacySource = {
   "path": string;
   "kind": "vector" | "raster" | "wms";
+  "origin": "ccb" | "qgis" | "arcgis" | null;
+  "layer": string | null;
 };
 
 export type MapView = {
   "center": [number, number];
   "zoom": number;
-  "basemap": "blank" | "osm";
+  "basemap": "blank" | "osm" | "satellite";
   "crs": string;
   "mode": "2d" | "3d";
+  "terrain_source": string;
+  "vertical_exaggeration": number;
+  "elevation_base": number;
+  "elevation_clamp_base": boolean;
   "bearing": number;
   "pitch": number;
 };
@@ -77,8 +85,28 @@ export type MapView = {
 export type ModelGraph = {
   "version": 1;
   "name": string;
-  "nodes": Array<InputNode | ToolNode | OutputNode>;
+  "nodes": Array<InputNode | ParamNode | ToolNode | OutputNode>;
   "edges": Array<Edge>;
+  "groups": Array<ModelGroup>;
+  "notes": Array<ModelNote>;
+};
+
+export type ModelGroup = {
+  "id": string;
+  "title": string;
+  "color": "slate" | "blue" | "amber" | "emerald" | "violet" | "rose";
+  "position": Position;
+  "size": Size;
+  "note": string;
+};
+
+export type ModelNote = {
+  "id": string;
+  "title": string;
+  "text": string;
+  "color": "slate" | "blue" | "amber" | "emerald" | "violet" | "rose";
+  "position": Position;
+  "size": Size;
 };
 
 export type ModelRun = {
@@ -112,7 +140,18 @@ export type OutputNode = {
   "id": string;
   "label": string;
   "position": Position;
+  "collapsed": boolean;
   "kind": "output";
+};
+
+export type ParamNode = {
+  "id": string;
+  "label": string;
+  "position": Position;
+  "collapsed": boolean;
+  "kind": "param";
+  "value_type": "number" | "integer" | "string" | "boolean";
+  "value": boolean | number | string | null;
 };
 
 export type Position = {
@@ -149,6 +188,11 @@ export type ResourceRef = {
   "version": string;
 };
 
+export type Size = {
+  "width": number;
+  "height": number;
+};
+
 export type TaskCreate = {
   "request_key": string;
   "tool_id": string;
@@ -157,6 +201,8 @@ export type TaskCreate = {
   "context": GeoContext;
   "prompt": string | null;
   "output_name": string | null;
+  "publish_layer": boolean;
+  "use_cache": boolean;
 };
 
 export type TaskRecord = {
@@ -186,6 +232,7 @@ export type ToolNode = {
   "id": string;
   "label": string;
   "position": Position;
+  "collapsed": boolean;
   "implementation_id": string | null;
   "kind": "tool";
   "tool_id": string;
@@ -198,6 +245,21 @@ export type VectorClassification = {
   "classes": number;
   "palette": "blues" | "warm" | "viridis";
   "missing_color": string;
+};
+
+export type VectorExtrusion = {
+  "enabled": boolean;
+  "mode": "upward" | "to_top" | "curtain";
+  "height_mode": "constant" | "field";
+  "height": number;
+  "height_field": string | null;
+  "height_scale": number;
+  "base_mode": "constant" | "field";
+  "base": number;
+  "base_field": string | null;
+  "base_scale": number;
+  "use_scene_base": boolean;
+  "vertical_gradient": boolean;
 };
 
 export type WmsDisplay = {

@@ -4,7 +4,7 @@ import {toolName,toolDescription} from './api';
 import {catalogKey,groupToolCatalog} from './toolCatalog.mjs';
 import {supportsBrowser} from '../processing/contract.mjs';
 
-export function ToolCatalogTree({entries,onRun,searching=false,compact=false}:{entries:Tool[];onRun:(tool:Tool)=>void;searching?:boolean;compact?:boolean}){
+export function ToolCatalogTree({entries,onRun,searching=false,compact=false,draggableTools=false}:{entries:Tool[];onRun:(tool:Tool)=>void;searching?:boolean;compact?:boolean;draggableTools?:boolean}){
   const groups=useMemo(()=>groupToolCatalog(entries),[entries]);
   const [closed,setClosed]=useState<Set<string>>(()=>new Set(['box/management','box/conversion','box/cartography','box/extensions']));
   const allKeys=groups.flatMap(box=>['box/'+box.id,...box.sets.map(set=>'set/'+set.key)]);
@@ -20,7 +20,7 @@ export function ToolCatalogTree({entries,onRun,searching=false,compact=false}:{e
         {!compact&&<div className="gs-catalog-english">{box.english}</div>}
         {box.sets.map(set=><details className="gs-catalog-set" key={set.key} {...expansion('set/'+set.key)}>
           <summary><span>{set.name}</span><small>{set.tools.length}</small></summary>
-          {set.tools.map(tool=><button key={catalogKey(tool)} className="gs-catalog-tool" title={toolDescription(tool)} onClick={()=>onRun(tool)}>
+          {set.tools.map(tool=><button key={catalogKey(tool)} className="gs-catalog-tool" title={toolDescription(tool)} draggable={draggableTools||undefined} onDragStart={draggableTools?e=>{e.dataTransfer.setData('application/x-geospace-tool',tool.id);e.dataTransfer.effectAllowed='copy';}:undefined} onClick={()=>onRun(tool)}>
             <span className="gs-catalog-tool-icon" aria-hidden="true">⌁</span><span><strong>{toolName(tool)}</strong>{!compact&&<small>{toolDescription(tool)}</small>}{!compact&&supportsBrowser(tool)&&<em>可在浏览器计算</em>}</span>
           </button>)}
         </details>)}

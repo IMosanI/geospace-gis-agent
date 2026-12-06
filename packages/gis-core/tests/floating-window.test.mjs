@@ -62,3 +62,23 @@ test("native top-layer dialogs keep viewport coordinates inside the GIS workbenc
  for(let i=0;i<20;i++) await view.event(header,new view.window.KeyboardEvent("keydown",{key:"ArrowRight",shiftKey:true,bubbles:true,cancelable:true}));
  assert.equal(dialog.style.left,"470px");
 });
+
+test("right-docked tools disable floating positioning and clear stale inline coordinates", async t => {
+ const view=await domHarness(); t.after(()=>view.cleanup());
+ function Switchable({docked}) {
+  const ref=React.useRef(null), props=useFloatingWindow(ref, docked);
+  return React.createElement("section",{ref,"data-workspace-panel":docked||undefined},React.createElement("header",props,"Tool"));
+ }
+ await view.render(React.createElement(Switchable,{docked:false}));
+ const section=view.container.querySelector("section"), header=section.querySelector("header");
+ Object.defineProperties(view.container,{clientWidth:{value:500,configurable:true},clientHeight:{value:400,configurable:true}});
+ section.getBoundingClientRect=()=>({left:parseFloat(section.style.left)||80,top:parseFloat(section.style.top)||40,width:200,height:100});
+ await view.event(header,new view.window.KeyboardEvent("keydown",{key:"ArrowRight",shiftKey:true,bubbles:true,cancelable:true}));
+ assert.equal(section.style.left,"120px");
+ assert.equal(section.classList.contains("gs-floating-window"),true);
+ await view.render(React.createElement(Switchable,{docked:true}));
+ assert.equal(section.style.left,"");
+ assert.equal(section.style.top,"");
+ assert.equal(section.classList.contains("gs-floating-window"),false);
+ assert.equal(header.classList.contains("gs-floating-header"),false);
+});

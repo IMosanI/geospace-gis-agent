@@ -330,3 +330,26 @@ def test_raster_calibration_tampering_is_not_silently_imported(api,isolated_stor
     target=destination(tmp_path);response=import_package(api,pack(manifest,members))
     assert response.status_code==422,response.text
     assert_empty(target)
+
+
+def test_selected_dem_is_remapped_to_the_new_layer_on_package_import(api, isolated_store):
+    from test_terrain_tiles import dem
+    from app.raster_core import describe
+    repo = WorkspaceStore(isolated_store)
+    p = repo.create_project(ProjectCreate(name='3D DEM'))
+    blob = dem('m')
+    d = describe(blob,'Ground')
+    isolated_store.save_raster(d,blob)
+    ref = ResourceRef(kind='raster',id=d.id,version=d.version)
+    for name in ['Reference','Chosen surface']:
+        p = repo.add_layer(p.id,LayerCreate(name=name,resource=ref))
+    p = repo.update_project(p.id,ProjectUpdate(revision=p.revision,view={'mode':'3d','terrain_source':p.layers[1].id,'vertical_exaggeration':5,'elevation_base':250.5,'elevation_clamp_base':True}))
+    response = import_package(api, export(api,p.id), key='import-terrain')
+    assert response.status_code == 201,response.text
+    restored = response.json()['project']
+    assert restored['view']['vertical_exaggeration'] == 5.0
+    assert restored['view']['elevation_base'] == 250.5
+    assert restored['view']['elevation_clamp_base'] is True
+    assert restored['view']['terrain_source'] == restored['layers'][1]['id'] != p.layers[1].id
+    p = repo.update_layer(p.id,p.layers[1].id,revision=p.revision,delete=True)
+    assert p.view.terrain_source == 'auto'

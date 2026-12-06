@@ -13,7 +13,7 @@ async function editor(t,count=1){
 test("editor preserves original result until explicit choice and one-band raster cannot choose RGB",async t=>{
  const view=await editor(t);assert.deepEqual(view.patches,[]);
  const mode=view.container.querySelector("[aria-label=栅格显示模式]");
- assert.equal(mode.value,"original");assert.equal([...mode.options].find(option=>option.value==="rgb").disabled,true);
+ assert.equal(mode.value,"original");assert.equal(mode.selectedOptions[0].text,"原始波段");assert.equal([...mode.options].find(option=>option.value==="rgb").disabled,true);
  await view.select("栅格显示模式","single");
  const band=view.container.querySelector("[aria-label=显示波段]");
  assert.equal(band.options.length,1);assert.equal(view.patches.at(-1).raster.band,1);

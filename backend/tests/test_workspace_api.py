@@ -697,3 +697,19 @@ def test_task_output_is_above_existing_layers(repo):
     layers = repo.get_project(state.id).layers
     assert [layer.id for layer in layers] == [result.output_layer_id, first.id, second.id]
     assert layers[0].visible
+
+
+def test_project_view_defaults_to_blank_and_persists_satellite_basemap(api):
+    created = api.post("/v1/projects", json={"name": "Basemap test"})
+    assert created.status_code == 201
+    state = created.json()
+    assert state["view"]["basemap"] == "blank"
+    updated = api.patch(
+        f"/v1/projects/{state['id']}",
+        json={"revision": state["revision"], "view": {"basemap": "satellite", "mode": "3d"}},
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["view"]["basemap"] == "satellite"
+    assert body["view"]["mode"] == "3d"
+    assert api.get(f"/v1/projects/{state['id']}").json()["view"]["basemap"] == "satellite"

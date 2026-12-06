@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GeoSpace</string>
+    <string name="setup_title">GeoSpace 移动终端</string>
+    <string name="setup_subtitle">跨平台 GIS Agent 外业端 · 支持原生地理定位与空间成果导出</string>
+    <string name="pairing_link_label">快捷配对链接</string>
+    <string name="pairing_link_hint">粘贴服务端终端显示的 Mobile / LAN URL（含 token）</string>
+    <string name="btn_parse_link">解析链接</string>
+    <string name="server_url_label">服务地址 (Server URL)</string>
+    <string name="server_url_hint">例如 http://192.168.1.10:18780</string>
+    <string name="preset_usb">USB 反向代理 127.0.0.1</string>
+    <string name="preset_emulator">模拟器 10.0.2.2</string>
+    <string name="token_label">局域网配对令牌 (Access Token)</string>
+    <string name="token_hint">本机/USB 反向代理模式可留空</string>
+    <string name="view_mode_label">默认工作视图</string>
+    <string name="mode_mobile">移动外业视图</string>
+    <string name="mode_desktop">完整桌面工作台</string>
+    <string name="btn_probe">测试连通性</string>
+    <string name="btn_connect">连接并进入工作台</string>
+    <string name="recent_servers_title">最近连接的服务端</string>
+    <string name="toolbar_mode_desktop">桌面版</string>
+    <string name="toolbar_mode_mobile">移动版</string>
+    <string name="toolbar_reload">刷新</string>
+    <string name="toolbar_switch">切换服务</string>
+    <string name="btn_retry_load">重新加载</string>
+    <string name="btn_back_setup">返回服务配置</string>
+    <string name="action_share">分享</string>
+    <string name="theme_switch_to_light">浅色</string>
+    <string name="theme_switch_to_dark">暗色</string>
+</resources>

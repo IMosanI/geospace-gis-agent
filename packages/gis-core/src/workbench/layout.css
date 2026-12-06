@@ -190,7 +190,7 @@
 .gs-workspace-header button,.gs-workspace-header .gs-menu>summary {font-size: 12px; padding: 3px 8px;}
 .gs-workspace-actions>button:not(.gs-primary),
 .gs-workspace-actions>.gs-menu>summary,
-.gs-workspace-header>.gs-assistant-toggle {
+.gs-workspace-header .gs-assistant-toggle {
   background: transparent;
   border-color: transparent;
   color: var(--gs-secondary);
@@ -198,13 +198,14 @@
 .gs-workspace-actions>button:not(.gs-primary):hover,
 .gs-workspace-actions>.gs-menu>summary:hover,
 .gs-workspace-actions>.gs-menu[open]>summary,
-.gs-workspace-header>.gs-assistant-toggle:hover {background: var(--gs-hover); color: var(--gs-text);}
+.gs-workspace-header .gs-assistant-toggle:hover {background: var(--gs-hover); color: var(--gs-text);}
 .gs-workspace-header button[aria-pressed=true],.gs-assistant-drawer button[aria-pressed=true] {
   background: var(--gs-selection-bg);
   border-color: var(--gs-line);
   color: var(--gs-text);
 }
-.gs-workspace-header .gs-assistant-toggle{margin-left:auto;white-space:nowrap}
+.gs-workspace-header-end{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:none}
+.gs-workspace-header .gs-assistant-toggle{white-space:nowrap}
 .gs-workspace-header .gs-menu-panel {
   width: 228px;
   min-width: 0;
@@ -312,10 +313,16 @@
 .gs-layer-actions .gs-menu-panel{position:static;min-width:0;max-width:100%;box-shadow:none}
 .gs-layer-rename{display:flex;gap:4px;flex-wrap:wrap;margin-block:6px}
 .gs-layer-rename input{flex:1;min-width:0;width:100%}
-.gs-map-status{padding:2px 8px;gap:3px 8px;font-size:11px}
-.gs-map-status>span:first-child{max-width:32%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gs-coordinate-readout{font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto}
+.gs-map-status{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:2px 8px;gap:0 12px;font-size:11px;white-space:nowrap}
+.gs-map-selection-status,.gs-map-view-status{display:grid;align-items:center;min-width:0;column-gap:8px}
+.gs-map-selection-status{grid-template-columns:minmax(0,1fr) auto auto auto}
+.gs-map-view-status{grid-template-columns:minmax(0,1fr) auto auto}
+.gs-map-selection-status>span:first-child,.gs-coordinate-readout{overflow:hidden;text-overflow:ellipsis}
+.gs-coordinate-readout{text-align:right;font-variant-numeric:tabular-nums}
 .gs-map-status .gs-map-scale{min-width:0;margin-left:0}
+@container gs-map-workspace (max-width:700px){
+  .gs-map-status{grid-template-columns:minmax(0,1fr)}
+}
 .gs-edit-capsule{position:absolute;z-index:14;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;padding:6px;background:var(--gs-raised);border:1px solid var(--gs-line);border-radius:var(--gs-panel-radius);max-width:85%;width:max-content}
 .gs-edit-capsule button{padding:2px 6px}
 .gs-workspace-message{padding:24px;color:var(--gs-secondary);overflow-wrap:anywhere}
@@ -418,8 +425,6 @@
   .gs-sidebar[data-drawer=true] .gs-sidebar-project select{position:static;opacity:1}
   .gs-sidebar[data-drawer=true] .gs-sidebar-brand>button{display:none}
   .gs-nav-scrim{display:block;position:absolute;inset:0;z-index:65;background:rgb(0 0 0 / 48%)!important}
-  .gs-map-status>span:first-child{max-width:100%}
-  .gs-coordinate-readout{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 }
 
 .gs-map-legend{flex:none;min-width:0;background:var(--gs-surface);color:var(--gs-text);border-top:1px solid var(--gs-line);font-size:12px}
@@ -433,9 +438,19 @@
 .gs-cartography-history{overflow-x:auto;flex:none}
 .gs-cartography-history button{flex:none;max-width:180px;text-align:left;overflow-wrap:anywhere}
 .gs-cartography-history small{display:block;color:var(--gs-secondary)}
-.gs-gee-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));align-items:end;gap:10px;border:1px solid var(--gs-line);border-radius:var(--gs-radius);min-width:0}
+.gs-gee-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));align-items:end;gap:10px;border:1px solid var(--gs-line);border-radius:var(--gs-radius);min-width:0}
 .gs-gee-grid label{display:grid;gap:4px;min-width:0}
-.gs-gee-grid input{width:100%;min-width:0}
+.gs-gee-grid input,.gs-gee-grid select{width:100%;min-width:0;height:32px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-gee-grid button[type=submit]{height:32px;white-space:nowrap}
+.gs-bbox-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gs-bbox-grid>label{display:flex;flex-direction:column;gap:4px;margin:0;min-width:0}
+.gs-layer-batch-bar{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--gs-line)}
+.gs-workbench .gs-layer-batch-bar>button{flex:1 1 auto;min-height:24px;padding:2px 6px;font-size:11px;white-space:nowrap}
+.gs-workbench .gs-layer-batch-bar>button[aria-pressed=true]{border-color:var(--gs-accent);color:var(--gs-accent);background:var(--gs-selection-bg);font-weight:600}
+.gs-layer-group{margin:4px 0 8px}
+.gs-layer-group>summary{display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;padding:4px 6px;border-radius:var(--gs-radius);background:var(--gs-base);font-size:11.5px;font-weight:600;color:var(--gs-secondary);list-style:none}
+.gs-layer-group>summary::-webkit-details-marker{display:none}
+.gs-workbench .gs-layer-group>summary>button{min-height:20px;padding:1px 6px;font-size:10.5px}
 
 .gs-report-views,.gs-report-chart-controls {display: flex; flex-wrap: wrap; gap: 6px; align-items: end;}
 .gs-workbench .gs-report-views button[aria-pressed=true] {background: var(--gs-selection-bg);}
@@ -450,3 +465,876 @@
 .gs-task-submission>div {display: flex; gap: 6px;}
 .gs-task-submission>strong {color: var(--gs-success);}
 .gs-task:focus {outline: 1px solid var(--gs-accent); outline-offset: -1px;}
+
+/* Unified Workbench Visual & Layout Polish */
+.gs-workbench * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gs-input-line) transparent;
+}
+.gs-sidebar-project select {
+  height: 30px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gs-sidebar-project > button {
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.gs-sidebar .gs-nav-item[aria-current=page] {
+  box-shadow: inset 2.5px 0 0 var(--gs-accent);
+}
+
+/* Map Toolbar, Layers & Style Panel */
+.gs-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--gs-line);
+  margin-inline: 3px;
+  flex: none;
+}
+.gs-map-workspace .gs-layer {
+  padding: 8px 8px;
+  border: 1px solid transparent;
+  transition: background .12s ease, border-color .12s ease;
+}
+.gs-map-workspace .gs-layer.selected {
+  background: var(--gs-active);
+  border-color: color-mix(in srgb, var(--gs-accent) 32%, var(--gs-line));
+  box-shadow: inset 2.5px 0 0 var(--gs-accent);
+}
+.gs-map-workspace .gs-layer-actions {
+  gap: 4px;
+  margin-top: 7px;
+  padding-left: 22px;
+  align-items: center;
+}
+.gs-map-workspace .gs-layer-actions button,
+.gs-map-workspace .gs-layer-actions .gs-menu > summary {
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: var(--gs-radius);
+  border: 1px solid var(--gs-line);
+  background: var(--gs-surface);
+}
+.gs-map-workspace .gs-layer-actions button[aria-pressed=true] {
+  border-color: var(--gs-accent);
+  color: var(--gs-accent);
+  background: var(--gs-selection-bg);
+  font-weight: 600;
+}
+.gs-map-workspace .gs-layer-footer {
+  padding: 10px 0 12px;
+}
+.gs-map-workspace .gs-layer-footer button {
+  text-align: center;
+  color: var(--gs-secondary);
+  background: transparent;
+  border-style: dashed;
+}
+.gs-map-workspace .gs-layer-footer button:hover {
+  color: var(--gs-text);
+  border-color: var(--gs-accent);
+  background: var(--gs-hover);
+}
+.gs-style label {
+  align-items: center;
+  margin: 11px 0;
+  font-size: 12px;
+}
+.gs-style input[type=color] {
+  width: 56px;
+  height: 28px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.gs-style-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--gs-secondary);
+  font-size: 11px;
+}
+.gs-style-unit input {
+  width: 64px;
+  min-width: 0;
+  text-align: right;
+}
+.gs-map-status {
+  padding: 3px 12px;
+  background: var(--gs-surface);
+}
+.gs-map-selection-status {
+  column-gap: 10px;
+}
+.gs-workbench .gs-task-status:disabled {
+  opacity: .55;
+}
+
+/* Centered Empty States */
+.gs-workspace-message {
+  flex: 1;
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+  padding: 28px 20px;
+  color: var(--gs-secondary);
+}
+.gs-workspace-message-card {
+  max-width: 440px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 26px 28px;
+  border: 1px dashed var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: color-mix(in srgb, var(--gs-raised) 55%, transparent);
+}
+.gs-workspace-message-card > strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gs-text);
+}
+.gs-workspace-message-card > p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--gs-muted);
+}
+
+/* Page Containers, Headers & Cards */
+.gs-page-container {
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+}
+.gs-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--gs-line);
+}
+.gs-page-head h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.gs-page-head p {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* Data Hub & Imagery Workspaces */
+.gs-data-workspace > .gs-source-navigation {
+  padding: 6px 12px 0;
+  gap: 2px;
+  background: var(--gs-base);
+  align-items: center;
+}
+.gs-workbench .gs-data-workspace > .gs-source-navigation > button:not(.gs-primary) {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  padding: 5px 10px;
+  font-size: 12px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--gs-secondary);
+}
+.gs-workbench .gs-data-workspace > .gs-source-navigation > button:not(.gs-primary):hover:not(:disabled) {
+  border-bottom-color: transparent;
+  color: var(--gs-text);
+  background: var(--gs-hover);
+}
+.gs-workbench .gs-data-workspace > .gs-source-navigation > button[aria-pressed=true] {
+  border-bottom-color: var(--gs-accent);
+  background: var(--gs-surface);
+  color: var(--gs-text);
+}
+.gs-data-workspace > .gs-imagery-bar {
+  padding: 8px 14px;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+.gs-imagery-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.gs-imagery-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--gs-secondary);
+}
+.gs-imagery-picker select {
+  min-width: 200px;
+}
+.gs-data-workspace > .gs-imagery-bar > button.gs-primary {
+  padding: 5px 12px;
+  min-height: 30px;
+  color: var(--gs-primary-text);
+}
+.gs-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gs-source-row {
+  justify-content: space-between;
+  padding: 12px 14px;
+  border: 1px solid var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+  transition: border-color .12s ease;
+}
+.gs-source-row:hover {
+  border-color: var(--gs-input-line);
+}
+.gs-source-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.gs-source-info > strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.gs-source-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gs-source-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gs-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--gs-line);
+  background: var(--gs-surface);
+  color: var(--gs-secondary);
+}
+.gs-kind-vector {
+  color: #60a5fa;
+  border-color: color-mix(in srgb, #3b82f6 40%, var(--gs-line));
+  background: color-mix(in srgb, #3b82f6 12%, var(--gs-surface));
+}
+.gs-kind-raster {
+  color: #fbbf24;
+  border-color: color-mix(in srgb, #d97706 40%, var(--gs-line));
+  background: color-mix(in srgb, #d97706 12%, var(--gs-surface));
+}
+.gs-kind-wms {
+  color: #c084fc;
+  border-color: color-mix(in srgb, #9333ea 40%, var(--gs-line));
+  background: color-mix(in srgb, #9333ea 12%, var(--gs-surface));
+}
+
+/* Docked Data Hub & Imagery Forms */
+.gs-data-workspace > .gs-dock > .gs-tool[data-workspace-panel] {
+  width: calc(100% - 40px);
+  max-width: 860px;
+  margin: 16px 20px;
+  border: 1px solid var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+  flex: 0 0 auto;
+}
+.gs-data-workspace > .gs-dock > .gs-online-dialog[data-workspace-panel] {
+  max-width: 980px;
+  padding: 16px 20px;
+}
+.gs-online-body {
+  gap: 16px;
+  padding-top: 12px;
+}
+.gs-online-card {
+  padding: 16px;
+  border: 1px solid var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+}
+.gs-online-card > h3 {
+  margin: 0 0 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--gs-line);
+}
+.gs-db-conn-card {
+  padding: 12px 14px;
+  background: var(--gs-raised);
+  border-radius: var(--gs-panel-radius);
+}
+.gs-db-conn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 14px;
+}
+.gs-db-conn-grid .gs-map-field {
+  margin: 2px 0;
+}
+.gs-db-conn-grid .gs-map-field > label {
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 8px;
+}
+.gs-db-conn-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Cartography Workspace */
+.gs-cartography-workspace {
+  grid-template-columns: minmax(310px, 390px) minmax(0, 1fr);
+}
+.gs-cartography-controls > .gs-source-navigation {
+  padding: 6px 10px;
+  gap: 4px;
+  border-bottom: 1px solid var(--gs-line);
+  background: var(--gs-base);
+}
+.gs-cartography-controls > .gs-source-navigation button {
+  flex: 1;
+  text-align: center;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+.gs-cartography-controls .gs-cartography > header {
+  padding: 10px 14px;
+}
+.gs-cartography-controls .gs-cartography > .gs-description {
+  padding: 8px 14px;
+}
+.gs-cartography-controls .gs-map-group {
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+  padding: 0 12px 10px;
+}
+.gs-cartography-controls .gs-map-field > label {
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 8px;
+}
+.gs-cartography-controls .gs-map-field select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gs-cartography-result .gs-workspace-message-card {
+  min-height: 240px;
+  justify-content: center;
+  max-width: 480px;
+}
+
+/* Tasks & Results Workspace */
+.gs-tasks-workspace > .gs-tasks-content {
+  padding: 0 14px;
+  background: var(--gs-base);
+}
+.gs-task-filters {
+  gap: 4px;
+  padding: 8px 0 10px;
+}
+.gs-workbench .gs-task-filters button {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--gs-secondary);
+}
+.gs-workbench .gs-task-filters button:hover {
+  background: var(--gs-hover);
+  color: var(--gs-text);
+}
+.gs-workbench .gs-task-filters button[aria-pressed=true] {
+  color: var(--gs-text);
+  border-color: var(--gs-line);
+  background: var(--gs-nav-active);
+  font-weight: 600;
+}
+.gs-tasks-panel > .gs-task-list {
+  padding: 10px 0 14px;
+}
+.gs-tasks-panel .gs-task {
+  padding: 11px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+}
+.gs-tasks-panel .gs-task > div {
+  align-items: center;
+}
+.gs-tasks-panel .gs-state {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--gs-line);
+  background: var(--gs-surface);
+}
+.gs-tasks-panel .gs-state.succeeded {
+  color: var(--gs-success);
+  border-color: color-mix(in srgb, var(--gs-success) 38%, var(--gs-line));
+  background: color-mix(in srgb, var(--gs-success) 12%, var(--gs-surface));
+}
+.gs-tasks-panel .gs-state.failed {
+  color: var(--gs-error);
+  border-color: color-mix(in srgb, var(--gs-error) 38%, var(--gs-line));
+  background: color-mix(in srgb, var(--gs-error) 12%, var(--gs-surface));
+}
+.gs-tasks-panel .gs-state.running {
+  color: var(--gs-accent);
+  border-color: color-mix(in srgb, var(--gs-accent) 40%, var(--gs-line));
+  background: color-mix(in srgb, var(--gs-accent) 12%, var(--gs-surface));
+}
+.gs-tasks-panel .gs-state.queued {
+  color: var(--gs-warning);
+  border-color: color-mix(in srgb, var(--gs-warning) 38%, var(--gs-line));
+  background: color-mix(in srgb, var(--gs-warning) 12%, var(--gs-surface));
+}
+
+/* Extensions, Diagnostics & Settings Pages */
+.gs-extensions-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.gs-section-block h2 {
+  margin: 0 0 10px;
+}
+.gs-dock > .gs-service-diagnostics[data-workspace-panel] {
+  max-width: 820px;
+  border: 1px solid var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+  overflow: visible;
+}
+.gs-service-diagnostics .gs-tool-fields > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  text-align: left;
+  margin: 4px 0;
+}
+.gs-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 16px;
+}
+.gs-settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--gs-line);
+  border-radius: var(--gs-panel-radius);
+  background: var(--gs-raised);
+}
+.gs-settings-card > h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gs-settings-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gs-secondary);
+}
+.gs-settings-card .gs-settings-actions {
+  margin-bottom: 0;
+  margin-top: 4px;
+}
+
+/* Round-2 Workbench Layout Refinements */
+/* 1. Anti-wrap Map Header & Compact Toolbar Hierarchy */
+.gs-workspace-header {
+  min-height: 42px;
+  padding: 4px 10px;
+  gap: 4px 8px;
+  flex-wrap: nowrap;
+}
+.gs-workspace-actions {
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.gs-workspace-header button,
+.gs-workspace-header .gs-menu > summary {
+  white-space: nowrap;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.gs-workspace-header .gs-assistant-toggle {
+  border-color: var(--gs-line);
+  background: var(--gs-surface);
+  color: var(--gs-secondary);
+}
+.gs-workspace-header .gs-assistant-toggle:hover {
+  background: var(--gs-hover);
+  color: var(--gs-text);
+}
+.gs-workspace-header .gs-assistant-toggle[aria-pressed=true] {
+  border-color: var(--gs-accent);
+  background: var(--gs-selection-bg);
+  color: var(--gs-text);
+}
+.gs-toolbar-sep {
+  height: 16px;
+  margin-inline: 2px;
+}
+@container gs-workspace (max-width:780px) {
+  .gs-workspace-header {
+    flex-wrap: wrap;
+  }
+  .gs-workspace-actions {
+    flex-wrap: wrap;
+  }
+}
+@container gs-workspace (max-width:639px) {
+  .gs-model-builder[data-workspace-panel] > .gs-model-toolbar {
+    padding-left: 44px;
+  }
+}
+
+/* 2. Map Stage Column (Map + AttributeTable docked directly below map) */
+.gs-map-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 3. Unified Left Dock ("图层 | 工具箱" segmented tabs) */
+.gs-map-workspace .gs-left-dock {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: var(--gs-surface);
+}
+.gs-map-workspace .gs-left-dock > .gs-left-dock-header {
+  min-height: 38px;
+  margin: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--gs-line);
+  background: var(--gs-base);
+}
+.gs-left-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--gs-radius);
+  background: var(--gs-surface);
+  border: 1px solid var(--gs-line);
+  min-width: 0;
+}
+.gs-workbench .gs-left-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 9px;
+  font-size: 12px;
+  line-height: 18px;
+  border: 0;
+  background: transparent;
+  color: var(--gs-secondary);
+  white-space: nowrap;
+}
+.gs-workbench .gs-left-tabs > button:hover:not(:disabled) {
+  color: var(--gs-text);
+  background: var(--gs-hover);
+}
+.gs-workbench .gs-left-tabs > button[aria-selected=true] {
+  background: var(--gs-active);
+  color: var(--gs-text);
+  font-weight: 600;
+}
+.gs-left-tabs > button > small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--gs-muted);
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--gs-base);
+}
+.gs-layers-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 8px 0;
+}
+.gs-map-workspace .gs-left-dock > .gs-layer-footer {
+  padding: 8px;
+  border-top: 1px solid var(--gs-line);
+  flex-shrink: 0;
+}
+.gs-map-workspace .gs-left-dock > .gs-docked-toolbox {
+  width: 100%;
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  border-right: 0;
+  overflow: hidden;
+}
+.gs-map-workspace .gs-left-dock > .gs-docked-toolbox > .gs-toolbox {
+  padding: 8px 8px 10px;
+}
+
+/* 4. Right-Docked Analysis Tool Drawer */
+.gs-panel-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.gs-workbench .gs-panel-switch-btn {
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--gs-accent);
+  border-color: color-mix(in srgb, var(--gs-accent) 40%, var(--gs-line));
+  background: var(--gs-selection-bg);
+}
+.gs-tool-dock-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 360px;
+  width: 360px;
+  min-width: 0;
+  border-left: 1px solid var(--gs-line);
+  background: var(--gs-surface);
+  overflow: hidden;
+}
+.gs-tool-dock-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 0;
+  border-bottom: 1px solid var(--gs-line);
+  background: var(--gs-base);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.gs-tool-dock-tab {
+  display: inline-flex;
+  align-items: center;
+  max-width: 165px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+}
+.gs-tool-dock-tab.active {
+  background: var(--gs-surface);
+  border-color: var(--gs-line);
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+}
+.gs-workbench .gs-tool-dock-tab > button {
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+  border: 0;
+  background: transparent;
+  color: var(--gs-secondary);
+}
+.gs-workbench .gs-tool-dock-tab.active > button:first-child {
+  color: var(--gs-text);
+  font-weight: 600;
+}
+.gs-tool-dock-tab > button:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gs-tool-dock-item {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.gs-tool-dock-item > .gs-tool[data-workspace-panel] {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  resize: none;
+  flex: 1;
+  background: var(--gs-surface);
+}
+.gs-tool-dock-item > .gs-tool[data-workspace-panel] > header {
+  cursor: default;
+  touch-action: auto;
+  min-height: 38px;
+  padding: 5px 10px 5px 12px;
+  background: var(--gs-base);
+  font-size: 13px;
+}
+.gs-tool-dock-item .gs-tool-fields {
+  padding: 10px 12px;
+}
+.gs-tool-dock-item .gs-tool-fields > label {
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+}
+.gs-tool-fields > label > span {
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.gs-tool-dock-item .gs-description {
+  padding: 8px 12px;
+}
+.gs-tool-dock-item .gs-tool > footer {
+  padding: 9px 12px;
+}
+@container gs-map-workspace (max-width:820px) {
+  .gs-tool-dock-panel {
+    position: absolute;
+    z-index: 22;
+    inset: 0 0 0 auto;
+    width: min(360px, 90%);
+    box-shadow: -6px 0 22px rgb(0 0 0 / 22%);
+  }
+}
+
+/* 5. Compact GIS Assistant Drawer */
+.gs-assistant-drawer {
+  padding: 0 12px 10px;
+}
+.gs-assistant-drawer > .gs-panel-header {
+  margin-inline: -12px;
+  min-height: 38px;
+  padding: 4px 10px;
+}
+
+/* 6. Status Bar Alignment & Orphan-Line Text Balance */
+.gs-map-status {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+.gs-map-selection-status {
+  grid-template-columns: minmax(0, max-content) auto auto auto;
+  justify-content: start;
+  column-gap: 8px;
+}
+.gs-workspace-message-card > p,
+.gs-map-onboarding p,
+.gs-start p {
+  text-wrap: balance;
+}
+
+.gs-center {
+  position: relative;
+  overflow: hidden;
+  background: var(--gs-surface);
+}
+.gs-map.gs-globe {
+  background: var(--gs-base);
+}
+
+/* 7. 3D Elevation Reference Plane, Exaggeration & Vector Extrusion Controls */
+.gs-menu-panel:has(.gs-elevation-control) {
+  min-width: 280px;
+}
+.gs-elevation-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.gs-elevation-control > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  white-space: nowrap;
+  margin-bottom: 0 !important;
+}
+.gs-elevation-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gs-elevation-inputs input[type="range"] {
+  width: 88px;
+}
+.gs-elevation-inputs input[type="number"],
+.gs-elevation-control input[type="number"] {
+  width: 72px;
+  min-width: 0;
+  text-align: right;
+}
+.gs-elevation-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gs-elevation-presets > button {
+  width: auto !important;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.gs-elevation-presets > button[aria-pressed="true"] {
+  border-color: var(--gs-accent);
+  color: var(--gs-accent);
+}
+.gs-elevation-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gs-extrusion-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gs-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gs-extrusion-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

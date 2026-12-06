@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyGraph, addNode, connectNodes, removeNode, arrangeGraph, graphIssues, importGraph } from "../src/workbench/modelBuilder/graph.mjs";
+import { emptyGraph, addNode, connectNodes, removeNode, arrangeGraph, graphIssues, importGraph, displayGraph, extractParamNode, duplicateNodes, addGroup, updateGroup, removeGroup, wrapNodesInGroup, addNote, updateNote, removeNote } from "../src/workbench/modelBuilder/graph.mjs";
 const catalog = [{ id: "buffer", name: "缓冲", ports: [{ name: "source", kind: "vector", required: true }], output_type: "vector" }];
 function fixture() {
   let graph = addNode(emptyGraph(), "input");
@@ -98,4 +98,79 @@ test("节点与边数量上限，以及固定参数和连线冲突", () => {
   graph.edges = Array.from({ length: 128 }, (_, index) => ({ id: "edge-" + index, source: input.id, target: tool.id, target_port: "port-" + index }));
   assert.throws(() => connectNodes(graph, input.id, tool.id, "extra"), /128/);
   assert.equal(connectNodes(graph, input.id, tool.id, "port-0").edges.length, 128);
+});
+
+test("共享参数节点支持一对多连接、类型校验与一键提取", () => {
+  const richCatalog = [{
+    id: "vector.buffer",
+    name: "缓冲",
+    ports: [{ name: "source", kind: "vector", required: true }],
+    output_type: "vector",
+    input_schema: { properties: { source: { type: "object" }, distance: { type: "number" }, count: { type: "integer" }, unit: { type: "string" } }, required: ["distance"] },
+  }];
+  let graph = addNode(emptyGraph(), "input", { layer_id: "layer", label: "点" });
+  graph = addNode(graph, "tool", richCatalog[0]);
+  graph = addNode(graph, "output");
+  const [input, tool, output] = graph.nodes;
+  tool.parameters = { distance: 250, unit: "m" };
+  graph = connectNodes(graph, input.id, tool.id, "source");
+  graph = connectNodes(graph, tool.id, output.id, "source");
+
+  const extracted = extractParamNode(graph, tool.id, { key: "distance", label: "缓冲距离", paramKind: "number", resolved: {} }, 250);
+  graph = extracted.graph;
+  assert.equal(extracted.node.kind, "param");
+  assert.equal(extracted.node.value, 250);
+  assert.equal(graph.nodes.find(n => n.id === tool.id).parameters.distance, undefined);
+  assert.deepEqual(graphIssues(graph, richCatalog, { layer: "vector" }), []);
+
+  // Type mismatch: float/number param cannot feed strict integer port
+  const badGraph = connectNodes(graph, extracted.node.id, tool.id, "count");
+  assert.ok(graphIssues(badGraph, richCatalog, { layer: "vector" }).some(i => i.message.includes("参数类型不匹配")));
+
+  // Integer param CAN feed number port
+  const intGraph = structuredClone(graph);
+  intGraph.nodes.find(n => n.id === extracted.node.id).value_type = "integer";
+  assert.deepEqual(graphIssues(intGraph, richCatalog, { layer: "vector" }), []);
+
+  // Conflict when fixed param also set
+  const conflict = structuredClone(graph);
+  conflict.nodes.find(n => n.id === tool.id).parameters.distance = 99;
+  assert.ok(graphIssues(conflict, richCatalog, { layer: "vector" }).some(i => i.message.includes("同时有连线和固定参数")));
+
+  // Param cannot connect to output
+  assert.throws(() => connectNodes(graph, extracted.node.id, output.id, "source"), /处理工具/);
+});
+
+test("分组框、备注卡片、复制与归一化严格校验且向后兼容", () => {
+  let graph = fixture();
+  const [input, tool, output] = graph.nodes;
+  graph = connectNodes(graph, input.id, tool.id, "source");
+  graph = connectNodes(graph, tool.id, output.id, "source");
+  graph = wrapNodesInGroup(graph, [input.id, tool.id], catalog, "预处理");
+  assert.equal(graph.groups.length, 1);
+  graph = updateGroup(graph, graph.groups[0].id, { color: "emerald", title: "空间预处理" });
+  graph = addNote(graph, { title: "备注", text: "测试说明", color: "amber" });
+  graph = updateNote(graph, graph.notes[0].id, { text: "更新后的说明" });
+  graph.nodes[1].collapsed = true;
+
+  const roundtrip = importGraph(JSON.stringify(graph));
+  assert.equal(roundtrip.groups[0].title, "空间预处理");
+  assert.equal(roundtrip.notes[0].text, "更新后的说明");
+  assert.equal(roundtrip.nodes[1].collapsed, true);
+
+  // Invalid group color & oversized note rejected
+  const badColor = structuredClone(graph);
+  badColor.groups[0].color = "neon";
+  assert.throws(() => importGraph(JSON.stringify(badColor)), /分组/);
+
+  // Duplicate preserves internal edges
+  const dup = duplicateNodes(graph, [input.id, tool.id]);
+  assert.equal(dup.createdIds.length, 2);
+  assert.equal(dup.graph.edges.length, graph.edges.length + 1);
+
+  // Canonical displayGraph strips empty groups/notes and false collapsed
+  const normalized = displayGraph({ ...removeNote(removeGroup(graph, graph.groups[0].id), graph.notes[0].id), groups: [], notes: [], nodes: graph.nodes.map(n => ({ ...n, collapsed: false })) });
+  assert.equal(Object.hasOwn(normalized, "groups"), false);
+  assert.equal(Object.hasOwn(normalized, "notes"), false);
+  assert.equal(normalized.nodes.every(n => !Object.hasOwn(n, "collapsed")), true);
 });

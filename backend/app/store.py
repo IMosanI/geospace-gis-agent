@@ -15,6 +15,12 @@ class Store:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
+            if str(self.path) != ':memory:':
+                try:
+                    connection.execute("PRAGMA journal_mode=WAL")
+                    connection.execute("PRAGMA synchronous=NORMAL")
+                except sqlite3.OperationalError:
+                    pass
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS gis_extension_settings(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,disabled TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS file_uploads (id TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL, received INTEGER NOT NULL, created_at REAL NOT NULL, expected_sha256 TEXT, result TEXT);
@@ -79,6 +85,7 @@ class Store:
         connection = sqlite3.connect(self.path, timeout=15)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 15000")
             with connection:
                 yield connection
         finally:

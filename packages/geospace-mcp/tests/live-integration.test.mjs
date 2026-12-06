@@ -1,0 +1,356 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createGeospaceConnection } from '../src/runtime.mjs';
+import { createToolset } from '../src/tools.mjs';
+
+const execFileAsync = promisify(execFile);
+
+async function createSyntheticGeoTiff(pythonPath, outPath) {
+  const script = `
+import numpy as np
+import rasterio
+from rasterio.transform import from_origin
+
+arr = np.linspace(-0.4, 0.7, 32 * 32, dtype=np.float32).reshape(1, 32, 32)
+transform = from_origin(380000.0, 3200320.0, 10.0, 10.0)
+with rasterio.open(
+    r"${outPath}",
+    "w",
+    driver="GTiff",
+    height=32,
+    width=32,
+    count=1,
+    dtype="float32",
+    crs="EPSG:32650",
+    transform=transform,
+    nodata=-9999.0,
+) as dst:
+    dst.write(arr)
+    dst.set_band_description(1, "MNDWI")
+`;
+  await execFileAsync(pythonPath, ['-c', script]);
+}
+
+test('End-to-end live Python backend workflow: auto-start, import, {layer} shorthand, publish_layer=false, preview PNG, cartography, Model Builder DAG run, and multi-format export/re-import', async () => {
+  const workDir = await mkdtemp(join(tmpdir(), 'geospace-live-mcp-'));
+  const stateDir = join(workDir, 'state');
+  const exportDir = join(workDir, 'exports');
+
+  const connection = await createGeospaceConnection({ stateDir });
+  assert.equal(connection.mode, 'source-venv');
+  const { byName } = createToolset(connection, { allowedRoots: [workDir] });
+  const call = (name, args) => byName.get(name).execute(args, { signal: undefined });
+
+  try {
+    // 1. Live readiness check
+    const status = (await call('gis_status', {})).data;
+    assert.equal(status.state, 'ready');
+    assert.equal(status.service.ready, true);
+
+    // 2. Create project + import real GeoJSON + synthetic GeoTIFF
+    const project = (await call('gis_projects', { action: 'create', name: 'Live Poyang E2E' })).data;
+    const pid = project.id;
+
+    const roi = (
+      await call('gis_import', {
+        action: 'geojson',
+        project_id: pid,
+        name: 'SamplePoint',
+        geojson: {
+          type: 'FeatureCollection',
+          features: [
+            { type: 'Feature', properties: { name: 'Station A' }, geometry: { type: 'Point', coordinates: [115.77, 28.92] } },
+          ],
+        },
+      })
+    ).data;
+    assert.equal(roi.layer.name, 'SamplePoint');
+
+    const tifPath = join(workDir, 'mndwi_sample.tif');
+    await createSyntheticGeoTiff(connection.info().python, tifPath);
+    const rasImport = (
+      await call('gis_import', {
+        action: 'file',
+        project_id: pid,
+        file_path: tifPath,
+        name: 'MNDWI_Grid',
+      })
+    ).data;
+    assert.equal(rasImport.layer.name, 'MNDWI_Grid');
+
+    // 3. Tool execution using { layer } shorthand + publish_layer=false + downstream chaining
+    const ctxBefore = (await call('gis_context', { project_id: pid })).data;
+    assert.equal(ctxBefore.layers.length, 2);
+    assert.ok(ctxBefore.layers[0].summary);
+
+    // Search with compact_schema + project_fit + minimal example in one call
+    const searched = (await call('gis_tools', { action: 'search', query: 'raster.calculator', project_id: pid })).data;
+    const calcHit = searched.tools.find(t => t.id === 'raster.calculator');
+    assert.ok(calcHit.compact_schema);
+    assert.ok(calcHit.compact_schema.example);
+    assert.equal(calcHit.project_fit.compatible, true);
+
+    const zhJoin = (await call('gis_tools', { action: 'search', query: '空间连接', project_id: pid })).data;
+    assert.equal(zhJoin.tools[0].id, 'vector.spatial_join');
+
+    // Synchronous preflight via dry_run=true catches bad inputs without creating tasks
+    const badPreflight = (
+      await call('gis_run', {
+        project_id: pid,
+        tool_id: 'raster.threshold',
+        dry_run: true,
+        input: { source: { layer: 'MNDWI_Grid' }, band: 9, minimum: 0.0, maximum: 1.0 },
+      })
+    ).data;
+    assert.equal(badPreflight.valid, false);
+    assert.equal(badPreflight.issues[0].code, 'band_out_of_range');
+
+    // Automatic 422 preflight enrichment returns did_you_mean cleanly
+    await assert.rejects(
+      () =>
+        call('gis_run', {
+          project_id: pid,
+          tool_id: 'raster.threshold',
+          input: { source: { layer: 'MNDWI_Grid' }, min_value: 0.0, maximum: 1.0 },
+        }),
+      err => {
+        assert.equal(err.preflight?.issues?.some(i => i.did_you_mean === 'minimum'), true);
+        return true;
+      }
+    );
+
+    const bufTask = (
+      await call('gis_run', {
+        project_id: pid,
+        tool_id: 'vector.buffer',
+        publish_layer: false,
+        output_name: 'Temp_Buffer',
+        input: { source: { layer: 'SamplePoint' }, distance: 100, unit: 'm' },
+      })
+    ).data;
+    assert.equal(bufTask.status, 'succeeded');
+    assert.equal(bufTask.output_layer_id, null);
+    assert.equal(bufTask.output_resource.kind, 'artifact');
+
+    const ctxAfterHidden = (await call('gis_context', { project_id: pid })).data;
+    assert.equal(ctxAfterHidden.layers.length, 2); // publish_layer=false suppressed clutter!
+
+    const threshTask = (
+      await call('gis_run', {
+        project_id: pid,
+        tool_id: 'raster.threshold',
+        output_name: 'Water_Mask',
+        input: { source: { layer: 'MNDWI_Grid' }, minimum: 0.0, maximum: 1.0 },
+      })
+    ).data;
+    assert.equal(threshTask.status, 'succeeded');
+    assert.ok(threshTask.output_layer_id);
+
+    const statsTask = (
+      await call('gis_run', {
+        project_id: pid,
+        tool_id: 'raster.stats',
+        publish_layer: false,
+        output_name: 'Water_Stats',
+        input: { source: threshTask.output_resource, band: 1 },
+      })
+    ).data;
+    assert.equal(statsTask.status, 'succeeded');
+    assert.ok(statsTask.artifact_summary.metadata.report.rows.length === 2);
+
+    // 4. Preview raster (default unstyled AND after restyling via gis_layer)
+    const previewDefault = await call('gis_preview', {
+      project_id: pid,
+      layer: 'MNDWI_Grid',
+      save_path: join(exportDir, 'preview_default.png'),
+    });
+    assert.equal(previewDefault.images[0].mimeType, 'image/png');
+    const pngSig = Buffer.from(previewDefault.images[0].data, 'base64').subarray(0, 4);
+    assert.deepEqual([...pngSig], [0x89, 0x50, 0x4e, 0x47]);
+
+    await call('gis_layer', {
+      project_id: pid,
+      action: 'update',
+      layer: 'MNDWI_Grid',
+      style: { raster: { palette: 'viridis', stretch: 'percentile' } },
+    });
+    const previewStyled = await call('gis_preview', { project_id: pid, layer: 'MNDWI_Grid' });
+    assert.ok(previewStyled.data.legend);
+
+    // 5. Thematic raster cartography & native MCP image block inspection
+    const mapTask = (
+      await call('gis_run', {
+        project_id: pid,
+        tool_id: 'map.raster',
+        publish_layer: false,
+        output_name: 'Water_Map',
+        input: {
+          source: { layer: 'Water_Mask' },
+          categorical: true,
+          category_labels: { '0': 'Non-Water', '1': 'Water' },
+          title: 'Water Mask',
+          preset: 'thumbnail',
+          fmt: 'png',
+        },
+      })
+    ).data;
+    assert.equal(mapTask.status, 'succeeded');
+
+    const mapResult = await call('gis_result', {
+      project_id: pid,
+      task_id: mapTask.id,
+      save_map_path: join(exportDir, 'map_out.png'),
+    });
+    assert.equal(mapResult.images.length, 1);
+    assert.equal(mapResult.images[0].mimeType, 'image/png');
+
+    // 6. Build, save, and execute a 3-node Model Builder DAG headlessly
+    const savedModel = (
+      await call('gis_model', {
+        project_id: pid,
+        action: 'save',
+        graph: {
+          version: 1,
+          name: 'Headless Water Extract',
+          nodes: [
+            { id: 'in-1', kind: 'input', layer: 'MNDWI_Grid' },
+            { id: 'op-1', kind: 'tool', tool_id: 'raster.threshold', parameters: { minimum: 0.1, maximum: 1.0 } },
+            { id: 'out-1', kind: 'output', label: 'Model_Water' },
+          ],
+          edges: [
+            { id: 'e-1', source: 'in-1', target: 'op-1', target_port: 'source' },
+            { id: 'e-2', source: 'op-1', target: 'out-1', target_port: 'source' },
+          ],
+        },
+      })
+    ).data;
+    assert.equal(savedModel.saved, true);
+
+    const modelRun = (
+      await call('gis_model', {
+        project_id: pid,
+        action: 'run',
+        model_id: savedModel.model.id,
+        wait_seconds: 60,
+      })
+    ).data;
+    assert.equal(modelRun.status, 'succeeded');
+    assert.equal(modelRun.outputs.length, 1);
+
+    // 7. Export all 5 formats + re-import project package
+    const exRas = (await call('gis_export', { kind: 'raster', project_id: pid, layer: 'Water_Mask', output_path: join(exportDir, 'mask.tif') })).data;
+    assert.ok(exRas.bytes > 100);
+
+    const exVec = (await call('gis_export', { kind: 'vector', project_id: pid, layer: 'SamplePoint', output_path: join(exportDir, 'sample.geojson') })).data;
+    assert.equal(exVec.feature_count, 1);
+
+    const exCsv = (await call('gis_export', { kind: 'report_csv', project_id: pid, task_id: statsTask.id, output_path: join(exportDir, 'stats.csv') })).data;
+    const csvText = await readFile(exCsv.output_path, 'utf8');
+    assert.equal(csvText.startsWith('\uFEFF'), true);
+
+    const pkgPath = join(exportDir, 'project.geospace.zip');
+    const exPkg = (await call('gis_export', { kind: 'project_package', project_id: pid, output_path: pkgPath })).data;
+    assert.ok(exPkg.bytes > 100);
+
+    const reimported = (await call('gis_import', { action: 'package', file_path: pkgPath, name: 'Restored Lake' })).data;
+    assert.equal(reimported.project.name, 'Restored Lake');
+    assert.ok(reimported.project.layers.length >= 3);
+
+    // 8. Single-call declarative gis_pipeline (dry_run + real execution + deterministic cache reuse)
+    const pipeSteps = [
+      { id: 'mask', tool_id: 'raster.threshold', input: { source: { layer: 'MNDWI_Grid' }, minimum: 0.0, maximum: 1.0 }, output_name: 'PipeMask' },
+      { id: 'stat', tool_id: 'raster.stats', input: { source: { step: 'mask' }, band: 1 }, output_name: 'PipeStat' },
+    ];
+    const pipeDry = (await call('gis_pipeline', { project_id: pid, dry_run: true, steps: pipeSteps })).data;
+    assert.equal(pipeDry.valid, true);
+    const pipeRun = (await call('gis_pipeline', { project_id: pid, name: 'Live Pipe', steps: pipeSteps })).data;
+    assert.equal(pipeRun.status, 'succeeded');
+    assert.equal(pipeRun.steps[0].cache_hit, true); // MNDWI_Grid threshold (0..1) hits previous task cache!
+    assert.equal(pipeRun.steps[1].summary.report.rows.length, 2);
+
+    // 9. Multi-format conversion (gis_convert + gis_export + vector.rasterize)
+    const fmtCatalog = (await call('gis_convert', { action: 'formats' })).data;
+    assert.ok(fmtCatalog.export.vector.gpkg && fmtCatalog.export.raster.cog);
+
+    const localGj = join(exportDir, 'local_pt.geojson');
+    await writeFile(
+      localGj,
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', geometry: { type: 'Point', coordinates: [115.75, 28.92] }, properties: { site: 'P1', val: 12 } },
+        ],
+      })
+    );
+    const localGpkg = join(exportDir, 'local_pt.gpkg');
+    const convGpkg = (
+      await call('gis_convert', { input_path: localGj, output_path: localGpkg, target_crs: 'EPSG:4547' })
+    ).data;
+    assert.equal(convGpkg.converted, true);
+    assert.ok((await readFile(localGpkg)).subarray(0, 15).toString('ascii') === 'SQLite format 3');
+
+    const localShpZip = join(exportDir, 'local_pt_shp.zip');
+    const convShp = (
+      await call('gis_convert', {
+        input_path: localGj,
+        output_path: localShpZip,
+        format: 'shapefile',
+        target_crs: 'EPSG:32650',
+      })
+    ).data;
+    assert.equal(convShp.converted, true);
+    assert.deepEqual([...(await readFile(localShpZip)).subarray(0, 2)], [0x50, 0x4b]); // PK zip signature
+
+    const cogPath = join(exportDir, 'water_cog.tif');
+    const expCog = (
+      await call('gis_export', {
+        kind: 'raster',
+        project_id: pid,
+        layer: 'Water_Mask',
+        output_path: cogPath,
+        format: 'cog',
+        compress: 'lzw',
+      })
+    ).data;
+    assert.equal(expCog.format, 'cog');
+    assert.ok(expCog.bytes > 100);
+
+    const ascPath = join(exportDir, 'water.asc');
+    const expAsc = (
+      await call('gis_export', {
+        kind: 'raster',
+        project_id: pid,
+        layer: 'Water_Mask',
+        output_path: ascPath,
+      })
+    ).data;
+    assert.equal(expAsc.format, 'asc');
+    assert.match(await readFile(ascPath, 'utf8'), /^ncols/im);
+
+    const rastTask = (
+      await call('gis_run', {
+        project_id: pid,
+        tool_id: 'vector.rasterize',
+        publish_layer: false,
+        output_name: 'Points_Rasterized',
+        input: {
+          source: { layer: 'SamplePoint' },
+          reference: { layer: 'Water_Mask' },
+          burn_value: 1,
+          fill_value: 0,
+          all_touched: true,
+        },
+      })
+    ).data;
+    assert.equal(rastTask.status, 'succeeded');
+    assert.equal(rastTask.artifact_summary.metadata.burned_feature_count, 1);
+  } finally {
+    await connection.close();
+    await rm(workDir, { recursive: true, force: true });
+  }
+});

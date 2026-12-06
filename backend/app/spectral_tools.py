@@ -11,10 +11,10 @@ from .raster_core import opened, band_values, stats
 
 class IndexInput(StrictModel):
     source: RasterRef
-    index: Literal['NDVI','NDWI','NDBI']
+    index: Literal['NDVI','NDWI','MNDWI','NDBI']
     band_a: int = Field(ge=1,le=16,strict=True)
     band_b: int = Field(ge=1,le=16,strict=True)
-    negative_reflectance: Literal['mask','allow_clipped'] = 'mask'
+    negative_reflectance: Literal['mask','allow_clipped'] = Field(default='mask', title='负反射率处理')
 
     @field_validator('index',mode='before')
     @classmethod
@@ -26,7 +26,7 @@ class IndexInput(StrictModel):
         if self.band_a == self.band_b: raise ValueError('spectral index requires distinct bands')
         return self
 
-ROLES = {'NDVI':('NIR','red'),'NDWI':('green','NIR'),'NDBI':('SWIR','NIR')}
+ROLES = {'NDVI':('NIR','red'),'NDWI':('green','NIR'),'MNDWI':('green','SWIR1'),'NDBI':('SWIR','NIR')}
 
 
 def handler(data,store):
@@ -58,10 +58,10 @@ def preflight(data,sources):
 
 
 def module_definition():
-    spec = GeoToolSpec(id='raster.index',name='NDVI NDWI NDBI spectral index',description='Normalized index (A-B)/(A+B): NDVI=NIR/red, NDWI=green/NIR (McFeeters), NDBI=SWIR/NIR. Verify spectral band roles before execution.',version='1.0.0',input_schema=IndexInput.model_json_schema(),output_kind='RasterResult',output_media_type='application/json')
+    spec = GeoToolSpec(id='raster.index',name='NDVI NDWI MNDWI NDBI spectral index',description='Normalized index (A-B)/(A+B): NDVI=NIR/red, NDWI=green/NIR (McFeeters), MNDWI=green/SWIR1 (Xu 2006), NDBI=SWIR/NIR. Verify spectral band roles before execution.',version='1.0.0',input_schema=IndexInput.model_json_schema(),output_kind='RasterResult',output_media_type='application/json')
     item = Registration(spec,IndexInput,handler,('source',),preflight,reference_types={'source':'raster'},eligibility_context=lambda context: context.get('raster') is not None and context['raster'].count>=2)
     from .imagery_tools import definitions
     registrations = (item, *definitions())
-    return ModuleDefinition(GeoModuleSpec(id='spectral.analysis',name='Remote sensing imagery',version='1.1.0',
-        description='Band processing, spectral indices, PCA and unsupervised classification',
+    return ModuleDefinition(GeoModuleSpec(id='spectral.analysis',name='Remote sensing imagery',version='1.2.0',
+        description='Band processing, spectral indices, PCA, contrast enhancement, classification and smoothing',
         tool_ids=[tool.spec.id for tool in registrations]), registrations)

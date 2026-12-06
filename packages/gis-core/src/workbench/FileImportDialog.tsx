@@ -16,13 +16,13 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
   const uploadRef = useRef<string | null>(null);
   const [repair, setRepair] = useState(false);
   const [override, setOverride] = useState(false);
-  const [payload, setPayload] = useState<any>(null), [info, setInfo] = useState<any>(null), [name, setName] = useState((primary?.name || '').replace(/[.][^.]+$/, ''));
+  const [payload, setPayload] = useState<any>(null), [info, setInfo] = useState<any>(null), [name, setName] = useState((primary?.name || '').replace(/([.]gdb)?[.][^.]+$/i, ''));
   const [layer, setLayer] = useState(''), [crs, setCrs] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => {
     const abort = new AbortController(); abortRef.current = abort;
     setProgress(0); setPayload(null); setInfo(null); setError(''); setLayer(''); setCrs(''); setOverride(false); setRepair(false);
-    setName((primary?.name || '').replace(/[.][^.]+$/, ''));
+    setName((primary?.name || '').replace(/([.]gdb)?[.][^.]+$/i, ''));
     (async () => {
       try {
         if (files.length === 1 && /[.]tiff?$/i.test(files[0].name)) {
@@ -96,7 +96,7 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
         {batchNotice&&<p role="status">{batchNotice}</p>}
       </>}
       {info?.kind === 'vector' && <label><span><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)} />修复无效几何与边界浮点残差（保留修复计数）</span></label>}
-      <p className="gs-muted">矢量数据会转换到WGS84并保留属性。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
+      <p className="gs-muted">矢量数据会转换到WGS84并保留属性（支持 GeoJSON/GPKG/KML/GML/GPX/FGB、Shapefile 及 File Geodatabase 压缩包 .gdb.zip）。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
     </div>
     {error && <p className="gs-error" role="alert">{error}</p>}
     <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || Boolean(csvError) || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':batchOffset?'继续导入下一批':'添加到工程'}</button></footer>

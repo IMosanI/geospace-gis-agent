@@ -32,6 +32,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "earcut": "3.2.4",
     "geolibre-wasm": "1.5.9",
     "geotiff": "3.0.5",
     "jsts": "2.12.1",

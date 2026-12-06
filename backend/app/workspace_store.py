@@ -63,6 +63,17 @@ class WorkspaceStore:
                 );
                 CREATE TABLE IF NOT EXISTS gis_browser_receipts(task_id TEXT PRIMARY KEY REFERENCES gis_tasks(id),lease_token TEXT NOT NULL,fingerprint TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS gis_tasks_queue ON gis_tasks(status,project_id);
+                CREATE INDEX IF NOT EXISTS gis_tasks_succeeded_artifact
+                    ON gis_tasks(project_id, status, json_extract(record, '$.artifact_id'));
+                CREATE TABLE IF NOT EXISTS gis_task_cache(
+                    project_id TEXT NOT NULL REFERENCES gis_projects(id),
+                    cache_key TEXT NOT NULL,
+                    artifact_id TEXT NOT NULL,
+                    tool_id TEXT NOT NULL,
+                    tool_version TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(project_id, cache_key)
+                );
                 CREATE TABLE IF NOT EXISTS gis_task_events (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     task_id TEXT NOT NULL REFERENCES gis_tasks(id), event TEXT NOT NULL
@@ -151,6 +162,10 @@ class WorkspaceStore:
             info = {"kind": kind, "descriptor": descriptor, "version": version(body), "media_type": media}
             if kind == "raster":
                 info["preview"] = body["preview"]
+                # Older results always published a band=1 URL, even without a band choice.
+                from .raster_core import SOURCE_PREVIEW_ROLES
+                if descriptor.get("role", "generic") in SOURCE_PREVIEW_ROLES and "selected_band" not in body.get("metadata", {}):
+                    info["preview"] = {**body["preview"], "url": f"/v1/rasters/{descriptor['id']}/preview.png"}
         if info["version"] != ref.version:
             raise ToolError("resource version mismatch", 409)
         return info
@@ -168,6 +183,13 @@ class WorkspaceStore:
             if info['kind'] != 'vector':
                 raise ToolError('数值分级仅适用于矢量图层', 422)
             validate_classification(resource_collection(self, resource), style.classification)
+        if style.extrusion is not None:
+            from .vector_style import resource_collection, validate_extrusion
+            info = self.resource_info(resource, metadata_only=True)
+            if info['kind'] != 'vector':
+                raise ToolError('三维拉伸仅适用于矢量图层', 422)
+            if style.extrusion.enabled:
+                validate_extrusion(resource_collection(self, resource), style.extrusion)
         if style.raster is None:
             return
         info = self.resource_info(resource)
@@ -260,6 +282,13 @@ class WorkspaceStore:
                 if len(request.layer_order) != len(by_id) or set(request.layer_order) != set(by_id):
                     raise ToolError("layer_order must be an exact permutation")
                 project.layers = [by_id[i] for i in request.layer_order]
+            if request.layer_visibility is not None:
+                known_ids = {l.id for l in project.layers}
+                if any(layer_id not in known_ids for layer_id in request.layer_visibility):
+                    raise ToolError("layer not found in project", 404)
+                for layer in project.layers:
+                    if layer.id in request.layer_visibility:
+                        layer.visible = request.layer_visibility[layer.id]
             self._save_project(c, project)
         return project
 
@@ -273,6 +302,8 @@ class WorkspaceStore:
             if layer is None:
                 raise ToolError("layer not found in project", 404)
             if delete:
+                if project.view.terrain_source == layer_id:
+                    project.view.terrain_source = "auto"
                 project.layers = [l for l in project.layers if l.id != layer_id]
             else:
                 patch = request.model_dump(exclude_none=True, exclude={"revision"})
@@ -282,7 +313,34 @@ class WorkspaceStore:
             self._save_project(c, project)
         return project
 
-    def project_context(self, project_id):
+    def _layer_summary(self, kind, descriptor):
+        if kind == "raster":
+            bands = descriptor.get("bands") or []
+            return {
+                "crs": descriptor.get("crs"),
+                "bounds": descriptor.get("bounds"),
+                "width": descriptor.get("width"),
+                "height": descriptor.get("height"),
+                "count": descriptor.get("count"),
+                "role": descriptor.get("role", "generic"),
+                "bands": [f"{b.get('index', idx + 1)}:{b.get('name', 'Band')}" for idx, b in enumerate(bands)],
+            }
+        if kind == "vector":
+            fields = descriptor.get("fields") or []
+            return {
+                "crs": descriptor.get("crs", "EPSG:4326"),
+                "bounds": descriptor.get("bounds"),
+                "feature_count": descriptor.get("feature_count"),
+                "geometry_types": descriptor.get("geometry_types", []),
+                "fields": [f"{f.get('name')}:{f.get('type')}" for f in fields[:40]],
+            }
+        return {
+            "bounds": descriptor.get("bounds"),
+            "layer_name": descriptor.get("layer_name"),
+            "styles": descriptor.get("styles", []),
+        }
+
+    def project_context(self, project_id, *, detail="full"):
         project = self.get_project(project_id)
         result = project.model_dump(mode="json")
         from .layer_resources import availability
@@ -293,13 +351,23 @@ class WorkspaceStore:
             layer['reference_version'] = layer_reference_version(record)
             if status['status'] == 'ready':
                 info = self.resource_info(record.resource, metadata_only=True)
-                layer['descriptor'] = info['descriptor']
+                if detail == "summary":
+                    layer["summary"] = self._layer_summary(status["kind"], info["descriptor"])
+                else:
+                    layer['descriptor'] = info['descriptor']
             else:
                 layer['source_error'] = status['reason']
         from .database.storage import list_connections
         from .database.manager import manager_for
         from .earthengine.storage import list_scenes
-        result["earthengine_scenes"]=list_scenes(self,project_id)
+        scenes = list_scenes(self, project_id)
+        if detail == "summary":
+            result["earthengine_scenes"] = [
+                {k: s[k] for k in ("id", "collection_id", "datetime", "reference", "bbox") if k in s}
+                for s in scenes
+            ]
+        else:
+            result["earthengine_scenes"] = scenes
         result["connections"]=[{**item,"connected":manager_for(self.store).connected(item["id"])} for item in list_connections(self.store,project_id)]
         return result
 
@@ -367,6 +435,109 @@ class WorkspaceStore:
         event = {"task_id": task.id, "status": task.status, "at": task.updated_at.isoformat(), "detail": detail}
         c.execute("INSERT INTO gis_task_events(task_id,event) VALUES (?,?)", (task.id, canonical(event)))
 
+    def _publish_artifact_layer(self, c, project, artifact_id, artifact, name):
+        if len(project.layers) >= 100:
+            raise ToolError("project supports at most 100 layers", 413)
+        layer = LayerRecord(
+            id=str(uuid4()),
+            project_id=project.id,
+            name=name,
+            visible=len(project.layers) < 10,
+            resource=ResourceRef(kind="artifact", id=artifact_id, version=version(artifact)),
+            created_at=now(),
+        )
+        if artifact.get("type") in ("Feature", "FeatureCollection"):
+            layer.style = next_vector_style(project.layers)
+        project.layers.insert(0, layer)
+        self._save_project(c, project)
+        return layer.id
+
+    def _lookup_resource_version(self, ref):
+        if ref.kind == 'gee-scene':
+            from .earthengine.storage import get
+            return get(self.store, ref)['version']
+        if ref.kind == 'wms':
+            from .wms import get_wms_resource
+            return get_wms_resource(self, ref.id).version
+        if ref.kind == 'dataset':
+            from .schemas import DatasetDescriptor
+            with self.store._connect() as connection:
+                row = connection.execute('SELECT descriptor FROM datasets WHERE id=?', (ref.id,)).fetchone()
+            if row is None:
+                raise ToolError('reference dataset is unavailable', 404)
+            return DatasetDescriptor.model_validate_json(row[0]).version
+        if ref.kind == 'raster':
+            from .resource_models import RasterDescriptor
+            with self.store._connect() as connection:
+                row = connection.execute(
+                    'SELECT descriptor FROM raster_datasets WHERE id=? UNION ALL SELECT descriptor FROM managed_rasters WHERE id=?',
+                    (ref.id, ref.id),
+                ).fetchone()
+            if row is None:
+                raise ToolError('reference raster is unavailable', 404)
+            return RasterDescriptor.model_validate_json(row[0]).version
+        stored = self.store.get_artifact(ref.id)
+        if stored is None:
+            raise ToolError('reference artifact is unavailable', 404)
+        return version(stored[0])
+
+    def compute_task_cache_key(self, registration, data, selected_impl, raw_input):
+        if (
+            registration is None
+            or registration.provider == "postgis"
+            or registration.spec.id in ("python.run", "python.env", "qgis.run")
+            or (selected_impl and selected_impl.startswith("browser"))
+        ):
+            return None
+        from .registry import iter_references
+
+        source_versions = []
+        for slot, ref in iter_references(registration, data):
+            if ref.kind == "connection":
+                return None
+            source_versions.append((slot, ref.kind, ref.id, self._lookup_resource_version(ref)))
+        dataset_id = getattr(data, "dataset_id", None)
+        if dataset_id is not None:
+            ref = ResourceRef(kind="dataset", id=dataset_id, version="lookup")
+            source_versions.append(("dataset_id", "dataset", dataset_id, self._lookup_resource_version(ref)))
+        return version(
+            {
+                "tool_id": registration.spec.id,
+                "tool_version": registration.spec.version,
+                "implementation_id": selected_impl or registration.provider,
+                "input": raw_input,
+                "sources": source_versions,
+            }
+        )
+
+    def _lookup_cached_artifact(self, c, project_id, cache_key):
+        if not cache_key:
+            return None
+        row = c.execute(
+            "SELECT artifact_id FROM gis_task_cache WHERE project_id=? AND cache_key=?",
+            (project_id, cache_key),
+        ).fetchone()
+        if row is None:
+            return None
+        artifact_id = row[0]
+        stored = self.store.get_artifact(artifact_id)
+        if stored is None:
+            return None
+        body = stored[0]
+        if body.get("type") == "RasterResult":
+            rid = body.get("raster", {}).get("id")
+            if not rid or self.store.get_raster(rid) is None:
+                return None
+        return artifact_id, body
+
+    def _record_task_cache_in(self, c, project_id, cache_key, artifact_id, tool_id, tool_version):
+        if not cache_key or not artifact_id:
+            return
+        c.execute(
+            "INSERT OR REPLACE INTO gis_task_cache VALUES (?,?,?,?,?,?)",
+            (project_id, cache_key, artifact_id, tool_id, tool_version, now().isoformat()),
+        )
+
     def create_task(self, project_id, request):
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -374,14 +545,21 @@ class WorkspaceStore:
 
     def _create_task_in(self, c, project_id, request, *, model_run_id=None, model_artifacts=()):
         canonical_request = request.model_dump(mode="json", exclude={"request_key"})
-        # Preserve pre-implementation retry hashes across service upgrades.
+        # Preserve pre-implementation & pre-cache retry hashes across service upgrades.
         if canonical_request.get("implementation_id") in (None, "python"):
             canonical_request.pop("implementation_id", None)
         request_hash = version(canonical_request)
+        accepted_hashes = {request_hash}
+        if canonical_request.get("publish_layer", True) is True:
+            accepted_hashes.add(version({k: v for k, v in canonical_request.items() if k != "publish_layer"}))
+        if canonical_request.get("use_cache") is False:
+            accepted_hashes.add(version({k: v for k, v in canonical_request.items() if k != "use_cache"}))
+            if canonical_request.get("publish_layer", True) is True:
+                accepted_hashes.add(version({k: v for k, v in canonical_request.items() if k not in ("publish_layer", "use_cache")}))
         project = self._project(c, project_id)
         existing = c.execute("SELECT request_hash,record FROM gis_tasks WHERE project_id=? AND request_key=?", (project_id, request.request_key)).fetchone()
         if existing:
-            if existing[0] != request_hash:
+            if existing[0] not in accepted_hashes:
                 raise ToolError("request_key already belongs to different input", 409)
             saved = TaskRecord.model_validate_json(existing[1])
             if saved.model_run_id != model_run_id: raise ToolError('task retry key belongs to a different model run',409)
@@ -396,10 +574,17 @@ class WorkspaceStore:
         from .implementations import choose
         from .browser_tasks import freeze_execution
         execution = freeze_execution(self, c, project, request, data, registration, model_artifacts=model_artifacts)
+        selected_impl = request.implementation_id or registration.provider
         if execution is None:
-            choose(request.tool_id, request.implementation_id, registration.handler, data)
+            _, selected_impl = choose(request.tool_id, request.implementation_id, registration.handler, data)
         # Layer/resource membership is explicit, never inferred from another project.
         allowed = {(l.resource.kind, l.resource.id) for l in project.layers}
+        for (artifact_id,) in c.execute(
+            "SELECT DISTINCT json_extract(record, '$.artifact_id') FROM gis_tasks WHERE project_id=? AND status='succeeded' AND json_extract(record, '$.artifact_id') IS NOT NULL",
+            (project_id,),
+        ).fetchall():
+            if artifact_id:
+                allowed.add(("artifact", artifact_id))
         allowed.update(('gee-scene',row[0]) for row in c.execute('SELECT id FROM gis_gee_scenes WHERE project_id=?',(project_id,)))
         allowed.update(model_artifacts)
         allowed.update(("connection",row[0]) for row in c.execute("SELECT id FROM gis_connections WHERE project_id=?",(project_id,)).fetchall())
@@ -415,7 +600,32 @@ class WorkspaceStore:
             if model_run_id is not None:raise ToolError('Python scripts require a dedicated reviewed task',409)
             from .python_gis import freeze
             execution=freeze(self,c,project,request,data)
-        task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=model_run_id is None, execution=execution)
+        publish = model_run_id is None and request.publish_layer
+        if request.use_cache and execution is None and request.tool_id != "python.run":
+            cache_key = self.compute_task_cache_key(registration, data, selected_impl, request.input)
+            cached = self._lookup_cached_artifact(c, project_id, cache_key)
+            if cached is not None:
+                cached_artifact_id, artifact_body = cached
+                task = TaskRecord(
+                    id=str(uuid4()),
+                    project_id=project_id,
+                    request=request,
+                    status="succeeded",
+                    created_at=now(),
+                    updated_at=now(),
+                    artifact_id=cached_artifact_id,
+                    model_run_id=model_run_id,
+                    publish_layer=publish,
+                    execution={"cache_hit": True, "cache_key": cache_key, "implementation_id": selected_impl},
+                )
+                if publish and artifact_body.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
+                    task.output_layer_id = self._publish_artifact_layer(
+                        c, project, cached_artifact_id, artifact_body, request.output_name or registration.spec.name
+                    )
+                c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
+                self._save_task(c, task, "reused cached deterministic artifact")
+                return task
+        task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=publish, execution=execution)
         c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
         self._save_task(c, task, "accepted")
         return task
@@ -521,14 +731,16 @@ class TaskOutputStore(Store):
             task.status = record.status
             if task.publish_layer and record.status == "succeeded" and artifact.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
                 project = self.repository._project(c, self.project_id)
-                if len(project.layers) >= 100:
-                    raise ToolError("project supports at most 100 layers", 413)
-                layer = LayerRecord(id=str(uuid4()), project_id=project.id,
-                    name=task.request.output_name or get_registration(task.request.tool_id).spec.name,
-                    resource=ResourceRef(kind="artifact", id=record.artifact_id, version=version(artifact)), created_at=now())
-                if artifact.get('type') in ('Feature', 'FeatureCollection'):
-                    layer.style = next_vector_style(project.layers)
-                project.layers.insert(0, layer)
-                task.output_layer_id = layer.id
-                self.repository._save_project(c, project)
+                task.output_layer_id = self.repository._publish_artifact_layer(
+                    c, project, record.artifact_id, artifact, task.request.output_name or get_registration(task.request.tool_id).spec.name
+                )
+            if record.status == "succeeded" and record.artifact_id:
+                try:
+                    reg = get_registration(record.tool_id)
+                    if reg is not None:
+                        data = reg.model.model_validate(task.request.input)
+                        cache_key = self.repository.compute_task_cache_key(reg, data, record.implementation_id, task.request.input)
+                        self.repository._record_task_cache_in(c, self.project_id, cache_key, record.artifact_id, reg.spec.id, reg.spec.version)
+                except Exception:
+                    pass
             self.repository._save_task(c, task, "result published" if task.status == "succeeded" else task.error)

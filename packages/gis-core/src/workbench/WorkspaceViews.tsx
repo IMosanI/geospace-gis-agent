@@ -9,8 +9,8 @@ export function Dock({ children, className = '' }: { children: React.ReactNode; 
   </div>;
 }
 
-export function WorkspaceMessage({ title, children }: { title: string; children?: React.ReactNode }) {
-  return <div className="gs-workspace-message"><strong>{title}</strong>{children}</div>;
+export function WorkspaceMessage({ title, hint, children }: { title: string; hint?: string; children?: React.ReactNode }) {
+  return <div className="gs-workspace-message"><div className="gs-workspace-message-card"><strong>{title}</strong>{hint&&<p>{hint}</p>}{children}</div></div>;
 }
 
 export function DataHubWorkspace({ sources, current, onSource, children }: {

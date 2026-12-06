@@ -9,7 +9,7 @@ function fixture({empty=false,switched=false}={}){
  project.revision++;return structuredClone(project);};
  return {calls,run:()=>revealResult(api,'p','result',()=>!switched)};
 }
-test('view result restores hidden zero-opacity layer and raises it above opaque cover',async()=>{const f=fixture(),r=await f.run();assert.equal(r.project.layers[0].id,'result');assert.equal(r.project.layers[0].visible,true);assert.equal(r.project.layers[0].style.opacity,0.7);assert.equal(r.project.layers[0].style.color,'#123456');assert.equal(f.calls.filter(c=>c.method==='PATCH').length,2);});
+test('view result restores hidden zero-opacity layer and raises it above opaque cover',async()=>{const f=fixture(),r=await f.run();assert.equal(r.project.layers[0].id,'result');assert.equal(r.project.layers[0].visible,true);assert.equal(r.project.layers[0].style.opacity,1);assert.equal(r.project.layers[0].style.color,'#123456');assert.equal(f.calls.filter(c=>c.method==='PATCH').length,2);});
 test('empty successful query returns explanation without changing visibility or order',async()=>{const f=fixture({empty:true});assert.equal((await f.run()).empty,true);assert.equal(f.calls.filter(c=>c.method==='PATCH').length,0);});
 test('project switch prevents result viewing from writing old project',async()=>{const f=fixture({switched:true});await assert.rejects(f.run,/工程已切换/);assert.equal(f.calls.length,1);});
 test('missing output layer is reported rather than silently fitting nothing',async()=>{await assert.rejects(()=>revealResult(async()=>({layers:[]}), 'p','gone'),/已移除/);});

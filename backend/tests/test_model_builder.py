@@ -147,7 +147,7 @@ def test_http_catalog_bounds_saved_draft_and_validation(setup,monkeypatch):
     monkeypatch.setattr(workspace_api,'runner_for',lambda store:SimpleNamespace(repository=repo))
     with TestClient(app) as client:
         catalog=client.get('/v1/model-tools').json()
-        assert len(catalog['tools'])==79
+        assert len(catalog['tools'])==86
         assert {'vector.buffer','vector.union','raster.calculator','raster.zonal'} <= {t['id'] for t in catalog['tools']}
         root='/v1/projects/'+p.id
         assert client.post(root+'/models/validate',json=graph.model_dump(mode='json')).json()['valid']
@@ -304,3 +304,111 @@ def test_model_and_task_reject_same_invalid_engine_selection(setup, monkeypatch,
         compile_model(repo, p.id, graph)
     assert str(model_error.value) == str(task_error.value)
     assert repo.list_tasks(p.id) == [] and models.list_runs(p.id) == []
+
+
+def test_shared_param_node_fanout_groups_notes_and_collapsed_roundtrip(setup):
+    repo, models, p, _ = setup
+    graph = ModelGraph.model_validate({
+        'version': 1,
+        'name': 'ComfyUI Shared Param Workflow',
+        'nodes': [
+            {'id': 'in', 'kind': 'input', 'layer_id': p.layers[0].id, 'position': {'x': 40, 'y': 80}},
+            {'id': 'dist', 'kind': 'param', 'label': '统一缓冲半径', 'value_type': 'number', 'value': 150, 'position': {'x': 40, 'y': 260}},
+            {'id': 'b1', 'kind': 'tool', 'tool_id': 'vector.buffer', 'parameters': {'unit': 'm'}, 'position': {'x': 360, 'y': 80}, 'collapsed': True},
+            {'id': 'b2', 'kind': 'tool', 'tool_id': 'vector.buffer', 'parameters': {'unit': 'm'}, 'position': {'x': 360, 'y': 260}},
+            {'id': 'join', 'kind': 'tool', 'tool_id': 'vector.intersection', 'parameters': {}, 'position': {'x': 700, 'y': 140}},
+            {'id': 'out', 'kind': 'output', 'label': 'Shared Param Output', 'position': {'x': 1020, 'y': 140}},
+        ],
+        'edges': [
+            {'id': 'e1', 'source': 'in', 'target': 'b1', 'target_port': 'source'},
+            {'id': 'e2', 'source': 'in', 'target': 'b2', 'target_port': 'source'},
+            {'id': 'ep1', 'source': 'dist', 'target': 'b1', 'target_port': 'distance'},
+            {'id': 'ep2', 'source': 'dist', 'target': 'b2', 'target_port': 'distance'},
+            {'id': 'ej1', 'source': 'b1', 'target': 'join', 'target_port': 'left'},
+            {'id': 'ej2', 'source': 'b2', 'target': 'join', 'target_port': 'right'},
+            {'id': 'eo', 'source': 'join', 'target': 'out', 'target_port': 'source'},
+        ],
+        'groups': [
+            {'id': 'g1', 'title': '缓冲计算组', 'color': 'blue', 'position': {'x': 20, 'y': 20}, 'size': {'width': 640, 'height': 380}, 'note': '双分支共用半径'},
+        ],
+        'notes': [
+            {'id': 'n1', 'title': '参数说明', 'text': '两个缓冲分支共享 150m 半径', 'color': 'amber', 'position': {'x': 20, 'y': 430}, 'size': {'width': 260, 'height': 130}},
+        ],
+    })
+    saved = models.save_model(p.id, ModelSave(graph=graph))
+    reloaded = models.get_model(p.id, saved.id)
+    assert len(reloaded.graph.groups) == 1 and reloaded.graph.groups[0].title == '缓冲计算组'
+    assert len(reloaded.graph.notes) == 1 and reloaded.graph.notes[0].text == '两个缓冲分支共享 150m 半径'
+    assert reloaded.graph.nodes[2].collapsed is True
+
+    run = models.create_run(p.id, ModelRunCreate(model_id=saved.id, revision=saved.revision, request_key='param-fanout'))
+    assert run.tool_inputs['b1']['distance'] == 150
+    assert run.tool_inputs['b2']['distance'] == 150
+    result = drain(repo, models, run, limit=50)
+    assert result.status == 'succeeded', result.error
+    assert len(result.outputs) == 1 and result.outputs[0]['name'] == 'Shared Param Output'
+    assert len(repo.list_tasks(p.id)) == 3
+
+
+@pytest.mark.parametrize('case,fragment', [
+    ('empty_value', '请填写共享参数'),
+    ('type_mismatch', '参数类型不匹配'),
+    ('data_port', '数据端口不能连接共享参数'),
+    ('to_output', '共享参数只能连接到处理工具'),
+    ('conflict', '同时设置了连接和固定参数'),
+    ('dup_group', '分组 ID 重复'),
+    ('dup_note', '备注 ID 重复'),
+])
+def test_invalid_param_and_org_graphs_rejected(setup, case, fragment):
+    repo, _, p, _ = setup
+    raw = {
+        'version': 1,
+        'name': 'Invalid Param Graph',
+        'nodes': [
+            {'id': 'in', 'kind': 'input', 'layer_id': p.layers[0].id},
+            {'id': 'p1', 'kind': 'param', 'value_type': 'number', 'value': 100},
+            {'id': 'buf', 'kind': 'tool', 'tool_id': 'vector.buffer', 'parameters': {'unit': 'm'}},
+            {'id': 'out', 'kind': 'output', 'label': 'Out'},
+        ],
+        'edges': [
+            {'id': 'e1', 'source': 'in', 'target': 'buf', 'target_port': 'source'},
+            {'id': 'ep', 'source': 'p1', 'target': 'buf', 'target_port': 'distance'},
+            {'id': 'eo', 'source': 'buf', 'target': 'out', 'target_port': 'source'},
+        ],
+    }
+    if case == 'empty_value':
+        raw['nodes'][1]['value'] = None
+    elif case == 'type_mismatch':
+        raw['nodes'][1].update(value_type='string', value='abc')
+    elif case == 'data_port':
+        raw['edges'][0] = {'id': 'e1', 'source': 'p1', 'target': 'buf', 'target_port': 'source'}
+        raw['edges'][1] = {'id': 'ep', 'source': 'in', 'target': 'buf', 'target_port': 'source'}
+        raw['edges'].pop(1)
+        raw['nodes'][2]['parameters']['distance'] = 100
+    elif case == 'to_output':
+        raw['edges'][1] = {'id': 'ep', 'source': 'p1', 'target': 'out', 'target_port': 'source'}
+        raw['edges'].pop(2)
+        raw['nodes'][2]['parameters']['distance'] = 100
+    elif case == 'conflict':
+        raw['nodes'][2]['parameters']['distance'] = 50
+    elif case == 'dup_group':
+        g = {'id': 'g1', 'title': 'A', 'color': 'blue', 'position': {'x': 0, 'y': 0}, 'size': {'width': 200, 'height': 150}}
+        raw['groups'] = [g, copy.deepcopy(g)]
+    elif case == 'dup_note':
+        n = {'id': 'n1', 'title': 'A', 'text': 'hi', 'color': 'amber', 'position': {'x': 0, 'y': 0}, 'size': {'width': 200, 'height': 120}}
+        raw['notes'] = [n, copy.deepcopy(n)]
+    with pytest.raises(GraphError, match=fragment):
+        compile_model(repo, p.id, ModelGraph.model_validate(raw))
+
+
+def test_param_node_strict_value_type_validation():
+    from pydantic import ValidationError
+    for bad in [
+        {'id': 'p1', 'kind': 'param', 'value_type': 'integer', 'value': True},
+        {'id': 'p1', 'kind': 'param', 'value_type': 'integer', 'value': 1.5},
+        {'id': 'p1', 'kind': 'param', 'value_type': 'number', 'value': '100'},
+        {'id': 'p1', 'kind': 'param', 'value_type': 'boolean', 'value': 1},
+        {'id': 'p1', 'kind': 'param', 'value_type': 'string', 'value': 42},
+    ]:
+        with pytest.raises(ValidationError):
+            ModelGraph.model_validate({'version': 1, 'name': 'Bad Param', 'nodes': [bad], 'edges': []})

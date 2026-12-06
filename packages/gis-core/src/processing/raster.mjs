@@ -20,7 +20,7 @@ function inputCheck(tool,input){
   const indices=tool==='raster.index'?[input.band_a,input.band_b]:[input.band];
   if(indices.some(n=>!Number.isInteger(n)||n<1||n>16)||new Set(indices).size!==indices.length)fail('选择来源中存在的不同波段');
   if(tool==='raster.index'){
-    if(!['NDVI','NDWI','NDBI'].includes(input.index)||!['mask','allow_clipped'].includes(input.negative_reflectance))fail('指数或负反射率策略不符');
+    if(!['NDVI','NDWI','MNDWI','NDBI'].includes(input.index)||!['mask','allow_clipped'].includes(input.negative_reflectance))fail('指数或负反射率策略不符');
   }else if(!['velocity','displacement'].includes(input.quantity)||!['m','mm','m/year','mm/year'].includes(input.unit)||!['toward','away'].includes(input.positive_direction)||typeof input.reference!=='string'||!input.reference.trim()||input.reference.length>300||(input.quantity==='velocity')!==input.unit.endsWith('/year'))fail('请明确 InSAR 类型、单位、参考基准与 LOS 方向');
   return indices;
 }
@@ -55,7 +55,7 @@ export function executeRaster(snapshot){
       if(value<-1||value>1)clipped++;
       values[i]=Math.max(-1,Math.min(1,value));valid[i]=1;
     }
-    const roles={NDVI:['NIR','red'],NDWI:['green','NIR'],NDBI:['SWIR','NIR']}[input.index];
+    const roles={NDVI:['NIR','red'],NDWI:['green','NIR'],MNDWI:['green','SWIR1'],NDBI:['SWIR','NIR']}[input.index];
     if(!semantics?.calibration||Object.values(semantics.calibration).length!==4||!Object.values(semantics.calibration).every(v=>typeof v==='number'&&Number.isFinite(v)))fail('缺少有限标定参数');
     metadata={index:input.index,formula:'(A-B)/(A+B)',band_a:input.band_a,band_b:input.band_b,band_a_role:roles[0],band_b_role:roles[1],negative_reflectance:input.negative_reflectance,negative_pixel_count:negative,clipped_count:clipped,excluded_count:n-valid.reduce((a,b)=>a+b,0),calibrated_once:true,calibration:structuredClone(semantics.calibration),mask_policy:'both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy',...summary(values,valid)};
   }else{

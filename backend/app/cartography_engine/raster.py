@@ -81,10 +81,30 @@ def shade(rgba,affine,data,blob,target_crs):
         rgba[mask,:3]*=factor[mask,None]
         return {'aligned':True,'valid_overlap_pixels':int(mask.sum()),'alpha':data.hillshade_alpha}
 
+def inferred_category_labels(descriptor):
+    prov=descriptor.provenance if isinstance(descriptor.provenance,dict) else {}
+    op=prov.get('operation') if isinstance(prov,dict) else {}
+    report=op.get('report') if isinstance(op,dict) else {}
+    rows=report.get('rows') if isinstance(report,dict) else []
+    if not isinstance(rows,list):return {}
+    labels={}
+    for row in rows:
+        if not isinstance(row,dict):continue
+        code=next((row[k] for k in ('code','category','class_value','class') if k in row and row[k] is not None),None)
+        label=row.get('label')
+        if isinstance(code,(int,float)) and not isinstance(code,bool) and math.isfinite(float(code)) and isinstance(label,str) and label.strip():
+            labels[format(float(code),'.8g')]=label.strip()
+    return labels
+
 def raster_map(data,store):
     descriptor,blob,source=resolve_raster(store,data.source)
     bounds=frame(descriptor.bounds,data.extent);crs,transformer,projected=choose(data.projection,bounds)
     rgba,affine,display=image(data,blob,crs,projected,bounds);sources=[source]
+    resolved_labels={}
+    if data.categorical:
+        merged={**inferred_category_labels(descriptor),**(data.category_labels or {})}
+        resolved_labels={format(category,'.8g'):merged.get(format(category,'.8g'),format(category,'.8g')) for category in display['categories']}
+        display['category_labels']=resolved_labels
     if data.hillshade:
         _,shade_blob,shade_source=resolve_raster(store,data.hillshade);sources.append(shade_source)
         display['hillshade']=shade(rgba,affine,data,shade_blob,crs)
@@ -94,7 +114,7 @@ def raster_map(data,store):
         ax.imshow(rgba,extent=(projected[0],projected[2],projected[1],projected[3]),origin='upper',interpolation='nearest',zorder=2)
         if data.legend and data.categorical:
             colors=colormaps[data.cmap](np.linspace(0,1,len(display['categories'])))
-            legend(ax,data,[Patch(facecolor=color,label=format(category,'.8g')) for color,category in zip(colors,display['categories'])])
+            legend(ax,data,[Patch(facecolor=color,label=resolved_labels[format(category,'.8g')]) for color,category in zip(colors,display['categories'])])
         elif data.legend and not data.rgb:
             lo,hi=display['ranges'][0];norm=Normalize(lo,hi)
             if data.legend_loc in ('lower right','lower left','upper right','upper left'):

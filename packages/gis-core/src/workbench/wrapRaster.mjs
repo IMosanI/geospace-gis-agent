@@ -1,3 +1,5 @@
+import ImageCanvasSource from 'ol/source/ImageCanvas.js';
+
 /** Visible copies of an image extent, in the view projection's coordinate units.
  * Use a raster reprojected into that projection before applying these offsets.
  * Native source offsets cannot be substituted for target offsets during reprojection.
@@ -23,5 +25,25 @@ export function rasterWorldCopies(viewExtent, imageExtent, projection, maxCopies
   return Array.from({length: last - first + 1}, (_, index) => {
     const world = first + index, offset = world * width;
     return {world, offset, extent: [imageExtent[0] + offset, imageExtent[1], imageExtent[2] + offset, imageExtent[3]]};
+  });
+}
+
+export function createWrappedRasterSource(image, extent, projection) {
+  return new ImageCanvasSource({
+    projection,
+    // OL reuses the last image throughout a gesture. Include its default pan margin.
+    ratio: 1.5,
+    canvasFunction(viewExtent, resolution, pixelRatio, size) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size[0];
+      canvas.height = size[1];
+      const ctx = canvas.getContext('2d');
+      const scale = pixelRatio / resolution;
+      for (const copy of rasterWorldCopies(viewExtent, extent, projection)) {
+        const [west,south,east,north] = copy.extent;
+        ctx.drawImage(image,(west-viewExtent[0])*scale,(viewExtent[3]-north)*scale,(east-west)*scale,(north-south)*scale);
+      }
+      return canvas;
+    },
   });
 }

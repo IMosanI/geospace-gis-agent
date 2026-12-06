@@ -174,9 +174,13 @@ def export_package(repo, project_id):
                         resources.append(PackageResource(key=key, kind=kind, name=descriptor.name, origin=layer.resource,
                             path=path, byte_size=size, sha256=digest.hexdigest(), descriptor=descriptor.model_dump(mode='json')))
                     layers.append(PackageLayer(name=layer.name, visible=layer.visible, style=layer.style, resource_key=key))
+                view = project.view.model_copy()
+                if view.terrain_source not in ('auto', 'none'):
+                    view.terrain_source = next((f'layer:{i}' for i, layer in enumerate(project.layers)
+                                                if layer.id == view.terrain_source), 'auto')
                 manifest = PackageManifest(format='geospace-project', version='1.1.0' if any(r.kind == 'wms' for r in resources) else '1.0.0', scope='layer-snapshot', created_at=now(),
                     origin_project=OriginProject(id=project.id, revision=project.revision),
-                    project=PackageProject(name=project.name, view=project.view, layers=layers), resources=resources)
+                    project=PackageProject(name=project.name, view=view, layers=layers), resources=resources)
                 encoded = canonical(manifest.model_dump(mode='json')).encode()
                 if len(encoded) > MAX_MANIFEST_BYTES:
                     raise ToolError('工程包清单超过2MiB，无法保存', 413)
@@ -306,6 +310,12 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
         with tempfile.TemporaryDirectory(prefix='.package-import-', dir=repo.store.path.parent) as directory:
             prepared, wms_connections = {}, {}
             with zipfile.ZipFile(stream) as archive:
+                if 'manifest.json' not in archive.namelist():
+                    from . import arcgis_projects, qgis_projects
+                    if qgis_projects.is_qgis_archive(archive):
+                        return qgis_projects.import_qgis_archive(repo, archive, archive_sha256, request_key, name=name)
+                    if arcgis_projects.is_arcgis_archive(archive):
+                        return arcgis_projects.import_arcgis_archive(repo, archive, archive_sha256, request_key, name=name)
                 manifest = _manifest(archive)
                 package_origin = {'sha256':archive_sha256, 'origin_project':manifest.origin_project.model_dump(mode='json')}
                 for resource in manifest.resources:
@@ -384,6 +394,9 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                         raise ToolError('工程包WMS样式不属于该服务图层', 422)
                 project.layers.append(LayerRecord(id=str(uuid4()),project_id=project.id,created_at=now(),
                     name=layer.name,visible=layer.visible,style=layer.style,resource=refs[layer.resource_key]))
+            if project.view.terrain_source not in ('auto', 'none'):
+                project.view.terrain_source = next((layer.id for i, layer in enumerate(project.layers)
+                                                    if project.view.terrain_source == f'layer:{i}'), 'auto')
             result = {'project':project.model_dump(mode='json'), 'summary':{'layers':len(project.layers),'resources':len(prepared)},
                 'resource_map':[{'source':resource.origin.model_dump(mode='json'),'resource':refs[key].model_dump(mode='json')}
                                 for key,(resource,_,_) in prepared.items()], 'reused':False}

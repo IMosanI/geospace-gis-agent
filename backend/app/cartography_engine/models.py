@@ -123,6 +123,7 @@ class RasterMapInput(LayoutInput):
     rgb: tuple[int,int,int] | None = None
     cmap: str = Field(default='viridis', max_length=60)
     categorical: bool = False
+    category_labels: dict[str, str] | None = Field(default=None, description='Optional mapping from numeric category code to legend label when categorical is true')
     stretch: Literal['percent','minmax','stddev','none'] = 'percent'
     stretch_pct: tuple[float,float] = (2,98)
     vmin: float | None = None
@@ -131,6 +132,30 @@ class RasterMapInput(LayoutInput):
     nodata: float | None = None
     hillshade: RasterRef | None = Field(default=None, description='Optional single band hillshade resource; real reprojection aligns its cells to this map')
     hillshade_alpha: float = Field(default=0.45, ge=0, le=1)
+
+    @field_validator('category_labels',mode='before')
+    @classmethod
+    def check_category_labels(cls,value):
+        if value is None:return None
+        if not isinstance(value,dict) or len(value)>64:
+            raise ValueError('category_labels must be a mapping with at most 64 entries')
+        normalized={}
+        for raw_key,raw_label in value.items():
+            if isinstance(raw_key,bool):raise ValueError('category_labels keys must be finite numbers')
+            if isinstance(raw_key,(int,float)):
+                num=float(raw_key)
+            elif isinstance(raw_key,str) and raw_key.strip():
+                try:num=float(raw_key.strip())
+                except ValueError:raise ValueError('category_labels keys must be finite numbers') from None
+            else:
+                raise ValueError('category_labels keys must be finite numbers')
+            if not finite_web_number(num):raise ValueError('category_labels keys must be finite numbers')
+            if not isinstance(raw_label,str):raise ValueError('category_labels values must be non-empty strings')
+            text=raw_label.strip()
+            if not text or len(text)>80 or any(ord(c)<32 and c not in ('\t','\n') for c in text):
+                raise ValueError('category_labels values must be valid strings of 1..80 characters')
+            normalized[format(num,'.8g')]=text
+        return normalized
 
     @field_validator('gamma','vmin','vmax','nodata','hillshade_alpha',mode='before')
     @classmethod

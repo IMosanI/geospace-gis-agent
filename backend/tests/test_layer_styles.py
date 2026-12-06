@@ -31,12 +31,13 @@ def test_import_colors_are_distinct_persistent_and_safe_for_concurrent_imports(s
     saved = repo.get_project(project.id)
     assert len({layer.style.color for layer in saved.layers}) == 16
     assert len({layer.style.outline for layer in saved.layers}) == 16
+    assert all(layer.style.opacity == 1 for layer in saved.layers)
     assert WorkspaceStore(Store(repo.store.path)).get_project(project.id).layers == saved.layers
 
 
 def test_explicit_styles_and_existing_layers_are_preserved(setup):
     repo, project, ref = setup
-    explicit = LayerStyle(color='#4477AA', outline='#112233', point_color='#ABCDEF', opacity=1)
+    explicit = LayerStyle(color='#4477AA', outline='#112233', point_color='#ABCDEF', opacity=.65)
     saved = repo.add_layer(project.id, LayerCreate(name='Custom',resource=ref,style=explicit))
     saved = repo.add_layer(project.id, LayerCreate(name='Auto',resource=ref))
     assert saved.layers[0].style == explicit
@@ -67,3 +68,4 @@ def test_service_output_color_differs_from_imported_input(setup):
     dispatch(task.request.tool_id,task.request.input,TaskOutputStore(repo,project.id,task.id,token),task.request.context)
     layers = repo.get_project(project.id).layers
     assert len(layers) == 2 and layers[0].style.color != layers[1].style.color
+    assert all(layer.style.opacity == 1 for layer in layers)

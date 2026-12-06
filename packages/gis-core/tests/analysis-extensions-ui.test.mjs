@@ -53,6 +53,41 @@ test('polygon table forms filter geometry, select fields from the correct input 
   assert.equal(submitted.input.zone_field,undefined);assert.equal(submitted.input.sum_field,undefined);
 });
 
+test('imagery workspace validates enhancement bands and submits majority filtering on the selected classification artifact',async t=>{
+  const Workspace=await compileComponent(new URL('../src/workbench/ImageryWorkspace.tsx',import.meta.url),'ImageryWorkspace');
+  const v=await domHarness();t.after(()=>v.cleanup());
+  const submissions=[];
+  globalThis.fetch=async(_url,options)=>{
+    const request=JSON.parse(options.body);
+    if(request.method==='POST')submissions.push(request.body);
+    return {ok:true,json:async()=>({data:request.method==='POST'?{id:'task',status:'queued'}:{implementations:[]}})};
+  };
+  const raw={kind:'raster',id:'raw-image'},classification={kind:'artifact',id:'classified-image'};
+  const layers=[{id:'input',name:'Sentinel',resource:raw},{id:'result',name:'K-Means',resource:classification}];
+  const contents={input:{kind:'raster',descriptor:{count:3}},result:{kind:'raster',descriptor:{count:1}}};
+  await v.render(React.createElement(Workspace,{entries:catalog,project:{id:'p',layers},contents,selected:'input',onImport(){},onAccepted(){},onViewTask(){}}));
+  const field=caption=>[...v.container.querySelectorAll('label')].find(label=>label.textContent.startsWith(caption)).querySelector('input, select');
+  const run=()=>[...v.container.querySelectorAll('button')].find(button=>button.textContent==='运行分析');
+  for(const toolId of ['raster.percent_stretch','raster.histogram_equalization']){
+    await select(v,field('处理工具'),toolId);
+    await v.setInput(field('输入波段'),'4');
+    assert.ok(run().disabled);
+    await v.setInput(field('输入波段'),'2,2');
+    assert.ok(run().disabled);
+    await v.setInput(field('输入波段'),'3,1');
+    await v.click(run());
+    assert.equal(submissions.at(-1).tool_id,toolId);
+    assert.deepEqual(submissions.at(-1).input.bands,[3,1]);
+    assert.deepEqual(submissions.at(-1).input.source,raw);
+    if(toolId==='raster.percent_stretch')assert.equal(submissions.at(-1).input.tail_percent,2);
+  }
+  await select(v,field('处理工具'),'raster.class_majority');
+  await select(v,field('输入图层'),classification.id);
+  await select(v,field('邻域窗口边长'),'5');
+  await v.click(run());
+  assert.deepEqual(submissions.at(-1).input,{source:classification,window_size:5,band:1});
+});
+
 test('all table-producing tasks offer reports and report viewers show algorithm notes and units',async t=>{
   const TaskPanel=await compileComponent(new URL('../src/workbench/TaskPanel.tsx',import.meta.url),'TaskPanel');
   const Report=await compileComponent(new URL('../src/workbench/AnalysisReportDialog.tsx',import.meta.url),'AnalysisReportDialog');

@@ -76,3 +76,58 @@ test('browser bridge forwards only exact task POST actions',()=>{
   for(const call of [{path},{method:'POST',path:path+'/extra',body:{}},{method:'POST',path:path+'?token=x',body:{}}])assert.throws(()=>validateCall(call));
  }
 });
+
+test('agent optimization routes expose bounded summary context, server wait, preflight and pipelines', () => {
+ assert.equal(validateCall({ path: '/v1/projects/p1/context?detail=summary' }).path, '/v1/projects/p1/context?detail=summary');
+ assert.equal(validateCall({ path: '/v1/projects/p1/context?detail=full' }).path, '/v1/projects/p1/context?detail=full');
+ assert.equal(validateCall({ path: '/v1/projects/p1/tasks/t1/wait?timeout=30' }).path, '/v1/projects/p1/tasks/t1/wait?timeout=30');
+ assert.equal(validateCall({ path: '/v1/projects/p1/model-runs/r1/wait?timeout=60' }).path, '/v1/projects/p1/model-runs/r1/wait?timeout=60');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p1/tasks/preflight', body: {} }).path, '/v1/projects/p1/tasks/preflight');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p1/pipelines', body: {} }).path, '/v1/projects/p1/pipelines');
+
+ for (const bad of [
+  '/v1/projects/p1/context?detail=raw',
+  '/v1/projects/p1/context?detail=summary&detail=full',
+  '/v1/projects/p1/tasks/t1/wait?timeout=0',
+  '/v1/projects/p1/tasks/t1/wait?timeout=61',
+  '/v1/projects/p1/model-runs/r1/wait?foo=bar',
+  '/v1/projects/p1/pipelines/extra',
+ ]) {
+  assert.throws(() => validateCall({ path: bad }), bad);
+ }
+});
+
+test('format conversion and multi-format export routes are explicitly validated', () => {
+ assert.equal(validateCall({ path: '/v1/formats' }).path, '/v1/formats');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/files/convert', body: { format: 'gpkg' } }).path, '/v1/files/convert');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/datasets/ds-1/export', body: { format: 'shapefile' } }).path, '/v1/datasets/ds-1/export');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/rasters/r-1/export', body: { format: 'cog' } }).path, '/v1/rasters/r-1/export');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/artifacts/a-1/export', body: { format: 'fgb' } }).path, '/v1/artifacts/a-1/export');
+ assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p-1/layers/l-1/export', body: { format: 'kml' } }).path, '/v1/projects/p-1/layers/l-1/export');
+
+ assert.throws(() => validateCall({ method: 'POST', path: '/v1/formats', body: {} }), /not exposed/);
+ assert.throws(() => validateCall({ path: '/v1/files/convert' }), /not exposed/);
+ assert.throws(() => validateCall({ method: 'POST', path: '/v1/datasets/ds-1/export/extra', body: {} }), /not exposed/);
+ assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects/p-1/layers/l-1/export?format=gpkg', body: {} }), /invalid GIS query/);
+});
+
+test('terrain tile reference base plane and clamp query params are validated', () => {
+ assert.equal(validateCall({ path: '/v1/projects/p1/layers/l1/terrain/r1/10/512/256.png?base=-50.5&clamp=1' }).path, '/v1/projects/p1/layers/l1/terrain/r1/10/512/256.png?base=-50.5&clamp=1');
+ assert.equal(validateCall({ path: '/v1/projects/p1/layers/l1/terrain/r1/0/0/0.png' }).path, '/v1/projects/p1/layers/l1/terrain/r1/0/0/0.png');
+ assert.throws(() => validateCall({ path: '/v1/projects/p1/layers/l1/terrain/r1/10/512/256.png?base=99999' }), /invalid GIS query/);
+ assert.throws(() => validateCall({ path: '/v1/projects/p1/layers/l1/terrain/r1/10/512/256.png?clamp=2' }), /invalid GIS query/);
+});
+
+test('QGIS standalone project import route is exposed only on exact POST path', () => {
+ assert.equal(validateCall({ method: 'POST', path: '/v1/project-packages/qgis', body: { request_key: 'k', xml: '<qgis/>' } }).path, '/v1/project-packages/qgis');
+ assert.throws(() => validateCall({ path: '/v1/project-packages/qgis' }), /not exposed/);
+ assert.equal(validateCall({ method: 'POST', path: '/v1/project-packages/arcgis', body: { request_key: 'k', content: '{}' } }).path, '/v1/project-packages/arcgis');
+ assert.throws(() => validateCall({ path: '/v1/project-packages/arcgis' }), /not exposed/);
+  assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p1/layers/l1/style-file/import', body: { revision: 1, filename: 's.qml', content: '<qgis/>' } }).path, '/v1/projects/p1/layers/l1/style-file/import');
+  assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p1/layers/l1/style-file/export', body: { format: 'lyrx' } }).path, '/v1/projects/p1/layers/l1/style-file/export');
+  assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p1/models/import-desktop', body: { filename: 'a.model3', content_text: '<Option/>' } }).path, '/v1/projects/p1/models/import-desktop');
+  assert.equal(validateCall({ method: 'POST', path: '/v1/projects/p1/models/export-desktop', body: { format: 'qgis_model3', graph: {} } }).path, '/v1/projects/p1/models/export-desktop');
+  assert.throws(() => validateCall({ path: '/v1/projects/p1/models/import-desktop' }), /not exposed/);
+  assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects/p1/models/export-desktop/extra', body: {} }), /not exposed/);
+  assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects/p1/models/export-desktop?format=qgis_model3', body: {} }), /invalid GIS query/);
+});

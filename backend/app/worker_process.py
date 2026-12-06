@@ -70,6 +70,7 @@ class _JobProcess:
     def __init__(self, process, job):
         self.process, self.job = process, job
         self.pid = process.pid
+        self.stdin = process.stdin
         self.stdout = process.stdout
 
     def poll(self):
@@ -90,9 +91,7 @@ class _JobProcess:
     kill = terminate
 
 
-def spawn_worker(command, **kwargs):
-    if os.name != 'nt':
-        return subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True, **kwargs)
+def _spawn_windows_gated(command, *, keep_stdin=False, **kwargs):
     job = _WindowsJob()
     process = None
     try:
@@ -102,7 +101,10 @@ def spawn_worker(command, **kwargs):
                                    creationflags=subprocess.CREATE_NO_WINDOW, **kwargs)
         job.assign(process)
         process.stdin.write(b'1')
-        process.stdin.close()
+        if keep_stdin:
+            process.stdin.flush()
+        else:
+            process.stdin.close()
         return _JobProcess(process, job)
     except BaseException:
         job.close()
@@ -116,3 +118,15 @@ def spawn_worker(command, **kwargs):
                 process.kill()
             process.wait()
         raise
+
+
+def spawn_worker(command, **kwargs):
+    if os.name != 'nt':
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True, **kwargs)
+    return _spawn_windows_gated(command, keep_stdin=False, **kwargs)
+
+
+def spawn_warm_worker(command, **kwargs):
+    if os.name != 'nt':
+        return subprocess.Popen(command, stdin=subprocess.PIPE, start_new_session=True, **kwargs)
+    return _spawn_windows_gated(command, keep_stdin=True, **kwargs)

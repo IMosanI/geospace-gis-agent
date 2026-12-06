@@ -27,3 +27,8 @@ data/private/
 
 # Local deployment tooling
 .deploy-tools/
+
+# Local release archives and Electron packaging outputs
+releases/
+apps/geospace-desktop/stage/
+apps/geospace-desktop/out/

@@ -7,7 +7,9 @@
 | 改动 | 所属目录 |
 |---|---|
 | 地图、属性表、分析表单、浏览器执行、共用网关与 Agent 工具 | [packages/gis-core](../packages/gis-core/README.md)。两个宿主通过公共入口加载共享核心。 |
+| AI 原生 MCP Server 与无头 CLI | [packages/geospace-mcp](../packages/geospace-mcp/README.md)（Node.js 24+ 无第三方依赖） |
 | 独立 Web 启动、会话、聊天推送 | [apps/geospace-web](../apps/geospace-web/README.md) |
+| Electron 桌面外壳、打包与本地 Dev 启动 | [apps/geospace-desktop](../apps/geospace-desktop/README.md) |
 | DSH 原生组件、会话和插件生命周期 | [plugins/dsh-geospace](../plugins/dsh-geospace/README.md) |
 | 工程持久化、工具注册、GIS 服务、模型编译与运行 | [backend/app](../backend/app/) · [模块注册](../backend/app/builtin_modules/) · [模型构建器](../backend/app/model_builder/) |
 | 数据协议和外部接入 | [协议](../protocols/README.md) · [桌面适配器](../integrations/desktop/README.md) · [Earth Engine](../integrations/earthengine/README.md) |
@@ -38,6 +40,7 @@ GEOSPACE_BACKEND_URL=http://127.0.0.1:8768 npm run dev --prefix apps/geospace-we
 | Python GIS 服务或工具 | `PYTHONPATH=backend .venv/bin/python -m pytest -q backend/tests` |
 | 后端领域模型 | `PYTHONPATH=backend .venv/bin/python scripts/generate_client_contracts.py --check` |
 | 共享工作台 | `npm run typecheck --prefix packages/gis-core` 和 `npm test --prefix packages/gis-core`，再验证两个宿主 |
+| MCP Server 与 CLI | `npm test --prefix packages/geospace-mcp` |
 | DSH 插件 | 在 `plugins/dsh-geospace` 运行 `npm ci`、`npm test`、`npm run build`、`node scripts/verify-release.mjs` |
 | 独立 Web | 在 `apps/geospace-web` 运行 `npm ci`、`npm test`、`npm run build`、`node scripts/verify-release.mjs` |
 | 仅文档 | 核对示例和本地链接，确认移动过的文档和图片仍可找到，运行 `git diff --check` |

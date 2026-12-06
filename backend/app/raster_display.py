@@ -2,9 +2,11 @@
 import math
 import numpy as np
 from affine import Affine
+from rasterio.enums import ColorInterp
 from rasterio.warp import reproject, transform_bounds, Resampling
 from rasterio.transform import from_bounds
 from .raster_core import opened, png
+from .workspace_models import RasterDisplay
 
 PALETTES = {
     "heat": ((0,0,0),(180,0,0),(255,200,0),(255,255,255)),
@@ -71,10 +73,53 @@ def rgba_samples(values, masks, display, legend=None):
     return rgba
 
 
-def render_preview(handle, descriptor, display, *, legend=None):
-    """Never read the entire raster; at most 3 x 512 x 512 source samples."""
+def source_dtype(dataset, index):
+    original = dataset.tags(index).get("GEOSPACE_SOURCE_DTYPE")
+    return original if original in ("uint8", "uint16") else dataset.dtypes[index - 1]
+
+
+def source_display(dataset, role):
+    bands = {color: index for index, color in enumerate(dataset.colorinterp, 1)}
+    alpha = bands.get(ColorInterp.alpha) if dataset.count > 1 else None
+    palette = bands.get(ColorInterp.palette)
+    if palette is not None:
+        return RasterDisplay(band=palette), dataset.colormap(palette), alpha
+
+    rgb = [bands.get(color) for color in (ColorInterp.red, ColorInterp.green, ColorInterp.blue)]
+    if not all(rgb):
+        rgb = [index for index in range(1, dataset.count + 1) if index != alpha][:3]
+    if len(rgb) == 3:
+        display = RasterDisplay(mode="rgb", red=rgb[0], green=rgb[1], blue=rgb[2])
+        indices = rgb
+    else:
+        display = RasterDisplay(band=bands.get(ColorInterp.gray, rgb[0]))
+        indices = [display.band]
+    # Byte RGB and enhancement results already carry display intensities.
+    if all((source_dtype(dataset, i) == "uint8" or role == "enhanced")
+           and dataset.scales[i-1] == 1 and dataset.offsets[i-1] == 0 for i in indices):
+        display = display.model_copy(update={"stretch": "manual", "minimum": 0., "maximum": 255.})
+    return display, None, alpha
+
+
+def indexed_rgba(values, valid, palette):
+    keys = np.array(sorted(palette))
+    indices = np.searchsorted(keys, values[valid])
+    in_range = indices < keys.size
+    indices = np.minimum(indices, keys.size - 1)
+    matching = in_range & (keys[indices] == values[valid])
+    colors = np.array([palette[key] for key in keys], dtype="uint8")
+    result = np.zeros((*values.shape, 4), dtype="uint8")
+    result[valid] = np.where(matching[:, None], colors[indices], 0)
+    return result
+
+
+def render_preview(handle, descriptor, display=None, *, legend=None):
+    """Read at most four 512 x 512 samples, including original imagery alpha."""
     validate_display(display, descriptor.count)
     with opened(handle, allow_large=True) as ds:
+        palette, alpha = None, None
+        if display is None:
+            display, palette, alpha = source_display(ds, descriptor.role)
         validate_display(display, ds.count)
         indices = [display.band] if display.mode == "single" else [display.red, display.green, display.blue]
         ratio = ds.width / ds.height
@@ -87,9 +132,11 @@ def render_preview(handle, descriptor, display, *, legend=None):
         height = max(1, round(MAX_PREVIEW_EDGE * min(1, 1 / ratio)))
         destination = from_bounds(*bounds, width, height)
         values, masks = [], []
-        for index in indices:
+        for index in indices + ([alpha] if alpha is not None else []):
             raw = ds.read(index, out_shape=(sample_height, sample_width), masked=True, resampling=Resampling.nearest).astype("float64")
             scale, offset = ds.scales[index - 1], ds.offsets[index - 1]
+            if palette is not None or index == alpha:
+                scale, offset = 1, 0
             if not math.isfinite(scale) or not math.isfinite(offset):
                 raise ValueError("nonfinite source band calibration")
             with np.errstate(over="ignore", invalid="ignore"):
@@ -102,4 +149,13 @@ def render_preview(handle, descriptor, display, *, legend=None):
                       resampling=Resampling.nearest, num_threads=1)
             values.append(warped)
             masks.append(np.isfinite(warped))
-        return png(rgba_samples(values, masks, display, legend))
+        if alpha is not None:
+            alpha_values = values.pop()
+            alpha_valid = masks.pop()
+        rgba = indexed_rgba(values[0], masks[0], palette) if palette is not None else rgba_samples(values, masks, display, legend)
+        if alpha is not None:
+            dtype = np.dtype(source_dtype(ds, alpha))
+            maximum = np.iinfo(dtype).max if np.issubdtype(dtype, np.integer) else 1
+            fraction = np.where(alpha_valid, np.clip(alpha_values / maximum, 0, 1), 0)
+            rgba[:, :, 3] = np.rint(rgba[:, :, 3] * fraction).astype("uint8")
+        return png(rgba)

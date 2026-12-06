@@ -3,7 +3,7 @@ import html,math
 from pydantic import Field,field_validator
 from pyproj import Transformer
 from .schemas import StrictModel,DataRef,GeoToolSpec,GeoModuleSpec
-from .registry import Registration,StagedResult,resolve_source
+from .registry import Registration,SourceState,StagedResult,resolve_source
 from .modules import ModuleDefinition
 
 class MapInput(StrictModel):
@@ -91,9 +91,23 @@ def compose(data,store):
     return StagedResult(artifact,[source],assets={'map.svg':(svg.encode(),'image/svg+xml')})
 
 
+def preflight_compose(data, store_or_sources):
+    descriptor = store_or_sources['source'].descriptor
+    count = descriptor.feature_count if not isinstance(descriptor, dict) else descriptor.get('feature_count', 0)
+    if count > 2000:
+        raise ValueError('map export supports at most 2000 features')
+    bbox = descriptor.bbox if not isinstance(descriptor, dict) else descriptor.get('bbox')
+    bounds = bbox or data.extent
+    if bounds is not None:
+        w, s, e, n = bounds
+        if s < -85 or n > 85 or e - w > 180:
+            raise ValueError('map export requires a non-crossing Mercator extent within 85 degrees')
+    return SourceState(descriptor, None)
+
+
 def module_definition():
     spec=GeoToolSpec(id='map.compose',name='SVG thematic map composition',description='Compose a selected vector result with title, legend, north arrow, approximate scale and provenance; exports SVG.',input_schema=MapInput.model_json_schema(),version='1.0.0',output_kind='MapLayout',output_media_type='application/json')
-    reg=Registration(spec,MapInput,compose,('source',),eligibility=lambda primary,secondary:primary is not None)
+    reg=Registration(spec,MapInput,compose,('source',),preflight=preflight_compose,eligibility=lambda primary,secondary:primary is not None)
     from .cartography_engine import registrations
     tools=(reg,*registrations())
     return ModuleDefinition(GeoModuleSpec(id='map.cartography',name='Cartography',version='2.0.0',description='Resource based vector/raster cartography and offline layouts',tool_ids=[item.spec.id for item in tools]),tools)

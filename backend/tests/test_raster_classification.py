@@ -125,3 +125,41 @@ def test_model_and_project_mask_membership_and_final_publication(isolated_store)
     assert len(repo.get_project(p.id).layers)==2
     output=isolated_store.get_artifact(running.outputs[0]['artifact_id'])[0]
     assert output['metadata']['operation']=='governance_grid' and len(output['features'])==2
+
+
+def test_otsu_bimodal_threshold_and_area_report(isolated_store):
+    source = save(isolated_store, [
+        [-0.5, -0.4, 0.3, 0.4],
+        [-0.4, -0.3, 0.5, 0.6],
+        [-0.5, -9999, 0.4, 0.5],
+    ])
+    artifact, values, valid, _ = run(isolated_store, 'otsu', {'source': source, 'bins': 64})
+    meta = artifact['metadata']
+    assert -0.25 < meta['otsu_threshold'] < 0.25
+    assert meta['selected_count'] == 6 and meta['valid_count'] == 11
+    assert meta['area_km2'] == pytest.approx(6 * 0.01)
+    assert not valid[2, 1] and values[valid].sum() == 6.0
+    assert len(meta['report']['rows']) == 2
+
+
+def test_change_matrix_binary_water_conservation_and_mismatch_rejection(isolated_store):
+    before = save(isolated_store, [[1, 1, 0, -9999], [1, 0, 0, 1]])
+    after = save(isolated_store, [[1, 0, 1, 1], [1, 0, 1, -9999]])
+    record = dispatch('raster.change_matrix', {'before': before, 'after': after}, isolated_store, GeoContext())
+    meta = isolated_store.get_artifact(record.artifact_id)[0]['metadata']
+    # Valid pairs (6 pixels): (1,1)=2 [code 3], (1,0)=1 [code 1], (0,1)=2 [code 2], (0,0)=1 [code 0].
+    assert meta['valid_count'] == 6
+    assert meta['common_area_km2'] == pytest.approx(0.06)
+    assert meta['stable_water_km2'] == pytest.approx(0.02)
+    assert meta['loss_km2'] == pytest.approx(0.01)
+    assert meta['gain_km2'] == pytest.approx(0.02)
+    assert meta['persistent_nonwater_km2'] == pytest.approx(0.01)
+    assert meta['before_water_km2'] == pytest.approx(meta['stable_water_km2'] + meta['loss_km2'])
+    assert meta['after_water_km2'] == pytest.approx(meta['stable_water_km2'] + meta['gain_km2'])
+    assert meta['net_change_km2'] == pytest.approx(0.01)
+    assert meta['change_rate_pct'] == pytest.approx(100.0 / 3.0)
+    assert sum(row['area_km2'] for row in meta['report']['rows']) == pytest.approx(meta['common_area_km2'])
+
+    other_grid = save(isolated_store, [[1, 0]], transform=Affine(200, 0, 269000, 0, -200, 2870500))
+    with pytest.raises(ToolError, match='网格不一致'):
+        dispatch('raster.change_matrix', {'before': before, 'after': other_grid}, isolated_store, GeoContext())

@@ -4,11 +4,13 @@ import React,{useRef,useState} from 'react';
 import type {Content,Project,Tool} from './api.ts';
 import {toolName} from './api.ts';
 import {useFloatingWindow} from './useFloatingWindow.tsx';
+import {useDockedPanel} from './WorkspaceViews.tsx';
 import {NamedRasterInputs,RasterGridFields} from './RasterGridFields.tsx';
 import {algebraFormError,gridDefaults,rasterLayers,rasterMethods,rasterRef,resourceKey} from './rasterGridForm.mjs';
 
-export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAccepted,onViewTask,initialLayerId}: {tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;onViewTask?:(id:string)=>void;initialLayerId?:string}){
-  const ref=useRef<HTMLElement>(null),header=useFloatingWindow(ref),align=tool.id==='raster.align';
+export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAccepted,onViewTask,initialLayerId,dockedRight,onToggleFloat}: {tool:Tool;project:Project;contents:Record<string,Content>;offset:number;onClose:()=>void;onAccepted:()=>void;onViewTask?:(id:string)=>void;initialLayerId?:string;dockedRight?:boolean;onToggleFloat?:()=>void}){
+  const ref=useRef<HTMLElement>(null),header=useFloatingWindow(ref, Boolean(dockedRight)),align=tool.id==='raster.align';
+  const docked=useDockedPanel(),isDocked=docked||Boolean(dockedRight);
   const layers:Project['layers']=rasterLayers(project,contents),initial=layers.find(l=>l.id===initialLayerId)||layers[0];
   const [inputMode,setInputMode]=useState('single'),[gridMode,setGridMode]=useState(align?'custom':'same');
   const [values,setValues]=useState<any>(()=>({source:rasterRef(initial),resampling:align?'average':'nearest',minimum_valid_coverage:0,...(align?{band:1,grid:gridDefaults(initial?contents[initial.id]?.descriptor:undefined)}:{expression:''})}));
@@ -24,8 +26,8 @@ export function RasterAlgebraDialog({tool,project,contents,offset,onClose,onAcce
     setGridMode(mode);setValues((old:any)=>{const {grid,reference,...rest}=old;return {...rest,...(mode==='custom'?{grid:gridDefaults(source?contents[source.id]?.descriptor:undefined)}:mode==='reference'?{reference:rasterRef(initial)}:{})};});
   }
   const payload={tool_id:tool.id,implementation_id:'python',input:values,output_name:name};
-  return <section ref={ref} role="dialog" aria-label={toolName(tool)+'工具'} className="gs-tool gs-raster-algebra" style={position}>
-    <header {...header}><span>{toolName(tool)}</span><button onClick={onClose} aria-label="关闭工具窗口">×</button></header>
+  return <section ref={ref} role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool)+'工具'} className="gs-tool gs-raster-algebra" style={isDocked?undefined:position}>
+    <header {...(isDocked?{}:header)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button onClick={onClose} aria-label="关闭工具窗口">×</button></div>}</header>
     <p className="gs-description">{align?'将栅格真正重投影到精确的公共网格，保留有效数据和 NoData。':'直接引用多个图层计算；网格不一致时选择明确的目标网格和重采样方法。'}</p>
     <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
       {!align&&<label><span>输入方式</span><select aria-label="栅格计算输入方式" value={inputMode} onChange={e=>inputModeChange(e.target.value)}><option value="single">单影像波段（B1、B2）</option><option value="multiple">多个图层（命名变量）</option></select></label>}

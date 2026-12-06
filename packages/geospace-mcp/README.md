@@ -1,0 +1,131 @@
+# GeoSpace MCP Server & Headless CLI (`@geospace/mcp`)
+
+无需打开浏览器或使用 Computer Use / GUI 点击操作，让任意支持 MCP（Model Context Protocol）的 AI 助手或命令行脚本像调用原生工具一样直接操控 **GeoSpace GIS** 全部核心能力：数据导入、图层管理、矢量/属性编辑、空间与遥感分析、GEE/STAC/WMS 数据发现、视觉预览（原生多模态 PNG 返回）、多格式成果导出，以及模型构建器（Model Builder）DAG 的编排与无头执行。
+
+> 无外部 npm 运行时依赖：基于 Node.js 24+ 原生 ESM 与标准库实现，直接复用 `@geospace/gis-core/server` 与 GeoSpace Python GIS 后端。
+
+---
+
+## 快速配置 MCP 客户端
+
+### 1. 连接本地仓库环境（Linux / macOS / WSL）
+
+将以下配置加入 Claude Code（`.mcp.json`）、Cursor、Antigravity 或 Codex 的 `mcpServers` 中：
+
+```json
+{
+  "mcpServers": {
+    "geospace": {
+      "command": "node",
+      "args": [
+        "/home/mosan/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
+        "--state-dir",
+        "/home/mosan/.geospace/state"
+      ]
+    }
+  }
+}
+```
+
+### 2. Windows 宿主桥接 WSL 源码环境
+
+```json
+{
+  "mcpServers": {
+    "geospace": {
+      "command": "wsl.exe",
+      "args": [
+        "-d", "Ubuntu", "--",
+        "/home/mosan/.local/bin/node",
+        "/home/mosan/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
+        "--state-dir", "/home/mosan/.geospace/state"
+      ]
+    }
+  }
+}
+```
+
+### 3. 连接已运行的 GeoSpace 后端服务（与 Web UI 共享同一实时工程）
+
+如果已通过 `start-geospace.sh` 启动了后端（例如 `http://127.0.0.1:8768`），附加 `--backend-url` 即可共享同一服务与数据目录：
+
+```json
+{
+  "mcpServers": {
+    "geospace": {
+      "command": "node",
+      "args": [
+        "/home/mosan/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
+        "--backend-url",
+        "http://127.0.0.1:8768"
+      ]
+    }
+  }
+}
+```
+
+### 后端自动连接策略
+
+1. **外部服务模式 (`external`)**：指定 `--backend-url` 或环境变量 `GEOSPACE_BACKEND_URL` 时直接复用已启动的回环 HTTP 服务。
+2. **打包运行时模式 (`bundled`)**：存在 `--runtime-root` / `GEOSPACE_RUNTIME_ROOT` / `~/.geospace/runtimes/<platform>-<arch>/manifest.json` 时按需拉起独立运行时。
+3. **源码虚拟环境模式 (`source-venv`)**：自动使用仓库 `.venv` 拉起 `python -X utf8 -B -s -m app.managed_service`，随 MCP stdio 关闭自动安全退出（无孤儿进程）。
+
+可选安全隔离：传入 `--workspace <dir>`（可重复）或 `GEOSPACE_ALLOWED_PATHS=/dir1,/dir2`，将本地文件导入与导出限制在指定目录内。
+
+---
+
+## 17 个原生无头 MCP 工具
+
+| 工具 | 核心能力 | AI 友好增强 |
+|---|---|---|
+| `gis_status` | 探测后端就绪状态、协议兼容性、引擎可用性 | 返回 `runtime` 模式与日志路径 |
+| `gis_projects` | `list` / `create` / `get` / `update`（名称与地图视图） | 自动读取并重试 409 修订号 |
+| `gis_context` | 分层上下文读取：`detail=summary`（默认超紧凑摘要）或 `detail=full`（完整描述与溯源） | Token 体积大幅压缩，按需查看详表 |
+| `gis_tools` | 中英文搜索工具（默认直接返回 `compact_schema` 与当前工程 `project_fit` 适配度）、`schema`、EPSG 检索 | “搜工具 + 看参数”一跳直达 |
+| `gis_providers` | 查询 `arcpy_status`、`qgis_status`、`qgis_algorithms`、`python_env` | 支持关键词筛选与单算法参数详情 |
+| `gis_source` | GEE（目录/检索/已存场景）、STAC、在线矢量服务、WMS、GeoServer 元数据 | 完整无头覆盖，无需浏览面板 |
+| `gis_import` | 本地文件导入（`.shp` 自动打包配套文件、`>16 MiB` `.tif` 自动分块上传）、GeoJSON、`.geospace.zip` | 自动注册为工程图层 |
+| `gis_layer` | 图层查看、`update`（改名/显隐/样式局部合并）、`delete`、`set_visibility`（支持 `only_visible`）、`reorder`、`fit_view`、`content` | 按名称或 ID 解析，自动处理 `revision` |
+| `gis_edit` | 无头矢量绘面（`draw`）、属性单元格/字段编辑、字段计算器、选区快照、要素编辑、重绑定 | 自动注入 `expected_resource` 与 `request_key` |
+| `gis_run` | 提交并等待 GIS 工具任务（预热 Worker 池 + 服务端 `/wait` 长轮询） | 支持 `{ layer }` 简写、`dry_run=true` 同步预检与自修复提示、`use_cache=true` 确定性结果复用、`publish_layer=false` |
+| `gis_pipeline` | **声明式一次性多步 DAG 流水线**（无需先保存永久模型） | 一次调用执行完整分析链；支持 `{ step: "s1" }` 与 `{ layer }` 引用、`dry_run` 与缓存复用 |
+| `gis_task` | 任务 `list`（按名称/工具/状态过滤）、`status`、`wait`、`cancel`、`diagnostics`、`events` | 长任务可靠等待与失败日志诊断 |
+| `gis_result` | 读取任务结果摘要、矢量属性采样、保存 `MapLayout`（png/svg/pdf/jpg） | 默认随 MCP 返回 **原生 `image` 内容块** |
+| `gis_preview` | 渲染栅格图层（默认预览或自定义样式/波段）为 PNG 并返回图例 JSON | 返回 **原生 MCP `image/png` 内容块**，无需截图 |
+| `gis_export` | 导出并按需转换坐标系/格式：原生 GeoTIFF/COG/ASC/IMG/JP2/PNG/JPEG 栅格、GeoJSON/GPKG/Shapefile/FGB/KML/GML/GPX/CSV 矢量、制图成果、报表 CSV、工程包 | 自动按扩展名识别或显式指定 `format` 与 `target_crs` |
+| `gis_convert` | **空间数据格式与坐标系一站式转换**：支持无状态本地文件直转（`input_path -> output_path`）、工程资源导出转换、以及 `action="formats"` 查询支持清单 | 覆盖矢量/栅格双向全部受支持格式与 EPSG 重投影 |
+| `gis_model` | 模型构建器全生命周期：`catalog` / `list` / `read` / `validate` / `save` / `delete` / `run` / `run_status` / `run_wait` / `run_cancel` / `list_runs` | `input` 节点支持 `layer` 名称自动解析；无头直接执行服务端 DAG |
+
+### MCP Resources & Prompts
+
+- Resources：`geospace://status`、`geospace://projects`、`geospace://skill/geoagent`
+- Resource Templates：`geospace://projects/{project_id}/context`、`geospace://projects/{project_id}/models`
+- Prompts：`geospace-analysis`、`geospace-model-builder`
+
+---
+
+## 原生 CLI (`geospace`) 用法示例
+
+```bash
+# 查看状态
+node packages/geospace-mcp/bin/geospace.mjs status
+
+# 新建工程并导入本地 GeoTIFF 与 GeoJSON
+node packages/geospace-mcp/bin/geospace.mjs projects create "鄱阳湖水体分析"
+node packages/geospace-mcp/bin/geospace.mjs import <project_id> ./poyang_mndwi.tif --name "MNDWI"
+
+# 直接使用 { layer } 简写运行 Otsu 阈值提取（中间步骤可加 --no-publish 不污染图层树）
+node packages/geospace-mcp/bin/geospace.mjs run <project_id> raster.otsu \
+  --input '{"source":{"layer":"MNDWI"}}' --output-name "Otsu_Water"
+
+# 渲染栅格 PNG 预览图到本地查看
+node packages/geospace-mcp/bin/geospace.mjs preview <project_id> "Otsu_Water" --out ./water_preview.png
+
+# 导出 GeoTIFF、UTF-8 CSV 统计表与工程包
+node packages/geospace-mcp/bin/geospace.mjs export <project_id> raster "Otsu_Water" --out ./water.tif
+node packages/geospace-mcp/bin/geospace.mjs export <project_id> package - --out ./project.geospace.zip
+
+# 验证、保存并无头运行 Model Builder DAG
+node packages/geospace-mcp/bin/geospace.mjs model <project_id> save --graph-file ./model.json
+node packages/geospace-mcp/bin/geospace.mjs model <project_id> run <model_id> --wait 120
+```

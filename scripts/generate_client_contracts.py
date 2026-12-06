@@ -17,7 +17,7 @@ def typescript(schema):
     if 'enum' in schema:
         return ' | '.join(json.dumps(value, ensure_ascii=False) for value in schema['enum'])
     if 'anyOf' in schema or 'oneOf' in schema:
-        return ' | '.join(typescript(value) for value in schema.get('anyOf', schema.get('oneOf')))
+        return ' | '.join(dict.fromkeys(typescript(value) for value in schema.get('anyOf', schema.get('oneOf'))))
     kind = schema.get('type')
     if kind == 'object':
         properties = schema.get('properties')

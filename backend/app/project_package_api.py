@@ -3,6 +3,7 @@ import hashlib
 import re
 import sqlite3
 import tempfile
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -28,8 +29,25 @@ async def operation(function, *args):
 
 
 @router.get('/v1/projects/{project_id}/package')
-async def export_project(project_id: str, repo: Repo):
-    package = await operation(project_packages.export_package, repo, project_id)
+async def export_project(
+    project_id: str,
+    repo: Repo,
+    format: Literal['geospace', 'qgis', 'arcgis'] = Query(default='geospace'),
+):
+    if format == 'qgis':
+        from .qgis_projects import export_qgis_package
+        package = await operation(export_qgis_package, repo, project_id)
+        ext = '.qgis.zip'
+        ascii_name = 'GIS.qgis.zip'
+    elif format == 'arcgis':
+        from .arcgis_projects import export_arcgis_package
+        package = await operation(export_arcgis_package, repo, project_id)
+        ext = '.arcgis.zip'
+        ascii_name = 'GIS.arcgis.zip'
+    else:
+        package = await operation(project_packages.export_package, repo, project_id)
+        ext = '.geospace.zip'
+        ascii_name = 'GIS.geospace.zip'
 
     async def chunks():
         try:
@@ -38,10 +56,10 @@ async def export_project(project_id: str, repo: Repo):
         finally:
             package.stream.close()
 
-    filename = package.name + '.geospace.zip'
+    filename = package.name + ext
     return StreamingResponse(chunks(), media_type='application/zip', headers={
         'Content-Length':str(package.size), 'Cache-Control':'no-store',
-        'Content-Disposition':"attachment; filename=GIS.geospace.zip; filename*=UTF-8''"+quote(filename,safe='')})
+        'Content-Disposition':f"attachment; filename={ascii_name}; filename*=UTF-8''"+quote(filename,safe='')})
 
 
 @router.post('/v1/project-packages/import', status_code=201)
@@ -85,3 +103,37 @@ async def import_legacy_project(request: Request, repo: Repo):
     except (ValueError,UnicodeDecodeError,ValidationError):
         raise HTTPException(422,'旧CCB工程JSON无效') from None
     return await operation(import_legacy,repo,payload)
+
+
+@router.post('/v1/project-packages/qgis', status_code=201)
+async def import_qgis_project(request: Request, repo: Repo):
+    from .qgis_projects import MAX_QGS_BYTES, QgisImport, import_qgis_xml
+    import json
+    from pydantic import ValidationError
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_QGS_BYTES + 64 * 1024:
+            raise HTTPException(413, 'QGIS 工程 XML 超过 8 MiB')
+        body.extend(chunk)
+    try:
+        payload = QgisImport.model_validate(json.loads(body))
+    except (ValueError, UnicodeDecodeError, ValidationError):
+        raise HTTPException(422, 'QGIS 工程请求无效') from None
+    return await operation(import_qgis_xml, repo, payload)
+
+
+@router.post('/v1/project-packages/arcgis', status_code=201)
+async def import_arcgis_project(request: Request, repo: Repo):
+    from .arcgis_projects import ArcgisMapxImport, MAX_MAPX_BYTES, import_arcgis_mapx
+    import json
+    from pydantic import ValidationError
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_MAPX_BYTES + 64 * 1024:
+            raise HTTPException(413, 'ArcGIS Pro .mapx 文件超过 8 MiB')
+        body.extend(chunk)
+    try:
+        payload = ArcgisMapxImport.model_validate(json.loads(body))
+    except (ValueError, UnicodeDecodeError, ValidationError):
+        raise HTTPException(422, 'ArcGIS Pro 工程请求无效') from None
+    return await operation(import_arcgis_mapx, repo, payload)

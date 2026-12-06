@@ -41,6 +41,9 @@ def invoke(request,timeout=90):
 
 def probe():return invoke({'operation':'status'},timeout=30)
 
+def inspect_aprx(aprx_path: Path, timeout=60):
+    return invoke({'operation':'inspect_aprx','aprx':path_for(aprx_path)},timeout=timeout)
+
 def path_for(path):return external(path) if os.name!='nt' else str(path)
 
 def write_vector(collection,path,index_field):

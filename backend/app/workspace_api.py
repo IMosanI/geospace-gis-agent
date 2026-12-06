@@ -2,17 +2,20 @@
 
 import json
 import sqlite3
-from typing import Annotated
+import time
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from .registry import ToolError
 from .store import Store, get_store
 from .task_runtime import runner_for
-from .workspace_models import LayerCreate, LayerUpdate, ProjectCreate, ProjectUpdate, TaskCreate, DrawingCreate
+from .schemas import StrictModel
+from .style_files import StyleFileExport
+from .workspace_models import Identifier, LayerCreate, LayerUpdate, ProjectCreate, ProjectUpdate, TaskCreate, DrawingCreate
 from .workspace_store import WorkspaceStore
 
 router = APIRouter(prefix="/v1/projects", tags=["GIS workspace"])
@@ -56,8 +59,8 @@ def update_project(project_id: str, request: ProjectUpdate, repo: Repo):
 
 
 @router.get("/{project_id}/context")
-def context(project_id: str, repo: Repo):
-    return call(repo.project_context, project_id)
+def context(project_id: str, repo: Repo, detail: Literal["full", "summary"] = Query(default="full")):
+    return call(repo.project_context, project_id, detail=detail)
 
 
 @router.post("/{project_id}/layers", status_code=201)
@@ -82,6 +85,29 @@ def edit_layer(project_id: str, layer_id: str, request: LayerUpdate, repo: Repo)
     return call(repo.update_layer, project_id, layer_id, request)
 
 
+@router.post("/{project_id}/layers/{layer_id}/style-file/import")
+async def import_layer_style_file(project_id: str, layer_id: str, request: Request, repo: Repo):
+    from . import style_files
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > style_files.MAX_STYLE_FILE_BYTES + 64 * 1024:
+            raise HTTPException(413, "样式文件超过 2 MiB 限制")
+        body.extend(chunk)
+    try:
+        payload = style_files.StyleFileImport.model_validate(json.loads(body))
+    except ValidationError as error:
+        raise HTTPException(422, error.errors(include_context=False, include_input=False)) from error
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(422, "样式导入请求必须是有效 JSON") from None
+    return await run_in_threadpool(call, style_files.import_layer_style_file, repo, project_id, layer_id, payload)
+
+
+@router.post("/{project_id}/layers/{layer_id}/style-file/export")
+def export_layer_style_file(project_id: str, layer_id: str, request: StyleFileExport, repo: Repo):
+    from . import style_files
+    return call(style_files.export_layer_style_file, repo, project_id, layer_id, request.format)
+
+
 @router.delete("/{project_id}/layers/{layer_id}")
 def delete_layer(project_id: str, layer_id: str, revision: int, repo: Repo):
     return call(repo.update_layer, project_id, layer_id, revision=revision, delete=True)
@@ -92,6 +118,25 @@ def content(project_id: str, layer_id: str, repo: Repo):
     return call(repo.layer_content, project_id, layer_id)
 
 
+@router.get("/{project_id}/layers/{layer_id}/terrain/{raster_id}/{z}/{x}/{y}.png")
+def dem_tile(
+    project_id: str,
+    layer_id: str,
+    raster_id: str,
+    z: int,
+    x: int,
+    y: int,
+    repo: Repo,
+    base: float = Query(default=0.0, ge=-12000.0, le=12000.0),
+    clamp: Annotated[int, Query(ge=0, le=1)] = 0,
+):
+    from .terrain_tiles import project_tile
+    return Response(
+        call(project_tile, repo, project_id, layer_id, raster_id, z, x, y, base_elevation=base, clamp_below_base=bool(clamp)),
+        media_type="image/png",
+    )
+
+
 @router.get("/{project_id}/layers/{layer_id}/preview.png")
 def layer_preview(project_id: str, layer_id: str, repo: Repo, style: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None):
     legend = {}
@@ -100,6 +145,55 @@ def layer_preview(project_id: str, layer_id: str, repo: Repo, style: Annotated[s
     if legend:
         headers["X-Geospace-Raster-Legend"] = json.dumps(legend, separators=(",", ":"))
     return Response(pixels, media_type="image/png", headers=headers)
+
+
+class TaskPreflight(StrictModel):
+    tool_id: Identifier
+    implementation_id: Identifier | None = None
+    input: dict[str, Any]
+    use_cache: bool = Field(default=False, strict=True)
+
+
+def _notify_runner(store):
+    notify = getattr(runner_for(store), "notify", None)
+    if callable(notify):
+        notify()
+
+
+def _task_wait_done(task):
+    if task.status not in ("queued", "running", "cancelling"):
+        return True
+    if task.status == "queued" and task.execution and task.execution.get("location") == "browser":
+        return True
+    if task.status == "queued" and task.request.tool_id == "python.run" and not (task.execution or {}).get("confirmed"):
+        return True
+    return False
+
+
+@router.post("/{project_id}/tasks/preflight")
+async def preflight(project_id: str, request: Request, repo: Repo):
+    from .preflight import preflight_task
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 1024 * 1024:
+            raise HTTPException(413, "preflight request exceeds 1 MiB")
+        body.extend(chunk)
+    try:
+        payload = TaskPreflight.model_validate(json.loads(body))
+    except ValidationError as error:
+        raise HTTPException(422, error.errors(include_context=False, include_input=False)) from error
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(422, "preflight request must contain valid JSON") from None
+    return await run_in_threadpool(
+        call,
+        preflight_task,
+        repo,
+        project_id,
+        tool_id=payload.tool_id,
+        raw_input=payload.input,
+        implementation_id=payload.implementation_id,
+        use_cache=payload.use_cache,
+    )
 
 
 @router.post("/{project_id}/tasks", status_code=202)
@@ -116,7 +210,7 @@ async def submit_task(project_id: str, request: Request, repo: Repo):
     except (ValueError, UnicodeDecodeError) as error:
         raise HTTPException(422, "task request must contain valid JSON") from error
     task = call(repo.create_task, project_id, payload)
-    runner_for(repo.store)
+    _notify_runner(repo.store)
     return task
 
 
@@ -130,9 +224,29 @@ def task(project_id: str, task_id: str, repo: Repo):
     return call(repo.get_task, project_id, task_id)
 
 
+@router.get("/{project_id}/tasks/{task_id}/wait")
+def wait_task(project_id: str, task_id: str, repo: Repo, timeout: int = Query(default=30, ge=1, le=60)):
+    deadline = time.monotonic() + timeout
+    runner = runner_for(repo.store)
+    waiter = getattr(runner, "wait_state_change", None)
+    while True:
+        current = call(repo.get_task, project_id, task_id)
+        if _task_wait_done(current):
+            return current
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return current
+        if callable(waiter):
+            waiter(min(1.0, remaining))
+        else:
+            time.sleep(min(0.1, remaining))
+
+
 @router.post("/{project_id}/tasks/{task_id}/cancel")
 def cancel_task(project_id: str, task_id: str, repo: Repo):
-    return call(repo.cancel_task, project_id, task_id)
+    cancelled = call(repo.cancel_task, project_id, task_id)
+    _notify_runner(repo.store)
+    return cancelled
 
 
 @router.get("/{project_id}/tasks/{task_id}/events")
@@ -157,7 +271,9 @@ class PythonConfirmation(StrictModel):
 @router.post('/{project_id}/tasks/{task_id}/confirm-python')
 def confirm_python(project_id: str,task_id: str,request: PythonConfirmation,repo: Repo):
     from .python_gis import confirm
-    return call(confirm,repo,project_id,task_id,request.review_hash)
+    confirmed = call(confirm,repo,project_id,task_id,request.review_hash)
+    _notify_runner(repo.store)
+    return confirmed
 
 
 @router.get('/{project_id}/python/environment')

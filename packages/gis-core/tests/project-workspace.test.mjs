@@ -34,3 +34,22 @@ test('project window reset closes editors and removes project references while r
  await act(async()=>state.resetWindows());
  assert.equal(state.geoserverOpen,false);assert.equal(state.pythonTaskId,undefined);assert.equal(state.rebindTarget,null);assert.equal(state.authorizedBrowserRuns.size,0);assert.deepEqual(state.preferred,{buffer:'qgis'});assert.equal(state.search,'buffer');
 });
+
+test('fresh project replies still propagate real style, visibility, order and resource changes',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());let state;
+ function Harness(){state=useWorkspace(()=>{});return null;}
+ await v.render(React.createElement(Harness));
+ const layers=['a','b'].map(id=>({id,visible:true,style:{opacity:1},resource:{id,version:'v1'}}));
+ let next={id:'p',revision:1,layers};
+ await act(async()=>state.setProject(next));
+ for(const change of [
+   list=>{list[0].style.opacity=.5;},list=>{list[0].visible=false;},
+   list=>list.reverse(),list=>{list[0].resource.version='v2';},
+ ]){
+   const before=state.project.layers;
+   next=structuredClone(next);next.revision++;change(next.layers);
+   await act(async()=>state.setProject(next));
+   assert.notEqual(state.project.layers,before);
+   assert.deepEqual(state.project.layers,next.layers);
+ }
+});

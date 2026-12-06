@@ -238,7 +238,7 @@
       }
     },
     {
-      "name": "ndbi",
+      "name": "mndwi",
       "snapshot": {
         "engine_version": "1.0.0",
         "tool_id": "raster.index",
@@ -248,7 +248,7 @@
             "kind": "raster",
             "id": "00000000-0000-4000-8000-000000000003"
           },
-          "index": "NDBI",
+          "index": "MNDWI",
           "band_a": 1,
           "band_b": 2,
           "negative_reflectance": "mask"
@@ -258,6 +258,124 @@
           "resource": {
             "kind": "raster",
             "id": "00000000-0000-4000-8000-000000000003",
+            "version": "sha256:9cdcaba2cd2e459e178cc877c55872a22618e1bf063c2e94f1648e8f170664fa"
+          }
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        },
+        "bands": [
+          {
+            "index": 1,
+            "values_base64": "AAAAAAAAIEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAABBA",
+            "valid_base64": "AQEBAQAB"
+          },
+          {
+            "index": 2,
+            "values_base64": "AAAAAAAAAEAAAAAAAAAgQAAAAAAAAAAAAAAAAAAACEAAAAAAAADwPwAAAAAAAABA",
+            "valid_base64": "AQEBAQEB"
+          }
+        ],
+        "semantics": {
+          "index": "MNDWI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "green",
+          "band_b_role": "SWIR1",
+          "negative_reflectance": "mask",
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          }
+        }
+      },
+      "expected": {
+        "values": [
+          0.6000000238418579,
+          -0.6000000238418579,
+          null,
+          0.0,
+          null,
+          0.3333333432674408
+        ],
+        "metadata": {
+          "index": "MNDWI",
+          "formula": "(A-B)/(A+B)",
+          "band_a": 1,
+          "band_b": 2,
+          "band_a_role": "green",
+          "band_b_role": "SWIR1",
+          "negative_reflectance": "mask",
+          "negative_pixel_count": 0,
+          "clipped_count": 0,
+          "excluded_count": 2,
+          "calibrated_once": true,
+          "calibration": {
+            "a_scale": 1.0,
+            "a_offset": 0.0,
+            "b_scale": 1.0,
+            "b_offset": 0.0
+          },
+          "mask_policy": "both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy",
+          "valid_count": 4,
+          "minimum": -0.6,
+          "maximum": 0.6,
+          "mean": 0.08333333333333333
+        },
+        "grid": {
+          "width": 3,
+          "height": 2,
+          "crs": "EPSG:4326",
+          "epsg": 4326,
+          "projected": false,
+          "transform": [
+            0.01,
+            0.0,
+            113.0,
+            0.0,
+            -0.01,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "ndbi",
+      "snapshot": {
+        "engine_version": "1.0.0",
+        "tool_id": "raster.index",
+        "tool_version": "1.0.0",
+        "input": {
+          "source": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000004"
+          },
+          "index": "NDBI",
+          "band_a": 1,
+          "band_b": 2,
+          "negative_reflectance": "mask"
+        },
+        "source": {
+          "layer_id": "10000000-0000-4000-8000-000000000004",
+          "resource": {
+            "kind": "raster",
+            "id": "00000000-0000-4000-8000-000000000004",
             "version": "sha256:9cdcaba2cd2e459e178cc877c55872a22618e1bf063c2e94f1648e8f170664fa"
           }
         },
@@ -364,7 +482,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000004"
+            "id": "00000000-0000-4000-8000-000000000005"
           },
           "index": "NDVI",
           "band_a": 1,
@@ -372,10 +490,10 @@
           "negative_reflectance": "mask"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000004",
+          "layer_id": "10000000-0000-4000-8000-000000000005",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000004",
+            "id": "00000000-0000-4000-8000-000000000005",
             "version": "sha256:9a24ca445ae93375c71071391b6f58195126660d891305532c6e151dfae60a25"
           }
         },
@@ -482,7 +600,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "00000000-0000-4000-8000-000000000006"
           },
           "index": "NDVI",
           "band_a": 1,
@@ -490,10 +608,10 @@
           "negative_reflectance": "allow_clipped"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000005",
+          "layer_id": "10000000-0000-4000-8000-000000000006",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000005",
+            "id": "00000000-0000-4000-8000-000000000006",
             "version": "sha256:9a24ca445ae93375c71071391b6f58195126660d891305532c6e151dfae60a25"
           }
         },
@@ -600,7 +718,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000006"
+            "id": "00000000-0000-4000-8000-000000000007"
           },
           "index": "NDVI",
           "band_a": 1,
@@ -608,10 +726,10 @@
           "negative_reflectance": "mask"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000006",
+          "layer_id": "10000000-0000-4000-8000-000000000007",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000006",
+            "id": "00000000-0000-4000-8000-000000000007",
             "version": "sha256:a5354851859790e65f4b3a461aae1d5809e35d38d42ddf679f6c8e2c1342f542"
           }
         },
@@ -718,7 +836,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000007"
+            "id": "00000000-0000-4000-8000-000000000008"
           },
           "index": "NDVI",
           "band_a": 1,
@@ -726,10 +844,10 @@
           "negative_reflectance": "mask"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000007",
+          "layer_id": "10000000-0000-4000-8000-000000000008",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000007",
+            "id": "00000000-0000-4000-8000-000000000008",
             "version": "sha256:a280b21fdea4b79ab2bf233f4243ac094e6d1b7259fb4faf4dcf693570383dda"
           }
         },
@@ -836,7 +954,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000008"
+            "id": "00000000-0000-4000-8000-000000000009"
           },
           "index": "NDVI",
           "band_a": 1,
@@ -844,10 +962,10 @@
           "negative_reflectance": "mask"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000008",
+          "layer_id": "10000000-0000-4000-8000-000000000009",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000008",
+            "id": "00000000-0000-4000-8000-000000000009",
             "version": "sha256:3a124d274a9349a518fd0eeb5e8d26c93feae445ff16f57bb5c834b22315d585"
           }
         },
@@ -954,7 +1072,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000009"
+            "id": "00000000-0000-4000-8000-000000000010"
           },
           "index": "NDBI",
           "band_a": 1,
@@ -962,10 +1080,10 @@
           "negative_reflectance": "mask"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000009",
+          "layer_id": "10000000-0000-4000-8000-000000000010",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000009",
+            "id": "00000000-0000-4000-8000-000000000010",
             "version": "sha256:6c2b461760247c11ce55e541669a7d6fc0007ecd09f58249ac46b14d64578ccd"
           }
         },
@@ -1072,7 +1190,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000010"
+            "id": "00000000-0000-4000-8000-000000000011"
           },
           "band": 1,
           "quantity": "velocity",
@@ -1081,10 +1199,10 @@
           "reference": "synthetic stable reference"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000010",
+          "layer_id": "10000000-0000-4000-8000-000000000011",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000010",
+            "id": "00000000-0000-4000-8000-000000000011",
             "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b"
           }
         },
@@ -1166,7 +1284,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000011"
+            "id": "00000000-0000-4000-8000-000000000012"
           },
           "band": 1,
           "quantity": "displacement",
@@ -1175,10 +1293,10 @@
           "reference": "synthetic stable reference"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000011",
+          "layer_id": "10000000-0000-4000-8000-000000000012",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000011",
+            "id": "00000000-0000-4000-8000-000000000012",
             "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b"
           }
         },
@@ -1260,7 +1378,7 @@
         "input": {
           "source": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000012"
+            "id": "00000000-0000-4000-8000-000000000013"
           },
           "band": 1,
           "quantity": "displacement",
@@ -1269,10 +1387,10 @@
           "reference": "synthetic stable reference"
         },
         "source": {
-          "layer_id": "10000000-0000-4000-8000-000000000012",
+          "layer_id": "10000000-0000-4000-8000-000000000013",
           "resource": {
             "kind": "raster",
-            "id": "00000000-0000-4000-8000-000000000012",
+            "id": "00000000-0000-4000-8000-000000000013",
             "version": "sha256:40eb4fb5698d27750c52e98d9371a11bee43aabd2f98f822fdf4690f28b1fa0b"
           }
         },

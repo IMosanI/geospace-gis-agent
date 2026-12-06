@@ -11,7 +11,7 @@ export async function revealResult(api,projectId,layerId,isCurrent=()=>true) {
  const content=await api('GET',root+'/layers/'+layerId+'/content');check();
  if(emptyVector(content))return {project,content,empty:true};
  if(!layer.visible||layer.style.opacity===0){
-  project=await api('PATCH',root+'/layers/'+layerId,{revision:project.revision,visible:true,...(layer.style.opacity===0?{style:{...layer.style,opacity:0.7}}:{})});check();
+  project=await api('PATCH',root+'/layers/'+layerId,{revision:project.revision,visible:true,...(layer.style.opacity===0?{style:{...layer.style,opacity:1}}:{})});check();
  }
  if(project.layers[0]?.id!==layerId){
   project=await api('PATCH',root,{revision:project.revision,layer_order:[layerId,...project.layers.filter(layer=>layer.id!==layerId).map(layer=>layer.id)]});check();

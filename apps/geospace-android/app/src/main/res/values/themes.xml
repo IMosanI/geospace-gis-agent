@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.GeoSpace" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="colorPrimary">@color/gs_accent</item>
+        <item name="colorOnPrimary">@color/gs_on_primary</item>
+        <item name="colorPrimaryContainer">@color/gs_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/gs_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/gs_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/gs_on_secondary_container</item>
+        <item name="colorTertiary">@color/gs_tertiary</item>
+        <item name="colorTertiaryContainer">@color/gs_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/gs_on_tertiary_container</item>
+        <item name="colorSurface">@color/gs_surface</item>
+        <item name="colorSurfaceContainer">@color/gs_surface_card</item>
+        <item name="colorSurfaceContainerHigh">@color/gs_surface_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/gs_surface_highest</item>
+        <item name="colorOnSurface">@color/gs_text</item>
+        <item name="colorOnSurfaceVariant">@color/gs_text_secondary</item>
+        <item name="android:colorBackground">@color/gs_bg</item>
+        <item name="android:statusBarColor">@color/gs_surface</item>
+        <item name="android:navigationBarColor">@color/gs_bg</item>
+        <item name="android:windowBackground">@color/gs_bg</item>
+    </style>
+</resources>

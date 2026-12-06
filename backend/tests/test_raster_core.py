@@ -172,7 +172,7 @@ def test_negative_9999_is_valid_and_preview_visible():
     width, height = struct.unpack(">II", image[16:24])
     raw = zlib.decompress(b"".join(chunks))
     rows = np.frombuffer(raw, dtype="uint8").reshape(height, width*4+1)
-    assert (rows[:, 4::4] == 210).all()
+    assert (rows[:, 4::4] == 255).all()
 
 
 def tiff_directory(tags, next_offset=0):

@@ -1,0 +1,476 @@
+"""Tests for multi-format spatial export, stateless conversion, and vector.rasterize."""
+import base64
+from io import BytesIO
+import json
+import zipfile
+
+from fastapi.testclient import TestClient
+import numpy as np
+import pytest
+import rasterio
+from rasterio.io import MemoryFile
+from rasterio.transform import from_origin
+
+from app import main
+from app.store import Store, get_store
+from app.workspace_store import WorkspaceStore
+
+
+@pytest.fixture
+def env(tmp_path):
+    store = Store(tmp_path / 'test.db')
+    main.app.dependency_overrides[get_store] = lambda: store
+    client = TestClient(main.app)
+    try:
+        yield client, store, tmp_path
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def _create_project(client: TestClient, name: str = 'Conversion Lab') -> dict:
+    res = client.post('/v1/projects', json={'name': name})
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def _make_geotiff(
+    values: np.ndarray,
+    *,
+    crs: str = 'EPSG:32650',
+    bounds: tuple[float, float, float, float] = (400000.0, 3200000.0, 401000.0, 3201000.0),
+    nodata=None,
+) -> bytes:
+    if values.ndim == 2:
+        values = values[np.newaxis, :, :]
+    count, height, width = values.shape
+    west, south, east, north = bounds
+    transform = from_origin(west, north, (east - west) / width, (north - south) / height)
+    with MemoryFile() as mf:
+        with mf.open(
+            driver='GTiff',
+            width=width,
+            height=height,
+            count=count,
+            dtype=values.dtype,
+            crs=crs,
+            transform=transform,
+            nodata=nodata,
+        ) as ds:
+            ds.write(values)
+            for i in range(1, count + 1):
+                ds.set_band_description(i, f'Band_{i}')
+        return mf.read()
+
+
+def _polygon_fc() -> dict:
+    return {
+        'type': 'FeatureCollection',
+        'features': [
+            {
+                'type': 'Feature',
+                'id': 'p1',
+                'geometry': {
+                    'type': 'Polygon',
+                    'coordinates': [[[116.0, 29.0], [116.02, 29.0], [116.02, 29.02], [116.0, 29.02], [116.0, 29.0]]],
+                },
+                'properties': {'name': '鄱阳湖A', 'area_ha': 125.5, 'rank': 1, 'active': True},
+            },
+            {
+                'type': 'Feature',
+                'id': 'p2',
+                'geometry': {
+                    'type': 'MultiPolygon',
+                    'coordinates': [[[[116.03, 29.0], [116.05, 29.0], [116.05, 29.02], [116.03, 29.02], [116.03, 29.0]]]],
+                },
+                'properties': {'name': '鄱阳湖B', 'area_ha': 88.0, 'rank': 2, 'active': False},
+            },
+        ],
+    }
+
+
+def _point_fc() -> dict:
+    return {
+        'type': 'FeatureCollection',
+        'features': [
+            {
+                'type': 'Feature',
+                'geometry': {'type': 'Point', 'coordinates': [116.01, 29.01]},
+                'properties': {'name': 'Station 1', 'elevation': 18},
+            },
+            {
+                'type': 'Feature',
+                'geometry': {'type': 'Point', 'coordinates': [116.04, 29.03]},
+                'properties': {'name': 'Station 2', 'elevation': 24},
+            },
+        ],
+    }
+
+
+def test_list_supported_formats(env):
+    client, _, _ = env
+    res = client.get('/v1/formats')
+    assert res.status_code == 200
+    body = res.json()
+    assert {'geojson', 'geojsonseq', 'gpkg', 'shapefile', 'filegdb', 'fgb', 'kml', 'gml', 'gpx', 'csv'} <= set(body['export']['vector'])
+    assert {'gtiff', 'cog', 'asc', 'img', 'jp2', 'png', 'jpeg'} <= set(body['export']['raster'])
+    assert '.gpkg' in body['import']['vector']
+    assert '.tif' in body['import']['raster']
+
+
+def test_vector_export_all_formats_and_reimport_roundtrip(env):
+    client, _, _ = env
+    proj = _create_project(client)
+
+    ds_poly = client.post('/v1/datasets', json={'name': 'LakeZones', 'geojson': _polygon_fc()}).json()
+    lyr_res = client.post(
+        f'/v1/projects/{proj["id"]}/layers',
+        json={'name': 'LakeZones', 'resource': {'kind': 'dataset', 'id': ds_poly['id'], 'version': ds_poly['version']}},
+    )
+    assert lyr_res.status_code == 201
+    layer_id = lyr_res.json()['layers'][0]['id']
+
+    ds_pts = client.post('/v1/datasets', json={'name': 'Stations', 'geojson': _point_fc()}).json()
+
+    # 1. GeoJSON reprojected to EPSG:32650
+    r_gj = client.post(
+        f'/v1/projects/{proj["id"]}/layers/{layer_id}/export',
+        json={'format': 'geojson', 'target_crs': 'EPSG:32650'},
+    )
+    assert r_gj.status_code == 200
+    assert r_gj.headers['x-geospace-export-crs'] == 'EPSG:32650'
+    gj = r_gj.json()
+    assert gj['crs']['properties']['name'] == 'EPSG:32650'
+    x0, y0 = gj['features'][0]['geometry']['coordinates'][0][0]
+    assert 300000 < x0 < 600000 and 3000000 < y0 < 3500000
+
+    # 2. GeoJSONSeq (NDJSON)
+    r_seq = client.post(f'/v1/datasets/{ds_poly["id"]}/export', json={'format': 'geojsonseq'})
+    assert r_seq.status_code == 200
+    assert 'json' not in r_seq.headers['content-type']
+    lines = [json.loads(line) for line in r_seq.text.strip().splitlines()]
+    assert len(lines) == 2
+
+    # 3. GPKG, Shapefile ZIP (mixed Polygon+MultiPolygon promotion), FlatGeobuf, KML, GML -> round-trip via /v1/files/import
+    for fmt, ext in [
+        ('gpkg', '.gpkg'),
+        ('shapefile', '.zip'),
+        ('filegdb', '.gdb.zip'),
+        ('fgb', '.fgb'),
+        ('kml', '.kml'),
+        ('gml', '.gml'),
+    ]:
+        target_crs = 'EPSG:4547' if fmt in ('gpkg', 'shapefile', 'filegdb', 'fgb') else None
+        resp = client.post(
+            f'/v1/datasets/{ds_poly["id"]}/export',
+            json={'format': fmt, **({'target_crs': target_crs} if target_crs else {})},
+        )
+        assert resp.status_code == 200, (fmt, resp.text)
+        if fmt == 'shapefile':
+            with zipfile.ZipFile(BytesIO(resp.content)) as zf:
+                suffixes = {name.rsplit('.', 1)[-1].lower() for name in zf.namelist()}
+                assert {'shp', 'shx', 'dbf', 'prj', 'cpg'} <= suffixes
+        elif fmt == 'filegdb':
+            with zipfile.ZipFile(BytesIO(resp.content)) as zf:
+                assert any(name.lower().endswith('/a00000001.gdbtable') for name in zf.namelist())
+        imp = client.post(
+            '/v1/files/import',
+            json={
+                'filename': f'roundtrip{ext}',
+                'content_base64': base64.b64encode(resp.content).decode('ascii'),
+                'name': f'RT_{fmt}',
+            },
+        )
+        assert imp.status_code == 201, (fmt, imp.text)
+        assert imp.json()['descriptor']['feature_count'] == 2
+
+    # 4. GPX + CSV (points) round-trip
+    r_gpx = client.post(f'/v1/datasets/{ds_pts["id"]}/export', json={'format': 'gpx'})
+    assert r_gpx.status_code == 200
+    imp_gpx = client.post(
+        '/v1/files/import',
+        json={
+            'filename': 'stations.gpx',
+            'layer': 'waypoints',
+            'content_base64': base64.b64encode(r_gpx.content).decode('ascii'),
+        },
+    )
+    assert imp_gpx.status_code == 201, imp_gpx.text
+    assert imp_gpx.json()['descriptor']['feature_count'] == 2
+
+    r_csv = client.post(f'/v1/datasets/{ds_pts["id"]}/export', json={'format': 'csv', 'include_wkt': True})
+    assert r_csv.status_code == 200
+    csv_text = r_csv.content.decode('utf-8-sig')
+    assert 'lon,lat,wkt' in csv_text and 'POINT (' in csv_text
+    imp_csv = client.post(
+        '/v1/files/import',
+        json={
+            'filename': 'stations.csv',
+            'content_base64': base64.b64encode(r_csv.content).decode('ascii'),
+            'source_crs': 'EPSG:4326',
+            'csv': {'x_field': 'lon', 'y_field': 'lat'},
+        },
+    )
+    assert imp_csv.status_code == 201, imp_csv.text
+    assert imp_csv.json()['descriptor']['feature_count'] == 2
+
+
+def test_vector_export_validation_and_empty_collection(env):
+    client, store, _ = env
+    proj = _create_project(client)
+
+    ds_poly = client.post('/v1/datasets', json={'name': 'Poly', 'geojson': _polygon_fc()}).json()
+    # KML rejects non-4326
+    r_kml = client.post(f'/v1/datasets/{ds_poly["id"]}/export', json={'format': 'kml', 'target_crs': 'EPSG:3857'})
+    assert r_kml.status_code == 422
+
+    # GPX rejects polygons
+    r_gpx = client.post(f'/v1/datasets/{ds_poly["id"]}/export', json={'format': 'gpx'})
+    assert r_gpx.status_code == 422
+
+    # Shapefile rejects Point + Polygon mixed collection
+    mixed = {
+        'type': 'FeatureCollection',
+        'features': [_point_fc()['features'][0], _polygon_fc()['features'][0]],
+    }
+    ds_mix = client.post('/v1/datasets', json={'name': 'Mixed', 'geojson': mixed}).json()
+    assert client.post(f'/v1/datasets/{ds_mix["id"]}/export', json={'format': 'shapefile'}).status_code == 422
+    assert client.post(f'/v1/datasets/{ds_mix["id"]}/export', json={'format': 'filegdb'}).status_code == 422
+
+    # Empty FeatureCollection succeeds for GPKG, Shapefile, and FileGDB
+    ds_empty = client.post('/v1/datasets', json={'name': 'Empty', 'geojson': {'type': 'FeatureCollection', 'features': []}}).json()
+    assert client.post(f'/v1/datasets/{ds_empty["id"]}/export', json={'format': 'gpkg'}).status_code == 200
+    assert client.post(f'/v1/datasets/{ds_empty["id"]}/export', json={'format': 'shapefile'}).status_code == 200
+    assert client.post(f'/v1/datasets/{ds_empty["id"]}/export', json={'format': 'gdb'}).status_code == 200
+
+    # Artifact export
+    art_id = 'art-vec-1'
+    with store._connect() as c:
+        c.execute(
+            'INSERT INTO artifacts VALUES (?, ?, ?)',
+            (art_id, json.dumps({**_point_fc(), 'type': 'FeatureCollection'}), 'application/geo+json'),
+        )
+    r_art = client.post(f'/v1/artifacts/{art_id}/export', json={'format': 'fgb'})
+    assert r_art.status_code == 200 and len(r_art.content) > 0
+
+
+def test_raster_export_all_formats_and_validation(env):
+    client, _, tmp_path = env
+    proj = _create_project(client)
+
+    arr = (np.arange(1, 1 + 3 * 16 * 16, dtype=np.float32).reshape(3, 16, 16) + 0.25)
+    arr[0, 0, 0] = np.nan
+    tif_bytes = _make_geotiff(arr, crs='EPSG:32650', nodata=np.nan)
+    ras = client.post('/v1/rasters?name=MultiBand', content=tif_bytes).json()
+
+    lyr = client.post(
+        f'/v1/projects/{proj["id"]}/layers',
+        json={'name': 'MultiBand', 'resource': {'kind': 'raster', 'id': ras['id'], 'version': ras['version']}},
+    ).json()['layers'][0]
+
+    # 1. Reprojected COG with LZW
+    r_cog = client.post(
+        f'/v1/projects/{proj["id"]}/layers/{lyr["id"]}/export',
+        json={'format': 'cog', 'target_crs': 'EPSG:4326', 'compress': 'lzw', 'resampling': 'bilinear'},
+    )
+    assert r_cog.status_code == 200, r_cog.text
+    with MemoryFile(r_cog.content) as mf, mf.open() as ds:
+        assert ds.crs.to_string() == 'EPSG:4326'
+        assert ds.count == 3
+
+    # 2. Single-band ASC round-trip
+    r_asc = client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'asc', 'bands': [2], 'nodata': -9999.0})
+    assert r_asc.status_code == 200, r_asc.text
+    assert 'ncols' in r_asc.text.lower()
+    # Multi-band ASC rejected
+    assert client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'asc'}).status_code == 422
+
+    # 3. HFA (.img)
+    r_img = client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'img', 'bands': [1, 2]})
+    assert r_img.status_code == 200
+    img_path = tmp_path / 'out.img'
+    img_path.write_bytes(r_img.content)
+    with rasterio.open(img_path) as ds:
+        assert ds.driver == 'HFA' and ds.count == 2
+
+    # 4. JP2 (float requires explicit stretch/dtype)
+    assert client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'jp2'}).status_code == 422
+    r_jp2 = client.post(
+        f'/v1/rasters/{ras["id"]}/export',
+        json={'format': 'jp2', 'dtype': 'uint16', 'stretch': 'minmax'},
+    )
+    assert r_jp2.status_code == 200, r_jp2.text
+
+    # 5. PNG (percentile stretch + auto RGBA alpha for nodata hole) & JPEG
+    r_png = client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'png'})
+    assert r_png.status_code == 200 and r_png.content[:4] == b'\x89PNG'
+    r_jpg = client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'jpeg', 'bands': [1, 2, 3], 'stretch': 'percentile'})
+    assert r_jpg.status_code == 200 and r_jpg.content[:2] == b'\xff\xd8'
+
+    # 6. Out-of-range band
+    assert client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'gtiff', 'bands': [9]}).status_code == 422
+
+
+def test_stateless_file_convert_does_not_persist_to_store(env):
+    client, store, _ = env
+    assert len(store.list_rasters()) == 0
+
+    csv_text = 'name,lon,lat,val\nA,116.1,29.1,10\nB,116.2,29.2,20\n'
+    res_gpkg = client.post(
+        '/v1/files/convert',
+        json={
+            'upload': {
+                'filename': 'pts.csv',
+                'content_base64': base64.b64encode(csv_text.encode('utf-8')).decode('ascii'),
+                'source_crs': 'EPSG:4326',
+                'csv': {'x_field': 'lon', 'y_field': 'lat'},
+            },
+            'format': 'gpkg',
+            'target_crs': 'EPSG:4547',
+        },
+    )
+    assert res_gpkg.status_code == 200, res_gpkg.text
+    assert res_gpkg.headers['x-geospace-export-format'] == 'gpkg'
+    assert res_gpkg.headers['x-geospace-export-crs'] == 'EPSG:4547'
+
+    # Raster file convert -> ASC
+    arr = np.full((1, 8, 8), 5.0, dtype=np.float32)
+    tif_bytes = _make_geotiff(arr, crs='EPSG:4326', bounds=(116.0, 29.0, 116.8, 29.8))
+    res_asc = client.post(
+        '/v1/files/convert',
+        json={
+            'upload': {
+                'filename': 'dem.tif',
+                'content_base64': base64.b64encode(tif_bytes).decode('ascii'),
+            },
+            'format': 'asc',
+        },
+    )
+    assert res_asc.status_code == 200, res_asc.text
+    assert 'ncols' in res_asc.text.lower()
+
+    # Cross-kind conversion gives helpful 422 guidance
+    cross = client.post(
+        '/v1/files/convert',
+        json={
+            'upload': {
+                'filename': 'pts.geojson',
+                'content_base64': base64.b64encode(json.dumps(_point_fc()).encode('utf-8')).decode('ascii'),
+            },
+            'format': 'cog',
+        },
+    )
+    assert cross.status_code == 422 and 'vector.rasterize' in cross.json()['detail']
+
+    # Stateless convert must not persist datasets or rasters into Store
+    assert store.list_rasters() == []
+    with store._connect() as c:
+        assert c.execute('SELECT count(*) FROM datasets').fetchone()[0] == 0
+
+
+def test_vector_rasterize_tool_and_preflight(env):
+    client, store, _ = env
+    proj = _create_project(client)
+
+    fc = {
+        'type': 'FeatureCollection',
+        'features': [
+            {
+                'type': 'Feature',
+                'geometry': {'type': 'Polygon', 'coordinates': [[[116.0, 29.0], [116.5, 29.0], [116.5, 29.5], [116.0, 29.5], [116.0, 29.0]]]},
+                'properties': {'score': 12.5, 'label': 'zone-1'},
+            },
+            {
+                'type': 'Feature',
+                'geometry': {'type': 'Polygon', 'coordinates': [[[116.4, 29.2], [116.9, 29.2], [116.9, 29.7], [116.4, 29.7], [116.4, 29.2]]]},
+                'properties': {'score': 7.5, 'label': 'zone-2'},
+            },
+        ],
+    }
+    ds = client.post('/v1/datasets', json={'name': 'Zones', 'geojson': fc}).json()
+    ref_tif = _make_geotiff(np.zeros((1, 20, 20), dtype=np.float32), crs='EPSG:4326', bounds=(116.0, 29.0, 117.0, 30.0))
+    ref_ras = client.post('/v1/rasters?name=RefGrid', content=ref_tif).json()
+    assert client.post(
+        f'/v1/projects/{proj["id"]}/layers',
+        json={'name': 'Zones', 'resource': {'kind': 'dataset', 'id': ds['id'], 'version': ds['version']}},
+    ).status_code == 201
+    assert client.post(
+        f'/v1/projects/{proj["id"]}/layers',
+        json={'name': 'RefGrid', 'resource': {'kind': 'raster', 'id': ref_ras['id'], 'version': ref_ras['version']}},
+    ).status_code == 201
+
+    # Search discovery
+    s = client.post('/v1/tools/search', json={'query': '矢量转栅格 rasterize', 'limit': 5}).json()
+    assert any(t['id'] == 'vector.rasterize' for t in s['tools'])
+
+    # Preflight catches non-numeric field cleanly and passes valid params
+    pf_bad = client.post(
+        f'/v1/projects/{proj["id"]}/tasks/preflight',
+        json={
+            'tool_id': 'vector.rasterize',
+            'input': {
+                'source': {'kind': 'dataset', 'id': ds['id']},
+                'cell_size': 0.05,
+                'field': 'label',
+            },
+        },
+    ).json()
+    assert pf_bad['valid'] is False
+
+    pf_ok = client.post(
+        f'/v1/projects/{proj["id"]}/tasks/preflight',
+        json={
+            'tool_id': 'vector.rasterize',
+            'input': {
+                'source': {'kind': 'dataset', 'id': ds['id']},
+                'reference': {'kind': 'raster', 'id': ref_ras['id']},
+                'field': 'score',
+            },
+        },
+    ).json()
+    assert pf_ok['valid'] is True
+
+    # Execute with reference grid & merge_alg='add' on numeric field
+    task = client.post(
+        f'/v1/projects/{proj["id"]}/tasks',
+        json={
+            'request_key': 'ras-add',
+            'tool_id': 'vector.rasterize',
+            'input': {
+                'source': {'kind': 'dataset', 'id': ds['id']},
+                'reference': {'kind': 'raster', 'id': ref_ras['id']},
+                'field': 'score',
+                'fill_value': 0.0,
+                'merge_alg': 'add',
+            },
+        },
+    )
+    assert task.status_code == 202, task.text
+    tid = task.json()['id']
+    done = client.get(f'/v1/projects/{proj["id"]}/tasks/{tid}/wait?timeout=30').json()
+    assert done['status'] == 'succeeded', done
+    art = client.get(f'/v1/artifacts/{done["artifact_id"]}').json()
+    assert art['raster']['width'] == 20 and art['raster']['height'] == 20
+    # Overlap pixels have 12.5 + 7.5 = 20.0
+    assert art['metadata']['maximum'] == 20.0
+    assert art['metadata']['minimum'] == 0.0
+
+    # Execute with cell_size + target_crs='EPSG:32650' + constant burn_value
+    task2 = client.post(
+        f'/v1/projects/{proj["id"]}/tasks',
+        json={
+            'request_key': 'ras-cell',
+            'tool_id': 'vector.rasterize',
+            'input': {
+                'source': {'kind': 'dataset', 'id': ds['id']},
+                'cell_size': 5000.0,
+                'target_crs': 'EPSG:32650',
+                'burn_value': 1.0,
+            },
+        },
+    )
+    assert task2.status_code == 202, task2.text
+    done2 = client.get(f'/v1/projects/{proj["id"]}/tasks/{task2.json()["id"]}/wait?timeout=30').json()
+    assert done2['status'] == 'succeeded', done2
+    art2 = client.get(f'/v1/artifacts/{done2["artifact_id"]}').json()
+    assert art2['raster']['crs'] == 'EPSG:32650'
+    assert art2['metadata']['valid_count'] > 0

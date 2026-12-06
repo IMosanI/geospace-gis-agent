@@ -55,7 +55,7 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusT
           {['failed', 'cancelled'].includes(task.status) && <button onClick={() => onDiagnostics(task.id)}>查看诊断</button>}
           {task.request.tool_id === 'python.run' && pythonEnabled && <button onClick={() => onPython(task.id)}>{task.status === 'queued' && !task.execution?.confirmed ? '查看代码并确认' : '查看Python输出'}</button>}
           {task.output_layer_id && <button className="gs-result-action" onClick={() => onResult(task.output_layer_id!)}>{emptyVector(contents[task.output_layer_id]) ? '查看空结果说明' : '查看结果'}</button>}
-          {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['vector.summary','vector.frequency','raster.jenks','raster.governance_grid'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
+          {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['vector.summary','vector.frequency','raster.jenks','raster.governance_grid','raster.otsu','raster.change_matrix','raster.class_majority','raster.stats'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
           {task.artifact_id && task.request.tool_id.startsWith('db.') && <button onClick={() => onTable(task.id)}>查看表格</button>}
           {task.artifact_id && ['map.thematic', 'map.raster'].includes(task.request.tool_id) && <button onClick={() => onMap(task.artifact_id!)}>查看地图</button>}
           {task.artifact_id && <button onClick={() => onDownload(task)}>下载成果</button>}

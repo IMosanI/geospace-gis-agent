@@ -1,3 +1,4 @@
+from base64 import b64encode
 from io import BytesIO
 import json
 from types import SimpleNamespace
@@ -7,12 +8,13 @@ import pytest
 from PIL import Image
 from pydantic import ValidationError
 from fastapi.testclient import TestClient
+from rasterio.enums import ColorInterp
 from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds
 
 from app.main import app
 from app import workspace_api
-from app.raster_core import describe
+from app.raster_core import describe, preview
 from app.raster_display import rgba_samples, render_preview
 from app.workspace_models import RasterDisplay, ProjectCreate, LayerCreate, LayerStyle, LayerUpdate, ResourceRef
 from app.workspace_store import WorkspaceStore
@@ -64,6 +66,45 @@ def test_rgb_requires_validity_in_every_selected_channel():
     assert result[0,:,3].tolist() == [255,0]
 
 
+def preview_uploaded_tiff(blob, name):
+    with TestClient(app) as client:
+        saved = client.post("/v1/files/import", json={"filename": name + ".tif", "content_base64": b64encode(blob).decode("ascii")})
+        assert saved.status_code == 201, saved.text
+        raster_id = saved.json()["resource"]["id"]
+        image = client.get(f"/v1/rasters/{raster_id}/preview.png")
+    assert image.status_code == 200, image.text
+    return np.asarray(Image.open(BytesIO(image.content)))
+
+
+def test_original_rgb_uses_declared_band_order_byte_levels_and_source_alpha(isolated_store):
+    with MemoryFile() as mem:
+        with mem.open(driver="GTiff", width=2, height=2, count=4, dtype="uint8", crs="EPSG:3857",
+                      transform=from_bounds(0, 0, 100, 100, 2, 2)) as ds:
+            ds.colorinterp = (ColorInterp.blue, ColorInterp.red, ColorInterp.green, ColorInterp.alpha)
+            ds.write(np.array([[[32, 48], [32, 48]], [[160, 170], [160, 170]],
+                               [[64, 90], [64, 90]], [[128, 0], [128, 0]]], dtype="uint8"))
+        blob = mem.read()
+    image = preview_uploaded_tiff(blob, "Camera RGB")
+    assert image[64, 64].tolist() == [160, 64, 32, 128]
+    assert image[64, -64, 3] == 0
+
+
+def test_original_single_band_uses_source_palette_or_grayscale(isolated_store):
+    with MemoryFile() as mem:
+        with mem.open(driver="GTiff", width=2, height=2, count=1, dtype="uint8", crs="EPSG:3857",
+                      transform=from_bounds(0, 0, 100, 100, 2, 2)) as ds:
+            ds.write(np.array([[1, 2], [1, 2]], dtype="uint8"), 1)
+            ds.write_colormap(1, {1: (12, 34, 56, 255), 2: (78, 90, 120, 255)})
+        blob = mem.read()
+    indexed = preview_uploaded_tiff(blob, "Indexed image")
+    assert indexed[64, 64].tolist() == [12, 34, 56, 255]
+    assert indexed[64, -64].tolist() == [78, 90, 120, 255]
+    gray_descriptor, gray_blob = source(count=1)
+    gray = np.asarray(Image.open(BytesIO(preview(gray_blob, gray_descriptor))))
+    assert gray[64, -64].tolist() == [128, 128, 128, 255]
+    assert gray[-64, -64, 3] == 0
+
+
 @pytest.mark.parametrize("payload", [
     {"gamma":float("nan")}, {"gamma":0.}, {"gamma":True}, {"band":True}, {"band":17},
     {"stretch":"manual", "minimum":10., "maximum":10.},
@@ -90,6 +131,13 @@ def test_style_is_layer_local_persisted_and_original_preview_is_preserved(isolat
     layer = project.layers[0]
     original = repo.layer_content(project.id, layer.id)
     assert original["preview_url"] == "/v1/rasters/" + descriptor.id + "/preview.png"
+    assert layer.style.opacity == 1
+    assert original["preview_raster_style"] is None
+    with TestClient(app) as client:
+        image = client.get(original["preview_url"])
+        rgb = np.asarray(Image.open(BytesIO(image.content)))
+        assert rgb[64, 64].tolist() == [0, 255, 0, 255]
+        assert image.content != client.get(original["preview_url"] + "?band=1").content
     saved = repo.update_layer(project.id, layer.id, LayerUpdate(revision=project.revision, style=LayerStyle(raster=RasterDisplay(mode="rgb"), opacity=0.4)))
     assert saved.layers[0].style.raster.mode == "rgb"
     reloaded = WorkspaceStore(isolated_store).get_project(project.id)

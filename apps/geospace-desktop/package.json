@@ -1,0 +1,27 @@
+{
+  "name": "@geospace/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Electron desktop wrapper for GeoSpace GIS workbench and local runtime",
+  "license": "MIT",
+  "main": "src/main.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:rebuild": "node scripts/dev.mjs --rebuild",
+    "stage": "node scripts/stage.mjs",
+    "pack": "node scripts/stage.mjs && electron-builder --dir -c electron-builder.yml",
+    "dist:win": "node scripts/stage.mjs && electron-builder --win -c electron-builder.yml",
+    "dist:linux": "node scripts/stage.mjs && electron-builder --linux -c electron-builder.yml",
+    "dist:mac": "node scripts/stage.mjs && electron-builder --mac -c electron-builder.yml",
+    "test": "node --test tests/*.test.mjs",
+    "verify:electron": "node scripts/verify-electron-runtime.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

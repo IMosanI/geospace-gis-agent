@@ -6,8 +6,8 @@ import {useDockedPanel} from './WorkspaceViews.tsx';
 let foregroundWindow=100;
 
 /** Shared title-bar movement across the full GIS workbench window layer. */
-export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
-  const docked = useDockedPanel();
+export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>, disabled = false) {
+  const docked = useDockedPanel() || disabled;
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; header: HTMLElement } | null>(null);
   const stop = () => {
     const current = drag.current; drag.current = null;
@@ -15,7 +15,7 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
   };
   const geometry = () => {
     const element = ref.current;
-    if (!element || element.parentElement?.hasAttribute('data-docked')) return null;
+    if (!element || docked || element.parentElement?.hasAttribute('data-docked') || element.hasAttribute('data-workspace-panel')) return null;
     const native = element.tagName === "DIALOG";
     const container = native ? element.closest(".gs-workbench") : element.offsetParent || element.parentElement;
     const area = container?.getBoundingClientRect();
@@ -39,8 +39,13 @@ export function useFloatingWindow(ref: React.RefObject<HTMLElement | null>) {
     Object.assign(element.style, { left: position.x + "px", top: position.y + "px", right: "auto", bottom: "auto", margin: "0" });
   };
   useEffect(() => {
-    if (docked) return;
-    const element = ref.current; if (!element || element.parentElement?.hasAttribute('data-docked')) return;
+    const element = ref.current;
+    if (!element) return;
+    if (docked || element.parentElement?.hasAttribute('data-docked') || element.hasAttribute('data-workspace-panel')) {
+      element.classList.remove("gs-floating-window");
+      Object.assign(element.style, { left: "", top: "", right: "", bottom: "", margin: "", maxWidth: "", maxHeight: "", zIndex: "" });
+      return;
+    }
     const foreground=()=>{element.style.zIndex=String(++foregroundWindow);};
     foreground();element.addEventListener('pointerdown',foreground,true);element.addEventListener('focusin',foreground);
     const resize = () => { if (!drag.current) move(undefined, undefined, true); };

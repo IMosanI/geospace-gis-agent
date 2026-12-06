@@ -10,6 +10,18 @@ function readDraft(projectId: string) {
   catch { return {}; }
 }
 
+function initialAnswers(card: any) {
+  const init: Record<string, any> = {};
+  for (const q of card?.questions || []) {
+    if (q.default !== undefined) init[q.id] = q.default;
+    else if (q.type === 'select' && q.options?.length) init[q.id] = q.options[0].value;
+    else if (q.type === 'multiselect') init[q.id] = [];
+    else if (q.type === 'boolean') init[q.id] = false;
+    else init[q.id] = '';
+  }
+  return init;
+}
+
 export function StandaloneAssistant({project,agentDraft}: any) {
   const saved = readDraft(project?.id);
   const [state, setState] = useState<any>(null);
@@ -18,6 +30,9 @@ export function StandaloneAssistant({project,agentDraft}: any) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [refs, setRefs] = useState<any[] | null>(null);
+  const [answers, setAnswers] = useState<Record<string, any>>({});
+  const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
+  const [answerNote, setAnswerNote] = useState('');
   const bottom=useRef<HTMLDivElement>(null),liveState=useRef<any>(null);
 
   useEffect(() => {
@@ -37,7 +52,17 @@ export function StandaloneAssistant({project,agentDraft}: any) {
   useEffect(() => {
     if (project) localStorage.setItem('geospace:chat:' + project.id, JSON.stringify({text: draft, references: selected}));
   }, [project?.id, draft, selected]);
-  useEffect(() => { bottom.current?.scrollIntoView({block: 'end'}); }, [state?.messages?.length, state?.partial]);
+
+  const pendingQuestion = state?.pending_question || null;
+  useEffect(() => {
+    if (pendingQuestion) {
+      setAnswers(initialAnswers(pendingQuestion));
+      setCustomInputs({});
+      setAnswerNote('');
+    }
+  }, [pendingQuestion?.id]);
+
+  useEffect(() => { bottom.current?.scrollIntoView({block: 'end'}); }, [state?.messages?.length, state?.partial, pendingQuestion?.id]);
 
   const consumedDraft=useRef<string>();
   useEffect(()=>{
@@ -77,6 +102,20 @@ export function StandaloneAssistant({project,agentDraft}: any) {
     } catch (e: any) { setError(e.message); }
   }
 
+  async function submitQuestion(cancelled = false) {
+    if (!pendingQuestion || busy) return;
+    if (cancelled) {
+      await action('answer', { question_id: pendingQuestion.id, cancelled: true });
+      return;
+    }
+    const merged: Record<string, any> = {};
+    for (const q of pendingQuestion.questions || []) {
+      const custom = customInputs[q.id]?.trim();
+      merged[q.id] = q.type === 'select' && custom ? custom : answers[q.id];
+    }
+    await action('answer', { question_id: pendingQuestion.id, answers: merged, ...(answerNote.trim() ? { note: answerNote.trim() } : {}) });
+  }
+
   if (!project) return <div className="chat-empty">新建或选择工程后，在这里描述分析任务。</div>;
   const running = state?.status === 'running';
   return <section className="standalone-chat" aria-label="GIS 助手">
@@ -96,6 +135,60 @@ export function StandaloneAssistant({project,agentDraft}: any) {
       {!state ? <p>正在连接助手…</p> : state.messages.length === 0 ? <div className="chat-empty"><strong>从一个地理问题开始</strong><p>例如：为学校生成100米缓冲区。助手会核对数据与单位，再调用分析工具。</p></div> : null}
       {state?.messages?.map((message:any)=><ChatMessage key={message.id} message={message}/>)}
       {state?.partial && <article className="chat-message assistant"><small>GIS 助手</small><div>{state.partial}</div></article>}
+      {pendingQuestion && <section className="chat-question-card" aria-label="参数确认">
+        <header>
+          <strong>{pendingQuestion.title || '请确认分析参数'}</strong>
+          {pendingQuestion.reason && <p>{pendingQuestion.reason}</p>}
+        </header>
+        <div className="chat-question-list">
+          {(pendingQuestion.questions || []).map((q: any) => <div key={q.id} className="chat-question-item">
+            <label className="chat-question-label">
+              <span>{q.label}{q.unit ? ` (${q.unit})` : ''}{q.required ? ' *' : ''}</span>
+              {q.help && <small>{q.help}</small>}
+            </label>
+            {q.type === 'select' && <>
+              <div className="chat-question-options" role="group" aria-label={q.label}>
+                {(q.options || []).map((opt: any) => <button key={opt.value} type="button" className="chat-question-option"
+                  aria-pressed={!customInputs[q.id] && String(answers[q.id] ?? '') === String(opt.value)}
+                  onClick={() => { setCustomInputs(old => ({...old, [q.id]: ''})); setAnswers(old => ({...old, [q.id]: opt.value})); }}>
+                  {opt.label}
+                </button>)}
+              </div>
+              <input type="text" className="chat-question-custom" aria-label={q.label + ' 自定义值'} placeholder="或输入其他自定义值…"
+                value={customInputs[q.id] || ''} onChange={e => setCustomInputs(old => ({...old, [q.id]: e.target.value}))}/>
+            </>}
+            {q.type === 'multiselect' && <div className="chat-question-options" role="group" aria-label={q.label}>
+              {(q.options || []).map((opt: any) => {
+                const picked = Array.isArray(answers[q.id]) ? answers[q.id] : [];
+                const active = picked.includes(opt.value);
+                return <button key={opt.value} type="button" className="chat-question-option" aria-pressed={active}
+                  onClick={() => setAnswers(old => {
+                    const prev = Array.isArray(old[q.id]) ? old[q.id] : [];
+                    return {...old, [q.id]: prev.includes(opt.value) ? prev.filter((v: string) => v !== opt.value) : [...prev, opt.value]};
+                  })}>{opt.label}</button>;
+              })}
+            </div>}
+            {q.type === 'number' && <div className="chat-question-number">
+              <input type="number" step="any" aria-label={q.label} placeholder={q.placeholder || '输入数值'}
+                value={answers[q.id] ?? ''} onChange={e => setAnswers(old => ({...old, [q.id]: e.target.value}))}/>
+              {q.unit && <span>{q.unit}</span>}
+            </div>}
+            {q.type === 'boolean' && <label className="chat-question-bool">
+              <input type="checkbox" aria-label={q.label} checked={Boolean(answers[q.id])}
+                onChange={e => setAnswers(old => ({...old, [q.id]: e.target.checked}))}/>
+              <span>{answers[q.id] ? '是 / 启用' : '否 / 关闭'}</span>
+            </label>}
+            {q.type === 'text' && <input type="text" aria-label={q.label} placeholder={q.placeholder || '输入参数值'}
+              value={answers[q.id] ?? ''} onChange={e => setAnswers(old => ({...old, [q.id]: e.target.value}))}/>}
+          </div>)}
+          <input type="text" className="chat-question-note" aria-label="参数确认补充说明" placeholder="补充说明（可选）…"
+            value={answerNote} onChange={e => setAnswerNote(e.target.value)}/>
+        </div>
+        <div className="chat-question-actions">
+          <button type="button" disabled={busy} onClick={() => void submitQuestion(true)}>跳过 / 取消</button>
+          <button type="button" className="chat-question-submit" disabled={busy} onClick={() => void submitQuestion(false)}>确认并继续</button>
+        </div>
+      </section>}
       <div ref={bottom}/>
     </div>
     {(error || state?.error) && <p className="chat-error" role="alert">{error || state.error}</p>}
@@ -115,7 +208,7 @@ export function StandaloneAssistant({project,agentDraft}: any) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
         }} placeholder="描述地理任务，或先引用工程数据…" rows={3}/>
-      <div className="chat-send"><small>{running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state || !draft.trim()}>发送</button>}</div>
+      <div className="chat-send"><small>{pendingQuestion ? '等待确认参数…' : running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state || !draft.trim()}>发送</button>}</div>
     </form>
   </section>;
 }

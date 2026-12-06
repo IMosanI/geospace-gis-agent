@@ -37,12 +37,68 @@ def stats_handler(data,store):
     with opened(blob) as ds:
         values,valid=band_values(ds,data.band);details=stats(values,valid)
         area_value,method=area(valid,ds.transform,ds.crs)
+        selected=values[valid]
         if descriptor.role=='mask':
             selected_mask=valid&(values!=0)
             selected_area,selected_method=area(selected_mask,ds.transform,ds.crs)
-            details.update(selected_count=int(selected_mask.sum()),valid_area_m2=area_value,area_basis='nonzero mask pixels')
+            sel_count=int(selected_mask.sum())
+            val_count=int(valid.sum())
+            sel_km2=(selected_area/1e6) if selected_area is not None else None
+            val_km2=(area_value/1e6) if area_value is not None else None
+            bg_km2=((area_value-selected_area)/1e6) if (area_value is not None and selected_area is not None) else None
+            details.update(
+                selected_count=sel_count,
+                valid_area_m2=area_value,
+                valid_area_km2=val_km2,
+                area_km2=sel_km2,
+                area_basis='nonzero mask pixels',
+                report={
+                    'columns':['category','label','pixel_count','area_km2','share_pct'],
+                    'rows':[
+                        {'category':1,'label':'目标提取区 (1)','pixel_count':sel_count,'area_km2':sel_km2,'share_pct':(100.0*sel_count/val_count) if val_count else 0.0},
+                        {'category':0,'label':'背景非目标 (0)','pixel_count':val_count-sel_count,'area_km2':bg_km2,'share_pct':(100.0*(val_count-sel_count)/val_count) if val_count else 0.0},
+                    ],
+                    'metadata':{'notes':'二值掩膜全分辨率统计：统计非零目标像元与有效背景像元数及面积。'},
+                },
+            )
             area_value,method=selected_area,selected_method
-        selected=values[valid]
+        elif descriptor.role=='classification' and selected.size>0 and np.all(selected==np.rint(selected)):
+            unique_vals,counts=np.unique(np.rint(selected).astype('int64'),return_counts=True)
+            if unique_vals.size<=32:
+                op_rows=descriptor.provenance.get('operation',{}).get('report',{}).get('rows',[]) if isinstance(descriptor.provenance,dict) else []
+                label_map={}
+                if isinstance(op_rows,list):
+                    for row in op_rows:
+                        if not isinstance(row,dict):continue
+                        raw_code=next((row[k] for k in ('code','category','class_value','class') if k in row and row[k] is not None),None)
+                        raw_label=row.get('label')
+                        if isinstance(raw_code,(int,float)) and not isinstance(raw_code,bool) and isinstance(raw_label,str) and raw_label.strip():
+                            label_map[int(round(raw_code))]=raw_label.strip()
+                rounded=np.rint(values)
+                class_rows=[];class_counts={}
+                total_valid=int(selected.size)
+                for cls_val,cnt in zip(unique_vals.tolist(),counts.tolist()):
+                    cls_area_m2,_=area(valid&(rounded==cls_val),ds.transform,ds.crs)
+                    cls_km2=(cls_area_m2/1e6) if cls_area_m2 is not None else None
+                    entry={'class_value':int(cls_val)}
+                    if label_map:
+                        entry['label']=label_map.get(int(cls_val),str(int(cls_val)))
+                    entry['pixel_count']=int(cnt)
+                    entry['area_km2']=cls_km2
+                    entry['share_pct']=(100.0*int(cnt)/total_valid) if total_valid else 0.0
+                    class_rows.append(entry)
+                    class_counts[str(int(cls_val))]=int(cnt)
+                cols=['class_value','label','pixel_count','area_km2','share_pct'] if label_map else ['class_value','pixel_count','area_km2','share_pct']
+                details.update(
+                    classes=[int(v) for v in unique_vals.tolist()],
+                    class_counts=class_counts,
+                    area_km2=(area_value/1e6) if area_value is not None else None,
+                    report={'columns':cols,'rows':class_rows,'metadata':{'notes':'按离散整数类别统计全分辨率有效像元频数与面积。'}},
+                )
+                if set(unique_vals.tolist())<={0,1}:
+                    selected_mask=valid&(rounded!=0)
+                    sel_area_m2,_=area(selected_mask,ds.transform,ds.crs)
+                    details.update(selected_count=int(selected_mask.sum()),selected_area_m2=sel_area_m2,selected_area_km2=(sel_area_m2/1e6) if sel_area_m2 is not None else None)
         details.update(selected_band=data.band,invalid_count=int(valid.size-valid.sum()),area_m2=area_value,area_method=method,
                        standard_deviation=float(selected.std()) if selected.size else None,statistics='full resolution, calibrated values')
         return result(descriptor,source,details)
@@ -201,6 +257,6 @@ def module_definitions():
     from .basic_rasters import definitions as basic_definitions
     all=definitions()+basic_definitions();modules=[]
     for prefix,name in [('raster','Raster analysis'),('insar','InSAR results')]:
-        selected=tuple(item for item in all if item.spec.id.startswith(prefix+'.'))
+        selected=tuple(item for item in all if item.spec.id.startswith(prefix+'.') or (prefix=='raster' and item.spec.id=='vector.rasterize'))
         modules.append(ModuleDefinition(GeoModuleSpec(id=prefix+'.analysis',name=name,version='1.0.0',description=name,tool_ids=[item.spec.id for item in selected]),selected))
     return modules

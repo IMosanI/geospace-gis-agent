@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {compileComponent, domHarness, React, act} from './helpers/react-dom.mjs';
 import {mapLayerKey} from '../src/workbench/stableMapLayers.mjs';
-const mockMap={name:'map',setup(build){build.onResolve({filter:/^\.\/MapPane$/},()=>({path:'map',namespace:'mock'}));build.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:"import React from 'react';export const MapPane=({onRasterLegend})=>React.createElement('canvas',{'data-map-instance':true,ref:node=>{if(node)node.reportLegend=onRasterLegend;}});",loader:'js'}));}};
+const mockMap={name:'map',setup(build){build.onResolve({filter:/^\.\/MapPane$/},()=>({path:'map',namespace:'mock'}));build.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:"import React from 'react';export const MapPane=({onRasterLegend,onCoordinates,onView,project,selection})=>React.createElement('canvas',{'data-map-instance':true,ref:node=>{if(node)Object.assign(node,{reportLegend:onRasterLegend,reportCoordinates:onCoordinates,saveView:onView,mapProject:project,mapSelection:selection});}});",loader:'js'}));}};
 const Workbench=await compileComponent(new URL('../src/workbench/Workbench.tsx',import.meta.url),'Workbench',[mockMap]);
 const project=id=>({id,name:id,revision:1,layers:[],view:{center:[100,30],zoom:9,basemap:'blank',crs:'EPSG:4326',mode:'2d'}});
 const tasks=[{id:'python',status:'queued',request:{tool_id:'python.run',output_name:'核对学校数据',input:{code:'result = 42'}},execution:{confirmed:false}}];
@@ -19,6 +20,57 @@ async function setup(t,width=1000){
   };
   return v;
 }
+test('pointer coordinates update inside a shrinkable track with scale and CRS always mounted',async t=>{
+  const v=await setup(t,616);
+  await v.render(React.createElement(Workbench,{renderAssistant:()=>null}));
+  const doc=v.container.ownerDocument,style=doc.createElement('style');
+  style.textContent=await readFile(new URL('../src/workbench/layout.css',import.meta.url),'utf8');
+  doc.head.append(style);
+  const footer=v.container.querySelector('.gs-map-status');
+  const readout=footer.querySelector('[aria-label="鼠标坐标"]'),group=readout.parentElement;
+  const scale=group.querySelector('[aria-label="地图比例尺"]'),crs=group.querySelector('button');
+  assert.equal(v.window.getComputedStyle(footer).display,'grid');
+  assert.match(v.window.getComputedStyle(group).gridTemplateColumns,/^minmax\(0,\s*1fr\) auto auto$/);
+  for(const value of ['','-20037508.343 / 20037508.343 m','-179.999999°, 84.999999°','']){
+    v.container.querySelector('[data-map-instance]').reportCoordinates(value);
+    assert.equal(readout.textContent,value);
+    assert.equal(scale.nextElementSibling,crs);
+    assert.equal(crs.textContent,'EPSG:4326');
+  }
+});
+
+test('saving a pan updates the camera without reloading layers or rebuilding the selection',async t=>{
+  const v=await setup(t);
+  const layer={id:'points',name:'Points',visible:true,resource:{kind:'dataset',id:'d',version:'1'},style:{opacity:1,color:'#ff0000'}};
+  let saved={...project('p'),layers:[layer]},patches=0;
+  const base=globalThis.fetch;
+  globalThis.fetch=async(url,options)=>{
+    if(url==='/api/geospace/status')return base(url,options);
+    const {path,method,body}=JSON.parse(options.body);
+    let data;
+    if(path==='/v1/projects/p'&&method==='PATCH'){
+      patches++;
+      saved={...saved,revision:saved.revision+1,view:body.view};
+      data=saved;
+    }else if(path==='/v1/projects/p')data=saved;
+    else if(path.endsWith('/content'))data={kind:'vector',geojson:{type:'FeatureCollection',features:[]}};
+    else return base(url,options);
+    return {ok:true,json:async()=>({data:structuredClone(data)})};
+  };
+  await v.render(React.createElement(Workbench,{renderAssistant:()=>null}));
+  const map=v.container.querySelector('[data-map-instance]');
+  const layers=map.mapProject.layers,selection=map.mapSelection;
+  assert.equal(layers[0].id,'points');
+  await act(async()=>{
+    map.saveView([102,32],10);
+    await new Promise(resolve=>setTimeout(resolve,560));
+  });
+  assert.equal(patches,1);
+  assert.deepEqual(map.mapProject.view.center,[102,32]);
+  assert.equal(map.mapProject.layers,layers);
+  assert.equal(map.mapSelection,selection);
+});
+
 test('primary workflow opens upload and task results; task filters reset on project switch without remounting chat',async t=>{
   const v=await setup(t);let mounts=0;
   function Assistant(){React.useEffect(()=>{mounts++;},[]);return React.createElement('textarea',{'aria-label':'test chat',defaultValue:'保留的草稿'});}
@@ -156,4 +208,43 @@ test('switching flushes the last layer style and keeps the draft on a failed wri
   await v.click(button('样式'));
   assert.equal(opacity().value,'37');
   assert.equal(projects.q.layers[0].style.opacity,.7);
+});
+
+test('a pending terrain choice cannot be overwritten by switching to 2D, and returns with 3D',async t=>{
+  const v=await setup(t), originalFetch=globalThis.fetch, writes=[];
+  let p=project('p'),resolve;
+  p.view.vertical_exaggeration=3;
+  const pending=new Promise(ok=>{resolve=ok;});
+  globalThis.fetch=async(url,options)=>{
+    const call=options?.body&&JSON.parse(options.body);
+    if(call?.method==='PATCH'&&call.path==='/v1/projects/p'){
+      writes.push(call.body);
+      if(call.body.view.terrain_source==='none'&&writes.length===2)await pending;
+      p={...p,revision:p.revision+1,view:call.body.view};
+      return {ok:true,json:async()=>({data:p})};
+    }
+    if(call?.path==='/v1/projects/p')return {ok:true,json:async()=>({data:p})};
+    return originalFetch(url,options);
+  };
+  await v.render(React.createElement(Workbench,{renderAssistant:()=>null}));
+  const mode=v.container.querySelector('[aria-label="地图视图"]');
+  async function change(control,value){control.value=value;await v.event(control,new v.window.Event('change',{bubbles:true}));}
+  await change(mode,'3d');
+  const selector=()=>v.container.querySelector('[aria-label="地形高程"]');
+  await change(selector(),'none');assert.ok(mode.disabled);assert.ok(selector().disabled);
+  await change(mode,'2d');assert.equal(writes.length,2);
+  await act(async()=>{resolve();await pending;});
+  await change(mode,'2d');assert.equal(selector(),null);assert.equal(writes.at(-1).view.terrain_source,'none');
+  await change(mode,'3d');assert.equal(selector().value,'none');
+  const factor=()=>v.container.querySelector('[aria-label="要素高程倍率"]');
+  const baseInput=()=>v.container.querySelector('[aria-label="基准平面高程"]');
+  const clampBox=()=>v.container.querySelector('[aria-label="裁剪基准面以下高程"]');
+  assert.equal(factor().value,'3');
+  await v.setInput(factor(),'5');assert.equal(writes.at(-1).view.vertical_exaggeration,5);
+  await v.setInput(baseInput(),'250');assert.equal(writes.at(-1).view.elevation_base,250);
+  await v.click(clampBox());
+  assert.equal(writes.at(-1).view.elevation_clamp_base,true);
+  await change(mode,'2d');assert.equal(factor(),null);assert.equal(baseInput(),null);
+  await change(mode,'3d');assert.equal(factor().value,'5');assert.equal(baseInput().value,'250');assert.equal(clampBox().checked,true);
+  await v.setInput(factor(),'1');assert.equal(writes.at(-1).view.vertical_exaggeration,1);
 });

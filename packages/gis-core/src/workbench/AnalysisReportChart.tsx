@@ -9,7 +9,17 @@ type Props = {
 };
 
 const number = new Intl.NumberFormat('zh-CN', {maximumSignificantDigits: 8});
-const axisNumber = new Intl.NumberFormat('zh-CN', {notation:'compact', maximumSignificantDigits:5});
+const axisPlain = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 4});
+function makeAxisFormatter(values: number[]): (v: number) => string {
+  const maxAbs = Math.max(0, ...values.filter(Number.isFinite).map(Math.abs));
+  if (maxAbs >= 1e8) {
+    return v => (v === 0 ? '0' : axisPlain.format(Number((v / 1e8).toFixed(2))) + '亿');
+  }
+  if (maxAbs >= 1e5) {
+    return v => (v === 0 ? '0' : axisPlain.format(Number((v / 1e4).toFixed(2))) + '万');
+  }
+  return v => axisPlain.format(v);
+}
 const width = 720;
 const ink = '#17233b', muted = '#43536a', grid = '#dfe6ef', blue = '#3869aa';
 
@@ -27,7 +37,7 @@ export function AnalysisReportChart({columns, rows, columnName, reportTitle}: Pr
   const [limit, setLimit] = useState(12);
   const currentMetric = metrics.includes(metric) ? metric :
     ['mean', 'count', 'feature_count', 'area_km2'].find(key => metrics.includes(key)) || metrics[0] || '';
-  const defaultCategory = ['group', 'class_value', 'zone_value', 'class', 'source_id', 'shortboard_count'].find(key => columns.includes(key));
+  const defaultCategory = ['label', 'group', 'class_value', 'zone_value', 'class', 'category', 'code', 'source_id', 'shortboard_count'].find(key => columns.includes(key));
   const currentCategory = category ?? defaultCategory ?? '';
   const {points, total, boundaries} = useMemo(() => reportSeries(rows, currentMetric, currentCategory, kind, order, limit),
     [rows, currentMetric, currentCategory, kind, order, limit]);
@@ -42,6 +52,8 @@ export function AnalysisReportChart({columns, rows, columnName, reportTitle}: Pr
   const min = Math.min(0, ...points.map(point => point.value));
   const max = Math.max(0, ...points.map(point => point.value));
   const ticks = chartTicks(min, max, histogram);
+  const formatTick = makeAxisFormatter(ticks);
+  const formatBoundary = makeAxisFormatter(boundaries);
   const start = ticks[0], end = ticks[ticks.length - 1];
   const x = (value: number) => plot.left + (plot.right - plot.left) * ratio(value, start, end);
   const y = (value: number) => plot.bottom - (plot.bottom - plot.top) * ratio(value, start, end);
@@ -89,10 +101,10 @@ export function AnalysisReportChart({columns, rows, columnName, reportTitle}: Pr
         <text x={20} y={26} fontSize={17} fontWeight={600} fill={ink}>{title}</text>
         {ticks.map(value => histogram ? <g key={value} fill={muted}>
           <line x1={plot.left} x2={plot.right} y1={y(value)} y2={y(value)} stroke={grid}/>
-          <text x={plot.left-8} y={y(value)+4} textAnchor="end">{axisNumber.format(value)}</text>
+          <text x={plot.left-8} y={y(value)+4} textAnchor="end">{formatTick(value)}</text>
         </g> : <g key={value} fill={muted}>
           <line x1={x(value)} x2={x(value)} y1={plot.top} y2={plot.bottom} stroke={grid}/>
-          <text x={x(value)} y={plot.bottom+19} textAnchor="middle">{axisNumber.format(value)}</text>
+          <text x={x(value)} y={plot.bottom+19} textAnchor="middle">{formatTick(value)}</text>
         </g>)}
         {histogram ? <>
           {points.map((point, index) => <g key={index}>
@@ -105,7 +117,7 @@ export function AnalysisReportChart({columns, rows, columnName, reportTitle}: Pr
             const position=boundaries.length===1 ? (plot.left+plot.right)/2 : plot.left+index*binWidth;
             return <g key={index}>
               <line x1={position} x2={position} y1={plot.bottom} y2={plot.bottom+5} stroke={muted}/>
-              <text x={position} y={plot.bottom+20} fill={muted} textAnchor={index===boundaries.length-1?'end':'middle'}>{axisNumber.format(value)}</text>
+              <text x={position} y={plot.bottom+20} fill={muted} textAnchor={index===boundaries.length-1?'end':'middle'}>{formatBoundary(value)}</text>
             </g>;
           })}
           <text x={19} y={(plot.top+plot.bottom)/2} fill={ink} textAnchor="middle" transform={`rotate(-90 19 ${(plot.top+plot.bottom)/2})`}>频数（报告行）</text>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileComponent,domHarness,React,act} from './helpers/react-dom.mjs';
-const mockMap={name:'map-without-webgl',setup(build){build.onResolve({filter:/^\.\/MapPane$/},()=>({path:'map',namespace:'test-map'}));build.onLoad({filter:/.*/,namespace:'test-map'},()=>({contents:"export const MapPane=()=>null;",loader:'js'}));}};
+const mockMap={name:'map-without-webgl',setup(build){build.onResolve({filter:/^(\.\/MapPane|\.\/src\/workbench\/MobileMapPane)$/},()=>({path:'map',namespace:'test-map'}));build.onLoad({filter:/.*/,namespace:'test-map'},()=>({contents:"export const MapPane=()=>null,MobileMapPane=()=>null;",loader:'js'}));}};
 const Workbench=await compileComponent(new URL('../workbench.ts',import.meta.url),'Workbench',[mockMap]);
 test('style and model panels use the same mounted assistant without sharing its visibility',async t=>{
  const v=await domHarness();t.after(()=>v.cleanup());const previous=globalThis.ResizeObserver;

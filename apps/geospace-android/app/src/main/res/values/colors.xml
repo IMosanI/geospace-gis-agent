@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gs_bg">#0F131A</color>
+    <color name="gs_surface">#171C25</color>
+    <color name="gs_surface_card">#1C222D</color>
+    <color name="gs_surface_elevated">#262D3B</color>
+    <color name="gs_surface_highest">#31394A</color>
+    <color name="gs_border">#3E4759</color>
+    <color name="gs_accent">#8FD0FF</color>
+    <color name="gs_primary_btn">#8FD0FF</color>
+    <color name="gs_on_primary">#003352</color>
+    <color name="gs_primary_container">#004B75</color>
+    <color name="gs_on_primary_container">#CBE6FF</color>
+    <color name="gs_secondary_container">#2D3B50</color>
+    <color name="gs_on_secondary_container">#D6E4F8</color>
+    <color name="gs_tertiary">#8CE0B6</color>
+    <color name="gs_tertiary_container">#0E4D36</color>
+    <color name="gs_on_tertiary_container">#BAFAD8</color>
+    <color name="gs_text">#E4E8F1</color>
+    <color name="gs_text_secondary">#B9C3D5</color>
+    <color name="gs_ok">#22C55E</color>
+    <color name="gs_error">#FFB4AB</color>
+    <color name="gs_error_bg">#690005</color>
+
+    <color name="gs_light_bg">#FFFFFF</color>
+    <color name="gs_light_surface">#FFFFFF</color>
+    <color name="gs_light_surface_card">#F6F8FC</color>
+    <color name="gs_light_surface_elevated">#EDF1F8</color>
+    <color name="gs_light_surface_highest">#E4EAF4</color>
+    <color name="gs_light_border">#C8D1DF</color>
+    <color name="gs_light_accent">#0B57D0</color>
+    <color name="gs_light_primary_btn">#0B57D0</color>
+    <color name="gs_light_on_primary">#FFFFFF</color>
+    <color name="gs_light_primary_container">#D3E3FD</color>
+    <color name="gs_light_on_primary_container">#041E49</color>
+    <color name="gs_light_secondary_container">#E2EAF6</color>
+    <color name="gs_light_on_secondary_container">#142840</color>
+    <color name="gs_light_text">#141923</color>
+    <color name="gs_light_text_secondary">#465063</color>
+    <color name="gs_light_error">#B3261E</color>
+    <color name="gs_light_error_bg">#FFDAD6</color>
+</resources>

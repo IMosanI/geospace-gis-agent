@@ -4,7 +4,10 @@ import {loadPanelLayout,savePanelLayout} from './panelLayout.mjs';
 export function useWorkbenchLayout(){
   const [layout,setLayout]=useState(()=>loadPanelLayout()),[viewportSize,setViewportSize]=useState({width:1000,height:600});
   const viewport=useRef<HTMLDivElement>(null);
-  useEffect(()=>{savePanelLayout(layout);},[layout]);
+  useEffect(()=>{
+    const timer=setTimeout(()=>savePanelLayout(layout),150);
+    return ()=>clearTimeout(timer);
+  },[layout]);
   useEffect(()=>{
     const element=viewport.current;if(!element)return;
     const measure=()=>setViewportSize({width:element.clientWidth,height:element.clientHeight});measure();

@@ -3,6 +3,7 @@ import { ATTRIBUTE_HEADER_HEIGHT, attributeFeatures, attributeColumns, attribute
 import attributeTableCss from './attribute-table.css';
 import {AttributeCell} from './AttributeCell.tsx';
 import { PanelResize } from './PanelResize.tsx';
+import { WorkbenchMenu } from './WorkbenchMenu.tsx';
 import { clampPanelSize, DEFAULT_PANEL_LAYOUT, PANEL_LIMITS, panelBounds } from './panelLayout.mjs';
 
 export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_PANEL_LAYOUT.tableHeight, maxHeight = PANEL_LIMITS.tableHeight.max, onHeightChange, selectedIndices = [], onSelect, onSelectionChange, onZoomSelection, onQuery, onLocation, selectionDisabled = false, onCalculate, onExport, onAnalyze, canSnapshot = true, onAttributeEdit, editHistory, attributeBusy = false, attributeError = '', resourceKey = '' }: { onAttributeEdit?:(operation:any)=>Promise<any>; editHistory?:any; attributeBusy?:boolean; attributeError?:string; resourceKey?:string; onCalculate?:()=>void; onExport?:()=>void; onAnalyze?:()=>void; canSnapshot?:boolean; selectedIndices?: number[]; onSelect?: (index: number, additive: boolean) => void; onSelectionChange?: (indices: number[]) => void; onZoomSelection?: (index?: number) => void; onQuery?: () => void; onLocation?: () => void; selectionDisabled?: boolean; name: string; geojson: any; kind: 'vector' | 'raster'; onClose: () => void; height?: number; maxHeight?: number; onHeightChange?: (height: number) => void }) {
@@ -19,6 +20,7 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
   const bounds = panelBounds(PANEL_LIMITS.tableHeight.min, maxHeight), tableHeight = clampPanelSize(height, bounds.min, bounds.max, DEFAULT_PANEL_LAYOUT.tableHeight);
   const viewport = useRef<HTMLDivElement>(null), selectAll = useRef<HTMLInputElement>(null), anchor = useRef<number | null>(null);
   const [selectedOnly, setSelectedOnly] = useState(false);
+  const [showHints, setShowHints] = useState(false);
   const [nextEdit, setNextEdit] = useState<{index:number;field:string}|null>(null);
   const [manageFields,setManageFields]=useState(false),[managedField,setManagedField]=useState(''),[renamed,setRenamed]=useState(''),[fieldError,setFieldError]=useState('');
   const field=columns.includes(managedField)?managedField:columns[0]||'';
@@ -85,31 +87,49 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
   return <section className="gs-attribute-table" aria-label={name + ' 属性表'} style={{ height: tableHeight, minHeight: bounds.min, maxHeight: bounds.max }}>
     <style>{attributeTableCss}</style>
     {onHeightChange && <PanelResize axis="vertical" value={tableHeight} min={bounds.min} max={bounds.max} direction={-1} defaultValue={DEFAULT_PANEL_LAYOUT.tableHeight} onChange={onHeightChange} label="调整属性表高度" />}
-    <header><strong>{name} · 属性表</strong><span>{kind === 'raster' ? '栅格图层' : features.length + ' 个要素 · ' + columns.length + ' 个字段'}</span><button onClick={onClose} aria-label="隐藏属性表">×</button></header>
+    <header>
+      <strong>{name} · 属性表</strong>
+      <span>{kind === 'raster' ? '栅格图层' : features.length + ' 要素 · ' + columns.length + ' 字段'}</span>
+      {kind !== 'raster' && <button type="button" className="gs-attr-hint-toggle" aria-label="快捷键说明" aria-expanded={showHints} title="快捷键与操作说明" onClick={() => setShowHints(v => !v)}>?</button>}
+      <button onClick={onClose} aria-label="隐藏属性表">×</button>
+    </header>
     {kind === 'raster' ? <p className="gs-muted">栅格没有矢量属性表，请使用波段统计工具。</p> : <>
+      {showHints && <div className="gs-attribute-hints" role="note">{onAttributeEdit && '双击编辑 · Enter 保存 · Esc 取消 · Tab / Shift+Tab 连续录入 · '}单击行选取 · Ctrl / ⌘ 增减 · Shift 连续选择 · 点击字段名排序</div>}
       <div className="gs-attribute-actions" role="toolbar" aria-label="属性表要素选择">
         <div role="group" aria-label="选择集">
-        <span role="status">已选择 {selected.size} / {features.length} 个要素</span>
-        <button aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>仅显示选中要素</button>
-        {onZoomSelection && <button disabled={!selected.size} onClick={() => onZoomSelection()}>缩放至选中</button>}
-        {onSelectionChange && <>
-          <button disabled={!canSelect || !features.length || selected.size === features.length} onClick={() => changeSelection(features.map((_, index) => index))}>全选</button>
-          <button disabled={!canSelect || !features.length} onClick={() => changeSelection(features.flatMap((_, index) => selected.has(index) ? [] : [index]))}>反选</button>
-          <button disabled={!canSelect || !selected.size} onClick={() => changeSelection([])}>清除选择</button>
-        </>}
+          <span role="status">已选择 {selected.size} / {features.length}</span>
+          <button aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>仅显示选中要素</button>
+          {onZoomSelection && <button disabled={!selected.size} onClick={() => onZoomSelection()}>缩放至选中</button>}
+          {onSelectionChange && <button disabled={!canSelect || !selected.size} onClick={() => changeSelection([])}>清除选择</button>}
         </div>
-        <div role="group" aria-label="选择条件">
-        {onQuery && <button disabled={selectionDisabled} onClick={onQuery}>按属性选取</button>}
-        {onLocation && <button disabled={selectionDisabled} onClick={onLocation}>按位置选取</button>}
-        </div>
-        <div role="group" aria-label="字段与编辑">
-        {onCalculate && <button disabled={selectionDisabled||attributeBusy} onClick={onCalculate}>字段计算器 / 新增字段</button>}
-        {onAttributeEdit && <><button disabled={selectionDisabled||attributeBusy} aria-expanded={manageFields} onClick={()=>setManageFields(value=>!value)}>管理字段</button><button disabled={selectionDisabled||attributeBusy||!editHistory?.can_undo} title={editHistory?.undo_label||''} onClick={()=>void onAttributeEdit({operation:'undo'}).catch(()=>{})}>撤销属性修改</button><button disabled={selectionDisabled||attributeBusy||!editHistory?.can_redo} title={editHistory?.redo_label||''} onClick={()=>void onAttributeEdit({operation:'redo'}).catch(()=>{})}>重做属性修改</button></>}
-        </div>
-        <div role="group" aria-label="选择集操作">
-        {onExport && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onExport}>导出选中要素</button>}
-        {onAnalyze && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onAnalyze}>仅分析选中要素</button>}
-        </div>
+        {(onSelectionChange || onQuery || onLocation) && <div role="group" aria-label="选择条件">
+          <WorkbenchMenu label="选择" accessibleLabel="批量与条件选择">
+            {onSelectionChange && <>
+              <button disabled={!canSelect || !features.length || selected.size === features.length} onClick={() => changeSelection(features.map((_, index) => index))}>全选</button>
+              <button disabled={!canSelect || !features.length} onClick={() => changeSelection(features.flatMap((_, index) => selected.has(index) ? [] : [index]))}>反选</button>
+            </>}
+            {(onSelectionChange && (onQuery || onLocation)) && <hr/>}
+            {onQuery && <button disabled={selectionDisabled} onClick={onQuery}>按属性选取</button>}
+            {onLocation && <button disabled={selectionDisabled} onClick={onLocation}>按位置选取</button>}
+          </WorkbenchMenu>
+        </div>}
+        {(onCalculate || onAttributeEdit) && <div role="group" aria-label="字段与编辑">
+          <WorkbenchMenu label="字段与编辑" accessibleLabel="字段计算与属性编辑">
+            {onCalculate && <button disabled={selectionDisabled||attributeBusy} onClick={onCalculate}>字段计算器 / 新增字段</button>}
+            {onAttributeEdit && <>
+              <button disabled={selectionDisabled||attributeBusy} aria-expanded={manageFields} onClick={()=>setManageFields(value=>!value)}>管理字段</button>
+              <hr/>
+              <button disabled={selectionDisabled||attributeBusy||!editHistory?.can_undo} title={editHistory?.undo_label||''} onClick={()=>void onAttributeEdit({operation:'undo'}).catch(()=>{})}>撤销属性修改</button>
+              <button disabled={selectionDisabled||attributeBusy||!editHistory?.can_redo} title={editHistory?.redo_label||''} onClick={()=>void onAttributeEdit({operation:'redo'}).catch(()=>{})}>重做属性修改</button>
+            </>}
+          </WorkbenchMenu>
+        </div>}
+        {(onExport || onAnalyze) && <div role="group" aria-label="选择集操作">
+          <WorkbenchMenu label="选中操作" accessibleLabel="导出或分析选中要素">
+            {onExport && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onExport}>导出选中要素</button>}
+            {onAnalyze && <button disabled={selectionDisabled||!selected.size||!canSnapshot} onClick={onAnalyze}>仅分析选中要素</button>}
+          </WorkbenchMenu>
+        </div>}
         {selectionDisabled && <small>编辑期间锁定选择，保存或取消编辑后可重新选择</small>}
       </div>
       {manageFields&&onAttributeEdit&&<div className="gs-field-manager" role="group" aria-label="字段管理">
@@ -145,7 +165,6 @@ export function AttributeTable({ name, geojson, kind, onClose, height = DEFAULT_
         </table>
         {!indices.length && <p className="gs-muted">{features.length ? '当前没有选中的要素。点击“仅显示选中要素”可返回全部记录。' : '图层没有要素。'}</p>}
       </div>
-      <footer>{onAttributeEdit&&'双击编辑 · Enter 保存 · Esc 取消 · Tab / Shift+Tab 连续录入 · '}单击行选取 · Ctrl / ⌘ 增减 · Shift 连续选择 · 点击字段名排序</footer>
     </>}
   </section>;
 }

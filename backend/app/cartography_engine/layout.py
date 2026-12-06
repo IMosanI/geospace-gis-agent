@@ -8,6 +8,7 @@ from shapely.geometry import shape
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib import colormaps,rc_context
+import matplotlib.patheffects as pe
 from matplotlib.font_manager import FontProperties,fontManager,findfont
 from matplotlib.ft2font import FT2Font
 from matplotlib.patches import PathPatch,Patch
@@ -45,6 +46,30 @@ def palette(name,n):
     cmap=colormaps[name]
     return [cmap(.5 if n==1 else i/(n-1)) for i in range(n)]
 
+def has_cjk(*texts):
+    return any('\u4e00'<=c<='\u9fff' for text in texts if isinstance(text,str) for c in text)
+
+def is_chinese_map(data, extra_texts=()):
+    return has_cjk(data.title, data.subtitle, data.source_label, data.legend_title, *extra_texts)
+
+def localized_crs_name(crs, chinese=False):
+    raw = crs.name if crs.name != 'unknown' else crs.coordinate_operation.method_name
+    if not chinese:
+        return raw
+    translated = raw
+    for src, dst in (
+        ('Albers Equal Area', 'Albers 等面积投影'),
+        ('Lambert Conformal Conic', 'Lambert 等角圆锥投影'),
+        ('Transverse Mercator', '横轴墨卡托投影'),
+        ('Web Mercator', 'Web 墨卡托投影'),
+        ('Mercator', '墨卡托投影'),
+    ):
+        if src in translated:
+            translated = translated.replace(src, dst)
+    if translated == 'WGS 84':
+        return 'WGS 84 地理坐标系'
+    return translated
+
 def prepare(data,bounds,crs,transformer,projected,budget=None):
     w,h,dpi=PRESETS[data.preset];w,h=data.figsize or (w,h);dpi=data.dpi or dpi
     fig=Figure(figsize=(w,h),dpi=dpi,facecolor=data.background);FigureCanvasAgg(fig)
@@ -67,7 +92,8 @@ def prepare(data,bounds,crs,transformer,projected,budget=None):
             x,y=transformer.transform(np.full(101,lon),np.linspace(south,north,101));ax.plot(x,y,color='#8a9298',lw=.35,alpha=.6,zorder=1)
         for lat in np.linspace(south,north,6):
             x,y=transformer.transform(np.linspace(west,east,101),np.full(101,lat));ax.plot(x,y,color='#8a9298',lw=.35,alpha=.6,zorder=1)
-    ax.set_xlabel('Longitude / latitude' if crs.is_geographic else 'Projected coordinates',fontsize=7*data.font_scale)
+    use_zh=is_chinese_map(data)
+    ax.set_xlabel(('经纬度坐标' if crs.is_geographic else '投影坐标') if use_zh else ('Longitude / latitude' if crs.is_geographic else 'Projected coordinates'),fontsize=7*data.font_scale)
     fig.text(.10,.92,data.title,fontsize=16*data.font_scale,weight='bold',parse_math=False)
     fig.text(.10,.867,data.subtitle,fontsize=9*data.font_scale,parse_math=False)
     return fig,ax,{'width_inches':w,'height_inches':h,'dpi':dpi,'width_pixels':round(w*dpi),'height_pixels':round(h*dpi)}
@@ -120,6 +146,11 @@ def decorate(fig,ax,data,bounds,crs,transformer,geometries,sources):
         lon,lat=inverse.transform(x0+fx*(x1-x0),y0+fy*(y1-y0))
         west,south,east,north=bounds
         return math.isfinite(lon) and math.isfinite(lat) and west<=lon<=east and south<=lat<=north
+    leg=ax.get_legend()
+    legend_texts=[t.get_text() for t in leg.get_texts()] if leg else []
+    use_zh=is_chinese_map(data,legend_texts)
+    if use_zh:
+        ax.set_xlabel('经纬度坐标' if crs.is_geographic else '投影坐标',fontsize=7*data.font_scale)
     if data.scalebar:
         name,(fx,fy)=corner(data.scalebar_position,geometries,ax,valid_position=valid_position);used.append(name)
         x0,x1=ax.get_xlim();y0,y1=ax.get_ylim();cx=x0+fx*(x1-x0);cy=y0+fy*(y1-y0)
@@ -130,10 +161,11 @@ def decorate(fig,ax,data,bounds,crs,transformer,geometries,sources):
         exponent=10**math.floor(math.log10(target));distance=max(v*exponent for v in (1,2,5) if v*exponent<=target)
         # Use a real geodesic segment, projected back to this CRS at the decoration location.
         elon,elat,_=GEOD.fwd(lon,lat,90,distance);ex,ey=transformer.transform(elon,elat)
-        ax.plot([cx,ex],[cy,ey],color='#252525',lw=2,zorder=8)
+        line,=ax.plot([cx,ex],[cy,ey],color='#1f2328',lw=2.2,zorder=8)
+        line.set_path_effects([pe.withStroke(linewidth=4.4,foreground='#ffffff',alpha=.9)])
         units={'km':1000,'m':1,'mi':1609.344};label=format(distance/units[data.scalebar_units],'.3g')+' '+data.scalebar_units
-        ax.text(cx,cy-.025*(y1-y0),label,fontsize=7*data.font_scale,ha='left',va='top',zorder=8,parse_math=False,bbox={'facecolor':data.background,'alpha':.85,'edgecolor':'none','pad':1})
-        metadata['scalebar']={'position':name,'distance_m':distance,'label':label,'method':'WGS84 geodesic at scale location; map scale varies elsewhere','anchor_wgs84':[lon,lat]}
+        ax.text(cx,cy-.025*(y1-y0),label,fontsize=7*data.font_scale,ha='left',va='top',zorder=8,parse_math=False,bbox={'facecolor':data.background,'alpha':.88,'edgecolor':'#ffffff','linewidth':.5,'pad':1.5})
+        metadata['scalebar']={'position':name,'distance_m':distance,'label':label,'method':'WGS84 geodesic at scale location; map scale varies elsewhere','anchor_wgs84':[lon,lat],'halo':True}
     if data.north_arrow:
         name,(fx,fy)=corner(data.north_arrow_position,geometries,ax,used,valid_position)
         x0,x1=ax.get_xlim();y0,y1=ax.get_ylim();cx=x0+fx*(x1-x0);cy=y0+fy*(y1-y0)
@@ -141,12 +173,18 @@ def decorate(fig,ax,data,bounds,crs,transformer,geometries,sources):
         nx,ny=transformer.transform(nlon,nlat);dx=(nx-cx)/(x1-x0);dy=(ny-cy)/(y1-y0);length=math.hypot(dx,dy)
         if not math.isfinite(length) or length<=0:raise ValueError('cannot calculate true north in this projection')
         tip=(fx+.08*dx/length,fy+.08*dy/length)
-        ax.annotate('N',xy=tip,xytext=(fx,fy),xycoords='axes fraction',textcoords='axes fraction',fontsize=9*data.font_scale,ha='center',arrowprops={'arrowstyle':'-|>','color':'#252525'},zorder=9)
-        metadata['north_arrow']={'position':name,'method':'local geodesic true north'}
+        ann=ax.annotate('N',xy=tip,xytext=(fx,fy),xycoords='axes fraction',textcoords='axes fraction',fontsize=9*data.font_scale,fontweight='bold',color='#1f2328',ha='center',va='center',bbox={'facecolor':data.background,'alpha':.78,'edgecolor':'none','pad':1.2},arrowprops={'arrowstyle':'-|>','color':'#1f2328','lw':1.6},zorder=9)
+        ann.set_path_effects([pe.withStroke(linewidth=3.0,foreground='#ffffff',alpha=.92)])
+        if ann.arrow_patch is not None:
+            ann.arrow_patch.set_path_effects([pe.withStroke(linewidth=3.6,foreground='#ffffff',alpha=.92)])
+        metadata['north_arrow']={'position':name,'method':'local geodesic true north','halo':True}
     footer=data.source_label
-    if data.basemap:footer+=((' | ' if footer else '')+'Natural Earth 1:110m context')
+    basemap_note='Natural Earth 1:110m 离线底图' if use_zh else 'Natural Earth 1:110m context'
+    if data.basemap:footer+=((' | ' if footer else '')+basemap_note)
     fig.text(.10,.085,footer,fontsize=7*data.font_scale,parse_math=False)
-    fig.text(.10,.045,'Sources: '+str(len(sources))+' versioned resources | '+(crs.name if crs.name!='unknown' else crs.coordinate_operation.method_name),fontsize=6*data.font_scale,parse_math=False)
+    crs_label=localized_crs_name(crs,use_zh)
+    source_line=(f'来源：{len(sources)} 个版本化资源 | {crs_label}') if use_zh else ('Sources: '+str(len(sources))+' versioned resources | '+crs_label)
+    fig.text(.10,.045,source_line,fontsize=6*data.font_scale,parse_math=False)
     return metadata
 
 def apply_font(fig):

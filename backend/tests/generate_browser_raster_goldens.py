@@ -53,7 +53,7 @@ def truth(store,payload):
 def generate(fixtures=None):
     specs=[]
     basic=[[[8,2,0],[3,-9999,4]],[[2,8,0],[3,1,2]]]
-    for index in ("NDVI","NDWI","NDBI"): specs.append((index.lower(),source_blob(basic), "raster.index",{"index":index}))
+    for index in ("NDVI","NDWI","MNDWI","NDBI"): specs.append((index.lower(),source_blob(basic), "raster.index",{"index":index}))
     negatives=[[[2,-2,-2],[1,0,5]],[[-1,1,-1],[-1,0,1]]]
     for policy in ("mask","allow_clipped"): specs.append(("negative_"+policy,source_blob(negatives),"raster.index",{"negative_reflectance":policy}))
     specs.append(("calibrated_once",source_blob([[[20,0,-9999],[1,2,3]],[[5,1,2],[3,4,5]]],scales=(.1,.2),offsets=(-.1,.3)),"raster.index",{}))

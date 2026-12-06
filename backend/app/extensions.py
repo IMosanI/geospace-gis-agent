@@ -28,7 +28,8 @@ def disabled_extensions(store=None, connection=None):
 
 def require_extension(identifier, store=None, *, connection=None):
     if identifier in disabled_extensions(store, connection):
-        raise ToolError(BY_ID[identifier]['name'] + '组件已关闭，请在扩展管理中开启。', 409)
+        name = BY_ID.get(identifier, {}).get('name', identifier)
+        raise ToolError(name + '组件已关闭，请在扩展管理中开启。', 409)
 
 
 def tool_enabled(tool_id, store=None, *, connection=None, implementation_id=None):
@@ -84,7 +85,7 @@ def synchronize(store, disabled):
 def request_extension(method, path):
     """Only new feature requests; existing maps, cancellation and results survive."""
     import re
-    if method == 'POST' and path in ('/v1/project-packages/import', '/v1/project-packages/legacy') or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
+    if method == 'POST' and path in ('/v1/project-packages/import', '/v1/project-packages/legacy', '/v1/project-packages/qgis', '/v1/project-packages/arcgis') or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
         return 'workspace.packages'
     if path=='/v1/providers/arcpy/status':return 'arcpy.processing'
     if path=='/v1/earthengine/catalog' or re.fullmatch(r'/v1/projects/[^/]+/gee/(?:search|scenes)',path):return 'earthengine.cloud'

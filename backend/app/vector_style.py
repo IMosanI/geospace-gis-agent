@@ -10,6 +10,20 @@ def validate_classification(collection, settings):
         raise ToolError('分级字段没有可用数值；请选择数值字段，或先恢复单色样式', 422)
 
 
+def validate_extrusion(collection, settings):
+    if not settings.enabled:
+        return
+    features = collection.get('features', []) if collection.get('type') == 'FeatureCollection' else [collection]
+    if settings.height_mode == 'field' and settings.height_field:
+        if not any(isinstance(feature.get('properties'), dict) and
+                   finite_web_number(feature['properties'].get(settings.height_field)) for feature in features):
+            raise ToolError('拉伸高度字段没有可用数值；请选择数值字段或改用固定高度', 422)
+    if settings.base_mode == 'field' and settings.base_field:
+        if not any(isinstance(feature.get('properties'), dict) and
+                   finite_web_number(feature['properties'].get(settings.base_field)) for feature in features):
+            raise ToolError('拉伸底面字段没有可用数值；请选择数值字段或改用固定底面', 422)
+
+
 def resource_collection(repo, resource):
     if resource.kind == 'dataset':
         item = repo.store.get_dataset(resource.id)

@@ -5,11 +5,11 @@ import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Content, Project, Tool } from './api';
 import { api, toolDescription, toolName } from './api';
-import { cartographyGroup, cartographyKind, cartographySourceValues, initialScalarValue, parseNumberList, preferredLayer, resolveInput, validateCartographyForm } from './toolForm.mjs';
+import { cartographyGroup, cartographyKind, cartographySourceValues, initialScalarValue, parseCategoryLabels, parseNumberList, preferredLayer, resolveInput, validateCartographyForm } from './toolForm.mjs';
 
 const labels: Record<string, string> = {
   source: '制图数据', title: '地图标题', subtitle: '副标题', source_label: '来源 / 作者 / 日期', field: '专题字段', scheme: '分级方法', classes: '类别数', breaks: '手动分界值',
-  cmap: '配色', symbol: '符号方式', band: '显示波段', rgb: 'RGB 合成', categorical: '类别栅格', stretch: '拉伸方式', stretch_pct: '拉伸百分位',
+  cmap: '配色', symbol: '符号方式', band: '显示波段', rgb: 'RGB 合成', categorical: '类别栅格', category_labels: '类别图例标签', stretch: '拉伸方式', stretch_pct: '拉伸百分位',
   preset: '版式预设', fmt: '输出格式', dpi: '分辨率（DPI）', figsize: '自定义尺寸（英寸）', output: '下载文件名', legend: '显示图例', scalebar: '显示比例尺', north_arrow: '显示指北针', graticule: '显示经纬网',
   projection: '地图投影', extent: '显示范围（WGS84）', basemap: '背景地理要素', overlays: '叠加矢量边界', hillshade: '叠加山体阴影', hillshade_alpha: '阴影透明度',
   legend_title: '图例标题', legend_loc: '图例位置', scalebar_position: '比例尺位置', scalebar_units: '比例尺单位', north_arrow_position: '指北针位置', font_scale: '字体倍率',
@@ -24,8 +24,8 @@ const optionLabels: Record<string, string> = {
   coastline: '海岸线', borders: '国界', land: '陆地', ocean: '海洋', lakes: '湖泊', rivers: '河流', km: '千米', m: '米', mi: '英里', png: 'PNG 图像', svg: 'SVG 矢量图', pdf: 'PDF 文档', jpg: 'JPEG 图像',
 };
 const descriptions: Record<string, string> = {
-  field: '不选择字段时使用单色；空字符串字段名也可选择。文字字段请使用“按类别”。', breaks: '用逗号分隔，例如 0, 10.5, 25；手动分级时须严格递增。',
-  rgb: '依次选择红、绿、蓝通道的实际波段编号；启用后使用 RGB 合成。', stretch_pct: '下限和上限百分位，范围为 0–100。', categorical: '适用于类别编号；不能同时使用 RGB、伽马调整或连续数值范围。',
+  field: '不选择字段时使用单色；文字字段请选择“按类别”。', breaks: '用逗号分隔，例如 0, 10.5, 25；手动分级时须严格递增。',
+  rgb: '依次选择红、绿、蓝通道的实际波段编号；启用后使用 RGB 合成。', stretch_pct: '下限和上限百分位，范围为 0–100。', categorical: '适用于类别编号；不能同时使用 RGB、伽马调整或连续数值范围。', category_labels: '每行填写“数值=标签”（例如 0=持续非水体）；留空时自动读取上游报告类别名。',
   cmap: '可使用 Matplotlib 配色名称；保持默认即可开始制图。', figsize: '宽和高以英寸计；留用预设时无需填写。画布总像素最多 2000 万。', output: '可留空自动命名；仅填写文件名，扩展名须匹配输出格式。',
   projection: '自动投影适用于常见区域；也可输入 albers、lambert、utm、mercator、platecarree 等名称或 epsg:代码。', extent: '会实际裁切显示范围。西 < 东，南 < 北；暂不支持跨度超过 180° 的范围。',
   basemap: '离线 Natural Earth 1:110m 背景，仅供地理定位，不适合局部边界分析。', overlays: '最多 4 个工程矢量图层，作为边界叠加。', hillshade: '可选单波段山体阴影栅格，服务会重投影对齐。',
@@ -35,11 +35,12 @@ const descriptions: Record<string, string> = {
 };
 const tupleLabels: Record<string, string[]> = { rgb: ['红通道', '绿通道', '蓝通道'], stretch_pct: ['下限（%）', '上限（%）'], figsize: ['宽（英寸）', '高（英寸）'], extent: ['西（经度）', '南（纬度）', '东（经度）', '北（纬度）'] };
 const groups = [{ id: 'basic', title: '基本信息', open: true }, { id: 'theme', title: '专题分级 / 栅格显示', open: true }, { id: 'layout', title: '版式输出', open: false }, { id: 'advanced', title: '高级设置', open: false }];
-type Props = { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; onClose: () => void; onAccepted: (task: {id:string}) => void; onViewTask?:(id:string)=>void };
+type Props = { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; dockedRight?: boolean; onToggleFloat?: () => void; onClose: () => void; onAccepted: (task: {id:string}) => void; onViewTask?:(id:string)=>void };
 
-export function CartographyDialog({ tool, project, contents, offset, initialLayerId, defaultImplementation = 'python', onClose, onAccepted, onViewTask }: Props) {
+export function CartographyDialog({ tool, project, contents, offset, initialLayerId, defaultImplementation = 'python', dockedRight, onToggleFloat, onClose, onAccepted, onViewTask }: Props) {
  const docked=useDockedPanel();
-  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
+ const isDocked=docked||Boolean(dockedRight);
+  const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef, Boolean(dockedRight));
   const schema = tool.input_schema, id = useId();
   const [values, setValues] = useState<Record<string, any>>({}), [drafts, setDrafts] = useState<Record<string, string>>({}), [name, setName] = useState(toolName(tool) + '结果');
   const submission=useTaskSubmission(project.id,onAccepted);
@@ -68,13 +69,17 @@ export function CartographyDialog({ tool, project, contents, offset, initialLaye
   }, [tool.id]);
   useEffect(() => { setImplementation(defaultImplementation); }, [defaultImplementation]);
   useEffect(() => { const abort = new AbortController(); api('GET', '/v1/implementations', undefined, abort.signal).then(reply => setImplementations(reply.implementations.filter((item: any) => item.tool_id === tool.id))).catch(() => {}); return () => abort.abort(); }, [tool.id]);
-  const draftError = Object.entries(drafts).map(([key, draft]) => parseNumberList(draft, { maxItems: resolveInput(schema, schema.properties[key]).maxItems }).error).find(Boolean);
+  const draftError = Object.entries(drafts).map(([key, draft]) => key === 'category_labels' ? parseCategoryLabels(draft).error : parseNumberList(draft, { maxItems: resolveInput(schema, schema.properties[key]).maxItems }).error).find(Boolean);
   const validation = draftError || validateCartographyForm(schema, values, tool.id, sourceFields, references, bandCount);
   function change(key: string, value: any) { setValues(prior => { const next = { ...prior }; if (value === undefined) delete next[key]; else next[key] = value; return next; }); }
   function renderField(key: string, raw: any) {
     const node = resolveInput(schema, raw), kind = cartographyKind(key, node), label = labels[key] || node.title || key, controlId = id + '-' + key, required = schema.required?.includes(key);
     const help = descriptions[key] && <p className="gs-map-help">{descriptions[key]}</p>;
     if (kind === 'unsupported') return <p className="gs-error" key={key}>{label}：面板尚不支持此参数，无法提交。</p>;
+    if (kind === 'category_labels') {
+      const formatted = values[key] && typeof values[key] === 'object' ? Object.entries(values[key]).map(([k, v]) => `${k}=${v}`).join('\n') : '';
+      return <div className="gs-map-field" key={key}><label htmlFor={controlId}><span>{label}</span><textarea id={controlId} rows={3} disabled={busy || !values.categorical} placeholder={'0=持续非水体\n1=水域萎缩\n2=水域扩张\n3=稳定水体'} value={drafts[key] ?? formatted} onChange={event => { const draft = event.target.value; setDrafts(prior => ({ ...prior, [key]: draft })); change(key, parseCategoryLabels(draft).value); }} /></label>{help}</div>;
+    }
     if (kind === 'reference') {
       const options = layersFor(key), selected = values[key] ? values[key].kind + ':' + values[key].id : '';
       return <div className="gs-map-field" key={key}><label htmlFor={controlId}><span>{label}{required ? ' *' : ''}</span><select id={controlId} value={selected} disabled={busy} onChange={event => {
@@ -101,11 +106,11 @@ export function CartographyDialog({ tool, project, contents, offset, initialLaye
     return <div className="gs-map-field" key={key}><label htmlFor={controlId}><span>{label}{required ? ' *' : ''}</span>{control}</label>{help}</div>;
   }
   const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name.trim()};
-  return <section ref={floatingRef} className="gs-tool gs-cartography" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label={toolName(tool) + '工具'} style={docked?undefined:{ left: position.x, top: position.y }}>
-    <header {...headerProps}><span>{toolName(tool)}</span>{!docked&&<button onClick={onClose} aria-label="关闭制图窗口">×</button>}</header>
+  return <section ref={floatingRef} className="gs-tool gs-cartography" role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool) + '工具'} style={isDocked?undefined:{ left: position.x, top: position.y }}>
+    <header {...(isDocked?{}:headerProps)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button onClick={onClose} aria-label="关闭制图窗口">×</button></div>}</header>
     <p className="gs-description">{toolDescription(tool)}</p><div className="gs-tool-fields">
       {implementations.length > 1 && <label><span>执行引擎</span><select value={implementation} disabled={busy} onChange={event => setImplementation(event.target.value)}>{implementations.map(item => <option key={item.id} value={item.id} disabled={!item.available}>{item.id === 'python' ? 'Python GIS' : 'QGIS Processing'}{item.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
-      {groups.map(group => <details className="gs-map-group" key={group.id} open={group.open}><summary>{group.title}</summary>{group.id === 'basic' && <div className="gs-map-field"><label><span>工程中的结果名称</span><input value={name} maxLength={200} disabled={busy} onChange={event => setName(event.target.value)} /></label></div>}{fields.filter(([key]) => cartographyGroup(key) === group.id).map(([key, raw]) => renderField(key, raw))}</details>)}
+      {groups.map(group => <details className="gs-map-group" key={group.id} open={group.open}><summary>{group.id === 'theme' ? (tool.id === 'map.raster' ? '栅格显示' : '专题分级') : group.title}</summary>{group.id === 'basic' && <div className="gs-map-field"><label><span>工程中的结果名称</span><input value={name} maxLength={200} disabled={busy} onChange={event => setName(event.target.value)} /></label></div>}{fields.filter(([key]) => cartographyGroup(key) === group.id).map(([key, raw]) => renderField(key, raw))}</details>)}
     </div>{validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}<TaskSubmissionFooter submission={submission} payload={payload} disabled={Boolean(validation)} onViewTask={onViewTask} hint="地图保存为产物，可下载所选格式" action="生成地图"/>
   </section>;
 }

@@ -1,6 +1,9 @@
 """Controlled, single-process startup module lifecycle; no HTTP mutations."""
 from dataclasses import dataclass
+from importlib import metadata as importlib_metadata
+from importlib import util as importlib_util
 import os
+from pathlib import Path
 import re
 from typing import get_args, get_origin
 from .schemas import DataRef
@@ -155,6 +158,74 @@ _MANAGER = ModuleManager()
 _BOOTSTRAPPED = False
 
 
+def _coerce_module_definitions(value, origin_label):
+    if isinstance(value, ModuleDefinition):
+        items = [value]
+    elif isinstance(value, (list, tuple)) and all(isinstance(v, ModuleDefinition) for v in value):
+        items = list(value)
+    else:
+        raise ValueError(f'external plugin "{origin_label}" must return ModuleDefinition')
+    return [
+        ModuleDefinition(item.manifest.model_copy(deep=True, update={'source': 'external'}), item.registrations)
+        for item in items
+    ]
+
+
+def discover_external_modules(plugin_dirs=None, *, include_entry_points=True):
+    """Discover third-party plugin ModuleDefinitions from explicit directories and Python entry points."""
+    if plugin_dirs is None:
+        raw = os.environ.get('GEOSPACE_PLUGIN_DIRS', '')
+        dirs = [Path(part.strip()) for part in raw.split(os.pathsep) if part.strip()]
+    else:
+        dirs = [Path(part) for part in plugin_dirs if str(part).strip()]
+
+    discovered = []
+    seen_files = set()
+    for root in dirs:
+        if not root.is_dir():
+            raise ValueError('plugin directory does not exist: ' + str(root))
+        candidates = []
+        direct = root / 'geospace_plugin.py'
+        if direct.is_file():
+            candidates.append(direct)
+        for child in sorted(root.iterdir(), key=lambda p: p.name):
+            if child.name.startswith(('.', '_')) or not child.is_dir():
+                continue
+            entry = child / 'geospace_plugin.py'
+            if entry.is_file():
+                candidates.append(entry)
+        for index, entry_path in enumerate(candidates):
+            resolved = entry_path.resolve()
+            if resolved in seen_files:
+                continue
+            seen_files.add(resolved)
+            mod_name = f'_geospace_ext_{abs(hash(str(resolved)))}_{index}'
+            spec = importlib_util.spec_from_file_location(mod_name, resolved)
+            if spec is None or spec.loader is None:
+                raise ValueError('unable to load plugin module specification: ' + str(resolved))
+            mod = importlib_util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            if hasattr(mod, 'module_definitions') and callable(mod.module_definitions):
+                loaded = mod.module_definitions()
+            elif hasattr(mod, 'module_definition') and callable(mod.module_definition):
+                loaded = mod.module_definition()
+            else:
+                raise ValueError('external plugin lacks module_definition(): ' + str(resolved))
+            discovered.extend(_coerce_module_definitions(loaded, str(resolved)))
+
+    if include_entry_points:
+        try:
+            eps = importlib_metadata.entry_points(group='geospace.modules')
+        except TypeError:
+            eps = importlib_metadata.entry_points().get('geospace.modules', ())
+        for ep in sorted(eps, key=lambda item: item.name):
+            factory = ep.load()
+            loaded = factory() if callable(factory) else factory
+            discovered.extend(_coerce_module_definitions(loaded, ep.name))
+
+    return discovered
+
+
 def bootstrap():
     global _BOOTSTRAPPED
     if _BOOTSTRAPPED:
@@ -164,6 +235,8 @@ def bootstrap():
     temporary = ModuleManager({}, {})
     for definition in module_definitions():
         temporary.register(definition)
+    for external in discover_external_modules():
+        temporary.register(external)
     temporary.configure(part.strip() for part in os.environ.get("GEOSPACE_DISABLED_MODULES", "").split(",") if part.strip())
     ordered = {item.spec.id: temporary.catalog[item.spec.id] for item in tools if item.spec.id in temporary.catalog}
     ordered.update({id: item for id, item in temporary.catalog.items() if id not in ordered})

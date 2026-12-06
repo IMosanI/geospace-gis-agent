@@ -13,6 +13,30 @@ def run(request):
     if product=='NotInitialized':raise RuntimeError('ArcGIS Pro license is not initialized')
     operation=request['operation']
     if operation=='status':return status
+    if operation=='inspect_aprx':
+        aprx=arcpy.mp.ArcGISProject(request['aprx'])
+        maps=[]
+        for mp in aprx.listMaps():
+            layers=[]
+            for lyr in mp.listLayers():
+                entry={'name':lyr.name,'visible':bool(lyr.visible),'is_group':bool(getattr(lyr,'isGroupLayer',False)),'is_feature':bool(getattr(lyr,'isFeatureLayer',False)),'is_raster':bool(getattr(lyr,'isRasterLayer',False)),'is_web':bool(getattr(lyr,'isWebLayer',False))}
+                try:
+                    if lyr.supports('DATASOURCE'):entry['datasource']=str(lyr.dataSource)
+                except Exception:pass
+                try:
+                    cp=lyr.connectionProperties or {}
+                    ci=cp.get('connection_info') or {}
+                    clean_ci={k:v for k,v in ci.items() if str(k).lower() not in ('password','pwd','token','secret','encrypted_password')}
+                    entry['connection']={'workspace_factory':cp.get('workspace_factory'),'dataset':cp.get('dataset'),'connection_info':clean_ci}
+                except Exception:pass
+                try:
+                    cim=lyr.getDefinition('V3')
+                    entry['cim']=json.loads(cim.toJSON()) if hasattr(cim,'toJSON') else None
+                except Exception:pass
+                layers.append(entry)
+            sr=getattr(mp,'spatialReference',None)
+            maps.append({'name':mp.name,'wkid':getattr(sr,'factoryCode',None),'layers':layers})
+        return {**status,'maps':maps}
     if operation not in ('buffer','clip','stats','reproject'):raise ValueError('unsupported operation')
     root=Path(request['scratch']).resolve();root.mkdir(exist_ok=True)
     arcpy.env.overwriteOutput=False

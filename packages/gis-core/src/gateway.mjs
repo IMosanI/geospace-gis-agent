@@ -1,13 +1,14 @@
 // Shared validation for the authenticated Host proxy and model-facing tools.
 const id = '[A-Za-z0-9-]{1,128}';
 const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
+const terrainTilePath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/terrain/' + id + '/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png$');
 const patterns = {
   GET: [/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),
     /^\/v1\/source-adapters$/,
-    /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
+    /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/formats$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
     new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
@@ -15,28 +16,34 @@ const patterns = {
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
     new RegExp('^/v1/projects/' + id + '/(sources|references|resource-status)$'),
-    new RegExp('^/v1/projects/' + id + '/models(/' + id + ')?$'),
-    new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + ')?$'),
+    new RegExp('^/v1/projects/' + id + '/models(?:/(?!validate$|import-desktop$|export-desktop$)' + id + ')?$'),
+    new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '(/wait)?)?$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/tables)?$'),
+    terrainTilePath,
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|attribute-history|preview[.]png)$'),
-    new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/(events|diagnostics))?)?$'),
+    new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/(events|diagnostics|wait))?)?$'),
   ],
-  POST: [/^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,
+  POST: [/^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/(reconnect|disconnect|workspaces|catalog|publish-shapefile|publish-postgis|remove-layer|map-layers|wms-info))?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
-    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(rebind|features|selection|calculate-field|attributes)$'),
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(rebind|features|selection|calculate-field|attributes|style-file/(import|export))$'),
     new RegExp('^/v1/projects/' + id + '/browser-raster-(input|results)$'), new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/browser/(claim|input|heartbeat|release|fallback|result)$'),
     new RegExp('^/v1/projects/' + id + '/browser-results$'),
     new RegExp('^/v1/projects/' + id + '/sources(/' + id + '/import)?$'),
     new RegExp('^/v1/projects/' + id + '/references/resolve$'),
     /^\/v1\/tools\/search$/,
-    /^\/v1\/files\/(inspect|import|uploads)$/,
+    /^\/v1\/files\/(inspect|import|convert|uploads)$/,
     new RegExp('^/v1/files/uploads/' + id + '/(chunks|inspect|finalize)$'),
+    new RegExp('^/v1/datasets/' + id + '/export$'),
+    new RegExp('^/v1/rasters/' + id + '/export$'),
+    new RegExp('^/v1/artifacts/' + id + '/export$'),
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/export$'),
     /^\/v1\/datasets$/, /^\/v1\/projects$/,
-    new RegExp('^/v1/projects/' + id + '/models(/validate)?$'),
+    new RegExp('^/v1/projects/' + id + '/models(/(validate|import-desktop|export-desktop))?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/cancel)?$'),
-    new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings)$'),
+    new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines)$'),
+    new RegExp('^/v1/projects/' + id + '/tasks/preflight$'),
     new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/(reconnect|disconnect|table-info))?$'),
   ],
@@ -54,9 +61,17 @@ export function validateCall(input) {
   if (url.hash || !patterns[method]?.some(p => p.test(url.pathname))) throw new Error('GIS operation is not exposed');
   const allowedQuery = url.pathname.endsWith('/events') ? ['after'] : method === 'DELETE' && url.pathname.startsWith('/v1/projects/') ? ['revision'] : url.pathname.startsWith('/v1/rasters/') && url.pathname.endsWith('/preview.png') ? ['band'] : [];
   const catalog=method==='GET'&&url.pathname==='/v1/crs/catalog';
+  const contextPath=method==='GET'&&new RegExp('^/v1/projects/'+id+'/context$').test(url.pathname);
+  const waitPath=method==='GET'&&new RegExp('^/v1/projects/'+id+'/(?:tasks|model-runs)/'+id+'/wait$').test(url.pathname);
   for (const [key, value] of url.searchParams) {
+    if (method === 'GET' && terrainTilePath.test(url.pathname)) {
+      if (key === 'base' && /^-?\d{1,5}(?:\.\d{1,3})?$/.test(value) && Math.abs(Number(value)) <= 12000 && url.searchParams.getAll(key).length === 1) continue;
+      if (key === 'clamp' && /^[01]$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
+    }
     if (method === 'GET' && layerPreviewPath.test(url.pathname) && key === 'style' &&
       /^[0-9a-f]{64}$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
+    if (contextPath && key === 'detail' && ['full', 'summary'].includes(value) && url.searchParams.getAll(key).length === 1) continue;
+    if (waitPath && key === 'timeout' && /^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 60 && url.searchParams.getAll(key).length === 1) continue;
     if(catalog){
       if(!['kind','search','limit','offset'].includes(key)||url.searchParams.getAll(key).length!==1)throw new Error('invalid CRS catalog query');
       if(key==='kind'&&!['geographic','projected'].includes(value)||key==='search'&&(value.length>200||/[\x00-\x1f\x7f]/.test(value))||['limit','offset'].includes(key)&&(!/^\d{1,9}$/.test(value)||key==='limit'&&(Number(value)<1||Number(value)>100)))throw new Error('invalid CRS catalog query');

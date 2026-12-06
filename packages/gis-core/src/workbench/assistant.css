@@ -1,14 +1,13 @@
 /* The native Conversation owns its controls, typography, Markdown and scrolling. */
 .gs-right-conversation{flex-direction:column;overflow:hidden}
 .gs-assistant-content{flex:1;min-height:0;display:flex;flex-direction:column}.gs-assistant-content[hidden]{display:none}
-.gs-assistant-status{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0;font-size:11px;color:var(--gs-muted)}
-.gs-assistant-status button{font-size:11px;padding:3px 6px;white-space:nowrap}.gs-assistant-notice{padding:18px 0;font-size:12px;color:var(--gs-muted)}
-.gs-native-conversation{flex:1;min-width:0;min-height:160px;display:flex;margin:0 -14px;overflow:hidden}
+.gs-assistant-status{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 0;font-size:11px;color:var(--gs-muted)}
+.gs-assistant-status button{font-size:11px;padding:2px 6px;min-height:24px;white-space:nowrap}.gs-assistant-notice{padding:14px 0;font-size:12px;color:var(--gs-muted)}
+.gs-native-conversation{flex:1;min-width:0;min-height:160px;display:flex;margin:0 -12px;overflow:hidden}
 .gs-native-conversation>[data-conversation-content]{flex:1;min-width:0;min-height:0;height:100%}
 .gs-native-chat-view{flex:1 0 auto;min-width:0}
-.gs-assistant-tasks{flex-shrink:0;border-top:1px solid var(--gs-line);margin:0 -14px;padding:0 14px;font-size:12px}
-.gs-assistant-tasks>summary{cursor:pointer;padding:9px 0;color:var(--gs-secondary)}.gs-task-list{max-height:180px;overflow:auto}.gs-assistant-tasks .gs-task:last-child{border-bottom:0}
+.gs-assistant-tasks{flex-shrink:0;border-top:1px solid var(--gs-line);margin:0 -12px;padding:0 12px;font-size:12px}
+.gs-assistant-tasks>summary{cursor:pointer;padding:7px 0;color:var(--gs-secondary)}.gs-task-list{max-height:180px;overflow:auto}.gs-assistant-tasks .gs-task:last-child{border-bottom:0}
 
-
-.gs-reference-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 8px;border-bottom:1px solid var(--gs-line)}
-.gs-reference-toolbar span{font-size:11px;line-height:1.5;color:var(--gs-muted)}
+.gs-reference-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 6px;border-bottom:1px solid var(--gs-line)}
+.gs-reference-toolbar span{font-size:11px;line-height:1.45;color:var(--gs-muted)}
