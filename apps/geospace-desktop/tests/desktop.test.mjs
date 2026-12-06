@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -140,4 +140,23 @@ test('desktop dev stack boots real Python GIS service + geospace-web host and te
   assert.equal(sysJson.status, 200);
   assert.equal(sysJson.data.ready, true);
   assert.ok(sysJson.data.features.includes('desktop_model_interop'));
+});
+
+test('Electron ESM main entry avoids top-level await deadlock', async () => {
+  const mainSource = await readFile(join(desktopRoot, 'src', 'main.mjs'), 'utf8');
+  assert.doesNotMatch(mainSource, /\bawait\s+app\.whenReady\b/);
+  // Strip block comments, line comments, and string literals then check brace depth 0 for await
+  const stripped = mainSource
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/(['"`])(?:\\.|(?!\1).)*\1/gs, '""');
+  let depth = 0;
+  for (let i = 0; i < stripped.length; i += 1) {
+    const ch = stripped[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && stripped.slice(i, i + 6).match(/^await\s/) && (i === 0 || !/[A-Za-z0-9_$]/.test(stripped[i - 1]))) {
+      assert.fail(`Unexpected top-level await in src/main.mjs near offset ${i}`);
+    }
+  }
 });

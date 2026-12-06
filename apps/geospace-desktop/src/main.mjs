@@ -1,7 +1,6 @@
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
@@ -23,7 +22,7 @@ import { startDevPythonBackend } from './dev-backend.mjs';
 const appRoot = resolve(import.meta.dirname, '..');
 const preloadPath = join(import.meta.dirname, 'preload.cjs');
 const iconPath = join(appRoot, 'assets', 'icon.png');
-const desktopPkg = JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8'));
+const desktopPkg = JSON.parse(readFileSync(join(appRoot, 'package.json'), 'utf8'));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -343,28 +342,35 @@ ipcMain.handle('geospace:desktop-info', () => ({
   devBackendOrigin: devBackend?.origin || null,
 }));
 
-await app.whenReady();
+async function startDesktop() {
+  currentConfig = resolveDesktopConfig({
+    isPackaged: app.isPackaged,
+    appRoot,
+    resourcesPath: process.resourcesPath || '',
+  });
 
-currentConfig = resolveDesktopConfig({
-  isPackaged: app.isPackaged,
-  appRoot,
-  resourcesPath: process.resourcesPath || '',
-});
-
-buildAppMenu();
-mainWindow = createWindow(splashDataUrl());
-
-try {
-  const readyUrl = await bootBackendAndWeb(currentConfig);
   buildAppMenu();
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    await mainWindow.loadURL(readyUrl);
-  }
-} catch (err) {
-  const msg = err instanceof Error ? err.stack || err.message : String(err);
-  console.error('[geospace-desktop] Startup failed:', msg);
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    await mainWindow.loadURL(errorDataUrl(msg));
-    mainWindow.show();
+  mainWindow = createWindow(splashDataUrl());
+
+  try {
+    const readyUrl = await bootBackendAndWeb(currentConfig);
+    buildAppMenu();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await mainWindow.loadURL(readyUrl);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.stack || err.message : String(err);
+    console.error('[geospace-desktop] Startup failed:', msg);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await mainWindow.loadURL(errorDataUrl(msg));
+      mainWindow.show();
+    }
   }
 }
+
+// Register Chromium lifecycle callback synchronously; top-level await in ESM
+// suspends module evaluation before Electron fires app 'ready'.
+void app.whenReady().then(startDesktop).catch((err) => {
+  console.error('[geospace-desktop] app.whenReady failed:', err);
+  app.quit();
+});
