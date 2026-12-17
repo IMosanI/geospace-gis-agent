@@ -6,6 +6,7 @@ import { MapSyncGate } from './mapState.mjs';
 import { StableMapLayers, mapLayerKey } from './stableMapLayers.mjs';
 import { acquireGlobeWorker } from './globeWorker.mjs';
 import {
+  GLOBE_PROJECTION_TYPE,
   blankGlobeColors,
   canonicalLongitude,
   globeSky,
@@ -395,6 +396,7 @@ export function MobileMapPane(props: MobileMapPaneProps) {
         minZoom: 0,
         maxZoom: 20,
         maxPitch: 75,
+        canvasContextAttributes: { antialias: true },
         attributionControl: { compact: true },
       });
       map.current = instance;
@@ -549,7 +551,7 @@ export function MobileMapPane(props: MobileMapPaneProps) {
     if (!instance || !ready || !scope.current?.ready) return;
     if (typeof (instance as any).isStyleLoaded === 'function' && !(instance as any).isStyleLoaded()) return;
     const is3d = props.mode === '3d';
-    (instance as any).setProjection?.({ type: is3d ? 'globe' : 'mercator' });
+    (instance as any).setProjection?.({ type: is3d ? GLOBE_PROJECTION_TYPE : 'mercator' });
     (instance as any).setSky?.(is3d ? globeSky(props.basemap, current.current.theme || 'dark') : undefined);
 
     if (is3d) {

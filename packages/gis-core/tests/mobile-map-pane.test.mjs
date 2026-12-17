@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { compileComponent, domHarness, React, act } from './helpers/react-dom.mjs';
+import { GLOBE_PROJECTION_TYPE } from '../src/workbench/globeLayers.mjs';
 
 let instances = [];
 let observers = [];
@@ -228,7 +229,7 @@ test('MobileMapPane renders 3D Globe with offline country borders, toggles 2D/sa
 
   await renderPane({});
   const map1 = instances[0];
-  assert.equal(map1.options.style.projection.type, 'globe');
+  assert.deepEqual(map1.options.style.projection.type, GLOBE_PROJECTION_TYPE);
   assert.ok(map1.options.style.sources['world-borders']);
   assert.equal(map1.options.style.sources['world-borders'].type, 'geojson');
 
@@ -283,6 +284,7 @@ test('MobileMapPane renders 3D Globe with offline country borders, toggles 2D/sa
 
   // Trigger flyToToken -> flies to GPS location
   await renderPane({ mode: '3d', basemap: 'satellite', flyToToken: 1 });
+  assert.deepEqual(map2.projections.at(-1), { type: GLOBE_PROJECTION_TYPE });
   assert.ok(map2.flown.length >= 1);
   assert.deepEqual(map2.flown.at(-1).center, [116.31, 29.11]);
 });

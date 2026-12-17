@@ -3,6 +3,7 @@ import {worldBordersGeoJson} from './worldBordersData.mjs';
 
 export const SATELLITE_TILE_URL='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 export const SATELLITE_ATTRIBUTION='Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+export const GLOBE_PROJECTION_TYPE=['interpolate',['linear'],['zoom'],5,'vertical-perspective',7,'mercator'];
 
 export function canonicalLongitude(value){return ((value+180)%360+360)%360-180;}
 // Common project zoom uses 256px tiles; MapLibre uses 512px tiles.
@@ -58,13 +59,14 @@ export function globeSky(basemap,theme='light'){
  return {'sky-color':'#edf3fa','horizon-color':'#c6d9ee','fog-color':'#d6e3f1','atmosphere-blend':1};
 }
 export function globeStyle(basemap,options={}){
- const projection=options.projection==='mercator'?'mercator':'globe';
+ const isMercator=options.projection==='mercator';
+ const projectionSpec={type:isMercator?'mercator':GLOBE_PROJECTION_TYPE};
  const dark=options.theme==='dark'||basemap==='satellite';
- const sky=projection==='globe'?{sky:globeSky(basemap,options.theme||'light')}:{};
+ const sky=isMercator?{}:{sky:globeSky(basemap,options.theme||'light')};
  if(basemap==='osm'){
   return {
    version:8,
-   projection:{type:projection},
+   projection:projectionSpec,
    ...sky,
    sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors',maxzoom:19}},
    layers:[{id:'ground',type:'background',paint:{'background-color':'#eef0ed'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-fade-duration':0}}]
@@ -73,7 +75,7 @@ export function globeStyle(basemap,options={}){
  if(basemap==='satellite'){
   return {
    version:8,
-   projection:{type:projection},
+   projection:projectionSpec,
    ...sky,
    sources:{satellite:{type:'raster',tiles:[SATELLITE_TILE_URL],tileSize:256,attribution:SATELLITE_ATTRIBUTION,maxzoom:19}},
    layers:[{id:'ground',type:'background',paint:{'background-color':'#081326'}},{id:'satellite',type:'raster',source:'satellite',paint:{'raster-fade-duration':0}}]
@@ -82,7 +84,7 @@ export function globeStyle(basemap,options={}){
  const colors=blankGlobeColors(dark?'dark':'light');
  return {
   version:8,
-  projection:{type:projection},
+  projection:projectionSpec,
   ...sky,
   sources:{'world-borders':{type:'geojson',data:worldBordersGeoJson()}},
   layers:[

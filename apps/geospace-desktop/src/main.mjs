@@ -8,14 +8,19 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeTheme,
   shell,
 } from 'electron';
 import {
   detectDevBackend,
   isAllowedExternalUrl,
   isAllowedWindowUrl,
+  normalizeThemeSource,
   pickExistingRuntime,
+  readDesktopThemeSource,
   resolveDesktopConfig,
+  themeBackgroundColor,
+  writeDesktopThemeSource,
 } from './config.mjs';
 import { startDevPythonBackend } from './dev-backend.mjs';
 
@@ -34,8 +39,52 @@ let webApp = null;
 let devBackend = null;
 let targetOrigin = null;
 let currentConfig = null;
+let currentThemeSource = 'system';
+let currentTheme = 'dark';
 let shuttingDown = false;
 let cleanedUp = false;
+
+function resolveEffectiveTheme(source) {
+  if (source === 'light' || source === 'dark') return source;
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+
+function applyDesktopTheme(
+  sourceInput,
+  { persist = true, notifyRenderers = false, rebuildMenu = true } = {},
+) {
+  const normalized = normalizeThemeSource(sourceInput);
+  if (!normalized) return { theme: currentTheme, source: currentThemeSource };
+  currentThemeSource = normalized;
+  nativeTheme.themeSource = normalized;
+  currentTheme = resolveEffectiveTheme(normalized);
+  if (persist && currentConfig?.homeDir) {
+    try {
+      writeDesktopThemeSource(currentConfig.homeDir, currentThemeSource);
+    } catch (err) {
+      console.warn('[geospace-desktop] Failed to persist theme preference:', err);
+    }
+  }
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.setBackgroundColor(themeBackgroundColor(currentTheme));
+    }
+  }
+  if (rebuildMenu) {
+    buildAppMenu();
+  }
+  if (notifyRenderers) {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('geospace:theme-changed', {
+          theme: currentTheme,
+          source: currentThemeSource,
+        });
+      }
+    }
+  }
+  return { theme: currentTheme, source: currentThemeSource };
+}
 
 function escapeHtml(text) {
   return String(text || '')
@@ -45,25 +94,41 @@ function escapeHtml(text) {
     .replaceAll('"', '&quot;');
 }
 
-function splashDataUrl() {
+function splashDataUrl(theme = currentTheme) {
+  const isLight = theme === 'light';
+  const bg = isLight ? '#ffffff' : '#0f131a';
+  const fg = isLight ? '#0f172a' : '#e2e8f0';
+  const ringBorder = isLight ? '#e2e8f0' : '#1e293b';
+  const accent = isLight ? '#0284c7' : '#38bdf8';
+  const muted = isLight ? '#475569' : '#94a3b8';
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><style>
-    html,body{margin:0;height:100%;background:#0f131a;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center}
+    html,body{margin:0;height:100%;background:${bg};color:${fg};font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center}
     .box{display:grid;justify-items:center;gap:14px;text-align:center}
-    .ring{width:46px;height:46px;border-radius:50%;border:3px solid #1e293b;border-top-color:#38bdf8;animation:spin .9s linear infinite}
+    .ring{width:46px;height:46px;border-radius:50%;border:3px solid ${ringBorder};border-top-color:${accent};animation:spin .9s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
     h1{margin:0;font-size:18px;font-weight:600;letter-spacing:.3px}
-    p{margin:0;font-size:13px;color:#94a3b8}
+    p{margin:0;font-size:13px;color:${muted}}
   </style></head><body><div class="box"><div class="ring"></div><h1>GeoSpace GIS 工作台</h1><p>正在初始化本地空间分析内核与工作台…</p></div></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
-function errorDataUrl(message) {
+function errorDataUrl(message, theme = currentTheme) {
+  const isLight = theme === 'light';
+  const bg = isLight ? '#ffffff' : '#0f131a';
+  const fg = isLight ? '#0f172a' : '#e2e8f0';
+  const cardBg = isLight ? '#f8fafc' : '#171e2b';
+  const cardBorder = isLight ? '#cbd5e1' : '#2b3547';
+  const heading = isLight ? '#dc2626' : '#f87171';
+  const preBg = isLight ? '#f1f5f9' : '#0b0f16';
+  const preBorder = isLight ? '#cbd5e1' : '#253042';
+  const preFg = isLight ? '#1e293b' : '#cbd5e1';
+  const muted = isLight ? '#475569' : '#94a3b8';
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><style>
-    html,body{margin:0;height:100%;background:#0f131a;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;padding:24px;box-sizing:border-box}
-    main{max-width:660px;width:100%;background:#171e2b;border:1px solid #2b3547;border-radius:12px;padding:24px}
-    h1{margin:0 0 10px;font-size:18px;color:#f87171}
-    pre{margin:12px 0 0;padding:12px;background:#0b0f16;border:1px solid #253042;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:12px;color:#cbd5e1;max-height:280px;overflow:auto}
-    p{margin:0;font-size:13px;color:#94a3b8;line-height:1.6}
+    html,body{margin:0;height:100%;background:${bg};color:${fg};font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;padding:24px;box-sizing:border-box}
+    main{max-width:660px;width:100%;background:${cardBg};border:1px solid ${cardBorder};border-radius:12px;padding:24px}
+    h1{margin:0 0 10px;font-size:18px;color:${heading}}
+    pre{margin:12px 0 0;padding:12px;background:${preBg};border:1px solid ${preBorder};border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:12px;color:${preFg};max-height:280px;overflow:auto}
+    p{margin:0;font-size:13px;color:${muted};line-height:1.6}
   </style></head><body><main><h1>GeoSpace 桌面端启动失败</h1><p>请检查终端日志、Web 打包产物或本地 GIS 运行时路径。</p><pre>${escapeHtml(message)}</pre></main></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
@@ -76,7 +141,7 @@ function attachSecurityHandlers(win) {
         overrideBrowserWindowOptions: {
           width: 1120,
           height: 760,
-          backgroundColor: '#0f131a',
+          backgroundColor: themeBackgroundColor(currentTheme),
           icon: existsSync(iconPath) ? iconPath : undefined,
           webPreferences: {
             preload: preloadPath,
@@ -111,7 +176,7 @@ function createWindow(urlToLoad) {
     minWidth: 960,
     minHeight: 620,
     title: 'GeoSpace GIS',
-    backgroundColor: '#0f131a',
+    backgroundColor: themeBackgroundColor(currentTheme),
     icon: existsSync(iconPath) ? iconPath : undefined,
     show: false,
     webPreferences: {
@@ -189,6 +254,47 @@ function buildAppMenu() {
         { role: 'resetZoom', label: '重置缩放' },
         { role: 'zoomIn', label: '放大视图' },
         { role: 'zoomOut', label: '缩小视图' },
+        { type: 'separator' },
+        {
+          label: '界面主题',
+          submenu: [
+            {
+              label: '浅色模式',
+              type: 'radio',
+              checked: currentThemeSource === 'light',
+              click: () => {
+                applyDesktopTheme('light', { persist: true, notifyRenderers: true });
+              },
+            },
+            {
+              label: '暗色模式',
+              type: 'radio',
+              checked: currentThemeSource === 'dark',
+              click: () => {
+                applyDesktopTheme('dark', { persist: true, notifyRenderers: true });
+              },
+            },
+            {
+              label: '跟随系统',
+              type: 'radio',
+              checked: currentThemeSource === 'system',
+              click: () => {
+                applyDesktopTheme('system', { persist: true, notifyRenderers: true });
+              },
+            },
+            { type: 'separator' },
+            {
+              label: '切换浅色 / 暗色',
+              accelerator: 'CmdOrCtrl+Shift+L',
+              click: () => {
+                applyDesktopTheme(currentTheme === 'light' ? 'dark' : 'light', {
+                  persist: true,
+                  notifyRenderers: true,
+                });
+              },
+            },
+          ],
+        },
         { type: 'separator' },
         { role: 'toggleDevTools', label: '切换开发者工具' },
         { role: 'togglefullscreen', label: '全屏切换' },
@@ -340,7 +446,39 @@ ipcMain.handle('geospace:desktop-info', () => ({
   origin: targetOrigin,
   homeDir: currentConfig?.homeDir || null,
   devBackendOrigin: devBackend?.origin || null,
+  theme: currentTheme,
+  themeSource: currentThemeSource,
 }));
+
+ipcMain.on('geospace:get-theme-sync', (event) => {
+  event.returnValue = currentTheme;
+});
+
+ipcMain.handle('geospace:get-theme-source', () => ({
+  theme: currentTheme,
+  source: currentThemeSource,
+}));
+
+ipcMain.handle('geospace:set-theme', (_event, theme) =>
+  applyDesktopTheme(theme, { persist: true, notifyRenderers: true }),
+);
+
+nativeTheme.on('updated', () => {
+  if (currentThemeSource !== 'system') return;
+  const next = resolveEffectiveTheme('system');
+  if (next === currentTheme) return;
+  currentTheme = next;
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.setBackgroundColor(themeBackgroundColor(currentTheme));
+      win.webContents.send('geospace:theme-changed', {
+        theme: currentTheme,
+        source: 'system',
+      });
+    }
+  }
+  buildAppMenu();
+});
 
 async function startDesktop() {
   currentConfig = resolveDesktopConfig({
@@ -349,8 +487,15 @@ async function startDesktop() {
     resourcesPath: process.resourcesPath || '',
   });
 
+  const savedSource = readDesktopThemeSource(currentConfig.homeDir);
+  applyDesktopTheme(savedSource, {
+    persist: false,
+    notifyRenderers: false,
+    rebuildMenu: false,
+  });
+
   buildAppMenu();
-  mainWindow = createWindow(splashDataUrl());
+  mainWindow = createWindow(splashDataUrl(currentTheme));
 
   try {
     const readyUrl = await bootBackendAndWeb(currentConfig);
@@ -362,7 +507,7 @@ async function startDesktop() {
     const msg = err instanceof Error ? err.stack || err.message : String(err);
     console.error('[geospace-desktop] Startup failed:', msg);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      await mainWindow.loadURL(errorDataUrl(msg));
+      await mainWindow.loadURL(errorDataUrl(msg, currentTheme));
       mainWindow.show();
     }
   }

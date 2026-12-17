@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blankGlobeColors,canonicalLongitude,globeCamera,projectCamera,rasterCorners,vectorSpecs,extrusionExpressions,globeStyle} from '../src/workbench/globeLayers.mjs';
+import {GLOBE_PROJECTION_TYPE,blankGlobeColors,canonicalLongitude,globeCamera,projectCamera,rasterCorners,vectorSpecs,extrusionExpressions,globeStyle} from '../src/workbench/globeLayers.mjs';
 import {graduatedModel} from '../src/workbench/vectorClassification.mjs';
 import {validateStyleMin} from '@maplibre/maplibre-gl-style-spec';
 test('globe camera round trip retains shared ground scale, WGS84 center and orientation',()=>{
@@ -26,7 +26,9 @@ test('globe styles and shared vector symbology (including 3D extrusion) pass the
  for(const basemap of ['osm','blank','satellite']){
   for(const projection of ['globe','mercator']){
    for(const extrusion of extrusions){
-    const style=globeStyle(basemap,{projection});assert.equal(style.projection.type,projection);
+    const style=globeStyle(basemap,{projection});
+    if(projection==='mercator')assert.equal(style.projection.type,'mercator');
+    else assert.deepEqual(style.projection.type,GLOBE_PROJECTION_TYPE);
     if(projection==='mercator')assert.equal(style.sky,undefined);else assert.ok(style.sky);
     style.sources.gis={type:'geojson',data:fc};
     const specs=vectorSpecs('gis',{color:'#ff0000',outline:'#121212',width:2,opacity:0.65,extrusion},model,{vertical_exaggeration:2.5,elevation_base:100});

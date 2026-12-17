@@ -8,8 +8,14 @@ import {
   detectDevBackend,
   isAllowedExternalUrl,
   isAllowedWindowUrl,
+  normalizeTheme,
+  normalizeThemeSource,
   pickExistingRuntime,
+  readDesktopThemeSource,
   resolveDesktopConfig,
+  themeBackgroundColor,
+  themePrefsPath,
+  writeDesktopThemeSource,
 } from '../src/config.mjs';
 import { startDevPythonBackend } from '../src/dev-backend.mjs';
 
@@ -159,4 +165,45 @@ test('Electron ESM main entry avoids top-level await deadlock', async () => {
       assert.fail(`Unexpected top-level await in src/main.mjs near offset ${i}`);
     }
   }
+});
+
+test('desktop theme helpers normalize, default safely on corrupt JSON, and round-trip prefs', async (t) => {
+  assert.equal(normalizeTheme('light'), 'light');
+  assert.equal(normalizeTheme(' DARK '), 'dark');
+  assert.equal(normalizeTheme('system'), null);
+  assert.equal(normalizeThemeSource('system'), 'system');
+  assert.equal(normalizeThemeSource(' Light '), 'light');
+  assert.equal(normalizeThemeSource('auto'), null);
+  assert.equal(themeBackgroundColor('light'), '#ffffff');
+  assert.equal(themeBackgroundColor('dark'), '#0f131a');
+
+  const tmpHome = await mkdtemp(join(tmpdir(), 'gs-desktop-theme-'));
+  t.after(() => rm(tmpHome, { recursive: true, force: true }));
+
+  assert.equal(readDesktopThemeSource(tmpHome), 'system');
+
+  await writeFile(themePrefsPath(tmpHome), '{invalid json', 'utf8');
+  assert.equal(readDesktopThemeSource(tmpHome), 'system');
+
+  assert.throws(() => writeDesktopThemeSource(tmpHome, 'sepia'), /light、dark 或 system/);
+
+  assert.equal(writeDesktopThemeSource(tmpHome, 'LIGHT'), 'light');
+  assert.equal(readDesktopThemeSource(tmpHome), 'light');
+
+  assert.equal(writeDesktopThemeSource(tmpHome, 'system'), 'system');
+  assert.equal(readDesktopThemeSource(tmpHome), 'system');
+});
+
+test('desktop main and preload expose nativeTheme and IPC theme synchronization contracts', async () => {
+  const mainSource = await readFile(join(desktopRoot, 'src', 'main.mjs'), 'utf8');
+  const preloadSource = await readFile(join(desktopRoot, 'src', 'preload.cjs'), 'utf8');
+
+  assert.match(mainSource, /\bnativeTheme\b/);
+  assert.match(mainSource, /nativeTheme\.themeSource\s*=/);
+  assert.match(mainSource, /ipcMain\.handle\(['"]geospace:set-theme['"]/);
+  assert.match(mainSource, /ipcMain\.on\(['"]geospace:get-theme-sync['"]/);
+
+  assert.match(preloadSource, /\bgetTheme\s*:/);
+  assert.match(preloadSource, /\bsetTheme\s*:/);
+  assert.match(preloadSource, /\bonThemeChanged\s*:/);
 });

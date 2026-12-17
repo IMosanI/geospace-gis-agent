@@ -61,7 +61,9 @@ test('theme helpers resolve defaults, persist preference, and sync Android bridg
 
   const storageMap = new Map();
   const bridgeCalls = [];
-  let bridgeTheme = 'dark';
+  const desktopCalls = [];
+  let bridgeTheme = null;
+  let desktopTheme = 'dark';
   const metaAttrs = { content: '#0f131a' };
   const rootEl = { dataset: {}, style: {} };
 
@@ -74,6 +76,13 @@ test('theme helpers resolve defaults, persist preference, and sync Android bridg
       getTheme: () => bridgeTheme,
       setTheme: value => bridgeCalls.push(value),
     },
+    geospaceDesktop: {
+      getTheme: () => desktopTheme,
+      setTheme: value => {
+        desktopCalls.push(value);
+        return Promise.resolve();
+      },
+    },
   };
   globalThis.document = {
     documentElement: rootEl,
@@ -83,6 +92,11 @@ test('theme helpers resolve defaults, persist preference, and sync Android bridg
         : null,
   };
 
+  assert.equal(resolveInitialTheme(), 'dark');
+  desktopTheme = 'light';
+  assert.equal(resolveInitialTheme(), 'light');
+
+  bridgeTheme = 'dark';
   assert.equal(resolveInitialTheme(), 'dark');
   bridgeTheme = 'light';
   assert.equal(resolveInitialTheme(), 'light');
@@ -96,13 +110,15 @@ test('theme helpers resolve defaults, persist preference, and sync Android bridg
   assert.equal(metaAttrs.content, '#ffffff');
   assert.equal(storageMap.get(THEME_STORAGE_KEY), 'light');
   assert.deepEqual(bridgeCalls, ['light']);
+  assert.deepEqual(desktopCalls, ['light']);
 
-  applyDocumentTheme('dark', { persist: false, notifyAndroid: false });
+  applyDocumentTheme('dark', { persist: false, notifyAndroid: false, notifyDesktop: false });
   assert.equal(rootEl.dataset.theme, 'dark');
   assert.equal(rootEl.style.colorScheme, 'dark');
   assert.equal(metaAttrs.content, '#0f131a');
   assert.equal(storageMap.get(THEME_STORAGE_KEY), 'light');
   assert.deepEqual(bridgeCalls, ['light']);
+  assert.deepEqual(desktopCalls, ['light']);
 });
 
 test('ThemeToggleButton renders desktop and mobile accessible toggles for dark and light themes', async () => {

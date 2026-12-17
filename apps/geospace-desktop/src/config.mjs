@@ -1,7 +1,50 @@
 import { access } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+
+export function normalizeTheme(value) {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  return normalized === 'light' || normalized === 'dark' ? normalized : null;
+}
+
+export function normalizeThemeSource(value) {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  return normalized === 'light' || normalized === 'dark' || normalized === 'system' ? normalized : null;
+}
+
+export function themeBackgroundColor(theme) {
+  return theme === 'light' ? '#ffffff' : '#0f131a';
+}
+
+export function themePrefsPath(homeDir) {
+  return join(resolve(homeDir), 'desktop-theme.json');
+}
+
+export function readDesktopThemeSource(homeDir) {
+  if (!homeDir) return 'system';
+  try {
+    const file = themePrefsPath(homeDir);
+    if (!existsSync(file)) return 'system';
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    return normalizeThemeSource(parsed?.themeSource) || normalizeThemeSource(parsed?.theme) || 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function writeDesktopThemeSource(homeDir, source) {
+  const normalized = normalizeThemeSource(source);
+  if (!normalized) {
+    throw new Error('主题模式必须为 light、dark 或 system');
+  }
+  const dir = resolve(homeDir);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(themePrefsPath(dir), JSON.stringify({ themeSource: normalized }, null, 2) + '\n', 'utf8');
+  return normalized;
+}
 
 /**
  * Resolve runtime, web bundle, and developer backend configuration for Electron.
