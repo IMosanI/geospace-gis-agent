@@ -116,6 +116,22 @@ def _validation_issue(err: dict[str, Any], registration=None) -> dict[str, Any]:
     loc = '.'.join(str(p) for p in loc_parts)
     err_type = err.get('type', 'validation_error')
     msg = err.get('msg', 'invalid input')
+    field = loc_parts[-1] if loc_parts else None
+    if field == 'distance' and registration and registration.spec.id == 'vector.buffer':
+        msg = '缓冲距离（distance）必须大于 0，且不超过 100 千米（100000 米）。'
+    elif field == 'classes' and registration:
+        limits = registration.spec.input_schema.get('properties', {}).get('classes', {})
+        if 'minimum' in limits and 'maximum' in limits:
+            msg = f"类别数（classes）必须是 {limits['minimum']} 至 {limits['maximum']} 之间的整数。"
+    elif 'buffer distance must be at most' in msg:
+        loc = 'distance'
+        msg = '缓冲距离（distance）不能超过 100 千米（100000 米）。'
+    elif err_type == 'missing':
+        msg = f'缺少必填参数 {loc}。'
+    elif err_type == 'extra_forbidden':
+        msg = f'不支持参数 {loc}。'
+    elif loc:
+        msg = f'参数 {loc} 无效，{msg}'
     issue: dict[str, Any] = {'code': 'validation_error', 'field': loc or None, 'message': msg, 'type': err_type}
     if err_type == 'extra_forbidden' and loc.endswith('version'):
         issue['hint'] = 'DataRef/RasterRef accepts only {kind, id}; omit version or use {layer: "<name>"}.'
@@ -134,6 +150,12 @@ def _validation_issue(err: dict[str, Any], registration=None) -> dict[str, Any]:
         else:
             issue['hint'] = 'Check exact allowed parameter names via POST /v1/tools/search with include_compact_schema=true.'
     return issue
+
+
+def validation_issues(error, registration):
+    issues = [_validation_issue(err, registration) for err in
+              error.errors(include_context=False, include_input=False, include_url=False)]
+    return sorted(issues, key=lambda item: 'did_you_mean' not in item)
 
 
 def _source_state_for_ref(repo, ref, expected_kind):
@@ -263,8 +285,7 @@ def preflight_task(
     try:
         data = registration.model.model_validate(resolved_input)
     except ValidationError as error:
-        issues = [_validation_issue(err, registration) for err in error.errors(include_context=False, include_input=False)]
-        issues.sort(key=lambda item: (0 if 'did_you_mean' in item else 1))
+        issues = validation_issues(error, registration)
         return {
             'valid': False,
             'tool_id': tool_id,

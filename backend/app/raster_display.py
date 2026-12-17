@@ -101,6 +101,11 @@ def source_display(dataset, role):
     return display, None, alpha
 
 
+def default_display(descriptor, handle):
+    with opened(handle, allow_large=True) as dataset:
+        return source_display(dataset, descriptor.role)[0]
+
+
 def indexed_rgba(values, valid, palette):
     keys = np.array(sorted(palette))
     indices = np.searchsorted(keys, values[valid])
@@ -118,14 +123,16 @@ def render_preview(handle, descriptor, display=None, *, legend=None):
     validate_display(display, descriptor.count)
     with opened(handle, allow_large=True) as ds:
         palette, alpha = None, None
-        if display is None:
-            display, palette, alpha = source_display(ds, descriptor.role)
+        if display is None or any(color in ds.colorinterp for color in (ColorInterp.palette, ColorInterp.alpha)):
+            original, source_palette, source_alpha = source_display(ds, descriptor.role)
+            if display is None or display == original:
+                display, palette, alpha = original, source_palette, source_alpha
         validate_display(display, ds.count)
         indices = [display.band] if display.mode == "single" else [display.red, display.green, display.blue]
         ratio = ds.width / ds.height
         sample_width = max(1, min(ds.width, round(MAX_PREVIEW_EDGE * min(1, ratio))))
         sample_height = max(1, min(ds.height, round(MAX_PREVIEW_EDGE * min(1, 1 / ratio))))
-        sampled_transform = ds.transform * Affine.scale(ds.width / sample_width, ds.height / sample_height)
+        sampled_transform = ds.transform @ Affine.scale(ds.width / sample_width, ds.height / sample_height)
         bounds = transform_bounds("EPSG:4326", "EPSG:3857", *descriptor.bounds, densify_pts=21)
         ratio = (bounds[2] - bounds[0]) / (bounds[3] - bounds[1])
         width = max(1, round(MAX_PREVIEW_EDGE * min(1, ratio)))

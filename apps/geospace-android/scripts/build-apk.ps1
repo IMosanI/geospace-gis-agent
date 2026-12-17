@@ -16,12 +16,13 @@ if (-not (Test-Path $SdkPath)) {
     throw "Android SDK not found at $SdkPath. Set ANDROID_HOME or install Android SDK."
 }
 
-$JavaHome = if (Test-Path 'E:\Android Studio\jbr\bin\java.exe') {
-    'E:\Android Studio\jbr'
-} elseif ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
+$StudioJbr = Join-Path $env:ProgramFiles 'Android\Android Studio\jbr'
+$JavaHome = if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
     $env:JAVA_HOME
+} elseif (Test-Path (Join-Path $StudioJbr 'bin\java.exe')) {
+    $StudioJbr
 } else {
-    throw 'JDK 17+ not found (checked E:\Android Studio\jbr and $env:JAVA_HOME).'
+    throw 'JDK 17+ not found. Set JAVA_HOME or install Android Studio.'
 }
 
 $GradleBat = Get-ChildItem (Join-Path $env:USERPROFILE '.gradle\wrapper\dists\gradle-8.13*') -Recurse -Filter 'gradle.bat' -ErrorAction SilentlyContinue |
@@ -80,7 +81,7 @@ if (-not (Test-Path $ApkSource)) {
     throw "Expected APK not found at $ApkSource"
 }
 
-$ReleaseDir = 'E:\geospace\releases'
+$ReleaseDir = Join-Path $RepoRoot 'releases'
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 $ApkDest = if ($Release) { Join-Path $ReleaseDir 'geospace-android-release-unsigned.apk' } else { Join-Path $ReleaseDir 'geospace-android-debug.apk' }
 Copy-Item -Path $ApkSource -Destination $ApkDest -Force

@@ -89,15 +89,15 @@
   ],
   "screenshots": [
     {
-      "path": "E:/geospace/releases/evidence/B1/dsh-web-files-and-layer-reference.png",
+      "path": "C:/path/to/geospace/releases/evidence/B1/dsh-web-files-and-layer-reference.png",
       "sha256": "89689a6ab3af68925ffe423339556eb7a1d85395e175d2182a4424a034d3d394"
     },
     {
-      "path": "E:/geospace/releases/evidence/B1/dsh-web-stale-reference.png",
+      "path": "C:/path/to/geospace/releases/evidence/B1/dsh-web-stale-reference.png",
       "sha256": "ad9ae6d22a82132e2a13b1c991f7cc3106cc50e27a9e8c426cde7f84fee8e22d"
     },
     {
-      "path": "E:/geospace/releases/evidence/B1/dsh-web-final-workbench.png",
+      "path": "C:/path/to/geospace/releases/evidence/B1/dsh-web-final-workbench.png",
       "sha256": "3dc78f85347b7187734fae2fea330c0baa3ac90aa6270483ca363bf25f968fe4"
     }
   ]

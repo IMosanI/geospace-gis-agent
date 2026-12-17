@@ -209,6 +209,11 @@ def publish(repo, project_id, payload, *, lease=None):
             artifact = {'type': 'RasterResult', 'raster': descriptor.model_dump(mode='json'), 'metadata': metadata,
                         'preview': {'url': '/v1/rasters/' + descriptor.id + '/preview.png?band=1', 'bounds': list(descriptor.bounds)},
                         'download_url': '/v1/rasters/' + descriptor.id + '/download.tif'}
+            if payload.request.tool_id == 'raster.index':
+                warnings = metadata.get('warnings', [])
+                if not isinstance(warnings, list) or len(warnings) > 3 or any(not isinstance(w, str) or len(w) > 200 for w in warnings):
+                    raise ToolError('invalid index warnings')
+                artifact['warnings'] = warnings
             return save_browser_output(connection, repo, project, payload, registration, CONTRACT, fingerprint, artifact, [origin], raster=(descriptor, blob), lease=lease)
         except RasterioError:
             raise ToolError('invalid browser GeoTIFF output') from None

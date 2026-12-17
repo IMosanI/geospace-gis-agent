@@ -11,7 +11,8 @@ from pydantic import Field, model_validator
 from pyproj import CRS, Transformer
 from shapely import STRtree, delaunay_triangles, voronoi_polygons
 from shapely.geometry import Point, MultiPoint, Polygon, LineString, box, mapping, shape
-from shapely.ops import polygonize, transform, unary_union
+from shapely.ops import polygonize, unary_union
+from ..coordinates import transform
 
 from ..data import MAX_FEATURES, GEOMETRY_TYPES
 from ..geometry import _coordinates, checked_collection

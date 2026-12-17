@@ -4,7 +4,7 @@ import numpy as np
 from pyproj import CRS,Transformer
 from shapely.geometry import box
 from shapely import get_num_coordinates,segmentize
-from shapely.ops import transform
+from ..coordinates import transform
 
 PROJECTIONS=('auto','platecarree','albers','lambert','mercator','webmercator','utm','robinson','mollweide','polar_north','polar_south','orthographic')
 

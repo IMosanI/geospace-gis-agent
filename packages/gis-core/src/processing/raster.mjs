@@ -45,10 +45,12 @@ export function executeRaster(snapshot){
   }
   const values=new Float64Array(n),valid=new Uint8Array(n);let metadata;
   if(tool_id==='raster.index'){
-    const a=frames.get(input.band_a),b=frames.get(input.band_b);let negative=0,clipped=0;
+    const a=frames.get(input.band_a),b=frames.get(input.band_b);let negative=0,clipped=0,observed=0,aboveOne=0;
     for(let i=0;i<n;i++){
       if(!a.valid[i]||!b.valid[i])continue;
       const av=a.values[i],bv=b.values[i],denominator=av+bv,isNegative=av<0||bv<0;
+      observed++;
+      if(av>1||bv>1)aboveOne++;
       if(isNegative)negative++;
       if(!Number.isFinite(denominator)||Math.abs(denominator)<=1e-12||input.negative_reflectance==='mask'&&isNegative)continue;
       const value=(av-bv)/denominator;if(!Number.isFinite(value))continue;
@@ -58,6 +60,13 @@ export function executeRaster(snapshot){
     const roles={NDVI:['NIR','red'],NDWI:['green','NIR'],MNDWI:['green','SWIR1'],NDBI:['SWIR','NIR']}[input.index];
     if(!semantics?.calibration||Object.values(semantics.calibration).length!==4||!Object.values(semantics.calibration).every(v=>typeof v==='number'&&Number.isFinite(v)))fail('缺少有限标定参数');
     metadata={index:input.index,formula:'(A-B)/(A+B)',band_a:input.band_a,band_b:input.band_b,band_a_role:roles[0],band_b_role:roles[1],negative_reflectance:input.negative_reflectance,negative_pixel_count:negative,clipped_count:clipped,excluded_count:n-valid.reduce((a,b)=>a+b,0),calibrated_once:true,calibration:structuredClone(semantics.calibration),mask_policy:'both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy',...summary(values,valid)};
+    const warnings=[];
+    if(metadata.excluded_count*2>n)warnings.push(`掩膜比例过高（${Math.round(metadata.excluded_count*1000/n)/10}%），请检查 NoData、质量掩膜和定标参数。`);
+    const calibrated=Object.entries(metadata.calibration).some(([key,value])=>value!==(key.endsWith('scale')?1:0));
+    for(const [count,reason] of [[negative,'为负'],[calibrated?aboveOne:0,'超过 1']]){
+      if(count*2>observed)warnings.push(`超过一半的有效输入像元至少一个波段反射率${reason}，请核对比例因子（scale）和偏移量（offset）。`);
+    }
+    metadata.warnings=warnings;
   }else{
     const source=frames.get(input.band),factor=(input.unit.startsWith('m/')||input.unit==='m'?1000:1)*(input.positive_direction==='away'?-1:1);
     for(let i=0;i<n;i++)if(source.valid[i]){values[i]=source.values[i]*factor;valid[i]=1;if(!Number.isFinite(values[i]))fail('单位转换超出有限数值范围');}

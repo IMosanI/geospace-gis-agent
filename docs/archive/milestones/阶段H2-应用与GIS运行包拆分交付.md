@@ -10,7 +10,7 @@
 | geospace-gis-0.18.0-win32-x64.zip | 175.01 | Windows x64 Python及GIS库、服务源码、许可与分发清单 |
 | geospace-gis-0.18.0-linux-x64.zip | 271.79 | Linux x64 Python及GIS库、服务源码、许可与分发清单 |
 
-全部包位于E:/geospace/releases，同名.zip.json记录SHA256/大小/文件数。应用包不含Node.js与node_modules；首次启动用npm ci --omit=dev安装锁定的139左右个生产依赖，本机Linux安装后约125MiB，平台依赖数有差异。Python GIS运行时的科学库体积仍存在，收益是应用升级不重复下载它，也不再需要DSH界面/通用编程工具。Node尚未捆绑，当前不是完全离线单文件应用。
+全部包位于C:/path/to/geospace/releases，同名.zip.json记录SHA256/大小/文件数。应用包不含Node.js与node_modules；首次启动用npm ci --omit=dev安装锁定的139左右个生产依赖，本机Linux安装后约125MiB，平台依赖数有差异。Python GIS运行时的科学库体积仍存在，收益是应用升级不重复下载它，也不再需要DSH界面/通用编程工具。Node尚未捆绑，当前不是完全离线单文件应用。
 
 ## 安装与配置
 

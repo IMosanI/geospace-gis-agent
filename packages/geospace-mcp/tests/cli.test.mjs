@@ -42,6 +42,8 @@ function startCliMock() {
         layers: [{ id: 'l-1', name: 'Dem', visible: true, resource: { kind: 'raster', id: 'r-1', version: 'v1' } }],
       });
     }
+    if (url.pathname === '/v1/projects/p-cli/tasks') return json(202, { id: 't1', status: 'queued' });
+    if (url.pathname === '/v1/projects/p-cli/tasks/t1/wait') return json(200, { id: 't1', status: 'failed', error: 'tool execution failed' });
     if (url.pathname === '/v1/projects/p-cli/layers/l-1/content') {
       return json(200, {
         kind: 'raster',
@@ -86,6 +88,11 @@ test('CLI executes status, projects create, tools search, preview --out, and err
 
     const { stdout: createOut } = await execFileAsync(process.execPath, [binPath, '--backend-url', mock.origin, 'projects', 'create', 'Demo']);
     assert.equal(JSON.parse(createOut).id, 'p-cli');
+
+    await assert.rejects(
+      execFileAsync(process.execPath, [binPath, '--backend-url', mock.origin, 'run', 'p-cli', 'vector.buffer', '--input', '{}']),
+      error => error.code === 1 && JSON.parse(error.stdout).status === 'failed'
+    );
 
     const { stdout: toolOut } = await execFileAsync(process.execPath, [binPath, '--backend-url', mock.origin, 'tools', 'search', 'otsu']);
     assert.equal(JSON.parse(toolOut).tools[0].id, 'raster.otsu');

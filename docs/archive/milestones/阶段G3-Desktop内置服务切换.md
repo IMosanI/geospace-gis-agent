@@ -6,9 +6,9 @@
 
 Desktop保留backendUrl=http://127.0.0.1:18768，serviceMode缺省为auto，按配置继续连接旧WSL服务。原服务停止，而完整运行包不会自动覆盖既有外接地址。这是配置切换未完成，不能用先前隔离Web/原生包测试代替实际Desktop部署验收。
 
-先备份用户Desktop的cordis.patch.yml，再将原WSL工程库以SQLite backup复制到E:/geospace/gis-data，复制rasters和uploads并逐文件核对SHA-256。迁移前没有待执行/运行中的任务；复制后数据库integrity_check=ok，14个工程ID一致，1个托管TIFF摘要一致。原数据库和源文件保留；旧日志与测试证明文件无需迁入新运行目录。
+先备份用户Desktop的cordis.patch.yml，再将原WSL工程库以SQLite backup复制到C:/path/to/geospace/gis-data，复制rasters和uploads并逐文件核对SHA-256。迁移前没有待执行/运行中的任务；复制后数据库integrity_check=ok，14个工程ID一致，1个托管TIFF摘要一致。原数据库和源文件保留；旧日志与测试证明文件无需迁入新运行目录。
 
-配置在第1516行新增serviceMode: bundled，第1517行新增dataDirectory: E:/geospace/gis-data。旧backendUrl及Agent workspaceRoot保留，前者在bundled模式不参与选址。完整配置备份位于C:/Users/Mosan/.dsh/backup-geospace-bundled-20261020-223528/cordis.patch.yml，私有迁移记录同目录保存；不提交用户配置或工程数据。
+配置在第1516行新增serviceMode: bundled，第1517行新增dataDirectory: C:/path/to/geospace/gis-data。旧backendUrl及Agent workspaceRoot保留，前者在bundled模式不参与选址。完整配置备份位于C:/Users/<user>/.dsh/backup-geospace-bundled-20261020-223528/cordis.patch.yml，私有迁移记录同目录保存；不提交用户配置或工程数据。
 
 DSH自动重载配置，启动插件dist/runtime/win32-x64内的Python，GIS进程父进程为当前DSH Host，状态目录为上述E盘路径。没有终止宿主、改变默认模型或使用新安装包。内置进程与宿主生命周期关联，不依赖旧WSL服务运行；保留的workspaceRoot是助手工作区配置，与GIS服务运行位置分别管理。
 

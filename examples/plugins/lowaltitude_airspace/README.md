@@ -7,7 +7,7 @@
 启动后端服务时通过环境变量指定插件扫描目录即可：
 
 ```bash
-export GEOSPACE_PLUGIN_DIRS=/home/mosan/geospace/examples/plugins
+export GEOSPACE_PLUGIN_DIRS=/path/to/geospace/examples/plugins
 ```
 
 启用后：

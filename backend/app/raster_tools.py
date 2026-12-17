@@ -7,7 +7,7 @@ from rasterio.warp import transform_bounds,calculate_default_transform,reproject
 from rasterio.features import shapes
 from pyproj import Transformer
 from shapely.geometry import shape,mapping
-from shapely.ops import transform as transform_geometry
+from .coordinates import transform as transform_geometry
 from .registry import Registration,SourceState,StagedResult,resolve_raster,ToolError
 from .schemas import GeoToolSpec,GeoModuleSpec,DatasetField
 from .resource_models import *
@@ -23,6 +23,8 @@ def generated(values,valid,ds,source,provenance,name,role,metadata,transform=Non
     blob=encode(values,valid,transform or ds.transform,crs or ds.crs,[name] if np.ndim(values)==2 else None,unit=metadata.get("output_unit"))
     descriptor=describe(blob,name,role,{'parents':[provenance],'operation':metadata})
     artifact,sources=result(descriptor,provenance,metadata)
+    if 'warnings' in metadata:
+        artifact['warnings'] = metadata['warnings']
     return StagedResult(artifact,sources,(descriptor,blob))
 
 def get(data,store):return resolve_raster(store,data.source)
@@ -103,6 +105,23 @@ def stats_handler(data,store):
                        standard_deviation=float(selected.std()) if selected.size else None,statistics='full resolution, calibrated values')
         return result(descriptor,source,details)
 
+def index_warnings(valid, first, second, observed, calibration):
+    """Warn about implausible reflectance without altering scientific outputs."""
+    warnings = []
+    excluded = valid.size - int(valid.sum())
+    if excluded * 2 > valid.size:
+        percent = (excluded * 1000 + valid.size // 2) // valid.size / 10
+        warnings.append(f'掩膜比例过高（{percent:g}%），请检查 NoData、质量掩膜和定标参数。')
+    # Unscaled digital numbers are not reflectance and commonly exceed one.
+    calibrated = any(value != (1 if key.endswith('scale') else 0) for key, value in calibration.items())
+    half = np.count_nonzero(observed) / 2
+    if np.count_nonzero(observed & ((first < 0) | (second < 0))) > half:
+        warnings.append('超过一半的有效输入像元至少一个波段反射率为负，请核对比例因子（scale）和偏移量（offset）。')
+    if calibrated and np.count_nonzero(observed & ((first > 1) | (second > 1))) > half:
+        warnings.append('超过一半的有效输入像元至少一个波段反射率超过 1，请核对比例因子（scale）和偏移量（offset）。')
+    return warnings
+
+
 def ndvi_handler(data,store):
     descriptor,blob,source=get(data,store)
     with opened(blob) as ds:
@@ -122,6 +141,7 @@ def ndvi_handler(data,store):
                     'nir_offset':data.nir_offset if data.nir_offset is not None else ds.offsets[data.nir_band-1]},
                   'mask_policy':'intersection of both band masks, finite nonnegative reflectance, denominator >1e-12 and optional raw quality classes',
                   **stats(output,valid),'excluded_count':int(valid.size-valid.sum())}
+        metadata['warnings'] = index_warnings(valid, red, nir, rv & nv, metadata['calibration'])
         return generated(output,valid,ds,descriptor,source,'NDVI / '+descriptor.name,'ndvi',metadata)
 
 def threshold_handler(data,store):

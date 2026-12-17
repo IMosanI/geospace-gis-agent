@@ -38,7 +38,7 @@ export function vectorSpecs(source,style,model=null,view=null){
  const extruded=Boolean(style.extrusion?.enabled);
  const expr=extruded?extrusionExpressions(style.extrusion,view):{base:0,height:0,verticalGradient:true};
  return [
-  {id:source+'-fill',type:'fill',source,filter:['==',['geometry-type'],'Polygon'],layout:{visibility:extruded?'none':'visible'},paint:{'fill-color':color,'fill-opacity':style.opacity}},
+  {id:source+'-fill',type:'fill',source,filter:['==',['geometry-type'],'Polygon'],layout:{visibility:extruded?'none':'visible'},paint:{'fill-color':color,'fill-opacity':style.opacity*(model?1:0.5)}},
   {id:source+'-line',type:'line',source,filter:extruded?['==',['geometry-type'],'LineString']:['match',['geometry-type'],['LineString','Polygon'],true,false],paint:{'line-color':model?['case',['==',['geometry-type'],'LineString'],color,style.outline]:(style.line_color||style.outline),'line-width':style.width,'line-opacity':style.opacity}},
   {id:source+'-point',type:'circle',source,filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':style.point_radius??5,'circle-color':style.point_color||color,'circle-opacity':style.opacity,'circle-stroke-color':style.outline,'circle-stroke-width':style.width,'circle-stroke-opacity':style.opacity}},
   {id:source+'-extrusion',type:'fill-extrusion',source,filter:['==',['geometry-type'],'Polygon'],layout:{visibility:extruded?'visible':'none'},paint:{'fill-extrusion-color':['case',['boolean',['feature-state','selected'],false],'#38bdf8',color],'fill-extrusion-opacity':style.opacity,'fill-extrusion-base':expr.base,'fill-extrusion-height':expr.height,'fill-extrusion-vertical-gradient':expr.verticalGradient}}

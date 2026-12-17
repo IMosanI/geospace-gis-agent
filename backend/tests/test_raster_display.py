@@ -76,6 +76,8 @@ def preview_uploaded_tiff(blob, name):
     return np.asarray(Image.open(BytesIO(image.content)))
 
 
+# Deliberately test source alpha alongside NoData. The preview reads alpha separately.
+@pytest.mark.filterwarnings("ignore:The dataset's nodata attribute is shadowing the alpha band:rasterio.errors.NodataShadowWarning")
 def test_original_rgb_uses_declared_band_order_byte_levels_and_source_alpha(isolated_store):
     with MemoryFile() as mem:
         with mem.open(driver="GTiff", width=2, height=2, count=4, dtype="uint8", crs="EPSG:3857",

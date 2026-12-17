@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from pyproj import Transformer
 from shapely.geometry import Point, Polygon, box, mapping, shape
-from shapely.ops import transform, unary_union
+from shapely.ops import unary_union
+from app.coordinates import transform
 
 from app.builtin_modules import analysis_extensions as analysis
 from app.data import describe_collection

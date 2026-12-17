@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from affine import Affine
 from shapely.geometry import shape
-from shapely.ops import transform
+from app.coordinates import transform
 from pyproj import Transformer
 from app.raster_classification import natural_breaks
 from app.registry import dispatch, ToolError

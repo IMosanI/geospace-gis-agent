@@ -115,14 +115,18 @@ class TaskRunner:
                 os.killpg(process.pid, signal.SIGTERM)
             else:
                 process.terminate()
-            process.wait(timeout=0.5)
-        except (ProcessLookupError, subprocess.TimeoutExpired):
-            if process.poll() is None:
+            process.wait(timeout=2)
+        except ProcessLookupError:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            try:
                 if os.name == "posix":
                     os.killpg(process.pid, signal.SIGKILL)
                 else:
                     process.kill()
-                process.wait(timeout=1)
+            except ProcessLookupError:
+                pass  # Exited between the timeout and the signal.
+            process.wait(timeout=5)
 
     def _warm_pool_enabled(self):
         return (

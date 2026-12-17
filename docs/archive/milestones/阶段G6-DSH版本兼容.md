@@ -4,7 +4,7 @@
 
 ## 接口核对
 
-本机E:/dsh/resources/app.asar确认Desktop 0.2.1-rc.3，构建be72761。提取本地发布物对照rc.2：dsh-tools注册/执行、Session Controller、SessionProvider、引用编解码实现保持一致。Input Trigger变动主要为构建样式类；Conversation新增appendDraft/whenDraftExists和视图收纳，Sidebar新增入口固定/更多菜单。
+本机C:/path/to/dsh/resources/app.asar确认Desktop 0.2.1-rc.3，构建be72761。提取本地发布物对照rc.2：dsh-tools注册/执行、Session Controller、SessionProvider、引用编解码实现保持一致。Input Trigger变动主要为构建样式类；Conversation新增appendDraft/whenDraftExists和视图收纳，Sidebar新增入口固定/更多菜单。
 
 现有GIS使用公开插槽、工程会话引用与语义草稿绑定，未发现需要改写的破坏性接口变化。继续保留旧版bindDraftMirror及新版bindDraftPersistence路径，沿用GIS自己的CSS与稳定data属性，不依赖生成类名。本次没有为了适配而重写GIS计算或DSH对话组件。
 
@@ -21,7 +21,7 @@
 
 ## 交付
 
-Windows用户安装E:/geospace/releases/geospace-dsh-gis-0.1.36-win32-x64.tgz。升级后重新加载插件；若仍显示旧版客户端，完全退出DSH和托盘再打开。GIS核心仍为0.17.1，继承G5成果显示修复。
+Windows用户安装C:/path/to/geospace/releases/geospace-dsh-gis-0.1.36-win32-x64.tgz。升级后重新加载插件；若仍显示旧版客户端，完全退出DSH和托盘再打开。GIS核心仍为0.17.1，继承G5成果显示修复。
 
 用户Desktop配置、默认模型及原工程库没有修改。仅新建隔离测试profile；测试停启前备份其cordis.patch.yml，最终主组件恢复启用。未在用户Desktop上代装。
 

@@ -10,7 +10,8 @@ from pyproj import CRS, Transformer
 from rasterio.features import shapes
 from affine import Affine
 from shapely.geometry import mapping, shape
-from shapely.ops import transform, unary_union
+from shapely.ops import unary_union
+from .coordinates import transform
 
 from .schemas import StrictModel, GeoToolSpec
 from .json_values import finite_web_number
@@ -180,7 +181,7 @@ def governance(data, store):
                 unique, counts = np.unique(codes, return_counts=True)
                 at = int(np.argmax(counts))
                 dominant = int(unique[at]); category = dominant.bit_count()
-                affine = ds.transform * Affine.translation(col, row)
+                affine = ds.transform @ Affine.translation(col, row)
                 geometry = unary_union([shape(g) for g, _ in shapes(mask.astype('uint8'), mask=mask, transform=affine)])
                 surface = int(codes.size) * pixel_area/1e6
                 group = groups.setdefault(category, {'shortboard_count': category, 'grids': 0, 'valid_km2': 0.})

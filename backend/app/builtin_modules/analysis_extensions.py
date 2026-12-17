@@ -6,7 +6,8 @@ from math import atan2, degrees, isfinite
 
 from pydantic import Field
 from shapely import STRtree
-from shapely.ops import nearest_points, polygonize, transform, unary_union
+from shapely.ops import nearest_points, polygonize, unary_union
+from ..coordinates import transform
 
 from ..data import GEOMETRY_TYPES, MAX_FEATURES
 from ..registry import Registration, SourceState, resolve_source

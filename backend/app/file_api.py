@@ -52,7 +52,7 @@ async def operation(request, action, store=None):
         if store is None: return await run_in_threadpool(action, upload)
         return await run_in_threadpool(action, upload, store)
     except ToolError as error: raise HTTPException(error.status_code, str(error)) from error
-    except Exception: raise HTTPException(422, 'GIS file could not be decoded; verify format, layer and CRS') from None
+    except Exception: raise HTTPException(422, 'GIS 文件解码失败，请检查文件是否损坏、格式、图层和坐标系') from None
 
 @router.post('/inspect')
 async def inspect_file(request: Request):

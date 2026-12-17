@@ -48,7 +48,7 @@ Web优先验收使用真正Linux自包含包，不再使用F2开发wrapper。原
 
 期间WSL测试虚拟机发生整体重启，DSH与全部构建进程被中断；恢复独立宿主后，工程与已完成缓冲仍在。该事件不计为插件主动退出成功；原生组件停止和重新启用另行实际验证。未完成的发布包重新生成并核对摘要。第一次TIFF加入操作未等完成就切换页面，随后重新导入并等待图层可见，最终读取服务资源确认；不将中间尝试计为成功。
 
-5个包分别只含对应runtime，安装元数据声明os/cpu，生产manifest不含development标记。所有57,766个成员按发布暂存文件逐一核对字节，无遗漏的符号链接；POSIX解释器执行位保留。E盘镜像再核对完整SHA256。发布包位于E:/geospace/releases，命名geospace-dsh-gis-0.1.31-平台.tgz，README-0.1.31.md提供选择表与摘要。Windows同步包供用户自行更新；未改Desktop配置。Web实际包与最终Linux发布负载核对，只有发布说明更新并已对齐。
+5个包分别只含对应runtime，安装元数据声明os/cpu，生产manifest不含development标记。所有57,766个成员按发布暂存文件逐一核对字节，无遗漏的符号链接；POSIX解释器执行位保留。E盘镜像再核对完整SHA256。发布包位于C:/path/to/geospace/releases，命名geospace-dsh-gis-0.1.31-平台.tgz，README-0.1.31.md提供选择表与摘要。Windows同步包供用户自行更新；未改Desktop配置。Web实际包与最终Linux发布负载核对，只有发布说明更新并已对齐。
 
 [机器证据](../../evidence/f3-platform-runtime.json)包含各包摘要、CI原生结果、Linux依赖来源、任务与Web工程状态；原用户存储14个工程ID经只读查询保持。配置备份说明见上节，更新仅限隔离测试profile第5行及包链接。QGIS/PostGIS/GeoServer仍按需连接外部引擎，主模型和Jev未调用。
 

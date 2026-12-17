@@ -1,5 +1,5 @@
 """Shared dimensional measures for table intersections and spatial summaries."""
-from shapely.ops import transform
+from ..coordinates import transform
 
 DIMENSIONS = {'Point': 0, 'MultiPoint': 0, 'LineString': 1, 'MultiLineString': 1,
               'Polygon': 2, 'MultiPolygon': 2}

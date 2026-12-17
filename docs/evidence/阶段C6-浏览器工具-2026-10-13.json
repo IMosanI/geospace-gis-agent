@@ -250,7 +250,7 @@
     "cancel_loading": "DOM/Worker tests; real small-data run completed before cancellation could be clicked"
   },
   "package": {
-    "file": "E:/geospace/releases/geospace-dsh-gis-0.1.20.tgz",
+    "file": "C:/path/to/geospace/releases/geospace-dsh-gis-0.1.20.tgz",
     "bytes": 9135648,
     "sha256": "29fb3b81902feaa104324ff89f56946a496f8e6bd5a3b186fb6a3c10bfc8779f",
     "members_byte_verified": 7,
@@ -295,5 +295,5 @@
     "module_count": 10,
     "windows_loopback_verified": true
   },
-  "screenshot": "E:/geospace/releases/evidence/C6/dsh-web-browser-tools.png"
+  "screenshot": "C:/path/to/geospace/releases/evidence/C6/dsh-web-browser-tools.png"
 }

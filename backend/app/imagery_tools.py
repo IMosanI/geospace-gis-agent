@@ -241,7 +241,7 @@ def smooth_classes(data, store):
                 },
             )
         elif 0 < unique_vals.size <= 32:
-            rounded = np.rint(output).astype("int64")
+            rounded = np.rint(np.where(valid, output, 0)).astype("int64")
             uniq_ints, counts = np.unique(rounded[valid], return_counts=True)
             rows = []
             area_method = None

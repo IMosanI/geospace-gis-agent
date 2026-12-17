@@ -38,7 +38,7 @@ from .workspace_models import (
     LayerRecord,
     LayerStyle,
     LegacySource,
-    MapView,
+    DEFAULT_CAMERA, MapView,
     ProjectCreate,
     ProjectRecord,
     RasterDisplay,
@@ -173,32 +173,32 @@ def _parse_extent(root: ElementTree.Element, crs_code: str) -> tuple[tuple[float
     if canvas is None:
         canvas = root.find('./mapcanvas')
     if canvas is None:
-        return (104.07, 30.67), 9.0
+        return DEFAULT_CAMERA
     extent = canvas.find('./extent')
     if extent is None:
-        return (104.07, 30.67), 9.0
+        return DEFAULT_CAMERA
     try:
         xmin = float((extent.findtext('xmin') or '').strip())
         ymin = float((extent.findtext('ymin') or '').strip())
         xmax = float((extent.findtext('xmax') or '').strip())
         ymax = float((extent.findtext('ymax') or '').strip())
         if not all(math.isfinite(v) for v in (xmin, ymin, xmax, ymax)) or xmin >= xmax or ymin >= ymax:
-            return (104.07, 30.67), 9.0
+            return DEFAULT_CAMERA
         src = CRS.from_user_input(_canvas_srs(canvas, crs_code))
         west, south, east, north = transform_bounds(src, 'EPSG:4326', xmin, ymin, xmax, ymax, densify_pts=21)
         if not all(math.isfinite(v) for v in (west, south, east, north)):
-            return (104.07, 30.67), 9.0
+            return DEFAULT_CAMERA
         west, east = _clamp(west, -180.0, 180.0), _clamp(east, -180.0, 180.0)
         south, north = _clamp(south, -85.0, 85.0), _clamp(north, -85.0, 85.0)
         if west >= east or south >= north:
-            return (104.07, 30.67), 9.0
+            return DEFAULT_CAMERA
         lon = round((west + east) / 2.0, 6)
         lat = round((south + north) / 2.0, 6)
         span = max(east - west, (north - south) / max(math.cos(math.radians(lat)), 0.1), 1e-5)
         zoom = round(_clamp(math.log2(360.0 / span), 0.0, 20.0), 2)
         return (lon, lat), zoom
     except Exception:
-        return (104.07, 30.67), 9.0
+        return DEFAULT_CAMERA
 
 
 def _collect_tree_layers(root: ElementTree.Element, warnings: list[str]) -> list[tuple[ElementTree.Element, str, bool]]:

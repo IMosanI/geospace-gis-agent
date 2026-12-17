@@ -6,7 +6,7 @@ from .resource_models import RasterRef
 from .schemas import StrictModel, GeoToolSpec, GeoModuleSpec
 from .registry import Registration, SourceState
 from .modules import ModuleDefinition
-from .raster_tools import get, generated
+from .raster_tools import get, generated, index_warnings
 from .raster_core import opened, band_values, stats
 
 class IndexInput(StrictModel):
@@ -47,6 +47,7 @@ def handler(data,store):
                     'negative_reflectance':data.negative_reflectance,'negative_pixel_count':int((negative&av&bv).sum()),'clipped_count':int(clipped.sum()),'excluded_count':int(valid.size-valid.sum()),
                     'calibrated_once':True,'calibration':{'a_scale':ds.scales[data.band_a-1],'a_offset':ds.offsets[data.band_a-1],'b_scale':ds.scales[data.band_b-1],'b_offset':ds.offsets[data.band_b-1]},
                     'mask_policy':'both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy',**stats(output,valid)}
+        metadata['warnings'] = index_warnings(valid, a, b, av & bv, metadata['calibration'])
         return generated(output,valid,ds,descriptor,source,data.index+' / '+descriptor.name,data.index.lower(),metadata)
 
 

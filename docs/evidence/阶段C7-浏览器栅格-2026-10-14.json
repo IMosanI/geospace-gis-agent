@@ -904,7 +904,7 @@
     "Desktop and physical mobile not tested in this stage"
   ],
   "package": {
-    "file": "/mnt/e/geospace/releases/geospace-dsh-gis-0.1.21.tgz",
+    "file": "/path/to/geospace/releases/geospace-dsh-gis-0.1.21.tgz",
     "bytes": 9143864,
     "sha256": "96ecd28a82b07e2f66f3f69efe273e06034cf0e486eed479abb995ffa6bd1315",
     "members_byte_verified": 7,

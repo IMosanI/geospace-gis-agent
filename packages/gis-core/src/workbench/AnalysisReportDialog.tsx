@@ -40,7 +40,9 @@ export function AnalysisReportDialog({artifactId,onClose,task}:{artifactId:strin
   };
   return <section ref={element} className="gs-tool gs-analysis-report" role={docked?'region':'dialog'} data-workspace-panel={docked||undefined} aria-label="统计分析报告" style={docked?undefined:{left:80,top:90,width:680,height:520}}>
     <header {...header}><span>统计分析报告</span>{!docked&&<button onClick={onClose} aria-label="关闭统计报告">×</button>}</header>
-    {error?<p className="gs-error" role="alert">{error}</p>:!artifact?<p>正在读取报告…</p>:<div className="gs-tool-fields"><p>{report.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-report-views" role="group" aria-label="报告视图">
+    {error?<p className="gs-error" role="alert">{error}</p>:!artifact?<p>正在读取报告…</p>:<div className="gs-tool-fields">
+      {Array.isArray(artifact.warnings) && artifact.warnings.map((warning:string)=><p role="alert" key={warning}>{warning}</p>)}
+      <p>{report.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-report-views" role="group" aria-label="报告视图">
       <button aria-pressed={view==='table'} onClick={()=>setView('table')}>数据表</button>
       <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>图表</button>
     </div>{view==='chart'?<AnalysisReportChart columns={report.columns??[]} rows={report.rows??[]} columnName={chartColumnName} reportTitle={task?.request.output_name||undefined}/>:<><div className="gs-db-result"><table><thead><tr>{report.columns?.map((column:string)=><th key={column}>{columnName(column)}</th>)}</tr></thead><tbody>{report.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{report.columns.map((column:string)=><td key={column}>{formatCell(column,row[column])}</td>)}</tr>)}</tbody></table></div>{report.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</>}</div>}

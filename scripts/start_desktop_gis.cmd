@@ -1,6 +1,7 @@
 @echo off
-rem Current development machine: keep the Ubuntu GIS service available to DSH.
-powershell.exe -NoProfile -Command "Start-Process -FilePath 'wsl.exe' -ArgumentList '--distribution','Ubuntu','--cd','/home/mosan/geospace','--exec','/bin/bash','scripts/gis_service_wsl.sh','--port','18768','--state-dir','.state/c1-api-evidence','--qgis-executable','/mnt/e/QGIS/bin/qgis_process-qgis.bat' -WindowStyle Hidden"
+rem Override GEOSPACE_WSL_ROOT for a checkout inside the WSL filesystem.
+if not defined GEOSPACE_WSL_ROOT set "GEOSPACE_WSL_ROOT=%~dp0.."
+start "" /min wsl.exe --distribution Ubuntu --cd "%GEOSPACE_WSL_ROOT%" --exec /bin/bash scripts/gis_service_wsl.sh --port 18768 --state-dir .state/c1-api-evidence
 if errorlevel 1 (
     echo GIS service launcher failed. Please check WSL Ubuntu and the service log.
     pause

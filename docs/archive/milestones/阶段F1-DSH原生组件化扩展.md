@@ -36,7 +36,7 @@ DSH profile保存唯一选择，Host请求转发前将当前有效集合同步�
 
 全部组件恢复后目录35工具、11项浏览器实现，原工程2个图层保持。先前真实浏览器100米缓冲及任务成功证据仍保留，本次分组验证复用该成果，没有重复产生同名图层。原GIS18768再次确认ready=true、版本0.15.0、14工程；隔离测试不向该实例写入测试开关。Desktop安装由用户自行操作。
 
-[dd13b07最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38923864338)三作业均success：1439后端含真实PostGIS、348插件、73旧Web及构建，3项真实GeoServer跳过。安装包E:/geospace/releases/geospace-dsh-gis-0.1.29.tgz，9183322字节，33个成员与构建逐字节一致；SHA256 62d3a93c35d4333b7d250e1bc1884278c4b54ba8cf447404b47b58d2b2ca11fc。源码、进度、实施计划与证据已同步，用户Desktop配置和默认模型未改。仅隔离Web profile通过原生UI保存测试开关，测试前已有备份，最终全部开启。
+[dd13b07最终CI](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38923864338)三作业均success：1439后端含真实PostGIS、348插件、73旧Web及构建，3项真实GeoServer跳过。安装包C:/path/to/geospace/releases/geospace-dsh-gis-0.1.29.tgz，9183322字节，33个成员与构建逐字节一致；SHA256 62d3a93c35d4333b7d250e1bc1884278c4b54ba8cf447404b47b58d2b2ca11fc。源码、进度、实施计划与证据已同步，用户Desktop配置和默认模型未改。仅隔离Web profile通过原生UI保存测试开关，测试前已有备份，最终全部开启。
 
 实际Web结果见[证据](../../evidence/f1-native-components.json)。组件页显示的9项为主组件+8大类；内部19项能力不再直接占用管理行。
 

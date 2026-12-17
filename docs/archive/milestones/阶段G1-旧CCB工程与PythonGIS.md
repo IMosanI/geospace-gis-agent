@@ -4,7 +4,7 @@
 
 ## 已核对的旧契约
 
-只读审查 E:/.Down/ccb 活跃源码：opencode/packages/app/src/pages/session/geo-preview.tsx 的 ProjectFile/saveProject/loadProject、geo-theme.ts 的 LayerEntry，以及 geoagent-tools/python_mcp/server.py。不涉及pi废案。
+只读审查 /path/to/ccb 活跃源码：opencode/packages/app/src/pages/session/geo-preview.tsx 的 ProjectFile/saveProject/loadProject、geo-theme.ts 的 LayerEntry，以及 geoagent-tools/python_mcp/server.py。不涉及pi废案。
 
 旧工程为version=1的JSON，记录center/zoom及图层path、kind、可见性、矢量/栅格/WMS样式；没有原始数据、底图或绘制内容。新导入创建独立工程，保留排序与视图，矢量/栅格源先显示为缺源，通过现有文件重绑定恢复；不把旧Windows路径当Web服务可任意读取的文件。WMS定义保留并明确重连，不能当TIFF。旧数值分级配置与栅格波段在源数据恢复后验证。
 

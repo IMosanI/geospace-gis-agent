@@ -38,7 +38,7 @@ QGIS、PostGIS、GeoServer的接入代码包含在插件中，但这些可选引
 
 ## 分步提交与交付
 
-方案47e7a6e、内置运行时90fa581、Windows UTF-8与演示资源修复c3c3bbe、诊断版本测试b624dda已推送。最终文档和实际截图独立提交。完整包：E:/geospace/releases/geospace-dsh-gis-0.1.30.tgz，181892300字节（约182MB），解压文件合计约536MiB；9376个成员与当前构建逐字节一致，包含Windows运行时和演示数据，不含Linux开发wrapper及Python缓存。SHA256：90817db7a6b5f3ca9e5e0bb902630437a58762cbb31177d321b0b6a01ae3bcbe。
+方案47e7a6e、内置运行时90fa581、Windows UTF-8与演示资源修复c3c3bbe、诊断版本测试b624dda已推送。最终文档和实际截图独立提交。完整包：C:/path/to/geospace/releases/geospace-dsh-gis-0.1.30.tgz，181892300字节（约182MB），解压文件合计约536MiB；9376个成员与当前构建逐字节一致，包含Windows运行时和演示数据，不含Linux开发wrapper及Python缓存。SHA256：90817db7a6b5f3ca9e5e0bb902630437a58762cbb31177d321b0b6a01ae3bcbe。
 
 仅隔离测试配置变更：.state/dsh-web-b1/profiles/web/package.json第5行将测试依赖指向f2-linux-plugin；b1-overlay.yml第3行将backendUrl替换为独立dataDirectory。上述文件及原生开关profile补丁已先备份为*.f2-before-20261017；所有组件最终开启。用户Desktop配置、默认模型及凭据未改，Desktop更新由用户自行安装。
 

@@ -27,7 +27,7 @@ class GeoSpaceBridge(
         return JSONObject()
             .put("platform", "android")
             .put("sdkInt", Build.VERSION.SDK_INT)
-            .put("versionName", "0.3.20")
+            .put("versionName", "0.4.0")
             .toString()
     }
 

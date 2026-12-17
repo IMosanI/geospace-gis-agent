@@ -92,7 +92,7 @@ GEE 为“异构 GIS 引擎与数据资源统一调度”提供可实证场景�
 | 云统计/本地完整像元统计 | 在1e-6容差内一致，有效计数1776 |
 | 两份导入GeoTIFF原始字节 | 下载后SHA256与导入前一致 |
 
-gee-inputs.tif 为已标定red/NIR/SCL三波段，15699字节；gee-ndvi.tif 为云算NDVI，8281字节。输出写明NoData=-9999和scale=1。GIS服务派生NDVI使用NaN作为NoData，掩膜语义保持；不宣称NoData编码值原样保留。完整场景、参数、摘要见 [GEE回执](../../evidence/h4-gee-receipt.json)。真实数据文件保存在 E:/geospace/validation/h4-gee，不提交原始会话或认证材料。
+gee-inputs.tif 为已标定red/NIR/SCL三波段，15699字节；gee-ndvi.tif 为云算NDVI，8281字节。输出写明NoData=-9999和scale=1。GIS服务派生NDVI使用NaN作为NoData，掩膜语义保持；不宣称NoData编码值原样保留。完整场景、参数、摘要见 [GEE回执](../../evidence/h4-gee-receipt.json)。真实数据文件保存在 C:/path/to/geospace/validation/h4-gee，不提交原始会话或认证材料。
 
 ### 独立 Web 与真实对话
 

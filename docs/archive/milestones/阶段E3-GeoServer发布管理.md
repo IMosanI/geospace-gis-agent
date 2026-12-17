@@ -30,13 +30,13 @@ GeoServer工程所属连接、内存凭据、REST适配、工作区、ZIP/PostGI
 
 实际重启GIS服务和DSH Web后，工程/地图来源保留，管理认证失效；通过图层提示重新认证可恢复健康地图，下架图层显示确切原因。多工作区时不自动选择第一个，切换目标GeoServer会清空数据库凭据转交确认。管理窗口和图片请求均经过宿主认证网关；gis_source四个新增动作仅读连接/工作区/目录/WMS元数据。
 
-最终插件340项与构建通过；44项GeoServer契约（含HTTP参数错误不泄漏输入）通过。证据见docs/evidence/e3-web-publication.json及E:/geospace/releases/evidence/E3截图。Web使用自建合成数据与测试凭据，没有调用用户模型、访问用户原数据库或安装Desktop插件。完整最终CI和0.1.27包继续核对。
+最终插件340项与构建通过；44项GeoServer契约（含HTTP参数错误不泄漏输入）通过。证据见docs/evidence/e3-web-publication.json及C:/path/to/geospace/releases/evidence/E3截图。Web使用自建合成数据与测试凭据，没有调用用户模型、访问用户原数据库或安装Desktop插件。完整最终CI和0.1.27包继续核对。
 
 ## 步骤3交付
 
 方案cfa8561、后端7b23513、存储身份修复2591dd6、Web集成5468c93已分步推送。[CI 38833968083](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38833968083)三个作业全部success：1427后端含真实PostGIS、340插件、73原Web及构建通过。CI未运行GeoServer，3条GeoServer真服务用例明确跳过；本机隔离GeoServer/PostGIS已实际通过这3条，不将它们计作CI通过。
 
-安装包E:/geospace/releases/geospace-dsh-gis-0.1.27.tgz，9172196字节，SHA256 e17fbe9b6c9fae0c9f76a0d24f59b1769018f3d7c76ce0325cefea5ae4ec369c。7个成员与当前构建逐字节一致。原18768此前未监听，已备份原数据并通过Windows隐藏WSL会话恢复GIS0.14.0，Windows端ready=true，原14个工程ID全部保留；用户配置和默认模型未改。Desktop插件由用户自行安装，完全退出DSH（含托盘）后重开。
+安装包C:/path/to/geospace/releases/geospace-dsh-gis-0.1.27.tgz，9172196字节，SHA256 e17fbe9b6c9fae0c9f76a0d24f59b1769018f3d7c76ce0325cefea5ae4ec369c。7个成员与当前构建逐字节一致。原18768此前未监听，已备份原数据并通过Windows隐藏WSL会话恢复GIS0.14.0，Windows端ready=true，原14个工程ID全部保留；用户配置和默认模型未改。Desktop插件由用户自行安装，完全退出DSH（含托盘）后重开。
 
 | CCB原能力 | 当前入口 | 验证 |
 |---|---|---|

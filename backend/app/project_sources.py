@@ -100,6 +100,8 @@ def publish(repo, project_id, source_id, data, fingerprint, descriptor, collecti
         layer = LayerRecord(id=str(uuid4()), project_id=project_id, name=data.name, resource=resource,
                             style=next_vector_style(project.layers), created_at=now())
         repo.store._save_dataset_in(connection, descriptor, collection)
+        from .workspace_store import fit_first_layer
+        fit_first_layer(project, descriptor.bbox)
         project.layers.append(layer)
         repo._save_project(connection, project)
         receipt = {'project_id': project_id, 'layer_id': layer.id, 'source_id': source_id,

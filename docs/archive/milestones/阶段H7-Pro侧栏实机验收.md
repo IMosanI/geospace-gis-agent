@@ -35,11 +35,11 @@
 
 ## 交付与操作
 
-- E:/geospace/releases/geospace-pro-3.0-0.1.2.esriAddinX：Pro3.0/.NET6侧栏更新。
-- E:/geospace/releases/geospace-arcgis-pro-0.1.2.zip：独立Python工具箱。
-- E:/geospace/releases/geospace-web-0.3.1.zip：匹配紧凑助手界面的独立Web；GIS运行包0.20.0保持兼容，无需重下大包。
+- C:/path/to/geospace/releases/geospace-pro-3.0-0.1.2.esriAddinX：Pro3.0/.NET6侧栏更新。
+- C:/path/to/geospace/releases/geospace-arcgis-pro-0.1.2.zip：独立Python工具箱。
+- C:/path/to/geospace/releases/geospace-web-0.3.1.zip：匹配紧凑助手界面的独立Web；GIS运行包0.20.0保持兼容，无需重下大包。
 
-各ZIP CRC、关键源码/DLL与包内字节、镜像SHA256均核对。用户自行更新，彻底关闭Pro后使用新侧栏包重开；连接服务，刷新成果，选择名称，再回载。未修改用户DSH配置。既有GeoSpace测试安装包已备份于E:/geospace/validation/h7-pro/install-backup，其他插件未动。
+各ZIP CRC、关键源码/DLL与包内字节、镜像SHA256均核对。用户自行更新，彻底关闭Pro后使用新侧栏包重开；连接服务，刷新成果，选择名称，再回载。未修改用户DSH配置。既有GeoSpace测试安装包已备份于C:/path/to/geospace/validation/h7-pro/install-backup，其他插件未动。
 
 实现提交40623a6、9d3548a、7958586；公开证据仅含合成结果、脱敏工具/任务状态与截图，不包含凭据、原始会话或本机诊断日志。数据见[evidence/h7-pro-acceptance.json](../../evidence/h7-pro-acceptance.json)，包见[evidence/h7-release.json](../../evidence/h7-release.json)。
 

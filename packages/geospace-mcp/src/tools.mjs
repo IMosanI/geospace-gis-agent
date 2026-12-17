@@ -374,6 +374,8 @@ export function createToolset(connection, options = {}) {
         properties: {},
       },
       async execute(_args, { signal }) {
+        // Cold Python startup has its own deadline. Only time the HTTP probe once it is ready.
+        await connection.ensureReady(signal);
         const probe = await probeService(api, signal, { clientVersion: '0.1.0-mcp' });
         return { data: { ...probe, runtime: connection.info() } };
       },
@@ -1228,6 +1230,7 @@ export function createToolset(connection, options = {}) {
           try {
             const artifact = await api.data({ path: `/v1/artifacts/${finalTask.artifact_id}` }, signal);
             out.artifact_summary = summarizeArtifact(artifact);
+            if (artifact.warnings?.length) out.warnings = artifact.warnings;
           } catch {
             // Do not mask successful task if artifact read hits an unexpected size edge.
           }

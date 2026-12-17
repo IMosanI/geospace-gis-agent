@@ -21,7 +21,7 @@ from rasterio.enums import ColorInterp
 from rasterio.warp import Resampling, calculate_default_transform, reproject
 import shapely
 from shapely.geometry import mapping, shape
-from shapely.ops import transform as transform_geometry
+from .coordinates import transform as transform_geometry
 
 from . import file_resources
 from .data import MAX_FEATURES

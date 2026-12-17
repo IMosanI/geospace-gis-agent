@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, model_validator
 from shapely import STRtree
-from shapely.ops import transform
+from ..coordinates import transform
 
 from ..data import MAX_FEATURES
 from ..geometry import checked_collection

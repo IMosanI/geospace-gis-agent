@@ -92,6 +92,10 @@ def publish(repo,project_id,record_id,data,fingerprint,descriptor,blob):
         if len(project.layers)>=100: raise ToolError('project supports at most 100 layers',413)
         resource=ResourceRef(kind='raster',id=descriptor.id,version=descriptor.version)
         layer=LayerRecord(id=str(uuid4()),project_id=project_id,name=data.name,resource=resource,created_at=now())
+        from .raster_display import default_display
+        from .workspace_store import fit_first_layer
+        layer.style.raster = default_display(descriptor, blob)
+        fit_first_layer(project, descriptor.bounds)
         c.execute('INSERT INTO raster_datasets VALUES (?,?,?,?)',(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
         project.layers.append(layer); repo._save_project(c,project)
         receipt={'project_id':project_id,'layer_id':layer.id,'source_id':record_id,'resource':resource.model_dump(mode='json'),'descriptor':descriptor.model_dump(mode='json')}

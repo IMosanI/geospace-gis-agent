@@ -22,7 +22,10 @@ if sys.argv[-1:] == ['--parent-gate']:
         raise SystemExit(1)
 role, directory, mode = sys.argv[1:]
 root = Path(directory)
-(root / (role + '.pid')).write_text(str(os.getpid()))
+# Publish only complete PID files, including on a busy filesystem.
+pending = root / (role + '.tmp')
+pending.write_text(str(os.getpid()))
+pending.replace(root / (role + '.pid'))
 if role != 'leaf':
     subprocess.Popen([sys.executable, __file__, 'child' if role == 'root' else 'leaf', directory, mode],
                      creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -47,7 +50,7 @@ def alive(pid):
     if os.name != 'nt':
         try:
             return Path(f'/proc/{pid}/stat').read_text().split(') ')[1][0] != 'Z'
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             return False
     from ctypes import wintypes
     api = ctypes.WinDLL('kernel32', use_last_error=True)

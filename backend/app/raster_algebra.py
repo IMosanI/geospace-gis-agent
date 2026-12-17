@@ -143,7 +143,7 @@ def preflight(operation, data, sources):
             raise ValueError('输入栅格网格不一致，请明确选择目标网格或参考栅格及重采样方法')
     band = first.bands[0].model_copy(update={'index': 1, 'scale': 1.0, 'offset': 0.0, 'dtype': 'float32', 'nodata': None,
                                          'nodata_is_nan': True, 'minimum': None, 'maximum': None, 'mean': None})
-    corners = [target.transform * point for point in [(0, 0), (target.width, 0), (0, target.height), (target.width, target.height)]]
+    corners = [target.transform @ point for point in [(0, 0), (target.width, 0), (0, target.height), (target.width, target.height)]]
     bounds = (min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners), max(y for _, y in corners))
     return SourceState(first.model_copy(update={'crs': target.metadata()['crs'], 'transform': target.metadata()['transform'],
                        'width': target.width, 'height': target.height, 'bounds': bounds, 'count': 1, 'bands': [band], 'role': 'generic'}), fields_known=False)

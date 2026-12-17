@@ -119,7 +119,7 @@ QGIS通过Processing registry或`qgis_process`取得真实目录/参数并调用
 
 GDAL/Rasterio适配文件/窗口栅格及转换；PostGIS使用受控参数化查询在数据库处理。Whitebox按实际安装与许可添加，不为了目录数量同时建设所有引擎。[GDAL Programs](https://gdal.org/en/stable/programs/index.html)、[PostGIS Reference](https://postgis.net/docs/reference.html)
 
-2026-10-06已发现E:/QGIS与D:/Miniconda/envs/geoagent，并完成目录与buffer参数元信息验证；真实算法、提供者与工作器接入尚待运行验收。
+2026-10-06已发现C:/path/to/QGIS与C:/path/to/Miniconda/envs/geoagent，并完成目录与buffer参数元信息验证；真实算法、提供者与工作器接入尚待运行验收。
 
 ### 4.3 参数、结果和语义
 

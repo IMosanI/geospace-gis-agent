@@ -18,9 +18,9 @@
     "geospace": {
       "command": "node",
       "args": [
-        "/home/mosan/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
+        "/path/to/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
         "--state-dir",
-        "/home/mosan/.geospace/state"
+        "/home/<user>/.geospace/state"
       ]
     }
   }
@@ -36,9 +36,9 @@
       "command": "wsl.exe",
       "args": [
         "-d", "Ubuntu", "--",
-        "/home/mosan/.local/bin/node",
-        "/home/mosan/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
-        "--state-dir", "/home/mosan/.geospace/state"
+        "/home/<user>/.local/bin/node",
+        "/path/to/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
+        "--state-dir", "/home/<user>/.geospace/state"
       ]
     }
   }
@@ -55,7 +55,7 @@
     "geospace": {
       "command": "node",
       "args": [
-        "/home/mosan/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
+        "/path/to/geospace/packages/geospace-mcp/bin/geospace-mcp.mjs",
         "--backend-url",
         "http://127.0.0.1:8768"
       ]
@@ -113,6 +113,9 @@ node packages/geospace-mcp/bin/geospace.mjs status
 # 新建工程并导入本地 GeoTIFF 与 GeoJSON
 node packages/geospace-mcp/bin/geospace.mjs projects create "鄱阳湖水体分析"
 node packages/geospace-mcp/bin/geospace.mjs import <project_id> ./poyang_mndwi.tif --name "MNDWI"
+
+# 尺寸超出普通导入上限的 GeoTIFF 可分块托管，保留原像元
+node packages/geospace-mcp/bin/geospace.mjs import <project_id> ./large.tif --chunked
 
 # 直接使用 { layer } 简写运行 Otsu 阈值提取（中间步骤可加 --no-publish 不污染图层树）
 node packages/geospace-mcp/bin/geospace.mjs run <project_id> raster.otsu \

@@ -6,7 +6,7 @@ import {graduatedModel,classIndex} from './vectorClassification.mjs';
 
 export function vectorOlStyle(item,geojson){
  const model=graduatedModel(geojson,item.style.classification);
- function make(color,line=false){return new Style({fill:new Fill({color}),stroke:new Stroke({color:line?color:(item.style.line_color||item.style.outline),width:item.style.width}),image:new CircleStyle({radius:item.style.point_radius??5,fill:new Fill({color:item.style.point_color||color}),stroke:new Stroke({color:item.style.outline,width:item.style.width})})});}
+ function make(color,line=false){return new Style({fill:new Fill({color:model?color:color+"80"}),stroke:new Stroke({color:line?color:(item.style.line_color||item.style.outline),width:item.style.width}),image:new CircleStyle({radius:item.style.point_radius??5,fill:new Fill({color:item.style.point_color||color}),stroke:new Stroke({color:item.style.outline,width:item.style.width})})});}
  if(!model)return make(item.style.color);
  const cache=new Map();
  return feature=>{

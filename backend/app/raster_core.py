@@ -17,6 +17,12 @@ MAX_CELLS=4_194_304
 MAX_BANDS=16
 NODATA=float('nan')
 
+class RasterSizeError(ValueError):
+    def __init__(self, width, height, samples):
+        self.width, self.height, self.samples = width, height, samples
+        super().__init__(f'TIFF directory exceeds decoded pixel limits ({width}x{height}, {samples} bands)')
+
+
 def checked_tiff_blocks(blob, *, limit_pixels=True):
     """Bound every TIFF directory and block table before any native GDAL open."""
     endian='<' if blob[:2]==b'II' else '>'
@@ -57,8 +63,10 @@ def checked_tiff_blocks(blob, *, limit_pixels=True):
                 tags[tag]=[unpack(codes[kind],pointer+j*sizes[kind]) for j in range(length)]
         width=tags.get(256,[0])[0];height=tags.get(257,[0])[0]
         samples=tags.get(277,[1])[0];bits=max(tags.get(258,[8]))
-        if not 1<=samples<=MAX_BANDS or bits not in (1,2,4,8,16,32,64) or not width or not height or width*height>4_294_967_296 or (limit_pixels and (width*height>MAX_PIXELS or width*height*samples>MAX_CELLS)):
+        if not 1<=samples<=MAX_BANDS or bits not in (1,2,4,8,16,32,64) or not width or not height or width*height>4_294_967_296:
             raise ValueError('TIFF directory exceeds decoded pixel limits')
+        if limit_pixels and (width*height>MAX_PIXELS or width*height*samples>MAX_CELLS):
+            raise RasterSizeError(width, height, samples)
         block_width=tags.get(322,[width])[0];block_height=tags.get(323,[min(tags.get(278,[height])[0],height)])[0]
         if not block_width or not block_height or block_width*block_height>MAX_PIXELS or block_width*block_height*samples*((bits+7)//8)>16*1024*1024:
             raise ValueError('TIFF decoded block exceeds memory limit')
@@ -241,7 +249,7 @@ def preview(blob,descriptor,band=None):
         raw=ds.read(band,out_shape=(sample_height,sample_width),masked=True,resampling=Resampling.nearest).astype('float64')
         values=raw.data*ds.scales[band-1]+ds.offsets[band-1]
         valid=~np.ma.getmaskarray(raw)&np.isfinite(values)
-        source_transform=ds.transform*ds.transform.scale(ds.width/sample_width,ds.height/sample_height)
+        source_transform=ds.transform @ ds.transform.scale(ds.width/sample_width,ds.height/sample_height)
         bounds=transform_bounds('EPSG:4326','EPSG:3857',*descriptor.bounds)
         ratio=(bounds[2]-bounds[0])/(bounds[3]-bounds[1])
         width=max(1,round(512*min(1,ratio)));height=max(1,round(512*min(1,1/ratio)))

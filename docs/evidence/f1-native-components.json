@@ -127,9 +127,9 @@
       99.93504990726187
     ],
     "new_grouped_round_reuses_previous_buffer": true,
-    "workbench_screenshot": "E:/geospace/releases/evidence/F1/grouped-disabled-workbench.png",
-    "restart_screenshot": "E:/geospace/releases/evidence/F1/grouped-restart-persistence.png",
-    "final_screenshot": "E:/geospace/releases/evidence/F1/native-components-grouped.png"
+    "workbench_screenshot": "C:/path/to/geospace/releases/evidence/F1/grouped-disabled-workbench.png",
+    "restart_screenshot": "C:/path/to/geospace/releases/evidence/F1/grouped-restart-persistence.png",
+    "final_screenshot": "C:/path/to/geospace/releases/evidence/F1/native-components-grouped.png"
   },
   "previous_round": {
     "commit": "aab7e4c491f6b73808ad31492c2adddb128fbf03",
@@ -153,7 +153,7 @@
     "backend_skipped_geoserver_live": 3
   },
   "release": {
-    "path": "E:/geospace/releases/geospace-dsh-gis-0.1.29.tgz",
+    "path": "C:/path/to/geospace/releases/geospace-dsh-gis-0.1.29.tgz",
     "bytes": 9183322,
     "sha256": "62d3a93c35d4333b7d250e1bc1884278c4b54ba8cf447404b47b58d2b2ca11fc",
     "members": 33,

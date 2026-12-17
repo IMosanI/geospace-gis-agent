@@ -13,15 +13,15 @@
 
 ## 本地构建 APK（Windows + Android SDK）
 
-源码位于 WSL `/home/mosan/geospace/apps/geospace-android`，Windows 下通过镜像脚本使用本地缓存的 Gradle 8.13 与 Android SDK 36 编译打包：
+源码位于 `apps/geospace-android`，Windows 下通过镜像脚本使用本地缓存的 Gradle 8.13 与 Android SDK 36 编译打包：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File \\wsl.localhost\Ubuntu\home\mosan\geospace\apps\geospace-android\scripts\build-apk.ps1
+powershell -ExecutionPolicy Bypass -File .\apps\geospace-android\scripts\build-apk.ps1
 ```
 
 默认运行 `testDebugUnitTest assembleDebug` 并产出到：
 
-- `E:\geospace\releases\geospace-android-debug.apk`
+- `.\releases\geospace-android-debug.apk`
 
 ## 真机调试连接方式
 
@@ -29,6 +29,6 @@ powershell -ExecutionPolicy Bypass -File \\wsl.localhost\Ubuntu\home\mosan\geosp
 2. **USB 数据线调试模式**（服务端保持默认安全的 `127.0.0.1:18780`）：连接手机并开启 USB 调试后执行：
    ```powershell
    adb reverse tcp:18780 tcp:18780
-   adb install -r E:\geospace\releases\geospace-android-debug.apk
+   adb install -r .\releases\geospace-android-debug.apk
    ```
    随后在 App 内点击「USB 反向代理 127.0.0.1」即可免令牌直连电脑端服务。

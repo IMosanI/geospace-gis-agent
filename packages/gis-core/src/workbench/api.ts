@@ -26,7 +26,8 @@ export async function api(method: string, path: string, body?: unknown, signal?:
   const response = await fetch('/api/geospace/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, path, ...(body === undefined ? {} : { body }) }), signal: activeSignal });
   const reply = await response.json();
   if (!response.ok || reply.status >= 400) {
-    const message = typeof reply.error === 'string' ? reply.error : typeof reply.data?.detail === 'string' ? reply.data.detail : 'GIS 请求失败，请检查服务与参数';
+    const issue = reply.data?.issues?.[0]?.message;
+    const message = typeof issue === 'string' ? issue : typeof reply.error === 'string' ? reply.error : typeof reply.data?.detail === 'string' ? reply.data.detail : 'GIS 请求失败，请检查服务与参数';
     throw Object.assign(new Error(/^(fetch failed|Failed to fetch)$/i.test(message) ? 'GIS 服务暂时不可用，请检查服务连接后重试。' : message),{status:reply.status>=400?reply.status:response.status});
   }
   return reply.encoding === 'base64' ? reply : reply.data;

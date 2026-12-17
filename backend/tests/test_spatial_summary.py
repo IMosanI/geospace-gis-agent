@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 from pyproj import Transformer
 from shapely.geometry import Point, MultiPoint, LineString, Polygon, box, mapping, shape
-from shapely.ops import transform
+from app.coordinates import transform
 
 from app.builtin_modules import analysis_extensions as tables, basic_analysis as basic, spatial_summary as summary
 from app.data import describe_collection

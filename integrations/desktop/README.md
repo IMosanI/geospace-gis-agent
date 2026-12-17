@@ -19,8 +19,8 @@ QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.1.0.zip → GeoSpace菜单�
 
 在启动独立服务的进程环境设置：
 
-    GEOSPACE_QGIS_EXECUTABLE=E:/QGIS/bin/qgis_process-qgis.bat
-    GEOSPACE_ARCPY_PYTHON=E:/Pro/bin/Python/envs/arcgispro-py3/python.exe
+    GEOSPACE_QGIS_EXECUTABLE=C:/path/to/QGIS/bin/qgis_process-qgis.bat
+    GEOSPACE_ARCPY_PYTHON=C:/path/to/Pro/bin/Python/envs/arcgispro-py3/python.exe
 
 ArcPy仅在本机已许可Pro解释器中执行固定操作，不接受模型任意Python/GP命令。注册实现arcpy支持vector.buffer、vector.intersection（ArcPy Clip）、raster.stats、raster.reproject；Web表单/模型可选择引擎。缓冲使用区域UTM米制，输出WGS84；ArcPy曲线加密后回传。Clip与核心Shapely对边界相接/降维几何的处理可能不同，不承诺跨引擎逐顶点等价。统计使用一次标定后的单波段，重投影最近邻并核对明确网格。通用QGIS目录的每项可运行性取决于实际参数契约；目录数量不是全算法验收数量。
 

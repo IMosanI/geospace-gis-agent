@@ -102,14 +102,14 @@ def aligned_band(ds, band, target, method, minimum_valid_coverage=0):
         # GDAL's array average kernel can extend edge values beyond the source
         # footprint. An explicit NoData border prevents that extrapolation.
         source = np.pad(source, 1, constant_values=np.nan)
-        source_transform = ds.transform * Affine.translation(-1, -1)
+        source_transform = ds.transform @ Affine.translation(-1, -1)
     reproject(source, output, src_transform=source_transform, src_crs=ds.crs,
               src_nodata=np.nan, dst_transform=target.transform, dst_crs=target.crs,
               dst_nodata=np.nan, resampling=getattr(Resampling, method))
     selected = np.isfinite(output)
     if minimum_valid_coverage > 0:
         coverage = np.zeros(output.shape, dtype='float32')
-        reproject(np.pad(valid.astype('float32'), 1), coverage, src_transform=ds.transform * Affine.translation(-1, -1), src_crs=ds.crs,
+        reproject(np.pad(valid.astype('float32'), 1), coverage, src_transform=ds.transform @ Affine.translation(-1, -1), src_crs=ds.crs,
                   src_nodata=None, dst_transform=target.transform, dst_crs=target.crs,
                   dst_nodata=0, resampling=Resampling.average)
         selected &= coverage >= minimum_valid_coverage

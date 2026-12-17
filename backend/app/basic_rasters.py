@@ -16,7 +16,7 @@ from rasterio.warp import reproject, Resampling, transform_bounds
 from scipy import ndimage
 from shapely import make_valid
 from shapely.geometry import mapping, shape
-from shapely.ops import transform as transform_geometry
+from .coordinates import transform as transform_geometry
 
 from .schemas import StrictModel, DataRef, GeoToolSpec
 from .resource_models import RasterRef
@@ -308,7 +308,7 @@ def execute(operation,data,store):
             x=math.hypot(ds.transform.a,ds.transform.d);y=math.hypot(ds.transform.b,ds.transform.e)
             width=max(1,math.ceil(ds.width*x/data.cell_size));height=max(1,math.ceil(ds.height*y/data.cell_size))
             if width*height>MAX_PIXELS:raise ValueError('重采样输出超过像元上限，请增大像元大小')
-            affine=ds.transform*Affine.scale(data.cell_size/x,data.cell_size/y);output=np.full((height,width),np.nan)
+            affine=ds.transform @ Affine.scale(data.cell_size/x,data.cell_size/y);output=np.full((height,width),np.nan)
             reproject(np.where(valid,values,np.nan),output,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=ds.crs,dst_nodata=np.nan,resampling=getattr(Resampling,data.resampling))
             return raster_output(output,np.isfinite(output),ds,descriptor,parent,operation,{'cell_size':data.cell_size,'cell_size_units':ds.crs.to_string()+' map units','resampling':data.resampling},transform=affine)
         if operation=='polygonize':

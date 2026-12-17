@@ -142,22 +142,22 @@
     "platform": "linux-x64",
     "system_python_used": false,
     "interpreter": {
-      "executable": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14",
-      "prefix": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python",
+      "executable": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14",
+      "prefix": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python",
       "user_site": false,
       "utf8": 1,
       "modules": {
         "_sqlite3": "built-in",
-        "ssl": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/ssl.py",
-        "numpy": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/numpy/__init__.py",
-        "rasterio": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/rasterio/__init__.py",
-        "pyogrio": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/pyogrio/__init__.py",
-        "pyproj": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/pyproj/__init__.py",
-        "shapely": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/shapely/__init__.py",
-        "matplotlib": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/matplotlib/__init__.py",
-        "scipy": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/scipy/__init__.py",
-        "sklearn": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/sklearn/__init__.py",
-        "psycopg": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/psycopg/__init__.py"
+        "ssl": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/ssl.py",
+        "numpy": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/numpy/__init__.py",
+        "rasterio": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/rasterio/__init__.py",
+        "pyogrio": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/pyogrio/__init__.py",
+        "pyproj": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/pyproj/__init__.py",
+        "shapely": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/shapely/__init__.py",
+        "matplotlib": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/matplotlib/__init__.py",
+        "scipy": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/scipy/__init__.py",
+        "sklearn": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/sklearn/__init__.py",
+        "psycopg": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/lib/python3.14/site-packages/psycopg/__init__.py"
       }
     },
     "startup_ms": 3565,
@@ -754,7 +754,7 @@
           }
         ]
       },
-      "executable": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14"
+      "executable": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14"
     },
     "disabled": {
       "port": 56068,
@@ -1384,7 +1384,7 @@
           }
         ]
       },
-      "owned_executable": "/home/mosan/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14"
+      "owned_executable": "/path/to/geospace/.state/f3-relocated GIS/package/dist/runtime/linux-x64/python/bin/python3.14"
     },
     "legacy_f2_restored": true,
     "ui_created_project": true,

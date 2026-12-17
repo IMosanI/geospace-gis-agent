@@ -23,7 +23,7 @@ test('deleted, archived, subagent or differently owned sessions create a new ses
 });
 test('workspace comparison honors Windows path separators and casing without weakening Linux identity',()=>{
  const slash=String.fromCharCode(92);assert.ok(sessionWorkspaceMatches('C:'+slash+'GIS'+slash+'P','c:/gis/p/'));
- assert.ok(sessionWorkspaceMatches(slash+slash+'wsl.localhost'+slash+'Ubuntu'+slash+'home'+slash+'p','//wsl.localhost/ubuntu/home/p'));
+ assert.ok(sessionWorkspaceMatches(slash+slash+'example.test'+slash+'Ubuntu'+slash+'home'+slash+'p','//example.test/ubuntu/home/p'));
  assert.equal(sessionWorkspaceMatches('/GIS/p','/gis/p'),false);assert.equal(sessionWorkspaceMatches('/gis/p-other','/gis/p'),false);assert.equal(sessionWorkspaceMatches(undefined,'/gis/p'),false);
 });
 test('failed history or binding releases exactly the retained reference, and never activates unbound Chat',async()=>{

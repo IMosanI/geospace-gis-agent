@@ -100,7 +100,8 @@
           "valid_count": 4,
           "minimum": -0.6,
           "maximum": 0.6,
-          "mean": 0.08333333333333333
+          "mean": 0.08333333333333333,
+          "warnings": []
         },
         "grid": {
           "width": 3,
@@ -218,7 +219,8 @@
           "valid_count": 4,
           "minimum": -0.6,
           "maximum": 0.6,
-          "mean": 0.08333333333333333
+          "mean": 0.08333333333333333,
+          "warnings": []
         },
         "grid": {
           "width": 3,
@@ -336,7 +338,8 @@
           "valid_count": 4,
           "minimum": -0.6,
           "maximum": 0.6,
-          "mean": 0.08333333333333333
+          "mean": 0.08333333333333333,
+          "warnings": []
         },
         "grid": {
           "width": 3,
@@ -454,7 +457,8 @@
           "valid_count": 4,
           "minimum": -0.6,
           "maximum": 0.6,
-          "mean": 0.08333333333333333
+          "mean": 0.08333333333333333,
+          "warnings": []
         },
         "grid": {
           "width": 3,
@@ -572,7 +576,11 @@
           "valid_count": 1,
           "minimum": 0.6666666666666666,
           "maximum": 0.6666666666666666,
-          "mean": 0.6666666666666666
+          "mean": 0.6666666666666666,
+          "warnings": [
+            "掩膜比例过高（83.3%），请检查 NoData、质量掩膜和定标参数。",
+            "超过一半的有效输入像元至少一个波段反射率为负，请核对比例因子（scale）和偏移量（offset）。"
+          ]
         },
         "grid": {
           "width": 3,
@@ -690,7 +698,10 @@
           "valid_count": 4,
           "minimum": 0.3333333333333333,
           "maximum": 1.0,
-          "mean": 0.75
+          "mean": 0.75,
+          "warnings": [
+            "超过一半的有效输入像元至少一个波段反射率为负，请核对比例因子（scale）和偏移量（offset）。"
+          ]
         },
         "grid": {
           "width": 3,
@@ -808,7 +819,10 @@
           "valid_count": 4,
           "minimum": -1.0,
           "maximum": 0.18749999999999994,
-          "mean": -0.5947916666666666
+          "mean": -0.5947916666666666,
+          "warnings": [
+            "超过一半的有效输入像元至少一个波段反射率超过 1，请核对比例因子（scale）和偏移量（offset）。"
+          ]
         },
         "grid": {
           "width": 3,
@@ -926,7 +940,10 @@
           "valid_count": 2,
           "minimum": 0.0,
           "maximum": 0.6,
-          "mean": 0.3
+          "mean": 0.3,
+          "warnings": [
+            "掩膜比例过高（66.7%），请检查 NoData、质量掩膜和定标参数。"
+          ]
         },
         "grid": {
           "width": 3,
@@ -1044,7 +1061,10 @@
           "valid_count": 0,
           "minimum": null,
           "maximum": null,
-          "mean": null
+          "mean": null,
+          "warnings": [
+            "掩膜比例过高（100%），请检查 NoData、质量掩膜和定标参数。"
+          ]
         },
         "grid": {
           "width": 3,
@@ -1162,7 +1182,8 @@
           "valid_count": 4,
           "minimum": -0.6,
           "maximum": 0.6,
-          "mean": 0.08333333333333333
+          "mean": 0.08333333333333333,
+          "warnings": []
         },
         "grid": {
           "width": 3,

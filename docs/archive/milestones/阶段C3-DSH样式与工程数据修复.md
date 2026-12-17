@@ -22,7 +22,7 @@
 
 ## 交付与剩余
 
-Windows安装包：E:/geospace/releases/geospace-dsh-gis-0.1.12.tgz。在DSH Desktop插件管理中安装；Desktop profile由应用维护。GIS服务继续127.0.0.1:18768，现有profile覆盖地址保留。更新前已备份profile到C:/Users/Mosan/.dsh/profiles/desktop/backup-geospace-0.1.12；本轮未改变模型或连接配置。
+Windows安装包：C:/path/to/geospace/releases/geospace-dsh-gis-0.1.12.tgz。在DSH Desktop插件管理中安装；Desktop profile由应用维护。GIS服务继续127.0.0.1:18768，现有profile覆盖地址保留。更新前已备份profile到C:/Users/<user>/.dsh/profiles/desktop/backup-geospace-0.1.12；本轮未改变模型或连接配置。
 
 用户自行安装后核对新建工程、主题、选文件、不同CRS定位、拖拽/显隐/恢复和PNG实际导出。主模型自然语言全链路与其他既定47项迁移门禁继续，不能认定C3整体完成。
 

@@ -216,6 +216,7 @@ export function formatToolError(error) {
   if (error?.preflight?.issues?.length) {
     out.preflight_issues = error.preflight.issues;
     const first = error.preflight.issues[0];
+    if (first.code === 'validation_error' && first.message) out.error = first.message;
     if (first.hint) out.hint = first.hint;
     else if (first.did_you_mean) out.hint = `Did you mean "${first.did_you_mean}"?`;
     else if (first.suggested_tool) out.hint = `Try ${first.suggested_tool} first.`;
@@ -225,6 +226,8 @@ export function formatToolError(error) {
     return out;
   } else if (out.status === 409 || /revision|changed; reload/i.test(message)) {
     out.hint = 'Concurrent revision conflict. Re-read context or omit revision to let the tool fetch the latest revision automatically.';
+  } else if (out.status === 413 && message.includes('/v1/files/uploads')) {
+    out.hint = '请在 geospace import 命令末尾加 --chunked，或为 gis_import 设置 use_chunked=true。';
   } else if (out.status === 413 || /exceeds 16 MiB|file exceeds/i.test(message)) {
     out.hint = 'Files over 16 MiB: for GeoTIFF use gis_import(action="file") which auto-uses chunked upload (up to 1 GiB); for large vectors use filter_bounds or feature_offset/feature_limit.';
   } else if (out.status === 422 && /Extra inputs are not permitted/i.test(message)) {

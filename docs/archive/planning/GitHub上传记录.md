@@ -22,7 +22,7 @@
 
 日期：2026-09-30
 
-已按用户要求通过 GitHub 工具创建私有仓库 [IMosanI/geospace-gis-agent](https://github.com/IMosanI/geospace-gis-agent)。本地 WSL 仓库仍位于 /home/mosan/geospace。
+已按用户要求通过 GitHub 工具创建私有仓库 [IMosanI/geospace-gis-agent](https://github.com/IMosanI/geospace-gis-agent)。本地 WSL 仓库仍位于 /path/to/geospace。
 
 首次上传保留已有完整提交历史，远端 main 与本地验收版本 78939f4 一致。上传前检查了当时的 8 个历史提交，未发现 API 密钥模式；.env、依赖和运行目录均未被跟踪。后续通过验证的里程碑提交持续推送，开发中改动在验收后再纳入提交。
 
@@ -68,7 +68,7 @@ Web-W1 实现提交 5b596a6 已推送至 main。[Project checks / 36700453587](h
 
 用户要求旧CCB全部功能，明确排除Pi废案。主代理汇总OpenCode活跃GUI/Agent/32MCP源代码证据，保存41产品功能组＋32工具的机器清单和公开参数；3个GPT-6.1 Sol只读子代理负责分范围审查，主代理确定整合架构/创新实验和计划V2.1、进度P2.1。
 
-本机QGIS4.0.3只做list（skip-loading-plugins）与native:buffer help，358目录项及参数元信息可读取，未运行算法。旧源码、配置、凭据与数据未迁移/修改；本次提交是需求、方案和证据，不是新功能完成。全部源码/依赖继续在WSL ext4，文档镜像位于E:/geospace。
+本机QGIS4.0.3只做list（skip-loading-plugins）与native:buffer help，358目录项及参数元信息可读取，未运行算法。旧源码、配置、凭据与数据未迁移/修改；本次提交是需求、方案和证据，不是新功能完成。全部源码/依赖继续在WSL ext4，文档镜像位于C:/path/to/geospace。
 
 
 ## 2026-10-07 GIS核心范围收敛

@@ -153,7 +153,7 @@
   "environment": "Independent GeoSpace Web; Linux bundled GIS; local isolated course-data project",
   "project_id": "c63fccf9-5bb6-44fb-9410-96a102c12089",
   "project_name": "H3 课程真实数据验收",
-  "source_root": "E:/.Down/GIS应用开发/data",
+  "source_root": "/path/to/course-data",
   "originals_read_only": true,
   "default_model": "workbuddy-ai/deepseek-v4.1-flash",
   "actual_model_dialogue": true,

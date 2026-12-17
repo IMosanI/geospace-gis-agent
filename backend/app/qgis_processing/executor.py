@@ -5,7 +5,7 @@ from copy import deepcopy
 import numpy as np
 from pyproj import CRS,Transformer
 from shapely.geometry import shape,mapping
-from shapely.ops import transform
+from ..coordinates import transform
 from ..providers import qgis
 from ..registry import ToolError,StagedResult,resolve_source,resolve_raster
 from ..geometry import checked_collection,regional_crs

@@ -6,7 +6,7 @@
 
 本机DSH Desktop已安装0.1.33，但旧配置仍有backendUrl=http://127.0.0.1:18768。auto模式按约定继续使用此地址；原WSL服务未运行，因此重新打开宿主仍显示未连接。完整包安装成功不代表既有外接配置已迁移。
 
-本次先备份Desktop配置，将原SQLite以在线备份接口复制到E:/geospace/gis-data，并复制校验托管栅格与上传目录；14个工程ID一致，数据库完整性及文件摘要检查通过，原目录保留。然后在主组件配置新增serviceMode=bundled和dataDirectory=E:/geospace/gis-data。既有backendUrl保留，但bundled模式忽略它；Agent的workspaceRoot保持原值。配置备份和私有迁移记录保存在用户.dsh目录，不进仓库。
+本次先备份Desktop配置，将原SQLite以在线备份接口复制到C:/path/to/geospace/gis-data，并复制校验托管栅格与上传目录；14个工程ID一致，数据库完整性及文件摘要检查通过，原目录保留。然后在主组件配置新增serviceMode=bundled和dataDirectory=C:/path/to/geospace/gis-data。既有backendUrl保留，但bundled模式忽略它；Agent的workspaceRoot保持原值。配置备份和私有迁移记录保存在用户.dsh目录，不进仓库。
 
 DSH已自动重载并从插件内启动Windows Python，实际GIS版本0.17.0、ready=true、工程列表14项。Desktop实操观察到右上角“GIS 服务在线”，原工程的3个图层与栅格地图正常显示。本机现在无需运行下面历史WSL启动入口，也无需重装插件或再重启DSH。
 
@@ -32,7 +32,7 @@ QGIS、PostGIS和GeoServer为可选独立引擎/服务；浏览器和内置GIS�
 
 ## Windows Desktop 双击启动（历史外接模式）
 
-双击 `E:\geospace\启动GIS服务.cmd`，等待数秒，在工作台点“重新连接”，无需重装插件或重新启动DSH。该文件对应仓库的 `scripts/start_desktop_gis.cmd`，显式调用Ubuntu里的 `scripts/gis_service_wsl.sh`，沿用18768端口、原来的 `.state/c1-api-evidence` 工程目录及本机QGIS路径。
+双击 `C:\path\to\geospace\启动GIS服务.cmd`，等待数秒，在工作台点“重新连接”，无需重装插件或重新启动DSH。该文件对应仓库的 `scripts/start_desktop_gis.cmd`，显式调用Ubuntu里的 `scripts/gis_service_wsl.sh`，沿用18768端口、原来的 `.state/c1-api-evidence` 工程目录及本机QGIS路径。
 
 WSL被关闭或Windows重启后，原Linux服务会退出；仅重启DSH、点击“重新连接”都不会启动Python服务。后台Linux进程也不能保证WSL一直运行。新入口先使用原控制器检查并启动服务，再让WSL客户端等待该服务进程退出，避免启动命令结束后失去WSL运行会话。已有同目录服务时复用同一PID，不覆盖工程；原来的status/stop命令继续可用，停止服务后等待程序自动退出。
 
@@ -43,9 +43,9 @@ WSL被关闭或Windows重启后，原Linux服务会退出；仅重启DSH、点�
 在源码目录执行：
 
 ```bash
-cd /home/mosan/geospace
+cd /path/to/geospace
 .venv/bin/python scripts/gis_service.py doctor --port 18768 --state-dir .state/c1-api-evidence
-.venv/bin/python scripts/gis_service.py start --port 18768 --state-dir .state/c1-api-evidence --qgis-executable /mnt/e/QGIS/bin/qgis_process-qgis.bat
+.venv/bin/python scripts/gis_service.py start --port 18768 --state-dir .state/c1-api-evidence --qgis-executable /mnt/c/path/to/QGIS/bin/qgis_process-qgis.bat
 .venv/bin/python scripts/gis_service.py status --port 18768
 ```
 
@@ -66,7 +66,7 @@ python3.12 -m venv .venv
 
 ```bash
 .venv/bin/python scripts/gis_service.py stop --port 18768 --state-dir .state/c1-api-evidence
-.venv/bin/python scripts/gis_service.py start --port 18768 --state-dir .state/c1-api-evidence --qgis-executable /mnt/e/QGIS/bin/qgis_process-qgis.bat
+.venv/bin/python scripts/gis_service.py start --port 18768 --state-dir .state/c1-api-evidence --qgis-executable /mnt/c/path/to/QGIS/bin/qgis_process-qgis.bat
 ```
 
 stop核对启动记录、服务实例UUID和PID，只给匹配的实例发送停止信号；记录失效/端口被其他进程使用时明确拒绝，不根据旧PID强杀。记录位于所选目录的 .service/runtime.json，日志为 .service/service.log。不会删除工程、栅格原文件或数据库；不为用户配置写密码。
@@ -92,6 +92,6 @@ PostGIS密码只在服务内存中，重启后需要在工程数据库窗口重�
 
 ## 0.1.34：本机 QGIS 路径
 
-内置 GIS 核心不包含完整 QGIS。需要 QGIS 算法时，在主组件配置中设置 qgisExecutable 为宿主的 qgis_process 或官方启动脚本绝对路径。例如本机 Windows 为 E:/QGIS/bin/qgis_process-qgis.bat；Linux 为其实际 qgis_process 路径。配置传入内置服务；外接服务仍由其管理员设置 GEOSPACE_QGIS_EXECUTABLE。WSL 访问 Windows 安装时使用 /mnt/e/QGIS/bin/qgis_process-qgis.bat。
+内置 GIS 核心不包含完整 QGIS。需要 QGIS 算法时，在主组件配置中设置 qgisExecutable 为宿主的 qgis_process 或官方启动脚本绝对路径。例如本机 Windows 为 C:/path/to/QGIS/bin/qgis_process-qgis.bat；Linux 为其实际 qgis_process 路径。配置传入内置服务；外接服务仍由其管理员设置 GEOSPACE_QGIS_EXECUTABLE。WSL 访问 Windows 安装时使用 /mnt/c/path/to/QGIS/bin/qgis_process-qgis.bat。
 
 工具目录加载成功不等于全部算法输入输出均已支持；以具体算法的执行参数说明为准。路径变更后重新加载插件，使内置服务使用新配置。本批未更改用户 Desktop 配置。

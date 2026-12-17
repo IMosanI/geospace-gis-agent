@@ -7,7 +7,7 @@
   "root_cause": "Legacy backendUrl kept auto mode on a stopped WSL service.",
   "fix": {
     "serviceMode": "bundled",
-    "dataDirectory": "E:/geospace/gis-data",
+    "dataDirectory": "C:/path/to/geospace/gis-data",
     "configuration_backup_created": true,
     "configuration_lines_added": [
       1516,

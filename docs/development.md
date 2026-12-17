@@ -1,6 +1,6 @@
 # 从源码运行与验证
 
-本机源码在 WSL `/home/mosan/geospace`，Windows 对应 `\\wsl.localhost\Ubuntu\home\mosan\geospace`。`E:\geospace` 保存交付包与验收资料。以下命令从 Git 仓库根目录运行。
+以下命令从 Git 仓库根目录运行。示例使用 Linux 或 WSL 的相对路径，Windows 原生环境请将 `.venv/bin/python` 换成 `.venv\Scripts\python.exe`。
 
 ## 先找代码
 

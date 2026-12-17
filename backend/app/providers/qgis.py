@@ -113,7 +113,7 @@ def metric_buffer(data, store):
     from copy import deepcopy
     from pyproj import CRS, Transformer
     from shapely.geometry import mapping, shape
-    from shapely.ops import transform
+    from ..coordinates import transform
     from ..geometry import checked_collection, regional_crs, _coordinates
     from ..registry import resolve_source
 

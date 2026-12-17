@@ -7,7 +7,7 @@ from ..registry import resolve_source,StagedResult
 from .models import ThematicInput
 from .classification import numeric,classify
 from .projection import frame,choose,projected_geometry,RenderBudget
-from .layout import rc_context,LOCK,GEOD,prepare,draw_geometry,palette,legend,decorate,export
+from .layout import rc_context,LOCK,GEOD,prepare,draw_geometry,palette,legend,decorate,export,is_chinese_map
 
 def field_values(features,name):
     if not any(name in (feature.get('properties') or {}) for feature in features):raise ValueError('field does not exist: '+name)
@@ -50,7 +50,7 @@ def thematic(data,store):
     values=field_values(features,data.field) if data.field is not None else None
     norm={'method':'none','invalid_denominators':0}
     if values is not None:values,norm=normalize(features,values,data.normalize_by)
-    classified=classify(values,data.scheme,data.classes,data.breaks) if values is not None else {'indices':np.zeros(len(features),dtype=int),'bins':[],'labels':[data.legend_title or 'Features'],'counts':[len(features)],'actual_classes':1}
+    classified=classify(values,data.scheme,data.classes,data.breaks) if values is not None else {'indices':np.zeros(len(features),dtype=int),'bins':[],'labels':[data.legend_title or '要素'],'counts':[len(features)],'actual_classes':1}
     point_layer=all(shape(feature['geometry']).geom_type in ('Point','MultiPoint') for feature in features)
     symbol=data.symbol if data.symbol!='auto' else 'proportional' if point_layer and data.field is not None and data.scheme!='categorical' else 'choropleth'
     if symbol in ('proportional','graduated') and not point_layer:raise ValueError('proportional / graduated symbols require point features')
@@ -84,7 +84,7 @@ def thematic(data,store):
         if data.label_field is not None:field_values(features,data.label_field)
         handles=[Patch(facecolor=color,edgecolor=data.edge_color,label=label) for color,label in zip(colors,classified['labels'])]
         missing=int(np.sum(classified['indices']<0))
-        if missing:handles.append(Patch(facecolor=data.missing_color,label='No data ('+str(missing)+')'))
+        if missing:handles.append(Patch(facecolor=data.missing_color,label=(f'无数据（{missing}）' if is_chinese_map(data) else f'No data ({missing})')))
         size_legend=[]
         if symbol in ('proportional','graduated'):
             if symbol=='graduated':
@@ -97,9 +97,9 @@ def thematic(data,store):
                     size_legend.append({'value':float(value),'area_pt2':area})
             for entry in size_legend:
                 label=entry.get('value_range') or format(entry['value'],'.6g')
-                handles.append(Line2D([],[],marker='o',linestyle='none',markerfacecolor='#aaaaaa',markeredgecolor=data.edge_color,markersize=float(np.sqrt(entry['area_pt2'])),label='Size: '+label))
+                handles.append(Line2D([],[],marker='o',linestyle='none',markerfacecolor='#aaaaaa',markeredgecolor=data.edge_color,markersize=float(np.sqrt(entry['area_pt2'])),label=('大小：' if is_chinese_map(data) else 'Size: ')+label))
 
-        if size_missing:handles.append(Line2D([],[],linestyle='none',marker='x',color='#555555',label='No size data ('+str(size_missing)+', omitted)'))
+        if size_missing:handles.append(Line2D([],[],linestyle='none',marker='x',color='#555555',label=(f'缺少大小数据（{size_missing}，已略过）' if is_chinese_map(data) else f'No size data ({size_missing}, omitted)')))
         legend(ax,data,handles)
         sources=[source,*overlays(data,store,ax,transformer,bounds,budget)]
         decorations=decorate(fig,ax,data,bounds,crs,transformer,geometries,sources)

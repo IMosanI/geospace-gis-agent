@@ -1,6 +1,6 @@
 # G2 DSH 0.2.1-rc.2适配
 
-2026-10-18，本批适配与Web/原生验证完成。用户本机E:/dsh/resources/app.asar中的Desktop与内置CLI均为0.2.1-rc.2，构建332895e0f7c9d4dbfb29729f5eb367fa263ff986。Electron version文件44.7.0并非DSH版本。开发测试原为0.2.0-rc.2；本轮使用同版本独立Web运行时核对实际接口，用户Desktop配置与默认模型不改写。
+2026-10-18，本批适配与Web/原生验证完成。用户本机C:/path/to/dsh/resources/app.asar中的Desktop与内置CLI均为0.2.1-rc.2，构建332895e0f7c9d4dbfb29729f5eb367fa263ff986。Electron version文件44.7.0并非DSH版本。开发测试原为0.2.0-rc.2；本轮使用同版本独立Web运行时核对实际接口，用户Desktop配置与默认模型不改写。
 
 核对重点为主工作台插槽/SessionProvider、工程会话、内嵌对话、输入引用与新语义草稿、Host工具和流式代理、9个原生组件启停及内置服务。Cordis为4.0.5，Schemastery为3.18.5，DSH工具/客户端模块0.2.1-rc.2；只修改真实变化涉及的边界。插件拟升0.1.33，承接G1代码与完整后端回归，完成新版Web验证后再打包；Desktop仍由用户安装。
 
@@ -22,6 +22,6 @@
 
 补充Web：真实上传旧CCB JSON新建独立工程，两个缺源图层分别通过Shapefile ZIP和TIFF恢复；点半径7/点色、栅格第2波段/heat色带/0.65透明度均保留。G1工程兼容与Python核心由本批合并验证收尾，仍不代表冻结47项及真实主模型论文实验全部验收。
 
-五个平台0.1.33包已复制到E:/geospace/releases，逐包校验SHA-256；所有包client.js与实际Web测试构建逐字节一致。Windows用户安装geospace-dsh-gis-0.1.33-win32-x64.tgz；完全退出DSH及托盘后，通过插件添加本地包，重新启动。当前用户Desktop 0.2.1-rc.2对应此包；本轮没有替用户安装。内置GIS为0.17.0，外接服务需同步更新，不能继续以旧服务替代本包接口。
+五个平台0.1.33包已复制到C:/path/to/geospace/releases，逐包校验SHA-256；所有包client.js与实际Web测试构建逐字节一致。Windows用户安装geospace-dsh-gis-0.1.33-win32-x64.tgz；完全退出DSH及托盘后，通过插件添加本地包，重新启动。当前用户Desktop 0.2.1-rc.2对应此包；本轮没有替用户安装。内置GIS为0.17.0，外接服务需同步更新，不能继续以旧服务替代本包接口。
 
 机器记录：[g2-dsh-compat.json](../../evidence/g2-dsh-compat.json)。Web截图：[引用菜单与双引用草稿](../../assets/g2-dsh-references.png)、[Python窗口](../../assets/g2-python-web.png)。本轮只新建隔离测试profile，用户Desktop配置/默认模型未改。

@@ -517,18 +517,17 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     }catch(e){if(requested.current===id)failure(e);}
   }
   function locate(id: string) { setFit(null); requestAnimationFrame(() => setFit(id)); }
-  const autoFittedProject=useRef<string|null>(null);
+  const emptyProject=useRef<string|null>(null);
   useEffect(()=>{
-    if(!project||autoFittedProject.current===project.id)return;
-    const isDefaultView=Math.abs(project.view.center[0]-104.07)<1e-4&&Math.abs(project.view.center[1]-30.67)<1e-4&&project.view.zoom===9;
-    if(!isDefaultView){autoFittedProject.current=project.id;return;}
-    const candidates=[...project.layers.filter(l=>l.visible),...project.layers.filter(l=>!l.visible)];
-    const target=candidates.find(l=>{
-      const c=contents[l.id];
-      return Boolean(c?.bounds||c?.descriptor?.bounds||c?.descriptor?.bbox||c?.geojson?.features?.length);
+    if(!project){emptyProject.current=null;return;}
+    if(!project.layers.length){emptyProject.current=project.id;return;}
+    if(emptyProject.current!==project.id)return;
+    const target=project.layers.find(layer=>{
+      const c=contents[layer.id];
+      return layer.visible && (c?.bounds||c?.descriptor?.bbox);
     });
-    if(target){autoFittedProject.current=project.id;locate(target.id);}
-  },[project?.id,project?.view,project?.layers,contents]);
+    if(target){emptyProject.current=null;setFit(target.id);}
+  },[project?.id,project?.layers,contents]);
   const active = project?.layers.find(l => l.id === selected), content = contents[selected];
   const attributes=useAttributeEditing({projectId:project?.id,layer:active,enabled:content?.kind==='vector'&&!!connectionStatus?.service?.features?.includes('attribute_editing'),editing:!!features.edit,onApplied:features.acceptAttributes,onStart:features.beginAttributes,onFinished:features.finishAttributes});
   const displayStyle = active ? styleDrafts[active.id] || active.style : undefined;

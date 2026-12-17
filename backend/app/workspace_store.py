@@ -13,6 +13,22 @@ from .workspace_models import LayerRecord, ProjectRecord, ResourceRef, TaskEvent
 from .layer_styles import next_vector_style
 
 
+def fit_first_layer(project, bounds):
+    """Persist a usable initial camera for headless imports. Hosts fit their viewport."""
+    if project.layers or not bounds:
+        return
+    import math
+    west, south, east, north = bounds
+    if not (-180 <= west <= east <= 180 and -90 <= south <= north <= 90):
+        return
+    def mercator_y(lat):
+        return math.asinh(math.tan(math.radians(max(-85, min(85, lat)))))
+    y0, y1 = mercator_y(south), mercator_y(north)
+    span = max(math.radians(east - west), y1 - y0, 1e-8)
+    project.view.center = ((east + west) / 2, math.degrees(math.atan(math.sinh((y0 + y1) / 2))))
+    project.view.zoom = min(16, max(0, math.log2(2 * math.pi / span)))
+
+
 def now():
     return datetime.now(timezone.utc)
 
@@ -106,7 +122,7 @@ class WorkspaceStore:
         with self.store._connect() as c:
             return self._project(c, project_id)
 
-    def resource_info(self, ref, *, metadata_only=False):
+    def resource_info(self, ref, *, metadata_only=False, with_display=False):
         if ref.kind == 'gee-scene':
             from .earthengine.storage import get
             descriptor=get(self.store,ref)
@@ -143,6 +159,9 @@ class WorkspaceStore:
                 raise ToolError("raster not found", 404)
             descriptor, _ = item
             info = {"kind": "raster", "descriptor": descriptor.model_dump(mode="json"), "version": descriptor.version}
+            if with_display:
+                from .raster_display import default_display
+                info['display'] = default_display(*item)
         else:
             item = self.store.get_artifact(ref.id)
             if not item:
@@ -206,7 +225,7 @@ class WorkspaceStore:
         if request.resource.kind == 'wms':
             from .wms import get_wms_resource
             get_wms_resource(self, request.resource.id, project_id)
-        info = self.resource_info(request.resource)
+        info = self.resource_info(request.resource, with_display='style' not in request.model_fields_set)
         self.validate_layer_style(request.resource, request.style)
         layer = LayerRecord(**request.model_dump(), id=str(uuid4()), project_id=project_id, created_at=now())
         with self.store._connect() as c:
@@ -216,6 +235,9 @@ class WorkspaceStore:
                 raise ToolError("project supports at most 100 layers", 413)
             if info['kind'] == 'vector' and 'style' not in request.model_fields_set:
                 layer.style = next_vector_style(project.layers)
+            if 'display' in info:
+                layer.style.raster = info['display']
+            fit_first_layer(project, info['descriptor'].get('bbox') or info['descriptor'].get('bounds'))
             project.layers.append(layer)
             self._save_project(c, project)
         return project

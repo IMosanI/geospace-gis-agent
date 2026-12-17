@@ -25,7 +25,7 @@ DSH新增gis_qgis_tools目录/help工具、gis_tools实现描述、gis_run实现
 
 ## 配置与平台边界
 
-Linux服务器通过GEOSPACE_QGIS_EXECUTABLE指定qgis_process，或从PATH发现；当前本机开发可识别/mnt/e/QGIS/bin/qgis_process-qgis.bat，并通过Windows CMD桥接。源码和临时GIS文件均在ext4，处理器经WSL UNC访问临时资源；路径不插入shell命令。WSL桥接的批处理路径暂不接受空格或shell特殊字符，清晰报告不可用。
+Linux服务器通过GEOSPACE_QGIS_EXECUTABLE指定qgis_process，或从PATH发现；当前本机开发可识别/mnt/c/path/to/QGIS/bin/qgis_process-qgis.bat，并通过Windows CMD桥接。源码和临时GIS文件均在ext4，处理器经WSL UNC访问临时资源；路径不插入shell命令。WSL桥接的批处理路径暂不接受空格或shell特殊字符，清晰报告不可用。
 
 依据：[QGIS独立Processing官方文档](https://docs.qgis.org/3.44/en/docs/user_manual/processing/standalone.html)与本机4.0.3的真实list/help/run。文档版本和运行版本分开记录。
 

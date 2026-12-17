@@ -8,7 +8,7 @@ from uuid import uuid4
 from pydantic import Field
 from .schemas import StrictModel
 from .registry import ToolError
-from .workspace_models import LayerRecord, LayerStyle, LegacySource, MapView, ProjectCreate, ProjectRecord, RasterDisplay, ResourceRef, VectorClassification, WmsDisplay
+from .workspace_models import DEFAULT_CAMERA, LayerRecord, LayerStyle, LegacySource, MapView, ProjectCreate, ProjectRecord, RasterDisplay, ResourceRef, VectorClassification, WmsDisplay
 from .workspace_store import canonical, now, version
 from .project_packages import _receipt
 
@@ -67,14 +67,14 @@ def import_legacy(repo, request):
     view = document.get('view',{})
     if not isinstance(view,dict):
         raise ToolError('旧工程视图无效')
-    center = view.get('center',[104.07,30.67])
+    center = view.get('center',list(DEFAULT_CAMERA[0]))
     if not isinstance(center,list) or len(center)!=2:
         raise ToolError('旧工程中心必须为经纬度二元组')
     lng = number(center[0],-1e9,1e9,'经度')
     lat = number(center[1],-85,85,'纬度')
     # Old MapLibre used 512px tiles. Common project view uses 256px tiles.
     project = ProjectRecord(id=str(uuid4()),name=ProjectCreate(name=request.name).name,created_at=now(),updated_at=now(),
-        view=MapView(center=(((lng+180)%360)-180,lat),zoom=min(24,number(view.get('zoom',8),0,24,'缩放')+1)))
+        view=MapView(center=(((lng+180)%360)-180,lat),zoom=min(24,number(view.get('zoom',DEFAULT_CAMERA[1]-1),0,24,'缩放')+1)))
     fingerprint = version({'legacy':document,'name':project.name})
     connections, resources, warnings = [], [], []
     identities=set()

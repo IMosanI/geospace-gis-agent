@@ -144,7 +144,7 @@
     "windows_loopback_ready": true
   },
   "package": {
-    "file": "E:/geospace/releases/geospace-dsh-gis-0.1.22.tgz",
+    "file": "C:/path/to/geospace/releases/geospace-dsh-gis-0.1.22.tgz",
     "bytes": 9146973,
     "sha256": "b3c11ca824de6545e4c4466dfb7f2b647aca20a0a40ae205d73639dc7fe58f11",
     "members_byte_verified": 7

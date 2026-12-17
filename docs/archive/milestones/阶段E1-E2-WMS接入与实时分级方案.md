@@ -40,8 +40,8 @@ WMS连接/资源独立持久化与有界PNG代理完成；服务支持1.1.1/1.3.
 
 方案c0ee92e、后端d507d1c、Web实现f746539已分步提交并推送。[CI 38765031470](https://github.com/IMosanI/geospace-gis-agent/actions/runs/38765031470)三个作业全部成功：1383后端（含真实PostGIS、0跳过）、329插件、73原Web及构建通过。
 
-安装包为E:/geospace/releases/geospace-dsh-gis-0.1.26.tgz，9168767字节，SHA256为1a415102e6773c484c7c75958b3f85dbef7b4618056b953b968fe7ad3bf7c099。7个成员与当前构建逐字节相同。原服务18768已备份并升级0.13.0，Windows验证ready=true，原14个工程ID全部保留。未修改用户配置、模型、凭据，也未代装Desktop插件。
+安装包为C:/path/to/geospace/releases/geospace-dsh-gis-0.1.26.tgz，9168767字节，SHA256为1a415102e6773c484c7c75958b3f85dbef7b4618056b953b968fe7ad3bf7c099。7个成员与当前构建逐字节相同。原服务18768已备份并升级0.13.0，Windows验证ready=true，原14个工程ID全部保留。未修改用户配置、模型、凭据，也未代装Desktop插件。
 
-用法：自行安装上述tgz后完全退出DSH（包括托盘）再打开；数据菜单管理GeoServer/WMS，矢量图层“样式”选择“按数值字段分级”。证据JSON见docs/evidence/e1-e2-*.json，实际Web截图与合成文件在E:/geospace/releases/evidence/E1E2。GIS逻辑工具仍35项/浏览器11项，WMS属于显示资源接入，不算新增分析算法。
+用法：自行安装上述tgz后完全退出DSH（包括托盘）再打开；数据菜单管理GeoServer/WMS，矢量图层“样式”选择“按数值字段分级”。证据JSON见docs/evidence/e1-e2-*.json，实际Web截图与合成文件在C:/path/to/geospace/releases/evidence/E1E2。GIS逻辑工具仍35项/浏览器11项，WMS属于显示资源接入，不算新增分析算法。
 
 下一批按既有队列推进旧CCB工程文件兼容与E3 GeoServer REST发布管理，再开展完整47项差距核对及五类主模型任务实证；手机实机继续后置。当前版本不承诺私有/登录WMS、离线WMS像元、发布删除管理、HTML图例PNG导出或公共演示服务持续可用。

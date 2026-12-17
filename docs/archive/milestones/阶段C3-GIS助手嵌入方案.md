@@ -38,7 +38,7 @@
 - build与包内容检查通过。后端源码与原Web没有改变，本轮没有重复其已过检查；GitHub仍会运行全部三个job，其真实结果在收尾补记。
 - 没有安装到用户Desktop，没有修改用户配置/模型/密钥，没有调用用户默认模型。暂不声称真实原生流式消息、审批/追问、Desktop鼠标或自然语言GIS闭环已实际验收。它们沿用原生DSH的组件和Agent接口，待用户安装后验证。
 
-交付：E:/geospace/releases/geospace-dsh-gis-0.1.15.tgz。完全退出DSH和托盘后重新打开，以同时载入Host和Client新实现。GIS服务沿用18768、原工程与图层持久状态保留。
+交付：C:/path/to/geospace/releases/geospace-dsh-gis-0.1.15.tgz。完全退出DSH和托盘后重新打开，以同时载入Host和Client新实现。GIS服务沿用18768、原工程与图层持久状态保留。
 
 安装包检查：823019 字节；SHA256 bd4414fe28450d062b6f80388f6ce7e14173e809035c520361d9e0e7a91a83e0。
 

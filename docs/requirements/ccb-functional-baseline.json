@@ -3,7 +3,7 @@
   "recorded_at": "2026-10-07",
   "inspected_at": "2026-10-06",
   "scope": {
-    "root": "E:/.Down/ccb",
+    "root": "/path/to/ccb",
     "included": [
       "active OpenCode GIS preview and desktop GIS bridges",
       "geoagent-tools seven MCP services",

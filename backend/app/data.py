@@ -59,14 +59,15 @@ def valid_vertical_geometry(geom):
         return False
     if geom.convex_hull.geom_type not in ('Point', 'LineString'):
         return False
-    from shapely.ops import transform
+    import shapely
     west, south, east, north = geom.bounds
-    use_x = east - west >= north - south
-    def vertical_plane(x, y, z=None):
-        if z is None:
-            raise ValueError("vertical geometry requires Z on every vertex")
-        return (x if use_x else y), z
-    return transform(vertical_plane, geom).is_valid
+    horizontal = 0 if east - west >= north - south else 1
+
+    def vertical_plane(coords):
+        # Preserve the array shape while projecting the original Z onto Y.
+        return coords[:, [horizontal, 2, 2]]
+
+    return shapely.transform(geom, vertical_plane, include_z=True).is_valid
 
 
 def validate_geometry(geometry: dict, *, allow_vertical=False):

@@ -70,7 +70,7 @@
     "Desktop user acceptance, mobile physical devices and model task experiments pending"
   ],
   "release": {
-    "path": "E:/geospace/releases/geospace-dsh-gis-0.1.30.tgz",
+    "path": "C:/path/to/geospace/releases/geospace-dsh-gis-0.1.30.tgz",
     "bytes": 181892300,
     "sha256": "90817db7a6b5f3ca9e5e0bb902630437a58762cbb31177d321b0b6a01ae3bcbe",
     "members": 9376,

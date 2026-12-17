@@ -24,11 +24,11 @@ from rasterio.io import MemoryFile
 from rasterio.warp import transform_bounds
 from shapely import from_wkb, make_valid
 from shapely.geometry import mapping
-from shapely.ops import transform
+from .coordinates import transform
 
 from .data import MAX_FEATURES, GEOMETRY_TYPES, describe_collection
 from .geometry import checked_collection
-from .raster_core import MAX_BANDS, MAX_CELLS, MAX_PIXELS, checked_tiff_blocks, describe as describe_raster
+from .raster_core import MAX_BANDS, MAX_CELLS, MAX_PIXELS, RasterSizeError, checked_tiff_blocks, describe as describe_raster
 from .registry import ToolError
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
@@ -294,7 +294,7 @@ def spatial_layers(path):
         if actual != expected:
             raise ToolError('vector driver does not match the declared format')
         return layers
-    actual = pyogrio.read_info(path)['driver']
+    actual = pyogrio.read_info(path, layer=0)['driver']
     if actual not in ({'KML', 'LIBKML'} if expected == 'KML' else {expected}):
         raise ToolError('vector driver does not match the declared format')
     return [{'name': str(name), 'geometry_type': str(kind)} for name, kind in pyogrio.list_layers(path) if kind is not None]
@@ -337,17 +337,30 @@ def scalar(value):
     raise ToolError('unsupported attribute value type')
 
 
+def import_size_error(width, height, count):
+    pixels = width * height
+    reason = (f'{pixels:,} 像元，超过普通导入上限 {MAX_PIXELS:,} 像元' if pixels > MAX_PIXELS
+              else f'{pixels * count:,} 个波段采样值，超过上限 {MAX_CELLS:,}')
+    return ToolError(f'栅格尺寸 {width}×{height}，{reason}。请使用 GeoTIFF 分块上传（/v1/files/uploads）托管导入，或先裁剪、降采样。', 413)
+
+
 @contextmanager
 def raster_source(blob, suffix):
     expected = {'.tif':'GTiff', '.tiff':'GTiff', '.img':'HFA', '.jp2':'JP2OpenJPEG', '.dem':'USGSDEM', '.asc':'AAIGrid'}[suffix]
     if suffix in {'.tif','.tiff'}:
         if blob[:4] not in (b'II*'+bytes([0]), b'MM'+bytes([0])+b'*', b'II+'+bytes([0]), b'MM'+bytes([0])+b'+'):
-            raise ToolError('TIFF file must contain actual TIFF bytes')
-        checked_tiff_blocks(blob)
+            raise ToolError('TIFF 文件解码失败，请检查文件头或格式。')
+        try:
+            checked_tiff_blocks(blob)
+        except RasterSizeError as error:
+            raise import_size_error(error.width, error.height, error.samples) from error
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO'):
         with MemoryFile(blob) as mem, mem.open(driver=expected) as ds:
             if ds.driver != expected: raise ToolError('file driver does not match the declared format')
-            if not 1 <= ds.count <= MAX_BANDS or ds.width*ds.height > MAX_PIXELS or ds.width*ds.height*ds.count > MAX_CELLS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
+            pixels = ds.width * ds.height
+            if pixels > MAX_PIXELS or pixels * ds.count > MAX_CELLS:
+                raise import_size_error(ds.width, ds.height, ds.count)
+            if not 1 <= ds.count <= MAX_BANDS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
                 raise ToolError('raster exceeds supported pixel/band/type limits', 413)
             if any(w*h*np.dtype(t).itemsize > 16*1024*1024 for (h,w),t in zip(ds.block_shapes,ds.dtypes)):
                 raise ToolError('raster decoded block exceeds memory limit', 413)
@@ -490,8 +503,6 @@ def normalize_upload(request):
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO', GDAL_TIFF_INTERNAL_MASK=True):
         with raster_source(blob, suffix) as ds:
             if ds.driver == 'VRT': raise ToolError('external VRT resources require a controlled resource bundle')
-            if not 1 <= ds.count <= MAX_BANDS or ds.width*ds.height > MAX_PIXELS or ds.width*ds.height*ds.count > MAX_CELLS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
-                raise ToolError('raster exceeds supported pixel/band/type limits', 413)
             if request.override_source_crs: provenance['declared_source_crs'] = ds.crs.to_string() if ds.crs else None
             crs = resolve_crs(ds.crs, request.source_crs, request.override_source_crs)
             indexed = ds.count == 1 and ds.colorinterp == (ColorInterp.palette,) and ds.dtypes[0] in ('uint8', 'uint16')

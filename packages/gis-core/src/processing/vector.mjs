@@ -110,7 +110,7 @@ function buffer(input, source) {
   if (!finite(distance) || distance <= 0 || !['m', 'km'].includes(unit) || typeof dissolve !== 'boolean') fail('请输入合法的缓冲距离、单位与融合选项');
   const metres = distance * (unit === 'km' ? 1000 : 1);
   if (metres > 100000) fail('缓冲距离最多 100 千米');
-  if (source.features.length > contract.limits.buffer_features) fail('浏览器缓冲最多 1000 个输入要素');
+  if (source.features.length > contract.limits.buffer_features) fail(`输入 ${source.features.length} 个要素，浏览器缓冲最多 ${contract.limits.buffer_features} 个。请改用 GIS 服务融合缓冲、按属性过滤或分批处理。`);
   let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
   const zones = new Set();
   source.features.forEach(f => coordinates(f.geometry.coordinates, p => { west = Math.min(west, p[0]); east = Math.max(east, p[0]); south = Math.min(south, p[1]); north = Math.max(north, p[1]); zones.add(Math.min(60, Math.floor((p[0] + 180) / 6) + 1)); }));

@@ -13,7 +13,7 @@ from rasterio.warp import transform_bounds
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 from shapely.geometry import mapping
-from shapely.ops import transform
+from .coordinates import transform
 
 from .schemas import StrictModel, DataRef, GeoToolSpec
 from .resource_models import RasterRef, RasterDescriptor, RasterBand

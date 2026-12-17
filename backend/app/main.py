@@ -21,7 +21,7 @@ from .workflows import MAX_WORKFLOW_BYTES, compile_workflow, execute_workflow
 bootstrap()
 
 from .task_runtime import stop_all
-from .workspace_api import router as workspace_router
+from .workspace_api import router as workspace_router, tool_validation_response
 
 
 @asynccontextmanager
@@ -222,7 +222,7 @@ def create_run(request: RunRequest, store: Store = Depends(get_store)) -> RunRec
     try:
         return dispatch(request.tool_id, request.input, store, request.context, request.prompt)
     except ValidationError as error:
-        raise invalid_input(error) from error
+        return tool_validation_response(error, request.tool_id)
     except ToolError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from error
 

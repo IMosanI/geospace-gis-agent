@@ -38,7 +38,7 @@ Pro.NET侧栏已对安装的3.0程序集编译（0警告0错误），尚未在Pr
 
 实际QGIS原生回调验证RGB EPSG32618入EPSG4269地图，下载文件有效且显示范围转成经纬度；此前仅使用源范围的定位错误已修复。隔离WSL实例停止后重启，6图层、已完成任务/模型及对话恢复；未确定实例停止原因，不归因于GIS算法。用户原Desktop配置、GIS数据与宿主默认配置未改；GUI测试使用独立QGIS profile。
 
-发行到E:/geospace/releases：
+发行到C:/path/to/geospace/releases：
 
 - geospace-web-0.3.0.zip + geospace-gis-0.20.0-win32-x64.zip（应用与运行包合并解压；Linux x64另包）。
 - geospace-qgis-0.1.0.zip：QGIS插件ZIP。

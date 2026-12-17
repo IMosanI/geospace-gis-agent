@@ -43,9 +43,11 @@ function hasFiniteCoords(coords:any):boolean{
   return coords.every(hasFiniteCoords);
 }
 
-function createBasemapLayers(basemap:string,projection:any,geojsonFormat:GeoJSON,getTheme?:()=>'dark'|'light'|undefined){
+function createBasemapLayers(basemap:string,projection:any,geojsonFormat:GeoJSON,onTileError:()=>void,getTheme?:()=>'dark'|'light'|undefined){
   if(basemap==='osm'){
-    return [new TileLayer({source:new OSM({crossOrigin:'anonymous'})})];
+    const source=new OSM({crossOrigin:'anonymous'});
+    source.once('tileloaderror',onTileError);
+    return [new TileLayer({source})];
   }
   if(basemap==='satellite'){
     return [new TileLayer({source:new XYZ({url:SATELLITE_TILE_URL,crossOrigin:'anonymous',maxZoom:19,attributions:SATELLITE_ATTRIBUTION})})];
@@ -158,7 +160,9 @@ export function PlanarMapPane(props:Props){
     const code=props.project.view.crs||'EPSG:3857';let projection=getProjection(code);
     if(!projection)projection=registerProjection(await api('GET','/v1/crs/'+code,undefined,abort.signal));
     if(abort.signal.aborted)return;
-    const basemapLayers=createBasemapLayers(props.project.view.basemap,projection,format.current,()=>current.current.theme);
+    const basemapLayers=createBasemapLayers(props.project.view.basemap,projection,format.current,()=>{
+      if(!abort.signal.aborted)current.current.onError('OSM 底图瓦片加载失败，请检查网络或切换到空白底图。');
+    },()=>current.current.theme);
     basemapLayerRef.current=basemapLayers[0] instanceof VectorLayer?basemapLayers[0]:null;
     const layers:any[]=[...basemapLayers];
     draftLayer.current=new VectorLayer({source:new VectorSource({wrapX:true}),style:new Style({fill:new Fill({color:'rgba(59,130,246,0.16)'}),stroke:new Stroke({color:'#3b82f6',width:2,lineDash:[5,5]}),image:new CircleStyle({radius:4,fill:new Fill({color:'#3b82f6'})})})});draftLayer.current.setZIndex(1000000);layers.push(draftLayer.current);

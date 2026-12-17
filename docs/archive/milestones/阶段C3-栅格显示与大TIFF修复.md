@@ -36,7 +36,7 @@ OpenLayers ScaleLine使用外置HTMLElement目标，挂在地图下方状态栏�
 
 ## 交付与剩余验收
 
-安装包：E:/geospace/releases/geospace-dsh-gis-0.1.13.tgz。由用户在DSH插件管理中更新。未修改DSH模型、凭据或用户配置。
+安装包：C:/path/to/geospace/releases/geospace-dsh-gis-0.1.13.tgz。由用户在DSH插件管理中更新。未修改DSH模型、凭据或用户配置。
 
 待用户核对波段/RGB切换与颜色、连续平移缩放、要素窗/比例尺位置、大TIFF上传/显示及原文件下载落盘；Desktop端到端视觉尚未记为通过。大影像定量分块分析、主LLM与其余GIS47项迁移保持后续范围，C3整体不提前完成。
 

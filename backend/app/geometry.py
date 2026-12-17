@@ -4,7 +4,7 @@ from math import cos, radians
 
 from pyproj import CRS, Transformer
 from shapely.geometry import Point, mapping
-from shapely.ops import transform
+from .coordinates import transform
 
 from .schemas import BufferInput
 
@@ -50,13 +50,13 @@ def _coordinates(value):
             yield from _coordinates(item)
 
 
-def regional_crs(collection: dict, distance_m: float) -> CRS | None:
+def regional_crs(collection: dict, distance_m: float, *, batch_dissolve=False) -> CRS | None:
     """Validate the regional UTM restriction independently of execution."""
     from math import floor
     from .data import validate_geometry
     features = collection["features"]
-    if len(features) > MAX_BUFFER_FEATURES:
-        raise ValueError(f"data buffer exceeds the {MAX_BUFFER_FEATURES} source feature limit")
+    if not batch_dissolve and len(features) > MAX_BUFFER_FEATURES:
+        raise ValueError(f"输入 {len(features)} 个要素，超过单批上限 {MAX_BUFFER_FEATURES} 个。请先按属性过滤、分批处理，或使用内置融合缓冲。")
     if not features:
         return None
     points = []
@@ -100,7 +100,7 @@ def create_data_buffer(data: BufferInput, collection: dict) -> dict:
     from shapely.geometry import shape
     from shapely.ops import unary_union
     distance_m = data.distance * (1000 if data.unit == "km" else 1)
-    crs = regional_crs(collection, distance_m)
+    crs = regional_crs(collection, distance_m, batch_dissolve=data.dissolve)
     metadata = {"distance_m": distance_m, "unit": data.unit, "distance": data.distance,
                 "source_crs": "EPSG:4326", "output_crs": "EPSG:4326", "dissolve": data.dissolve,
                 "source_count": len(collection["features"]), "calculation_crs": crs.to_string() if crs else None}
@@ -109,13 +109,22 @@ def create_data_buffer(data: BufferInput, collection: dict) -> dict:
         return output
     forward = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
     backward = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    batches = []
     buffers = []
     for feature in collection["features"]:
         projected = transform(forward.transform, shape(feature["geometry"]))
         if projected.is_empty or not projected.is_valid:
             raise ValueError("source geometry is invalid after metric projection")
         buffers.append(projected.buffer(distance_m, quad_segs=32))
-    metric_geometries = [unary_union(buffers)] if data.dissolve else buffers
+        if data.dissolve and len(buffers) == MAX_BUFFER_FEATURES:
+            batches.append(unary_union(buffers))
+            buffers.clear()
+    if data.dissolve:
+        if buffers:
+            batches.append(unary_union(buffers))
+        metric_geometries = batches if len(batches) == 1 else [unary_union(batches)]
+    else:
+        metric_geometries = buffers
     for index, metric in enumerate(metric_geometries):
         result = transform(backward.transform, metric)
         if result.is_empty or not result.is_valid:
@@ -127,7 +136,7 @@ def create_data_buffer(data: BufferInput, collection: dict) -> dict:
             raise ValueError("buffer result crosses the antimeridian")
         if data.dissolve:
             feature = {"type": "Feature", "geometry": mapping(result), "properties": None,
-                       "provenance": {"source_indices": list(range(len(buffers)))}}
+                       "provenance": {"source_indices": list(range(metadata["source_count"]))}}
         else:
             feature = deepcopy(collection["features"][index])
             feature.pop("bbox", None)

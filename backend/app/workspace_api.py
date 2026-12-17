@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field, ValidationError
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from .registry import ToolError
 from .store import Store, get_store
@@ -27,6 +27,13 @@ def repository(store: Store = Depends(get_store)):
 
 
 Repo = Annotated[WorkspaceStore, Depends(repository)]
+
+
+def tool_validation_response(error, tool_id):
+    from .preflight import validation_issues
+    from .registry import get_registration
+    issues = validation_issues(error, get_registration(tool_id))
+    return JSONResponse(status_code=422, content={'detail': issues[0]['message'], 'issues': issues})
 
 
 def call(fn, *args, **kwargs):
@@ -209,7 +216,12 @@ async def submit_task(project_id: str, request: Request, repo: Repo):
         raise HTTPException(422, error.errors(include_context=False, include_input=False)) from error
     except (ValueError, UnicodeDecodeError) as error:
         raise HTTPException(422, "task request must contain valid JSON") from error
-    task = call(repo.create_task, project_id, payload)
+    try:
+        task = repo.create_task(project_id, payload)
+    except ValidationError as error:
+        return tool_validation_response(error, payload.tool_id)
+    except ToolError as error:
+        raise HTTPException(error.status_code, str(error)) from error
     _notify_runner(repo.store)
     return task
 

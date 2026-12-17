@@ -55,7 +55,7 @@
 
 ## 安装包与证据
 
-Windows 安装包：E:/geospace/releases/geospace-dsh-gis-0.1.37-win32-x64.tgz，由用户自行更新。内置 GIS 为 0.18.0，QGIS/GeoServer/PostGIS 仍为可选外部引擎。
+Windows 安装包：C:/path/to/geospace/releases/geospace-dsh-gis-0.1.37-win32-x64.tgz，由用户自行更新。内置 GIS 为 0.18.0，QGIS/GeoServer/PostGIS 仍为可选外部引擎。
 
 包大小 181920145 字节，SHA256：b99196f5f587fa9b3c4308b74a3814a9ef0e15627efc84585d602487f0b19ffb。核对包内 Host、Client、GeoAgent skill 和五项受影响后端源文件逐字节一致；复制到 E 盘后重新核对摘要。
 

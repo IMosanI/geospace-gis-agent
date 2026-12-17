@@ -180,7 +180,12 @@ def test_empty_buffer_and_source_feature_limit():
     _, empty = run('vector.buffer', {'source':upload(collection()), 'distance':1})
     assert empty['features'] == [] and empty['metadata']['calculation_crs'] is None
     source = upload(collection(*(feature() for _ in range(1001))))
-    assert client.post('/v1/runs', json={'tool_id':'vector.buffer','input':{'source':source,'distance':1}}).status_code == 422
+    _, merged = run('vector.buffer', {'source':source, 'distance':1})
+    assert len(merged['features']) == 1
+    assert merged['features'][0]['provenance']['source_indices'] == list(range(1001))
+    response = client.post('/v1/runs', json={'tool_id':'vector.buffer','input':{'source':source,'distance':1,'dissolve':False}})
+    assert response.status_code == 422
+    assert '1001' in response.text and '分批' in response.text
 
 
 def square(x1,y1,x2,y2):

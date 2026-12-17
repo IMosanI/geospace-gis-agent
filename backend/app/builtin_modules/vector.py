@@ -42,7 +42,7 @@ def preflight_buffer(data, sources):
     else:
         descriptor, collection = sources["source"]
         if collection is not None:
-            regional_crs(collection, data.distance * (1000 if data.unit == "km" else 1))
+            regional_crs(collection, data.distance * (1000 if data.unit == "km" else 1), batch_dissolve=data.dissolve)
         from ..registry import SourceState
         return SourceState(descriptor.model_copy(update={"geometry_types": ["Polygon", "MultiPolygon"] if descriptor.feature_count else [], "fields": [] if data.dissolve else descriptor.fields}), fields_known=data.dissolve or sources["source"].fields_known)
 

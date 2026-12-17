@@ -23,9 +23,12 @@ class ProjectCreate(StrictModel):
         return value.strip()
 
 
+DEFAULT_CAMERA = ((104.07, 30.67), 9.0)
+
+
 class MapView(StrictModel):
-    center: tuple[float, float] = (104.07, 30.67)
-    zoom: float = Field(default=9, ge=0, le=24, strict=True)
+    center: tuple[float, float] = DEFAULT_CAMERA[0]
+    zoom: float = Field(default=DEFAULT_CAMERA[1], ge=0, le=24, strict=True)
     basemap: Literal["blank", "osm", "satellite"] = "blank"
     crs: str = "EPSG:3857"
     mode: Literal["2d", "3d"] = "2d"

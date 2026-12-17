@@ -40,7 +40,7 @@ from .workspace_models import (
     LayerRecord,
     LayerStyle,
     LegacySource,
-    MapView,
+    DEFAULT_CAMERA, MapView,
     ProjectCreate,
     ProjectRecord,
     RasterDisplay,
@@ -113,30 +113,30 @@ def _parse_cim_extent(extent: Any, fallback_crs: str) -> tuple[tuple[float, floa
     from rasterio.warp import transform_bounds
 
     if not isinstance(extent, dict):
-        return (104.07, 30.67), 9.0
+        return DEFAULT_CAMERA
     try:
         xmin = float(extent['xmin'])
         ymin = float(extent['ymin'])
         xmax = float(extent['xmax'])
         ymax = float(extent['ymax'])
         if not all(math.isfinite(v) for v in (xmin, ymin, xmax, ymax)) or xmin >= xmax or ymin >= ymax:
-            return (104.07, 30.67), 9.0
+            return DEFAULT_CAMERA
         sr = extent.get('spatialReference')
         src = CRS.from_user_input(f'EPSG:{sr.get("latestWkid") or sr.get("wkid")}') if isinstance(sr, dict) and (sr.get('latestWkid') or sr.get('wkid')) else CRS.from_user_input(fallback_crs)
         west, south, east, north = transform_bounds(src, 'EPSG:4326', xmin, ymin, xmax, ymax, densify_pts=21)
         if not all(math.isfinite(v) for v in (west, south, east, north)):
-            return (104.07, 30.67), 9.0
+            return DEFAULT_CAMERA
         west, east = qgis_projects._clamp(west, -180.0, 180.0), qgis_projects._clamp(east, -180.0, 180.0)
         south, north = qgis_projects._clamp(south, -85.0, 85.0), qgis_projects._clamp(north, -85.0, 85.0)
         if west >= east or south >= north:
-            return (104.07, 30.67), 9.0
+            return DEFAULT_CAMERA
         lon = round((west + east) / 2.0, 6)
         lat = round((south + north) / 2.0, 6)
         span = max(east - west, (north - south) / max(math.cos(math.radians(lat)), 0.1), 1e-5)
         zoom = round(qgis_projects._clamp(math.log2(360.0 / span), 0.0, 20.0), 2)
         return (lon, lat), zoom
     except Exception:
-        return (104.07, 30.67), 9.0
+        return DEFAULT_CAMERA
 
 
 def _parse_cim_data_connection(dc: Any) -> tuple[str, str | None, bool, str]:
@@ -650,7 +650,7 @@ def _extract_aprx_opc(aprx_zip: zipfile.ZipFile, explicit_name: str | None, file
                         else:
                             continue
                     ordered_layers.append((cim, bool(lyr.get('visible', True))))
-                return project_name, crs_code, (104.07, 30.67), 9.0, ordered_layers
+                return project_name, crs_code, *DEFAULT_CAMERA, ordered_layers
         except ToolError as error:
             warnings.append(f'ArcPy 读取 .aprx 失败（{error}），已切换为纯开源 CIM 解析模式。')
 
@@ -689,7 +689,7 @@ def _extract_aprx_opc(aprx_zip: zipfile.ZipFile, explicit_name: str | None, file
     else:
         project_name = ((explicit_name or '').strip() or title_node.strip() or _strip_arcgis_suffix(filename) or 'ArcGIS Pro 工程')[:200]
         crs_code = 'EPSG:3857'
-        center, zoom = (104.07, 30.67), 9.0
+        center, zoom = DEFAULT_CAMERA
         ordered_layers = _flatten_cim_layers(layer_defs, None, warnings)
 
     if not ordered_layers:

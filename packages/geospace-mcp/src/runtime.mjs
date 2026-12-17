@@ -184,7 +184,7 @@ async function createSourceVenvRuntime({ dataDirectory, pythonPath, qgisExecutab
           }
           try {
             const response = await fetch(`${origin}/v1/system/status`, {
-              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(1500)]),
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(1, Math.min(1500, deadline - Date.now())))]),
               redirect: 'error',
             });
             if (response.ok) {
@@ -192,18 +192,17 @@ async function createSourceVenvRuntime({ dataDirectory, pythonPath, qgisExecutab
               if (status.service !== 'geospace-gis' || status.runtime?.instance_id !== instance || status.runtime?.pid !== owned.pid) {
                 throw new Error('GeoSpace backend identity mismatch during startup.');
               }
-              if (!status.ready) {
-                throw new Error(`GeoSpace backend started but is not ready: ${JSON.stringify(status)}`);
+              if (status.ready) {
+                state = 'ready';
+                message = 'GeoSpace GIS backend ready (source-venv).';
+                return;
               }
-              state = 'ready';
-              message = 'GeoSpace GIS backend ready (source-venv).';
-              return;
             }
-            await response.body?.cancel();
+            if (!response.ok) await response.body?.cancel();
           } catch (err) {
             if (err.message.includes('GeoSpace backend')) throw err;
           }
-          await delay(150);
+          await Promise.race([closed, delay(Math.min(150, Math.max(0, deadline - Date.now())))]);
         }
         throw new Error(`Timed out waiting for GeoSpace backend startup after ${startupTimeout}ms. See ${logPath}`);
       } catch (err) {

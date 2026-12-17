@@ -50,12 +50,15 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusT
       {!tasks.length ? <div className="gs-empty"><strong>还没有分析任务</strong><p>添加数据后，打开“分析工具”或向 GIS 助手描述目标。任务进度、成果和失败诊断都会保存在这里。</p></div> : !ordered.length ? <div className="gs-empty"><p>没有符合条件的任务。</p><button onClick={() => {setSearch(''); setFilter('all');}}>清除筛选</button></div> : ordered.map(task => <article className="gs-task" key={task.id} ref={task.id===focusTask?.id?target:undefined} tabIndex={task.id===focusTask?.id?-1:undefined}>
         <div><strong>{name(task)}</strong><span className={'gs-state ' + task.status}>{task.status === 'queued' && task.request.tool_id === 'python.run' && !task.execution?.confirmed ? '待确认代码' : states[task.status] || task.status}</span></div>
         <small className="gs-muted">{names.get(task.request.tool_id) || task.request.tool_id}</small>
+        {task.output_layer_id && ['raster.ndvi','raster.index'].includes(task.request.tool_id) &&
+          contents[task.output_layer_id]?.descriptor?.provenance?.operation?.warnings?.map((warning:string)=>
+            <p role="alert" key={warning}>{warning}</p>)}
         {task.error && <p className="gs-error">{task.error}</p>}
         <footer>
           {['failed', 'cancelled'].includes(task.status) && <button onClick={() => onDiagnostics(task.id)}>查看诊断</button>}
           {task.request.tool_id === 'python.run' && pythonEnabled && <button onClick={() => onPython(task.id)}>{task.status === 'queued' && !task.execution?.confirmed ? '查看代码并确认' : '查看Python输出'}</button>}
           {task.output_layer_id && <button className="gs-result-action" onClick={() => onResult(task.output_layer_id!)}>{emptyVector(contents[task.output_layer_id]) ? '查看空结果说明' : '查看结果'}</button>}
-          {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['vector.summary','vector.frequency','raster.jenks','raster.governance_grid','raster.otsu','raster.change_matrix','raster.class_majority','raster.stats'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
+          {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['vector.summary','vector.frequency','raster.jenks','raster.governance_grid','raster.otsu','raster.change_matrix','raster.class_majority','raster.stats','raster.ndvi','raster.index'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
           {task.artifact_id && task.request.tool_id.startsWith('db.') && <button onClick={() => onTable(task.id)}>查看表格</button>}
           {task.artifact_id && ['map.thematic', 'map.raster'].includes(task.request.tool_id) && <button onClick={() => onMap(task.artifact_id!)}>查看地图</button>}
           {task.artifact_id && <button onClick={() => onDownload(task)}>下载成果</button>}

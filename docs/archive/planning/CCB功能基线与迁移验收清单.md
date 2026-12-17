@@ -31,7 +31,7 @@ CCB六项db工具已对应人工连接API及五项db.*能力，CCB-GIS-013连接
 
 7个FastMCP server，32个唯一注册工具ID，全部有实现体。Python2、QGIS3、RS7、preview2、map4、db6、GeoServer8。QGIS的list/help/run是动态算法适配器，不能把3接口当3算法。
 
-本机实际发现E:/QGIS及D:/Miniconda/envs/geoagent。调用官方qgis_process-qgis.bat的JSON目录与native:buffer参数帮助，退出0；QGIS4.0.3，跳过插件加载时native333、pdal24、3d1，共358项。这是有界目录/参数验证，没有执行GIS算法，也不是全部启用插件的算法数。旧报告中的449属于历史环境，不作为当前数字。
+本机实际发现C:/path/to/QGIS及C:/path/to/Miniconda/envs/geoagent。调用官方qgis_process-qgis.bat的JSON目录与native:buffer参数帮助，退出0；QGIS4.0.3，跳过插件加载时native333、pdal24、3d1，共358项。这是有界目录/参数验证，没有执行GIS算法，也不是全部启用插件的算法数。旧报告中的449属于历史环境，不作为当前数字。
 
 ## 已有功能的迁移基线
 
