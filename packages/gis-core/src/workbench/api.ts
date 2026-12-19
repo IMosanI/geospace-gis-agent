@@ -33,10 +33,20 @@ export async function api(method: string, path: string, body?: unknown, signal?:
   return reply.encoding === 'base64' ? reply : reply.data;
   }, signal, timeoutMs);
 }
+/** Use the host's authenticated streaming response rather than a base64 Blob. */
+export function downloadLayerTiff(projectId: string, layerId: string, name: string, variant?: 'original') {
+  const query = new URLSearchParams({ project_id: projectId, layer_id: layerId });
+  if (variant) query.set('variant', variant);
+  const link = document.createElement('a');
+  link.href = '/api/geospace/download?' + query;
+  link.download = name.replace(/[.](json|geojson)$/i, '.tif');
+  link.click();
+}
+
 export async function download(path: string, name: string) {
   const result = await api('GET', path);
   const layerPath=/^\/v1\/projects\/([A-Za-z0-9-]+)\/layers\/([A-Za-z0-9-]+)\/content$/.exec(path);
-  if(result.kind==='raster'&&result.download_url&&layerPath){const link=document.createElement('a');link.href='/api/geospace/download?project_id='+encodeURIComponent(layerPath[1])+'&layer_id='+encodeURIComponent(layerPath[2]);link.download=name.replace(/[.](json|geojson)$/i,'.tif');link.click();return;}
+  if(result.kind==='raster'&&result.download_url&&layerPath)return downloadLayerTiff(layerPath[1],layerPath[2],name);
   let blob: Blob;
   if (result.encoding === 'base64') {
     const data = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));

@@ -94,6 +94,28 @@ def checked_tiff_blocks(blob, *, limit_pixels=True):
         pending.extend(tags.get(330,[]))
         pending.append(unpack('Q' if big else 'I',start+count*entry_size))
 
+class RasterAnalysisBudgetError(ValueError):
+    """The source can be stored/viewed, but not loaded for full-array analysis."""
+
+    def __init__(self, width, height, count, byte_size):
+        pixels = width * height
+        self.raster = {'width': width, 'height': height, 'bands': count, 'pixels': pixels,
+                       'cells': pixels * count, 'byte_size': byte_size}
+        self.limits = {'pixels': MAX_PIXELS, 'cells': MAX_CELLS, 'byte_size': MAX_RASTER_BYTES}
+        self.exceeded = [k for k, limit in self.limits.items() if self.raster[k] > limit]
+        super().__init__(
+            f'full-resolution raster analysis exceeds the bounded array budget '
+            f'({width} × {height}, {count} bands, {byte_size:,} bytes); '
+            'crop or split the original raster before analysis')
+
+
+def check_full_resolution_budget(width, height, count, byte_size):
+    """Keep metadata-only tool preflight and full array reads on the same budget."""
+    pixels = width * height
+    if pixels > MAX_PIXELS or pixels * count > MAX_CELLS or byte_size > MAX_RASTER_BYTES:
+        raise RasterAnalysisBudgetError(width, height, count, byte_size)
+
+
 @contextmanager
 def opened(blob, *, allow_large=False):
     from .large_rasters import ManagedRasterFile, checked_managed_tiff
@@ -113,8 +135,8 @@ def opened(blob, *, allow_large=False):
                 ds = stack.enter_context(mem.open(driver='GTiff'))
             effective_crs = blob.effective_crs if managed else ds.crs
             if ds.driver!='GTiff' or effective_crs is None: raise ValueError('a georeferenced GeoTIFF with CRS is required')
-            if not allow_large and (ds.width*ds.height>MAX_PIXELS or ds.width*ds.height*ds.count>MAX_CELLS or (managed and blob.byte_size>MAX_RASTER_BYTES)):
-                raise ValueError('full-resolution raster analysis exceeds the bounded array budget; crop or split the original raster before analysis')
+            if not allow_large:
+                check_full_resolution_budget(ds.width, ds.height, ds.count, blob.byte_size if managed else len(blob))
             if not 1<=ds.count<=MAX_BANDS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes): raise ValueError('only supported real numeric raster bands are accepted')
             if not all(math.isfinite(x) for x in tuple(ds.transform)[:6]) or ds.transform.a*ds.transform.e-ds.transform.b*ds.transform.d==0:
                 raise ValueError('invalid geotransform')
@@ -177,6 +199,12 @@ def describe(blob,name,role='generic',provenance=None):
             bands.append(RasterBand(index=index,name=clean_band_name(ds.descriptions[index-1] or 'Band '+str(index),128),dtype=ds.dtypes[index-1],
                 nodata=None if nodata is None or math.isnan(nodata) else nodata,nodata_is_nan=nodata is not None and math.isnan(nodata),
                 scale=ds.scales[index-1],offset=ds.offsets[index-1],unit=ds.units[index-1],**stats(values,valid)))
+        provenance = dict(provenance or {})
+        if ds.count >= 2 and 'spectral' not in provenance:
+            from .band_roles import spectral_info
+            spectral = spectral_info(ds, name)
+            if spectral['roles'] or spectral['sensor']:
+                provenance['spectral'] = spectral
         descriptor=RasterDescriptor(id=str(uuid4()),name=name.strip(),version='sha256:'+hashlib.sha256(blob).hexdigest(),created_at=datetime.now(timezone.utc),
             width=ds.width,height=ds.height,count=ds.count,crs=ds.crs.to_string(),transform=list(tuple(ds.transform)[:6]),bounds=bounds,
             byte_size=len(blob),bands=bands,role=role,provenance=provenance or {})

@@ -14,6 +14,7 @@ from . import raster_core
 from .sources import SafeHTTP, Budget, checked_url
 from .source_support import SourceError
 from .json_values import finite_web_number
+from .stac_resources import earthsearch_boa_offset_applied
 
 MAX_ASSET_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
@@ -138,7 +139,14 @@ class StacPixels:
                                 index+=1
                                 rb=asset.get('raster_bands',[]); eb=asset.get('bands',[])
                                 metadata=rb[band-1] if len(rb)>=band and isinstance(rb[band-1],dict) else (eb[band-1] if len(eb)>=band and isinstance(eb[band-1],dict) else {})
-                                scale=metadata.get('scale',metadata.get('raster:scale',ds.scales[band-1])); offset=metadata.get('offset',metadata.get('raster:offset',ds.offsets[band-1]))
+                                scale = metadata.get('scale',metadata.get('raster:scale',ds.scales[band-1]))
+                                declared_offset = metadata.get('offset',metadata.get('raster:offset'))
+                                offset = metadata.get('offset',metadata.get('raster:offset',ds.offsets[band-1]))
+                                correction = ds.count == 1 and earthsearch_boa_offset_applied(
+                                    record['provider'], record['collection'], record.get('earthsearch:boa_offset_applied'),
+                                    asset['key'], asset['url'])
+                                if correction:
+                                    offset = 0.0
                                 if not finite_web_number(scale) or not finite_web_number(offset): raise ValueError('invalid STAC band calibration')
                                 source=ds.read(band,window=window,masked=True)
                                 for transport in transports:
@@ -154,7 +162,9 @@ class StacPixels:
                                 unit=metadata.get('unit',asset.get('unit') if ds.count==1 else None) or ds.units[band-1]
                                 if unit is not None: dst.set_band_unit(index,str(unit)[:128])
                                 scales.append(scale); offsets.append(offset)
-                                provenance['calibration'].append({'band':index,'asset_key':asset['key'],'source_band':band,'scale':scale,'offset':offset,'nodata':nodata if finite_web_number(nodata) or nodata=='nan' else None,'header_nodata':ds.nodatavals[band-1] if finite_web_number(ds.nodatavals[band-1]) else None,'unit':unit})
+                                provenance['calibration'].append({'band':index,'asset_key':asset['key'],'source_band':band,'scale':scale,'offset':offset,'nodata':nodata if finite_web_number(nodata) or nodata=='nan' else None,'header_nodata':ds.nodatavals[band-1] if finite_web_number(ds.nodatavals[band-1]) else None,'unit':unit,
+                                    **({'declared_offset':declared_offset if finite_web_number(declared_offset) else None,
+                                        'offset_source':'earthsearch_boa_already_applied'} if correction else {})})
                         dst.scales=tuple(scales); dst.offsets=tuple(offsets)
                     from .band_roles import spectral_info
                     with output.open() as calibrated:

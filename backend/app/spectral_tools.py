@@ -7,7 +7,8 @@ from .schemas import StrictModel, GeoToolSpec, GeoModuleSpec
 from .registry import Registration, SourceState
 from .modules import ModuleDefinition
 from .raster_tools import get, generated, index_warnings
-from .raster_core import opened, band_values, stats
+from .raster_core import opened, band_values, stats, check_full_resolution_budget
+from .band_roles import PATTERNS, role_from_name
 
 class IndexInput(StrictModel):
     source: RasterRef
@@ -29,6 +30,43 @@ class IndexInput(StrictModel):
 ROLES = {'NDVI':('NIR','red'),'NDWI':('green','NIR'),'MNDWI':('green','SWIR1'),'NDBI':('SWIR','NIR')}
 
 
+# Keep legacy band_a_role/band_b_role as the formula's required roles;
+# the source roles below are independently inferred from named metadata.
+BAND_DIAGNOSTIC_KEYS = (
+    'band_a_expected_role', 'band_b_expected_role', 'band_a_actual_role',
+    'band_b_actual_role', 'band_role_warning',
+)
+
+
+def index_band_diagnostics(data, descriptor):
+    spectral = descriptor.provenance.get('spectral') or {}
+    if not isinstance(spectral, dict):
+        spectral = {}
+    assumptions = spectral.get('roles')
+    if not isinstance(assumptions, dict):
+        assumptions = {}
+    known = {i: role for role, i in assumptions.items()
+             if type(i) is int and i > 0 and (role in PATTERNS or role in ('alpha', 'palette'))}
+    sensor = spectral.get('sensor')
+    sensor = sensor if isinstance(sensor, str) else None
+    actual = []
+    for i in (data.band_a, data.band_b):
+        # Named sensor codes/roles are more specific than TIFF display color.
+        actual.append(role_from_name(descriptor.bands[i - 1].name, sensor) or known.get(i))
+    if not any(actual):
+        return {}
+    expected = ROLES[data.index]
+    details = dict(zip(BAND_DIAGNOSTIC_KEYS, (*expected, *actual)))
+    mismatches = []
+    for i, want, found in zip((data.band_a, data.band_b), expected, actual):
+        allowed = {'swir1', 'swir2'} if want == 'SWIR' else {want.lower()}
+        if found and found not in allowed:
+            mismatches.append(f'{i}号波段需要 {want}，检测到 {found}')
+    if mismatches:
+        details['band_role_warning'] = f'{data.index} 波段角色不匹配：' + '；'.join(mismatches) + '。请核对波段顺序。'
+    return details
+
+
 def handler(data,store):
     descriptor,blob,source = get(data,store)
     with opened(blob) as ds:
@@ -47,13 +85,23 @@ def handler(data,store):
                     'negative_reflectance':data.negative_reflectance,'negative_pixel_count':int((negative&av&bv).sum()),'clipped_count':int(clipped.sum()),'excluded_count':int(valid.size-valid.sum()),
                     'calibrated_once':True,'calibration':{'a_scale':ds.scales[data.band_a-1],'a_offset':ds.offsets[data.band_a-1],'b_scale':ds.scales[data.band_b-1],'b_offset':ds.offsets[data.band_b-1]},
                     'mask_policy':'both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy',**stats(output,valid)}
+        details = index_band_diagnostics(data, descriptor)
+        metadata.update(details)
         metadata['warnings'] = index_warnings(valid, a, b, av & bv, metadata['calibration'])
+        if details.get('band_role_warning'):
+            metadata['warnings'].append(details['band_role_warning'])
         return generated(output,valid,ds,descriptor,source,data.index+' / '+descriptor.name,data.index.lower(),metadata)
 
 
 def preflight(data,sources):
-    descriptor = sources['source'].descriptor
+    source = sources['source']
+    descriptor = source.descriptor
     if max(data.band_a,data.band_b) > descriptor.count: raise ValueError('spectral band index exceeds source')
+    # Planned upstream output metadata may still carry input dimensions or byte
+    # size after clipping/resampling. Check concrete sources here and every
+    # actual dataset in opened() rather than rejecting inferred pipeline sizes.
+    if source.fields_known:
+        check_full_resolution_budget(descriptor.width, descriptor.height, descriptor.count, descriptor.byte_size)
     first = descriptor.bands[data.band_a-1].model_copy(update={'dtype':'float32','unit':None,'index':1,'scale':1.0,'offset':0.0,'minimum':None,'maximum':None,'mean':None,'nodata':None,'nodata_is_nan':True})
     return SourceState(descriptor.model_copy(update={'count':1,'bands':[first],'role':data.index.lower()}),fields_known=False)
 

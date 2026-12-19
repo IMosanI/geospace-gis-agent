@@ -1,5 +1,6 @@
 """Resolve spectral roles to one-based file positions, never to sensor band numbers."""
 import base64
+from pathlib import PurePath
 import re
 
 import numpy as np
@@ -13,14 +14,46 @@ SENSORS = {
 PATTERNS = {
     'mask': r'qa\w*|scl|cloud|mask|alpha|质量|掩膜|透明',
     'rededge': r'red\s*edge\d*|红边',
-    'swir2': r'swir\s*2|短波红外\s*2',
-    'swir1': r'swir\s*1?|短波红外',
+    'swir2': r'swir\s*(?:22|2)|短波红外\s*2',
+    'swir1': r'swir\s*(?:16|1)?|短波红外',
     'thermal': r'thermal|tir|热红外',
-    'nir': r'nir|near\s*infrared|近红外',
+    'nir': r'nir(?:08)?|near\s*infrared|近红外',
     'red': r'red|红光|红波段',
     'green': r'green|绿光|绿波段',
     'blue': r'blue|蓝光|蓝波段',
 }
+
+
+def role_from_name(name, sensor=None):
+    """Use explicit role names or sensor band codes, never unnamed positions."""
+    token = re.sub(r'[_\-]+', ' ', name or '').strip().lower()
+    for role, pattern in PATTERNS.items():
+        if re.search(r'(?<![a-z0-9])(?:'+pattern+r')(?![a-z0-9])', token):
+            return role
+    match = re.fullmatch(r'b0?(\d{1,2})', token)
+    return SENSORS.get(sensor, {}).get(int(match[1])) if match else None
+
+
+RGB_ROLES = ('red', 'green', 'blue')
+_CATEGORICAL_LABEL = re.compile(
+    r'(?<![a-z0-9])(?:qa(?:\d+|\s*(?:pixel|radsat|aerosol|band|flags?))?|bqa|fmask|scl|'
+    r'categorical|class(?:es|ification)?|land\s*cover|cloud\s*mask|mask|alpha|质量|分类|掩膜|透明|土地利用)'
+    r'(?![a-z0-9])'
+)
+_CATEGORICAL_TAGS = ('common_name', 'bandname', 'band_name', 'long_name', 'role', 'roles')
+
+
+def categorical_label(value):
+    return bool(_CATEGORICAL_LABEL.search(re.sub(r'[_-]+', ' ', value or '').lower()))
+
+
+def categorical_tags(tags):
+    return any(categorical_label(value) for key, value in tags.items() if key.lower() in _CATEGORICAL_TAGS)
+
+
+def rgb_label_conflicts(ds):
+    labels = [color.name for color in ds.colorinterp]
+    return {role for role in RGB_ROLES if labels.count(role) > 1}
 
 
 def spectral_info(ds, filename='', thumbnails=False):
@@ -28,6 +61,11 @@ def spectral_info(ds, filename='', thumbnails=False):
     numbers = {}
     roles = {}
     tags = ds.tags()
+    # A filename identifies the role of a standalone asset, not of every band in a stack.
+    standalone_mask = ds.count == 1 and (
+        categorical_label(PurePath((filename or '').replace(chr(92), '/')).stem) or categorical_tags(tags)
+    )
+    conflicts = rgb_label_conflicts(ds)
     masked = []
     for i, name in enumerate(ds.descriptions, 1):
         meta = ds.tags(i)
@@ -38,12 +76,16 @@ def spectral_info(ds, filename='', thumbnails=False):
         match = re.search(r'\bb(?:and\s*)?0?(\d{1,2})\b', token)
         if match and (ds.descriptions[i-1] or meta.get('BANDNAME')):
             numbers[i] = int(match[1])
-        for role, pattern in PATTERNS.items():
-            if re.search(r'(?<![a-z0-9])(?:'+pattern+r')(?![a-z0-9])', token):
-                roles[i] = role
-                break
+        explicit_role = role_from_name(token)
+        if explicit_role:
+            roles[i] = explicit_role
         color = ds.colorinterp[i-1].name
-        if color in ('red','green','blue','alpha','palette'):
+        if color in ('alpha', 'palette'):
+            roles[i] = color
+        elif standalone_mask or roles.get(i) == 'mask' or categorical_label(name) or categorical_tags(meta):
+            # GDAL may assign default RGB labels to a stack that embeds a QA band.
+            roles[i] = 'mask'
+        elif color in RGB_ROLES:
             roles[i] = color
         if roles.get(i) in ('mask','alpha'):
             masked.append(i)
@@ -56,18 +98,24 @@ def spectral_info(ds, filename='', thumbnails=False):
     def mapping(template):
         assigned = {i: template[n] for i,n in numbers.items() if n in template}
         assigned.update(roles)
-        return {v:k for k,v in assigned.items() if list(assigned.values()).count(v)==1}
+        return {v:k for k,v in assigned.items() if v not in conflicts and list(assigned.values()).count(v)==1}
     inferred = mapping(SENSORS.get(sensor, {}))
-    explicit = {ds.colorinterp[i-1].name:i for i in ds.indexes if ds.colorinterp[i-1].name in ('red','green','blue')}
+    explicit = {
+        color.name: i for i, color in enumerate(ds.colorinterp, 1)
+        if color.name in RGB_ROLES and color.name not in conflicts and i not in masked
+    }
     inferred.update(explicit)
     available = [i for i in ds.indexes if roles.get(i) not in ('alpha','mask','palette','rededge')]
-    colors = [inferred.get(role) for role in ('red','green','blue')]
+    colors = [inferred.get(role) for role in RGB_ROLES]
     recognized = all(colors)
     if not recognized:
         colors = available[:3] if len(available)>=3 else []
     result = dict(sensor=sensor, mask_indices=masked, roles=inferred, names=names, rgb=colors, recognized=recognized,
                   templates={s:mapping(t) for s,t in SENSORS.items()} if numbers else {},
-                  available=available, warning='未能唯一识别真彩色，请检查通道。' if not recognized and ds.count>=3 else None)
+                  available=available, warning=(
+                      '色彩标签重复，无法唯一识别真彩色，请手动检查通道。' if conflicts
+                      else '未能唯一识别真彩色，请检查通道。' if not recognized and ds.count>=3 else None
+                  ))
     result['basis'] = '颜色标签' if len(explicit)==3 else '波段名称或传感器编号' if recognized else '可用波段顺序'
     if thumbnails:
         h,w = max(1,round(ds.height*112/max(ds.shape))),max(1,round(ds.width*112/max(ds.shape)))

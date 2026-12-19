@@ -1,5 +1,5 @@
 import React from 'react';
-import {api,download,type Content,type Layer,type Project} from './api';
+import {api,download,downloadLayerTiff,type Content,type Layer,type Project} from './api';
 import {arrange,counts} from './mapWorkspace.mjs';
 import {rasterDisplayDefaults} from './rasterStyle.mjs';
 import type {PaneManager} from './useMapWorkspace';
@@ -69,11 +69,12 @@ export function PaneActions({tools:t,contents}:{tools:PaneTools;contents:Record<
     <small>{ids.length>1?'已选 '+ids.length+' 层':(source||'')+(source&&source!==(p?.view||project.view).crs?' · 动态投影至 '+(p?.view||project.view).crs:'')}</small>
     <div>
      {provenance?.kind==='uploaded_file'&&!provenance.package_import&&<button onClick={()=>{
+       if(provenance.original_managed===true||provenance.storage==='managed_original_tiff'){
+         downloadLayerTiff(project.id,layer.id,provenance.filename,'original');
+         return;
+       }
        const id=provenance.original_id||desc.id;
-       const path=provenance.original_managed?'/v1/rasters/'+id+'/download.tif':
-         provenance.storage==='managed_original_tiff'?'/v1/projects/'+project.id+'/layers/'+layer.id+'/content':
-         '/v1/files/imports/'+id+'/original';
-       void download(path,provenance.filename).catch(t.failure);
+       void download('/v1/files/imports/'+id+'/original',provenance.filename).catch(t.failure);
      }}>下载原件</button>}
      {ids.length>1?<><button onClick={()=>t.focus(ids)}>定位所选</button><button onClick={()=>m.visibility(Object.fromEntries(ids.map(id=>[id,true])))}>显示</button><button onClick={()=>m.visibility(Object.fromEntries(ids.map(id=>[id,false])))}>隐藏</button></>:null}
      <select aria-label="图层对比与管理" value="" onChange={e=>{

@@ -9,6 +9,7 @@ from .data import describe_collection
 from .extensions import require_tool
 from .implementations import choose
 from .reference_paths import entries
+from .raster_core import RasterAnalysisBudgetError
 from .registry import SourceState, ToolError, get_registration, iter_references, list_tools
 from .schemas import DataRef
 from .workspace_models import ResourceRef
@@ -194,7 +195,12 @@ def _source_state_for_ref(repo, ref, expected_kind):
     raise ToolError(f'unsupported geometry reference kind "{ref.kind}"', 422)
 
 
-def _enrich_preflight_error(message: str, loaded_descriptors: list[Any]) -> dict[str, Any]:
+def _enrich_preflight_error(error: ValueError, loaded_descriptors: list[Any]) -> dict[str, Any]:
+    message = str(error)
+    if isinstance(error, RasterAnalysisBudgetError):
+        return {'code': 'raster_capacity_exceeded', 'message': message,
+                'raster': error.raster, 'limits': error.limits, 'exceeded': error.exceeded,
+                'hint': 'Crop to a smaller study area or split the raster into tiles, then rerun analysis.'}
     issue: dict[str, Any] = {'code': 'preflight_failed', 'message': message}
     low = message.lower()
     fields: list[str] = []
@@ -362,8 +368,16 @@ def preflight_task(
             'implementation_id': selected_impl,
             'cache_hit': False,
             'resolved_input': resolved_input,
-            'issues': [_enrich_preflight_error(str(error), loaded_descriptors)],
+            'issues': [_enrich_preflight_error(error, loaded_descriptors)],
         }
+
+    warnings = []
+    if tool_id == 'raster.index' and 'source' in sources:
+        from .spectral_tools import index_band_diagnostics
+        role_details = index_band_diagnostics(data, sources['source'].descriptor)
+        if role_details.get('band_role_warning'):
+            warnings.append({'code': 'spectral_band_role_mismatch', 'message': role_details.pop('band_role_warning'),
+                             **role_details})
 
     cache_hit = False
     cached_artifact_id = None
@@ -385,4 +399,5 @@ def preflight_task(
         'cache_hit': cache_hit,
         'cached_artifact_id': cached_artifact_id,
         'issues': [],
+        **({'warnings': warnings} if warnings else {}),
     }

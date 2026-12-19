@@ -2,6 +2,26 @@ import {probeService,CORE_VERSION} from './service-status.mjs';
 import {wasmAssetRoute} from './wasm-asset-route.mjs';
 import {projectPackageRoute} from './project-package-route.mjs';
 import {wmsTileRoute} from './wms-route.mjs';
+const resourceId=/^[A-Za-z0-9-]{1,128}$/;
+
+// Resolve only an original retained by this layer's managed upload. Package
+// restores carry foreign provenance, not a local link to the source bytes.
+function managedOriginalPath(content){
+  const p=content.descriptor?.provenance;
+  if(p?.kind!=='uploaded_file'||p.package_import)return null;
+  if(p.storage==='managed_original_tiff')return content.download_url;
+  if(p.storage==='managed_projected_tiff'&&p.original_managed===true&&typeof p.original_id==='string'&&resourceId.test(p.original_id))
+    return '/v1/rasters/'+p.original_id+'/download.tif';
+  return null;
+}
+
+function tiffAttachment(name){
+  const fallback='attachment; filename="GIS-raster.tif"';
+  if(typeof name!=='string'||/[/\\:\x00-\x1f\x7f]/.test(name)||!/[.]tiff?$/i.test(name))return fallback;
+  const encoded=encodeURIComponent(name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+  return fallback+"; filename*=UTF-8''"+encoded;
+}
+
 export function registerCore(ctx,api,{runtime,clientVersion=CORE_VERSION}={}){
   ctx.connection.fetch.register(projectPackageRoute(api));
   ctx.connection.fetch.register(wmsTileRoute(api));
@@ -28,14 +48,17 @@ export function registerCore(ctx,api,{runtime,clientVersion=CORE_VERSION}={}){
   ctx.connection.fetch.register({path:'/api/geospace/download',methods:['GET'],requestBody:'buffered',async fetch(request){
     try{
       const query=new URL(request.url).searchParams;
-      if([...query.keys()].some(key=>!['project_id','layer_id'].includes(key)))throw new Error('invalid GIS download query');
+      if([...query.keys()].some(key=>!['project_id','layer_id','variant'].includes(key))||query.getAll('variant').length>1||(query.has('variant')&&query.get('variant')!=='original'))throw new Error('invalid GIS download query');
+      const original=query.get('variant')==='original';
       const projectId=query.get('project_id'),layerId=query.get('layer_id');
-      if(query.getAll('project_id').length!==1||query.getAll('layer_id').length!==1||!projectId||!layerId||![projectId,layerId].every(id=>/^[A-Za-z0-9-]{1,128}$/.test(id)))throw new Error('invalid GIS download reference');
+      if(query.getAll('project_id').length!==1||query.getAll('layer_id').length!==1||!projectId||!layerId||![projectId,layerId].every(id=>resourceId.test(id)))throw new Error('invalid GIS download reference');
       const content=await api.data({path:'/v1/projects/'+projectId+'/layers/'+layerId+'/content'},request.signal);
       if(content.kind!=='raster'||typeof content.download_url!=='string')throw new Error('layer has no raster original');
-      const response=await api.stream({path:content.download_url},request.signal);
+      const path=original?managedOriginalPath(content):content.download_url;
+      if(!path)return Response.json({error:'GIS original unavailable'},{status:404});
+      const response=await api.stream({path},request.signal);
       if(!response.ok){await response.body?.cancel();return Response.json({error:'GIS original unavailable'},{status:response.status});}
-      const headers={'content-type':'image/tiff','content-disposition':'attachment; filename="GIS-raster.tif"','cache-control':'no-store'};
+      const headers={'content-type':'image/tiff','content-disposition':tiffAttachment(original?content.descriptor?.provenance?.filename:null),'cache-control':'no-store'};
       const length=response.headers.get('content-length');if(length&&/^\d+$/.test(length))headers['content-length']=length;
       return new Response(response.body,{status:200,headers});
     }catch(error){if(request.signal.aborted)throw error;return Response.json({error:error.message||'GIS download unavailable'},{status:400});}

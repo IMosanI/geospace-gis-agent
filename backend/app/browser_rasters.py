@@ -20,7 +20,7 @@ from .raster_core import opened, band_values, describe, checked_tiff_blocks
 from .raster_tools import insar_details
 from .registry import ToolError, get_registration, resolve_raster, SourceState
 from .schemas import StrictModel
-from .spectral_tools import ROLES
+from .spectral_tools import ROLES, BAND_DIAGNOSTIC_KEYS, index_band_diagnostics
 from .workspace_api import Repo, call
 from .workspace_models import TaskCreate, TaskRecord
 from .workspace_store import version, canonical
@@ -193,6 +193,21 @@ def publish(repo, project_id, payload, *, lease=None):
             for key, value in expected.items():
                 if canonical(metadata.get(key)) != canonical(value):
                     raise ToolError('browser raster metadata contradicts the tool request: ' + key)
+            if payload.request.tool_id == 'raster.index':
+                warnings = metadata.get('warnings', [])
+                if not isinstance(warnings, list) or len(warnings) > 4 or any(not isinstance(w, str) or len(w) > 200 for w in warnings):
+                    raise ToolError('invalid index warnings')
+                # Bind semantic diagnostics to the actual source even for older clients.
+                for key in BAND_DIAGNOSTIC_KEYS:
+                    metadata.pop(key, None)
+                diagnostics = index_band_diagnostics(data, source)
+                metadata.update(diagnostics)
+                warning = diagnostics.get('band_role_warning')
+                if warning and warning not in warnings:
+                    warnings.append(warning)
+                if len(warnings) > 4:
+                    raise ToolError('invalid index warnings')
+                metadata['warnings'] = warnings
             descriptor = describe(blob, payload.request.output_name or registration.spec.name, data.index.lower() if payload.request.tool_id == 'raster.index' else 'insar',
                                   {'parents': [origin], 'operation': metadata})
             if payload.request.tool_id == 'raster.index':
@@ -210,10 +225,7 @@ def publish(repo, project_id, payload, *, lease=None):
                         'preview': {'url': '/v1/rasters/' + descriptor.id + '/preview.png?band=1', 'bounds': list(descriptor.bounds)},
                         'download_url': '/v1/rasters/' + descriptor.id + '/download.tif'}
             if payload.request.tool_id == 'raster.index':
-                warnings = metadata.get('warnings', [])
-                if not isinstance(warnings, list) or len(warnings) > 3 or any(not isinstance(w, str) or len(w) > 200 for w in warnings):
-                    raise ToolError('invalid index warnings')
-                artifact['warnings'] = warnings
+                artifact['warnings'] = metadata['warnings']
             return save_browser_output(connection, repo, project, payload, registration, CONTRACT, fingerprint, artifact, [origin], raster=(descriptor, blob), lease=lease)
         except RasterioError:
             raise ToolError('invalid browser GeoTIFF output') from None

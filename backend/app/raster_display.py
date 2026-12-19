@@ -1,7 +1,7 @@
 """Layer-local display only: bounded calibrated samples, transparent NoData, EPSG:3857."""
 import math
 import numpy as np
-from .band_roles import spectral_info
+from .band_roles import rgb_label_conflicts, spectral_info
 from affine import Affine
 from rasterio.enums import ColorInterp
 from rasterio.warp import reproject, transform_bounds, Resampling
@@ -86,10 +86,10 @@ def source_display(dataset, role, spectral=None):
     if palette is not None:
         return RasterDisplay(band=palette), dataset.colormap(palette), alpha
 
-    rgb = [bands.get(color) for color in (ColorInterp.red, ColorInterp.green, ColorInterp.blue)]
-    if not all(rgb):
-        info = spectral or spectral_info(dataset)
-        rgb = info['rgb'] or info['available'][:1] or [1]
+    # Use the same unique-role policy as file inspection. Older stored metadata
+    # may still claim a conflicting set of color labels is true color.
+    info = spectral if spectral and not rgb_label_conflicts(dataset) else spectral_info(dataset)
+    rgb = info['rgb'] or info['available'][:1] or [1]
     if len(rgb) == 3:
         display = RasterDisplay(mode="rgb", red=rgb[0], green=rgb[1], blue=rgb[2])
         indices = rgb

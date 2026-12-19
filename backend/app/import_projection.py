@@ -7,6 +7,7 @@ import rasterio
 from rasterio.enums import ColorInterp, Resampling
 from rasterio.warp import calculate_default_transform, reproject
 
+from .band_roles import categorical_label
 from .projection_api import projection_info
 from .registry import ToolError
 
@@ -36,21 +37,24 @@ def warp(source, dest, original, request):
         if min(width,height)<1 or width*height*ds.count*8 > MAX_UPLOAD_BYTES:
             raise ToolError('重投影结果超过 1 GiB 预算，请增大目标分辨率、裁剪或保留原数据。',413)
         palette = ColorInterp.palette in ds.colorinterp
-        import re
-        categorical = palette or re.search(r'(?i)class(?:ification)?|mask|landcover|分类|掩膜|土地利用',original.name) or 'mask' in original.provenance.get('spectral',{}).get('roles',{})
-        method = request.resampling or ('nearest' if categorical else 'bilinear')
-        if palette and method!='nearest':
+        if palette and request.resampling not in (None, 'nearest'):
             raise ToolError('调色板数据请使用最邻近重采样。',422)
+        categorical = set(original.provenance.get('spectral', {}).get('mask_indices', ()))
+        categorical.update(i for i, color in enumerate(ds.colorinterp, 1)
+                           if color in (ColorInterp.alpha, ColorInterp.palette))
+        if ds.count == 1 and categorical_label(original.name):
+            categorical.add(1)
+        science = Resampling[request.resampling or 'bilinear']
+        methods = [Resampling.nearest if i in categorical else science for i in ds.indexes]
         dtype = ds.dtypes[0] if palette else 'float64'
         nodata = ds.nodata if palette else float('nan')
         with rasterio.open(dest,'w',driver='GTiff',width=width,height=height,count=ds.count,
                            transform=transform,crs=dst,tiled=True,compress='deflate',dtype=dtype,nodata=nodata) as out:
-            for i in ds.indexes:
-                mask = ds.colorinterp[i-1] == ColorInterp.alpha or i in original.provenance['spectral']['mask_indices']
+            for i, method in zip(ds.indexes, methods):
                 reproject(rasterio.band(ds,i),rasterio.band(out,i),src_crs=original.crs,
                           src_transform=ds.transform,dst_crs=dst,dst_transform=transform,
                           src_nodata=ds.nodatavals[i-1],dst_nodata=nodata,
-                          resampling=Resampling.nearest if mask else Resampling[method],warp_mem_limit=32)
+                          resampling=method,warp_mem_limit=32)
                 if ds.descriptions[i-1]:
                     out.set_band_description(i,ds.descriptions[i-1])
                 if ds.units[i-1]:
@@ -65,7 +69,7 @@ def warp(source, dest, original, request):
             out.colorinterp = ds.colorinterp
             if palette:
                 out.write_colormap(1,ds.colormap(1))
-    return method
+    return [method.name for method in methods]
 
 
 def converted_raster(store, request, descriptor, source, upload_id=None, original_bytes=None):
@@ -81,7 +85,7 @@ def converted_raster(store, request, descriptor, source, upload_id=None, origina
             path = source
         dest = Path(tmp)/'converted.tif'
         try:
-            method = warp(path,dest,descriptor,request)
+            methods = warp(path,dest,descriptor,request)
             with dest.open('rb') as stream:
                 digest = hashlib.file_digest(stream,'sha256').hexdigest()
             options = request.model_copy(update={'source_crs':None,'override_source_crs':False})
@@ -92,7 +96,9 @@ def converted_raster(store, request, descriptor, source, upload_id=None, origina
             raise ToolError('重投影失败，请核对源坐标系、转换范围和目标分辨率。',422) from exc
         result.provenance.update(original_id=descriptor.id, original_crs=descriptor.crs,
                                  original_managed=bool(upload_id),
-                                 spectral=descriptor.provenance['spectral'],resampling=method,
+                                 spectral=descriptor.provenance['spectral'],
+                                 resampling=methods[0] if len(set(methods)) == 1 else 'mixed',
+                                 resampling_by_band=methods,
                                  normalization='reprojected copy',storage='managed_projected_tiff')
         response = dict(kind='raster',descriptor=result.model_dump(mode='json'),
                         resource=dict(kind='raster',id=result.id,version=result.version),
