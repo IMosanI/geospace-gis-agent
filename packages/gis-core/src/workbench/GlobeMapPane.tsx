@@ -20,7 +20,7 @@ export function GlobeMapPane(props:MapPaneProps){
  const element=useRef<HTMLDivElement>(null),map=useRef<GlobeMap|null>(null),current=useRef(props);current.current=props;
  const stable=useRef<any>(null),scope=useRef<any>(null),counter=useRef(0),scale=useRef<{control:ScaleControl;element:HTMLElement}|null>(null);
  const locator=useRef(createFitController()),locatorProject=useRef(props.project.id),[ready,setReady]=useState(false);
- function fitCurrent(){const p=current.current;if(p.visible===false)return;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,ready||Boolean(scope.current?.ready),value=>{map.current!.fitBounds([[value[0],Math.max(-85,value[1])],[value[2],Math.min(85,value[3])]],{padding:45,maxZoom:15,duration:300});});}
+ function fitCurrent(){const p=current.current;if(p.visible===false)return;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,ready||Boolean(scope.current?.ready),value=>{map.current!.fitBounds([[value[0],Math.max(-85,value[1])],[value[2],Math.min(85,value[3])]],{padding:p.controlled?Math.round(Math.min(element.current!.clientWidth,element.current!.clientHeight)*.08):45,maxZoom:15,duration:p.controlled?0:300});});}
  function syncSelection(){
   const instance=map.current;
   const source=instance?.getSource('gs-selection') as any;
@@ -58,7 +58,7 @@ export function GlobeMapPane(props:MapPaneProps){
   if(content.kind==='wms'){const url=wmsTileTemplate(current.current.project.id,item.id,item.resource.version,item.style.wms?.style||'',content.connection_revision||1);return {id,specs,source:{type:'raster',tiles:[url],tileSize:256,maxzoom:22,attribution:wmsAttribution(content.descriptor)},tileUrl:url,connectionRevision:content.connection_revision||1,item,order:0};}
   if(!content.preview_url||!content.bounds)throw new Error('栅格缺少预览地址或范围');
   let url:string|undefined;
-  try{const result=await api('GET',content.preview_url,undefined,signal);if(signal.aborted)throw new Error('预览已取消');const bytes=Uint8Array.from(atob(result.data),(c:string)=>c.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:result.media_type}));
+  try{const result=await (current.current.loadPreview?.(content,signal)??api('GET',content.preview_url,undefined,signal));if(signal.aborted)throw new Error('预览已取消');const bytes=Uint8Array.from(atob(result.data),(c:string)=>c.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:result.media_type}));
    const image=new Image();image.src=url;await image.decode();if(signal.aborted)throw new Error('预览已取消');
    return {id,specs,source:{type:'image',url,coordinates:rasterCorners(content.bounds)},url,item,order:0,legend:result.raster_legend,legendKey:mapLayerKey(item,content,'globe-WGS84')};
   }catch(error){if(url)URL.revokeObjectURL(url);throw error;}
@@ -81,7 +81,7 @@ export function GlobeMapPane(props:MapPaneProps){
   }
   if(value.source.type==='raster'){const url=wmsTileTemplate(current.current.project.id,item.id,item.resource.version,item.style.wms?.style||'',value.connectionRevision);if(url!==value.tileUrl){value.tileUrl=url;value.source.tiles=[url];(instance.getSource(value.id) as any)?.setTiles([url]);}}
   const specs=value.source.type==='geojson'?vectorSpecs(value.id,item.style,value.classification,view):[{id:value.id+'-image',paint:{'raster-opacity':item.style.opacity,'raster-fade-duration':0}}];
-  value.specs=specs.map((spec:any,index:number)=>({...value.specs[index],layout:spec.layout,filter:spec.filter,paint:spec.paint}));
+  value.specs=specs.map((spec:any,index:number)=>({...value.specs[index],...spec}));
   for(const spec of value.specs)if(instance.getLayer(spec.id)){
     const visible=item.visible&&spec.layout?.visibility!=='none';
     instance.setLayoutProperty(spec.id,'visibility',visible?'visible':'none');
@@ -240,13 +240,23 @@ export function GlobeMapPane(props:MapPaneProps){
  },[featureHeightFactor,featureElevationBase,featureClampBase]);
  useEffect(()=>{requestSync();},[props.project.layers,props.contents]);
  useEffect(()=>{if(props.scaleTarget&&scale.current)props.scaleTarget.appendChild(scale.current.element);},[props.scaleTarget]);
+ useEffect(()=>{
+  const instance=map.current;
+  if(!props.controlled||!instance||!ready)return;
+  const target=props.project.view,own=projectCamera(instance);
+  if(Math.abs(target.zoom-own.zoom)>1e-5||Math.abs(target.bearing-own.bearing)>1e-5||Math.abs(target.pitch-own.pitch)>1e-5||
+    target.center.some((v,i)=>Math.abs(v-own.center[i])>1e-6))instance.jumpTo(globeCamera(target) as any,{_gsResize:true});
+ },[props.controlled,props.project.view.center[0],props.project.view.center[1],props.project.view.zoom,props.project.view.bearing,props.project.view.pitch]);
  useEffect(()=>{fitCurrent();},[props.fit,props.contents,ready]);
  useEffect(()=>{syncSelection();},[props.selection,props.contents,ready]);
  const drawing=Boolean(props.onDrawPoint);
  useEffect(()=>{syncDraft();},[props.draft,drawing,ready]);
  useEffect(()=>{
   if(props.visible===false)return;
-  const frame=window.requestAnimationFrame(()=>{map.current?.resize();fitCurrent();});
+  const frame=window.requestAnimationFrame(()=>{
+    if(element.current?.clientWidth&&element.current?.clientHeight)map.current?.resize({_gsResize:true} as any);
+    fitCurrent();
+  });
   return()=>window.cancelAnimationFrame(frame);
  },[props.visible]);
  useEffect(()=>{

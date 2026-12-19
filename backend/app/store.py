@@ -24,6 +24,7 @@ class Store:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS gis_extension_settings(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,disabled TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS file_uploads (id TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL, received INTEGER NOT NULL, created_at REAL NOT NULL, expected_sha256 TEXT, result TEXT);
+                CREATE TABLE IF NOT EXISTS import_files(id TEXT PRIMARY KEY, original BLOB NOT NULL, projected BLOB);
                 CREATE TABLE IF NOT EXISTS managed_rasters (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS raster_datasets (id TEXT PRIMARY KEY, descriptor TEXT NOT NULL, blob BLOB NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, record TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -91,11 +92,13 @@ class Store:
         finally:
             connection.close()
 
-    def save_raster(self, descriptor, blob):
+    def save_raster(self, descriptor, blob, *, original=None):
         with self._connect() as connection:
             connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
+            if original is not None:
+                connection.execute("INSERT INTO import_files VALUES (?,?,NULL)",(descriptor.id,original))
 
-    def save_managed_raster(self, descriptor, staged_path, upload_id, result_json):
+    def save_managed_raster(self, descriptor, staged_path, upload_id, result_json, *, keep_staged=False):
         import os
         root = self.path.parent / 'rasters'
         root.mkdir(exist_ok=True)
@@ -117,7 +120,8 @@ class Store:
         except Exception:
             target.unlink(missing_ok=True)
             raise
-        staged_path.unlink(missing_ok=True)
+        if not keep_staged:
+            staged_path.unlink(missing_ok=True)
 
     def get_raster(self, id):
         from .resource_models import RasterDescriptor
@@ -184,9 +188,11 @@ class Store:
             row = connection.execute("SELECT record FROM sources WHERE id = ?", (source_id,)).fetchone()
         return SourceRecord.model_validate_json(row[0]) if row else None
 
-    def save_dataset(self, descriptor: DatasetDescriptor, geojson: dict):
+    def save_dataset(self, descriptor: DatasetDescriptor, geojson: dict, *, original=None, projected=None):
         with self._connect() as connection:
             self._save_dataset_in(connection, descriptor, geojson)
+            if original is not None:
+                connection.execute("INSERT INTO import_files VALUES (?,?,?)",(descriptor.id,original,projected))
 
     @staticmethod
     def _save_dataset_in(connection, descriptor, geojson):

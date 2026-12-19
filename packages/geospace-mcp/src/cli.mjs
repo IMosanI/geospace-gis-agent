@@ -25,7 +25,7 @@ Commands:
   tools search [query] [--project <id>] [--no-schema] [--limit N] | schema <tool_id> | crs [query] [--kind geographic|projected] | crs-info <EPSG:code>
   providers arcpy | qgis | qgis-algo [id] [--search q] | python <project_id>
   source <project_id> <action> [--json <json>]
-  import <project_id> <file_path> [--name <n>] [--source-crs EPSG:xxxx] [--repair] [--chunked] [--inspect-only] [--no-add]
+  import <project_id> <file_path> [--name <n>] [--source-crs EPSG:xxxx] [--repair] [--chunked] [--target-crs EPSG:xxxx] [--resolution n] [--resampling nearest|bilinear|cubic] [--inspect-only] [--no-add]
   import-geojson <project_id> <name> <geojson_file_or_json>
   import-package <zip_path> [--name <n>] [--request-key <key>]
   layer <project_id> get|update|delete|show|hide|only|reorder|fit|content ...
@@ -221,6 +221,9 @@ async function dispatchCliCommand(tokens, { byName }) {
       ...(flags.name ? { name: flags.name } : {}),
       ...(flags['source-crs'] ? { source_crs: flags['source-crs'] } : {}),
       ...(flags.repair ? { repair_geometry: true } : {}),
+      ...(flags['target-crs'] ? {target_crs:flags['target-crs']} : {}),
+      ...(flags.resolution ? {resolution:Number(flags.resolution)} : {}),
+      ...(flags.resampling ? {resampling:flags.resampling} : {}),
       ...(flags.chunked ? { use_chunked: true } : {}),
       ...(flags['no-add'] ? { add_to_project: false } : {}),
     });

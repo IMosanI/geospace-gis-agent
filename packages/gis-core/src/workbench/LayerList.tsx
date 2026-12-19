@@ -2,7 +2,9 @@ import React,{useRef,useState} from 'react';
 import type {Content,Layer} from './api';
 import {WorkbenchMenu} from './WorkbenchMenu';
 
+import {PaneActions,type PaneTools} from './PaneActions';
 type Props={
+  paneTools?:Omit<PaneTools,'ids'>;
   layers:Layer[];contents:Record<string,Content>;selected:string|null;canRebind:boolean;
   styleOpen?:boolean;tableOpen?:boolean;
   onSelect:(id:string)=>void;onChange:(layer:Layer,patch:Partial<Layer>)=>void;
@@ -31,7 +33,17 @@ function layerCategory(layer:Layer,content:Content){
   return '遥感影像与栅格';
 }
 
-export function LayerList({layers,contents,selected,canRebind,styleOpen=false,tableOpen=false,onSelect,onChange,onBatchVisibility,onMove,onLocate,onTable,onStyle,onRebind,onExport,onRemove,sourceStatus}:Props){
+export function LayerList({paneTools,layers,contents,selected,canRebind,styleOpen=false,tableOpen=false,onSelect,onChange,onBatchVisibility,onMove,onLocate,onTable,onStyle,onRebind,onExport,onRemove,sourceStatus}:Props){
+  const [multi,setMulti]=useState<string[]>([]);
+  const ids=multi.includes(selected||'')?multi.filter(id=>layers.some(l=>l.id===id)):selected?[selected]:[];
+  const groups=paneTools?.manager.workspace?.groups||[];
+  function select(event:React.MouseEvent,layer:Layer,index:number){
+    const start=layers.findIndex(l=>l.id===selected);
+    let next=[layer.id];
+    if(event.shiftKey&&start>=0)next=layers.slice(Math.min(index,start),Math.max(index,start)+1).map(l=>l.id);
+    else if(event.ctrlKey||event.metaKey)next=ids.includes(layer.id)?ids.filter(k=>k!==layer.id):[...ids,layer.id];
+    setMulti(next);onSelect(next.includes(layer.id)?layer.id:next.at(-1)||'');
+  }
   const [search,setSearch]=useState('');
   const [grouped,setGrouped]=useState(false);
   const [rename,setRename]=useState<{id:string;name:string}|null>(null);
@@ -50,7 +62,7 @@ export function LayerList({layers,contents,selected,canRebind,styleOpen=false,ta
   const allHidden=layers.length>0&&layers.every(l=>!l.visible);
   function renderLayerRow(layer:Layer,index:number){
     const content=contents[layer.id],hasTable=!!content&&content.kind!=='wms';
-    return <div key={layer.id} className={'gs-layer'+(selected===layer.id?' selected':'')} data-drop={dropTarget===layer.id}
+    return <div key={layer.id} className={'gs-layer'+(ids.includes(layer.id)?' selected':'')} data-drop={dropTarget===layer.id}
       onContextMenu={event=>{
         if((event.target as HTMLElement).closest('input,select,textarea'))return;
         event.preventDefault();
@@ -69,7 +81,7 @@ export function LayerList({layers,contents,selected,canRebind,styleOpen=false,ta
         <input aria-label={layer.name+'可见性'} type="checkbox" checked={layer.visible} onChange={event=>onChange(layer,{visible:event.target.checked})}/>
         <button className="gs-layername" title={layer.name} draggable={!query&&!grouped} onDragStart={event=>{
           drag.current=layer.id;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',layer.name);
-        }} onDragEnd={()=>{drag.current=null;setDropTarget(null);}} onClick={()=>onSelect(layer.id)}>{layer.name}</button>
+        }} onDragEnd={()=>{drag.current=null;setDropTarget(null);}} onClick={e=>select(e,layer,index)}>{layer.name}</button>
         <span className="gs-layer-symbol" style={{color:layer.style.color}} aria-hidden="true">{content?.kind==='raster'&&layer.style.raster?.mode==='single'?'▰':layerSymbol(layer,content)}</span>
       </div>
       {selected===layer.id&&<div className="gs-layer-actions">
@@ -92,6 +104,7 @@ export function LayerList({layers,contents,selected,canRebind,styleOpen=false,ta
         <button type="submit" disabled={!rename.name.trim()}>保存</button>
         <button type="button" onClick={()=>setRename(null)}>取消</button>
       </form>}
+      {paneTools?.all&&<small>图面 {paneTools.manager.workspace?.panes.filter(p=>p.layers.some(l=>l.layer_id===layer.id)).map(p=>p.name).join('、')||'未分配'}</small>}
       {sourceStatus(layer)}
     </div>;
   }
@@ -104,6 +117,7 @@ export function LayerList({layers,contents,selected,canRebind,styleOpen=false,ta
     return map;
   },new Map<string,Array<{layer:Layer;index:number}>>()).entries()):[];
   return <>
+    {paneTools&&<PaneActions tools={{...paneTools,ids}} contents={contents}/>}
     {layers.length>=8&&<input type="search" aria-label="筛选工程图层" placeholder="筛选图层…" value={search} onChange={event=>setSearch(event.target.value)}/>}
     {layers.length>=2&&onBatchVisibility&&<div className="gs-layer-batch-bar" role="group" aria-label="图层批量显示控制">
       <button type="button" disabled={allVisible} onClick={()=>onBatchVisibility(Object.fromEntries(layers.map(l=>[l.id,true])))}>全部显示</button>
@@ -111,6 +125,20 @@ export function LayerList({layers,contents,selected,canRebind,styleOpen=false,ta
       <button type="button" disabled={!selected} onClick={()=>selected&&onBatchVisibility(Object.fromEntries(layers.map(l=>[l.id,l.id===selected])))}>仅看当前</button>
       {layers.length>=4&&<button type="button" aria-pressed={grouped} onClick={()=>setGrouped(value=>!value)}>分组</button>}
     </div>}
+    {!grouped&&groups.map((group,i)=>{
+      const items=filtered.filter(({layer})=>group.members.includes(layer.id));
+      const change=(patch:Partial<typeof group>)=>paneTools?.manager.update(ws=>({...ws,groups:ws.groups.map((g,k)=>k===i?{...g,...patch}:g)}));
+      return <section className="gs-layer-group" key={i} onDragOver={e=>e.preventDefault()} onDrop={e=>{
+        const key=drag.current;if(!key)return;drag.current=null;setDropTarget(null);
+        paneTools?.manager.update(ws=>({...ws,groups:ws.groups.map((g,k)=>({...g,members:[...g.members.filter(m=>m!==key),...(k===i?[key]:[])]}))}));
+      }}>
+        <div><button onClick={()=>change({collapsed:!group.collapsed})}>{group.collapsed?'▸':'▾'} {group.name} ({items.length})</button>
+        <button onClick={()=>{const name=window.prompt('分组名称',group.name)?.trim();if(name)change({name:name.slice(0,200)});}}>改名</button>
+        <button onClick={()=>onBatchVisibility?.(Object.fromEntries(items.map(({layer})=>[layer.id,!items.every(x=>x.layer.visible)])))}>显隐</button>
+        <button title="解除分组" onClick={()=>paneTools?.manager.update(ws=>({...ws,groups:ws.groups.filter((_,k)=>k!==i)}))}>×</button></div>
+        {!group.collapsed&&items.map(({layer,index})=>renderLayerRow(layer,index))}
+      </section>;
+    })}
     {grouped?groupedEntries.map(([group,items])=>{
       const visCount=items.filter(({layer})=>layer.visible).length;
       const groupAllVisible=visCount===items.length;
@@ -121,6 +149,6 @@ export function LayerList({layers,contents,selected,canRebind,styleOpen=false,ta
         </summary>
         {items.map(({layer,index})=>renderLayerRow(layer,index))}
       </details>;
-    }):filtered.map(({layer,index})=>renderLayerRow(layer,index))}
+    }):filtered.filter(({layer})=>!groups.some(g=>g.members.includes(layer.id))).map(({layer,index})=>renderLayerRow(layer,index))}
   </>;
 }

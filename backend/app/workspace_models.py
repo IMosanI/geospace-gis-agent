@@ -177,7 +177,66 @@ class LayerRecord(LayerCreate):
     created_at: datetime
 
 
+class PaneLayer(StrictModel):
+    layer_id: Identifier
+    visible: bool
+    style_override: LayerStyle | None = None
+
+
+class MapFrame(StrictModel):
+    id: str = Field(pattern=r'^p[1-4]$')
+    name: Name
+    view: MapView
+    fit_mode: Literal['auto','manual'] = 'auto'
+    layers: list[PaneLayer] = Field(max_length=100)
+    linked: bool = True
+
+
+class LayerGroup(StrictModel):
+    name: Name
+    collapsed: bool = False
+    members: list[Identifier] = Field(max_length=100)
+
+
+class MapWorkspace(StrictModel):
+    layout: Literal['single','columns','rows','main','grid']
+    active_pane_id: Identifier
+    split: tuple[float,float] = (0.5,0.5)
+    link: Literal['none','center','scale','camera'] = 'none'
+    panes: list[MapFrame] = Field(min_length=1,max_length=4)
+    groups: list[LayerGroup] = Field(default_factory=list,max_length=100)
+
+    @model_validator(mode='after')
+    def consistent(self):
+        count = {'single':1,'columns':2,'rows':2,'main':3,'grid':4}[self.layout]
+        ids = [pane.id for pane in self.panes]
+        if len(set(ids))!=len(ids) or len(ids)<count or self.active_pane_id not in ids[:count]:
+            raise ValueError('图面布局和活动图面不一致')
+        if not all(0.15 <= v <= 0.85 for v in self.split):
+            raise ValueError('分隔比例超出范围')
+        for pane in self.panes:
+            if len({entry.layer_id for entry in pane.layers})!=len(pane.layers):
+                raise ValueError('图面不能重复引用同一图层')
+        members = [key for group in self.groups for key in group.members]
+        if len(set(members))!=len(members):
+            raise ValueError('图层只能属于一个分组')
+        return self
+
+    def remap(self, keys):
+        result = self.model_copy(deep=True)
+        for pane in result.panes:
+            for entry in pane.layers:
+                entry.layer_id = keys[entry.layer_id]
+            terrain = pane.view.terrain_source
+            if terrain not in ('auto','none'):
+                pane.view.terrain_source = keys.get(terrain,'auto')
+        for group in result.groups:
+            group.members = [keys[key] for key in group.members]
+        return result
+
+
 class ProjectUpdate(StrictModel):
+    workspace: MapWorkspace | None = None
     revision: int = Field(ge=1, strict=True)
     name: Name | None = None
     view: MapView | None = None
@@ -204,6 +263,7 @@ class LayerUpdate(StrictModel):
 
 
 class ProjectRecord(StrictModel):
+    workspace: MapWorkspace | None = None
     id: str
     name: str
     revision: int = 1

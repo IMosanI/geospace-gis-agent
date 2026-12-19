@@ -1,5 +1,6 @@
 """Shared bounded file transport; browser paths never become server paths."""
 import json
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, ValidationError, model_validator
@@ -14,7 +15,16 @@ class FileComponent(StrictModel):
     filename: str = Field(min_length=1, max_length=200)
     content_base64: str
 
-class FileUpload(StrictModel):
+
+
+class ImportProjection(StrictModel):
+    # Omitted target keeps source CRS. Source overrides only repair declarations.
+    target_crs: str | None = Field(default=None, pattern=r'^EPSG:[0-9]{4,6}$')
+    resolution: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    resampling: Literal['nearest','bilinear','cubic'] | None = None
+
+
+class FileUpload(ImportProjection):
     filename: str = Field(min_length=1, max_length=200)
     content_base64: str = ""
     components: list[FileComponent] | None = Field(default=None, min_length=1, max_length=16)
@@ -76,7 +86,7 @@ class UploadChunk(StrictModel):
     offset: int = Field(ge=0, strict=True)
     content_base64: str
 
-class UploadFinalize(StrictModel):
+class UploadFinalize(ImportProjection):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     source_crs: str | None = Field(default=None, pattern='^EPSG:[0-9]{4,6}$')
     override_source_crs: bool = False
@@ -122,3 +132,16 @@ async def upload_finalize(id:str,request:Request,store=Depends(get_store)):
 @router.delete('/uploads/{id}')
 async def upload_cancel(id:str,store=Depends(get_store)):
     return await upload_operation(large_rasters.cancel,store,id)
+
+
+@router.get('/imports/{resource_id}/{variant}')
+def import_download(resource_id: str, variant: Literal['original','projected'], store=Depends(get_store)):
+    from fastapi.responses import Response
+    with store._connect() as conn:
+        sql = 'SELECT projected FROM import_files WHERE id=?' if variant=='projected' else 'SELECT original FROM import_files WHERE id=?'
+        row = conn.execute(sql,(resource_id,)).fetchone()
+        if row and row[0]:
+            name = 'copy.gpkg' if variant=='projected' else 'original.bin'
+            return Response(row[0],media_type='application/octet-stream',
+                            headers={'Content-Disposition':f'attachment; filename="{name}"'})
+    raise HTTPException(404,'没有可下载的导入文件')

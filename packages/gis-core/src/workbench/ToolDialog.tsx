@@ -122,8 +122,26 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   const selectionError=fixedSelection&&(!frozenLayer||['kind','id','version'].some(key=>(frozenLayer.resource as any)[key]!==fixedSelection.resource[key]))?'选择快照已移除或重新绑定，请重新准备选中要素分析。':'';
   const validation = selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || imageryBandError(tool.id,values,selectedContent?.descriptor?.count) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const engines = engineOptions(tool, implementations);
+  const manualBands=React.useRef(new Set<string>());
+  const roles=selectedContent?.descriptor?.provenance?.spectral?.roles;
+  useEffect(()=>{
+    if(!roles||!['raster.ndvi','raster.index'].includes(tool.id))return;
+    const ndvi=tool.id==='raster.ndvi';
+    const pair:Record<string,string[]>={NDVI:['nir','red'],NDWI:['green','nir'],MNDWI:['green','swir1'],NDBI:['swir1','nir']};
+    const names=ndvi?['red','nir']:pair[values.index];
+    if(!names||!names.every(n=>roles[n]))return;
+    setValues(v=>{
+      const next={...v};
+      (ndvi?['red_band','nir_band']:['band_a','band_b']).forEach((key,i)=>{
+        if(!manualBands.current.has(key))next[key]=roles[names[i]];
+      });
+      return next;
+    });
+  },[tool.id,values.source?.id,values.index,roles]);
   function change(key: string, value: any, keepEmpty = false) {
     if(key===fixedSelection?.field)return;
+    if(key==='source')manualBands.current.clear();
+    if(['red_band','nir_band','band_a','band_b'].includes(key))manualBands.current.add(key);
     setValues(v => {
       let next = { ...v };
       if (value === undefined || value === '' && !keepEmpty) delete next[key]; else next[key] = value;

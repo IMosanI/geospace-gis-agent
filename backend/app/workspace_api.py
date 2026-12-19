@@ -145,9 +145,9 @@ def dem_tile(
 
 
 @router.get("/{project_id}/layers/{layer_id}/preview.png")
-def layer_preview(project_id: str, layer_id: str, repo: Repo, style: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None):
+def layer_preview(project_id: str, layer_id: str, repo: Repo, pane: Annotated[str | None, Query(pattern="^p[1-4]$")] = None, style: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None):
     legend = {}
-    pixels = call(repo.layer_preview, project_id, layer_id, legend, style)
+    pixels = call(repo.layer_preview, project_id, layer_id, legend, style, pane)
     headers = {"Cache-Control": "no-store"}
     if legend:
         headers["X-Geospace-Raster-Legend"] = json.dumps(legend, separators=(",", ":"))

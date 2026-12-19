@@ -15,6 +15,7 @@ import zipfile
 from xml.etree import ElementTree
 
 import numpy as np
+from .band_roles import spectral_info
 import pyogrio
 from pyogrio import raw
 from pyproj import CRS, Transformer
@@ -368,6 +369,21 @@ def raster_source(blob, suffix):
 
 
 
+def display_crs(value):
+    if not value:
+        return None
+    try:
+        crs=CRS.from_user_input(value)
+        code=crs.to_epsg()
+        if code and crs.equals(CRS.from_epsg(code),ignore_axis_order=True):
+            return f'EPSG:{code}'
+        if crs.equals(CRS.from_epsg(4326),ignore_axis_order=True):
+            return 'EPSG:4326'
+    except ValueError:
+        pass
+    return value
+
+
 def inspect(request):
     suffix, blob = decode_upload(request)
     if suffix in TABLE:
@@ -376,16 +392,16 @@ def inspect(request):
     if suffix in {'.geojson','.json'}:
         body, crs = json_collection(blob)
         fields = sorted({key for f in body['features'] for key in (f.get('properties') or {})})
-        return {'kind':'vector','filename':request.filename,'byte_size':len(blob),'layers':[{'name':'input','geometry_type':'Mixed','crs':crs,'feature_count':len(body['features']),'fields':fields,'driver':'GeoJSON'}]}
+        return {'kind':'vector','filename':request.filename,'byte_size':len(blob),'layers':[{'name':'input','geometry_type':'Mixed','crs':display_crs(crs),'feature_count':len(body['features']),'fields':fields,'driver':'GeoJSON'}]}
     if suffix in VECTOR:
         with vector_path(suffix, blob) as path:
             result = []
             for layer in spatial_layers(path):
                 info = pyogrio.read_info(path, layer=layer['name'])
-                result.append({**layer, 'crs': info['crs'], 'feature_count': int(info['features']), 'fields': [str(f) for f in info['fields']], 'driver': info['driver']})
+                result.append({**layer, 'crs': display_crs(info['crs']), 'feature_count': int(info['features']), 'fields': [str(f) for f in info['fields']], 'driver': info['driver']})
             return {'kind': 'vector', 'filename': request.filename, 'layers': result, 'byte_size': len(blob)}
     with raster_source(blob, suffix) as ds:
-        return {'kind': 'raster', 'filename': request.filename, 'width': ds.width, 'height': ds.height, 'count': ds.count, 'crs': ds.crs.to_string() if ds.crs else None, 'driver': ds.driver, 'byte_size': len(blob)}
+        return {'kind': 'raster', 'spectral': spectral_info(ds, request.filename, True), 'filename': request.filename, 'width': ds.width, 'height': ds.height, 'count': ds.count, 'crs': display_crs(ds.crs.to_string()) if ds.crs else None, 'driver': ds.driver, 'byte_size': len(blob)}
 
 
 def prepared_geometry(geometry, repair, provenance):
@@ -427,9 +443,9 @@ def validated_import_collection(collection):
         raise ToolError('GIS data validation failed: ' + str(error)) from error
 
 
-def normalize_upload(request):
+def normalize_upload(request, *, decoded=None):
     """Validate and decode an uploaded vector, CSV, or raster file without writing to Store."""
-    suffix, blob = decode_upload(request)
+    suffix, blob = decoded or decode_upload(request)
     name = request.name or _default_layer_name(request.filename)
     provenance = {'kind': 'uploaded_file', 'filename': request.filename, 'source_sha256': hashlib.sha256(blob).hexdigest()}
     windowed = request.filter_bounds is not None or request.feature_limit is not None
@@ -508,7 +524,7 @@ def normalize_upload(request):
             indexed = ds.count == 1 and ds.colorinterp == (ColorInterp.palette,) and ds.dtypes[0] in ('uint8', 'uint16')
             dtype, nodata = (ds.dtypes[0], None) if indexed else ('float64', float('nan'))
             normalization = 'indexed GeoTIFF with source color table and mask' if indexed else 'float64 GeoTIFF with per-band NoData masks'
-            provenance.update(driver=ds.driver, source_crs=crs.to_string(), normalization=normalization)
+            provenance.update(spectral=spectral_info(ds, request.filename), driver=ds.driver, source_crs=crs.to_string(), normalization=normalization)
             with MemoryFile() as result:
                 with result.open(driver='GTiff', width=ds.width, height=ds.height, count=ds.count, crs=crs, transform=ds.transform, dtype=dtype, nodata=nodata, compress='deflate') as output:
                     for index in range(1, ds.count+1):
@@ -538,16 +554,22 @@ def normalize_upload(request):
 
 
 def imported(request, store):
-    normalized = normalize_upload(request)
+    decoded = decode_upload(request)
+    normalized = normalize_upload(request, decoded=decoded)
+    from .import_projection import vector_copy, converted_raster
     descriptor = normalized['descriptor']
+    source = decoded[1]
     if normalized['kind'] == 'dataset':
-        try: store.save_dataset(descriptor, normalized['collection'])
+        projected = vector_copy(request, normalized) if request.target_crs else None
+        try: store.save_dataset(descriptor, normalized['collection'], original=source, projected=projected)
         except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
         result = {'kind': 'dataset', 'descriptor': descriptor, 'resource': {'kind': 'dataset', 'id': descriptor.id, 'version': descriptor.version}}
         if 'has_more' in normalized:
             result['has_more'] = normalized['has_more']
             result['next_offset'] = normalized['next_offset']
         return result
-    try: store.save_raster(descriptor, normalized['blob'])
+    if request.target_crs:
+        return converted_raster(store,request,descriptor,normalized['blob'],original_bytes=source)
+    try: store.save_raster(descriptor, normalized['blob'], original=source)
     except Exception as error: raise ToolError('GIS resource storage unavailable', 503) from error
     return {'kind': 'raster', 'descriptor': descriptor, 'resource': {'kind': 'raster', 'id': descriptor.id, 'version': descriptor.version}}

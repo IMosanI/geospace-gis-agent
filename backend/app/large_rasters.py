@@ -14,6 +14,7 @@ import time
 from uuid import uuid4
 
 import numpy as np
+from .band_roles import spectral_info
 import rasterio
 from rasterio.enums import Resampling
 from rasterio.warp import transform_bounds
@@ -174,14 +175,15 @@ def checked_managed_tiff(path):
 
 
 def inspect_path(path, filename):
+    from .file_resources import display_crs
     from .raster_core import MAX_BANDS
     checked_managed_tiff(path)
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
         with rasterio.open(path,driver='GTiff') as ds:
             if ds.driver!='GTiff' or not 1<=ds.count<=MAX_BANDS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
                 raise ToolError('TIFF requires supported real numeric raster bands')
-            return {'kind':'raster','managed':True,'filename':filename,'width':ds.width,'height':ds.height,'count':ds.count,
-                    'crs':ds.crs.to_string() if ds.crs else None,'driver':ds.driver,'byte_size':path.stat().st_size}
+            return {'kind':'raster','managed':True,'spectral':spectral_info(ds,filename,True),'filename':filename,'width':ds.width,'height':ds.height,'count':ds.count,
+                    'crs':display_crs(ds.crs.to_string()) if ds.crs else None,'driver':ds.driver,'byte_size':path.stat().st_size}
 
 
 def inspect_upload(store,id):
@@ -230,7 +232,7 @@ def describe_path(path, filename, request, source_hash):
                     scale=scale,offset=offset,unit=ds.units[index-1],**sampled))
             size=path.stat().st_size
             provenance={'kind':'uploaded_file','filename':filename,'source_sha256':source_hash,'source_crs':crs.to_string(),
-                        'declared_source_crs':actual,'storage':'managed_original_tiff','normalization':'none; original pixels retained',
+                        'spectral':spectral_info(ds,filename),'declared_source_crs':actual,'storage':'managed_original_tiff','normalization':'none; original pixels retained',
                         'band_statistics':'sampled; 64-bit integer display/statistics may be approximate; valid_count=-1 means full count is unknown',
                         'statistics_sample_shape':[sample_height,sample_width],
                         'full_resolution_analysis_supported':ds.width*ds.height<=MAX_PIXELS and ds.width*ds.height*ds.count<=MAX_CELLS and size<=MAX_RASTER_BYTES}
@@ -256,6 +258,9 @@ def finalize(store,id,request):
         if row['expected_sha256'] and source_hash!=row['expected_sha256']:
             raise ToolError('uploaded TIFF checksum does not match the expected SHA-256')
         descriptor=describe_path(path,row['filename'],request,source_hash)
+        if request.target_crs:
+            from .import_projection import converted_raster
+            return converted_raster(store,request,descriptor,path,id)
         result={'kind':'raster','descriptor':descriptor.model_dump(mode='json'),'resource':{'kind':'raster','id':descriptor.id,'version':descriptor.version}}
         store.save_managed_raster(descriptor,path,id,json.dumps(result,ensure_ascii=False))
         return result

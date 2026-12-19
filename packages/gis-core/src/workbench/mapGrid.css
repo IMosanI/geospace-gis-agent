@@ -1,0 +1,17 @@
+.gs-grid-wrap{position:absolute;inset:0;display:flex;flex-direction:column}
+.gs-frames{position:relative;display:grid;gap:4px;flex:1;min-height:0;background:var(--gs-line)}
+.gs-frame{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--gs-surface);border:2px solid transparent}
+.gs-frame[data-active=true]{border-color:var(--gs-accent,#2684cd)}
+.gs-frames[data-count="3"]>.gs-frame:first-child{grid-row:span 2}
+.gs-frame>header{display:flex;align-items:center;gap:6px;padding:2px 4px;height:34px;white-space:nowrap;overflow:hidden}
+.gs-frame>header button:first-child{max-width:36%;overflow:hidden;text-overflow:ellipsis}
+.gs-frame>header .gs-map-scale{margin-left:auto;position:relative}
+.gs-frame-body{position:relative;flex:1;min-height:0;overflow:hidden}
+.gs-split{position:absolute;z-index:4;touch-action:none}
+.gs-split-0{top:0;bottom:0;width:6px;margin-left:-3px;cursor:col-resize}
+.gs-split-1{right:0;height:6px;margin-top:-3px;cursor:row-resize}
+.gs-split:hover{background:var(--gs-accent,#2684cd)}
+.gs-spectral,.gs-pane-actions{border:1px solid var(--gs-line);border-radius:6px;min-width:0;padding:8px;margin:6px 0}
+.gs-pane-actions>div,.gs-spectral>div{display:flex;flex-wrap:wrap;gap:4px;margin-block:4px}
+.gs-pane-actions button,.gs-pane-actions select,.gs-spectral button{font-size:12px;max-width:100%}
+.gs-pane-actions small{display:block;color:var(--gs-muted);overflow-wrap:anywhere}

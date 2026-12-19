@@ -35,6 +35,12 @@ export type InputNode = {
   "layer_id": string | null;
 };
 
+export type LayerGroup = {
+  "name": string;
+  "collapsed": boolean;
+  "members": Array<string>;
+};
+
 export type LayerRecord = {
   "name": string;
   "resource": ResourceRef;
@@ -68,6 +74,15 @@ export type LegacySource = {
   "layer": string | null;
 };
 
+export type MapFrame = {
+  "id": string;
+  "name": string;
+  "view": MapView;
+  "fit_mode": "auto" | "manual";
+  "layers": Array<PaneLayer>;
+  "linked": boolean;
+};
+
 export type MapView = {
   "center": [number, number];
   "zoom": number;
@@ -80,6 +95,15 @@ export type MapView = {
   "elevation_clamp_base": boolean;
   "bearing": number;
   "pitch": number;
+};
+
+export type MapWorkspace = {
+  "layout": "single" | "columns" | "rows" | "main" | "grid";
+  "active_pane_id": string;
+  "split": [number, number];
+  "link": "none" | "center" | "scale" | "camera";
+  "panes": Array<MapFrame>;
+  "groups": Array<LayerGroup>;
 };
 
 export type ModelGraph = {
@@ -144,6 +168,12 @@ export type OutputNode = {
   "kind": "output";
 };
 
+export type PaneLayer = {
+  "layer_id": string;
+  "visible": boolean;
+  "style_override": LayerStyle | null;
+};
+
 export type ParamNode = {
   "id": string;
   "label": string;
@@ -160,6 +190,7 @@ export type Position = {
 };
 
 export type ProjectRecord = {
+  "workspace": MapWorkspace | null;
   "id": string;
   "name": string;
   "revision": number;

@@ -1,6 +1,7 @@
 """Layer-local display only: bounded calibrated samples, transparent NoData, EPSG:3857."""
 import math
 import numpy as np
+from .band_roles import spectral_info
 from affine import Affine
 from rasterio.enums import ColorInterp
 from rasterio.warp import reproject, transform_bounds, Resampling
@@ -78,7 +79,7 @@ def source_dtype(dataset, index):
     return original if original in ("uint8", "uint16") else dataset.dtypes[index - 1]
 
 
-def source_display(dataset, role):
+def source_display(dataset, role, spectral=None):
     bands = {color: index for index, color in enumerate(dataset.colorinterp, 1)}
     alpha = bands.get(ColorInterp.alpha) if dataset.count > 1 else None
     palette = bands.get(ColorInterp.palette)
@@ -87,7 +88,8 @@ def source_display(dataset, role):
 
     rgb = [bands.get(color) for color in (ColorInterp.red, ColorInterp.green, ColorInterp.blue)]
     if not all(rgb):
-        rgb = [index for index in range(1, dataset.count + 1) if index != alpha][:3]
+        info = spectral or spectral_info(dataset)
+        rgb = info['rgb'] or info['available'][:1] or [1]
     if len(rgb) == 3:
         display = RasterDisplay(mode="rgb", red=rgb[0], green=rgb[1], blue=rgb[2])
         indices = rgb
@@ -103,7 +105,7 @@ def source_display(dataset, role):
 
 def default_display(descriptor, handle):
     with opened(handle, allow_large=True) as dataset:
-        return source_display(dataset, descriptor.role)[0]
+        return source_display(dataset, descriptor.role, (descriptor.provenance or {}).get('spectral'))[0]
 
 
 def indexed_rgba(values, valid, palette):
@@ -124,7 +126,7 @@ def render_preview(handle, descriptor, display=None, *, legend=None):
     with opened(handle, allow_large=True) as ds:
         palette, alpha = None, None
         if display is None or any(color in ds.colorinterp for color in (ColorInterp.palette, ColorInterp.alpha)):
-            original, source_palette, source_alpha = source_display(ds, descriptor.role)
+            original, source_palette, source_alpha = source_display(ds, descriptor.role, (descriptor.provenance or {}).get('spectral'))
             if display is None or display == original:
                 display, palette, alpha = original, source_palette, source_alpha
         validate_display(display, ds.count)

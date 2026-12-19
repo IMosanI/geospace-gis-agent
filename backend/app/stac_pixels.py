@@ -148,13 +148,17 @@ class StacPixels:
                                 nodata=metadata.get('nodata',asset.get('nodata') if ds.count==1 else None)
                                 if finite_web_number(nodata): valid &= values!=nodata
                                 dst.write(np.where(valid,values,np.nan),index)
-                                label=metadata.get('common_name',metadata.get('eo:common_name')) or (asset.get('common_name') if ds.count==1 else None) or ds.descriptions[band-1] or asset['key']+(' '+str(band) if ds.count>1 else '')
+                                eo=eb[band-1] if len(eb)>=band and isinstance(eb[band-1],dict) else {}
+                                label=eo.get('common_name') or eo.get('eo:common_name') or metadata.get('common_name',metadata.get('eo:common_name')) or (asset.get('common_name') if ds.count==1 else None) or ds.descriptions[band-1] or asset['key']+(' '+str(band) if ds.count>1 else '')
                                 dst.set_band_description(index,str(label)[:128])
                                 unit=metadata.get('unit',asset.get('unit') if ds.count==1 else None) or ds.units[band-1]
                                 if unit is not None: dst.set_band_unit(index,str(unit)[:128])
                                 scales.append(scale); offsets.append(offset)
                                 provenance['calibration'].append({'band':index,'asset_key':asset['key'],'source_band':band,'scale':scale,'offset':offset,'nodata':nodata if finite_web_number(nodata) or nodata=='nan' else None,'header_nodata':ds.nodatavals[band-1] if finite_web_number(ds.nodatavals[band-1]) else None,'unit':unit})
                         dst.scales=tuple(scales); dst.offsets=tuple(offsets)
+                    from .band_roles import spectral_info
+                    with output.open() as calibrated:
+                        provenance['spectral']=spectral_info(calibrated,request.name)
                     result=output.read()
                 for i,remote in enumerate(transports):
                     if remote is not None:

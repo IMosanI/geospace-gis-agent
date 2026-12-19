@@ -22,7 +22,7 @@ from .registry import ToolError
 from .source_support import SourceError
 from .resource_models import RasterDescriptor
 from .schemas import DatasetDescriptor, StrictModel
-from .workspace_models import LayerRecord, LayerStyle, MapView, ProjectCreate, ProjectRecord, ResourceRef
+from .workspace_models import MapWorkspace, LayerRecord, LayerStyle, MapView, ProjectCreate, ProjectRecord, ResourceRef
 from .workspace_store import canonical, now, spatial_artifact, version
 
 MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024
@@ -54,6 +54,7 @@ class PackageLayer(StrictModel):
 
 
 class PackageProject(ProjectCreate):
+    workspace: MapWorkspace | None = None
     view: MapView
     layers: list[PackageLayer] = Field(max_length=100)
 
@@ -65,7 +66,7 @@ class OriginProject(StrictModel):
 
 class PackageManifest(StrictModel):
     format: Literal['geospace-project']
-    version: Literal['1.0.0', '1.1.0']
+    version: Literal['1.0.0', '1.1.0','1.2.0']
     scope: Literal['layer-snapshot']
     created_at: datetime
     origin_project: OriginProject
@@ -178,10 +179,14 @@ def export_package(repo, project_id):
                 if view.terrain_source not in ('auto', 'none'):
                     view.terrain_source = next((f'layer:{i}' for i, layer in enumerate(project.layers)
                                                 if layer.id == view.terrain_source), 'auto')
-                manifest = PackageManifest(format='geospace-project', version='1.1.0' if any(r.kind == 'wms' for r in resources) else '1.0.0', scope='layer-snapshot', created_at=now(),
+                manifest = PackageManifest(format='geospace-project', version='1.2.0' if project.workspace else '1.1.0' if any(r.kind == 'wms' for r in resources) else '1.0.0', scope='layer-snapshot', created_at=now(),
                     origin_project=OriginProject(id=project.id, revision=project.revision),
-                    project=PackageProject(name=project.name, view=view, layers=layers), resources=resources)
-                encoded = canonical(manifest.model_dump(mode='json')).encode()
+                    project=PackageProject(name=project.name, view=view, layers=layers,
+                        workspace=project.workspace.remap({l.id:f'layer:{i}' for i,l in enumerate(project.layers)}) if project.workspace else None), resources=resources)
+                payload = manifest.model_dump(mode='json')
+                if not project.workspace:
+                    payload['project'].pop('workspace')
+                encoded = canonical(payload).encode()
                 if len(encoded) > MAX_MANIFEST_BYTES:
                     raise ToolError('工程包清单超过2MiB，无法保存', 413)
                 archive.writestr('manifest.json', encoded)
@@ -231,7 +236,7 @@ def _manifest(archive):
             raise ToolError('工程包包含不支持的资源路径', 422)
         if resource.kind == 'vector' and resource.byte_size > MAX_DATASET_BYTES:
             raise ToolError('工程包矢量资源超过大小预算', 413)
-        if resource.kind == 'wms' and (manifest.version != '1.1.0' or resource.byte_size > MAX_MANIFEST_BYTES):
+        if resource.kind == 'wms' and (manifest.version == '1.0.0' or resource.byte_size > MAX_MANIFEST_BYTES):
             raise ToolError('WMS引用需要工程包1.1.0且小于2MiB', 422)
     if set(names) != {'manifest.json', *(resource.path for resource in resources.values())}:
         raise ToolError('工程包存在缺失或未声明的文件', 422)
@@ -394,6 +399,29 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                         raise ToolError('工程包WMS样式不属于该服务图层', 422)
                 project.layers.append(LayerRecord(id=str(uuid4()),project_id=project.id,created_at=now(),
                     name=layer.name,visible=layer.visible,style=layer.style,resource=refs[layer.resource_key]))
+            if manifest.project.workspace:
+                if manifest.version!='1.2.0':
+                    raise ToolError('多图面需要工程包 1.2.0',422)
+                layers={f'layer:{i}':layer for i,layer in enumerate(manifest.project.layers)}
+                for pane in manifest.project.workspace.panes:
+                    for row in pane.layers:
+                        style=row.style_override
+                        if not style:
+                            continue
+                        resource,descriptor,content=prepared[layers[row.layer_id].resource_key]
+                        if style.raster:
+                            if resource.kind!='raster':
+                                raise ToolError('图面样式与资源类型不匹配',422)
+                            from .raster_display import validate_display
+                            validate_display(style.raster,descriptor.count)
+                        if style.classification:
+                            if resource.kind!='vector':
+                                raise ToolError('图面分级需要矢量资源',422)
+                            from .vector_style import validate_classification
+                            validate_classification(content,style.classification)
+                        if style.wms and (resource.kind!='wms' or style.wms.style and style.wms.style not in descriptor.styles):
+                            raise ToolError('图面 WMS 样式无效',422)
+                project.workspace = manifest.project.workspace.remap({f'layer:{i}':l.id for i,l in enumerate(project.layers)})
             if project.view.terrain_source not in ('auto', 'none'):
                 project.view.terrain_source = next((layer.id for i, layer in enumerate(project.layers)
                                                     if project.view.terrain_source == f'layer:{i}'), 'auto')

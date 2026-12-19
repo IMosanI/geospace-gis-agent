@@ -103,6 +103,21 @@ class WorkspaceStore:
         return ProjectRecord.model_validate_json(row[0])
 
     def _save_project(self, c, project):
+        if project.workspace:
+            from .workspace_models import PaneLayer
+            previous = {layer.id:layer for layer in self._project(c,project.id).layers}
+            known = {layer.id:layer for layer in project.layers}
+            for pane in project.workspace.panes:
+                pane.layers = [row for row in pane.layers if row.layer_id in known]
+                for row in pane.layers:
+                    if row.layer_id in previous and known[row.layer_id].resource != previous[row.layer_id].resource:
+                        row.style_override = None
+                if pane.view.terrain_source not in ('auto','none') and pane.view.terrain_source not in known:
+                    pane.view.terrain_source = 'auto'
+                if pane.id==project.workspace.active_pane_id:
+                    pane.layers.extend(PaneLayer(layer_id=k,visible=v.visible) for k,v in known.items() if k not in previous)
+            for group in project.workspace.groups:
+                group.members = [k for k in group.members if k in known]
         project.revision += 1
         project.updated_at = now()
         c.execute("UPDATE gis_projects SET record=? WHERE id=?", (project.model_dump_json(), project.id))
@@ -299,6 +314,21 @@ class WorkspaceStore:
                 project.name = request.name
             if request.view is not None:
                 project.view = request.view
+                if project.workspace:
+                    project.workspace.panes[0].view = request.view
+            if request.workspace is not None:
+                by_id = {layer.id: layer for layer in project.layers}
+                try:
+                    workspace = request.workspace.remap({k:k for k in by_id})
+                except KeyError:
+                    raise ToolError('图面引用了不存在的图层',422)
+                existing = {(pane.id,row.layer_id):row.style_override for pane in project.workspace.panes for row in pane.layers} if project.workspace else {}
+                for pane in workspace.panes:
+                    for entry in pane.layers:
+                        if entry.style_override and entry.style_override != existing.get((pane.id,entry.layer_id)):
+                            self.validate_layer_style(by_id[entry.layer_id].resource, entry.style_override)
+                project.workspace = workspace
+                project.view = workspace.panes[0].view
             if request.layer_order is not None:
                 by_id = {l.id: l for l in project.layers}
                 if len(request.layer_order) != len(by_id) or set(request.layer_order) != set(by_id):
@@ -424,11 +454,18 @@ class WorkspaceStore:
             body = {"type": "FeatureCollection", "features": [body]}
         return {"kind": "vector", "descriptor": info["descriptor"], "geojson": body}
 
-    def layer_preview(self, project_id, layer_id, legend=None, expected_style=None):
+    def layer_preview(self, project_id, layer_id, legend=None, expected_style=None, pane_id=None):
         project = self.get_project(project_id)
         layer = next((value for value in project.layers if value.id == layer_id), None)
         if layer is None:
             raise ToolError("layer not found in project", 404)
+        if pane_id:
+            pane = next((p for p in project.workspace.panes if p.id==pane_id),None) if project.workspace else None
+            row = next((e for e in pane.layers if e.layer_id==layer_id),None) if pane else None
+            if row is None:
+                raise ToolError('该图面未引用此图层',404)
+            if row.style_override:
+                layer = layer.model_copy(update={'style':row.style_override})
         if expected_style and (layer.style.raster is None or expected_style != raster_preview_version(layer)):
             raise ToolError("图层预览样式已更新，请重新读取图层", 409)
         info = self.resource_info(layer.resource)

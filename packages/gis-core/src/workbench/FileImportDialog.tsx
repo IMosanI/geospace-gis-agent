@@ -2,7 +2,9 @@ import { useFloatingWindow } from "./useFloatingWindow.tsx";
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api.ts';
 import { importEnvelope, uploadTiff } from './file-import.ts';
-export function FileImportDialog({ file, files: selectedFiles, rebindName, onClose, onImported }: { file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
+import {SpectralPicker} from './SpectralPicker.tsx';
+import type {RasterDisplay} from '../contracts.generated.ts';
+export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,onTarget,targetCrs, file, files: selectedFiles, rebindName, onClose, onImported }: { choices?:Record<string,boolean>;remaining?:number;onNext?:()=>void;panes?:{id:string;name:string}[];activePane?:string;onTarget?:(id:string)=>void;targetCrs?:string; file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const files = selectedFiles || (file ? [file] : []);
   const primary = files.find(f => /[.]shp$/i.test(f.name)) || files[0];
@@ -45,20 +47,31 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
     };
   }, [file, selectedFiles, encoding, delimiter]);
   const selected = info?.kind === 'vector' ? info.layers?.find((l: any) => l.name === layer) : info;
+  const [convert,setConvert]=useState(false), [resolution,setResolution]=useState(''), [resample,setResample]=useState('');
+  const [display,setDisplay]=useState<RasterDisplay|null>(null);
+  const source=(crs.trim()||selected?.crs||'').toUpperCase();
+  const different=targetCrs&&source&&targetCrs!==source;
+  const choice=source+'>'+targetCrs;
+  const [remember,setRemember]=useState(false);
+  useEffect(()=>{setConvert(choices?.[choice]??false);setRemember(choices?.[choice]!==undefined);},[choice,choices]);
   const bounds = bbox.map(Number);
   const csvError = isCsv && (!csvX || !csvY || csvX === csvY) ? '请选择不同的 X/经度和 Y/纬度字段' : filter && (bbox.some(v => !v.trim()) || bounds.some(v => !Number.isFinite(v)) || !(-180 <= bounds[0] && bounds[0] < bounds[2] && bounds[2] <= 180 && -90 <= bounds[1] && bounds[1] < bounds[3] && bounds[3] <= 90)) ? '请填写有效的 WGS84 筛选范围' : csvFilterField&&!csvFilterValues.trim()?'请填写 CSV 筛选值':batch&&(!Number.isInteger(batchSize)||batchSize<1||batchSize>10000)?'每批要素数需为 1–10000 的整数':'';
   async function importData() {
     const abort = abortRef.current; if (!abort || abort.signal.aborted) return;
     setBusy(true); setError('');
     try {
-      const options = { name: name.trim()+(batch?' · 批次'+(Math.floor(batchOffset/batchSize)+1):''), ...(crs.trim() ? { source_crs: crs.trim(), override_source_crs: override } : {}) };
+      if(choices&&different){
+        if(remember)choices[choice]=convert;else delete choices[choice];
+      }
+      if(different&&convert&&resolution&&Number(resolution)<=0)throw new Error('目标分辨率必须大于 0');
+      const options = { ...(different&&convert?{target_crs:targetCrs,...(resolution?{resolution:Number(resolution)}:{}),...(resample?{resampling:resample}:{})}:{}), name: name.trim()+(batch?' · 批次'+(Math.floor(batchOffset/batchSize)+1):''), ...(crs.trim() ? { source_crs: crs.trim(), override_source_crs: override } : {}) };
       const result = uploadRef.current
         ? await api('POST', '/v1/files/uploads/' + uploadRef.current + '/finalize', options, abort.signal)
         : await api('POST', '/v1/files/import', { ...payload, ...options, repair_geometry: repair, ...(isCsv ? {csv:{encoding,delimiter,x_field:csvX,y_field:csvY,invalid_rows:skipInvalid?'skip':'error',...(filter?{filter_bounds:bounds}:{}),...(csvFilterField?{filter_field:csvFilterField,filter_values:csvFilterValues.split('\n').map(v=>v.trim()).filter(Boolean)}:{})}} : info?.kind==='vector'?{...(filter?{filter_bounds:bounds}:{}),...(batch?{feature_offset:batchOffset,feature_limit:batchSize}:{})}:{}), ...(layer ? { layer } : {}) }, abort.signal);
       if (abort.signal.aborted) return;
-      await onImported(result);
+      await onImported({...result,display});
       if(batch&&result.has_more){setBatchOffset(result.next_offset);setBatchNotice('已添加 '+result.descriptor.feature_count+' 个要素；尚有数据，可继续导入下一批。');}
-      else onClose();
+      else if(onNext)onNext();else onClose();
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
@@ -76,6 +89,19 @@ export function FileImportDialog({ file, files: selectedFiles, rebindName, onClo
       {selected && <p className="gs-muted">{selected.driver} · 坐标系：{selected.crs || '文件未声明'}{info.kind === 'raster' ? ' · ' + info.width + '×' + info.height + ' 像元 / ' + info.count + ' 波段' : ''}</p>}
       {selected?.crs && <label><span><input type="checkbox" checked={override} onChange={e => { setOverride(e.target.checked); setCrs(''); }} />纠正文件声明的源坐标系</span></label>}
       {selected && (!selected.crs || override) && <label><span>实际源坐标系 *</span><input value={crs} onChange={e => setCrs(e.target.value.toUpperCase())} placeholder="例如 EPSG:32648" /></label>}
+      {!rebindName&&panes&&panes.length>1&&<label>目标图面<select value={activePane} onChange={e=>onTarget?.(e.target.value)}>{panes.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+      {remaining>0&&<small>此后还有 {remaining} 个文件待导入</small>}
+      {different&&<fieldset><legend>参考系不同 · {source} → {targetCrs}</legend>
+        <label><input type="radio" checked={!convert} onChange={()=>setConvert(false)}/>保留源数据，新建独立图层并动态投影</label>
+        <label><input type="radio" checked={convert} onChange={()=>setConvert(true)}/>转换副本至当前图面 {targetCrs}</label>
+        {convert&&info.kind==='raster'&&<>
+          <label>目标分辨率（目标坐标单位）<input type="number" min="0" step="any" placeholder="自动" value={resolution} onChange={e=>setResolution(e.target.value)}/></label>
+          <label>重采样<select value={resample} onChange={e=>setResample(e.target.value)}><option value="">自动</option><option value="nearest">最邻近（分类、掩膜）</option><option value="bilinear">双线性</option><option value="cubic">三次卷积</option></select></label>
+        </>}
+        {remaining>0&&<label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>对后续相同参考系的文件沿用此选择</label>}
+        {batch&&<small>后续批次沿用本次设置</small>}
+      </fieldset>}
+      {!rebindName&&info?.spectral&&info.count>=3&&<SpectralPicker info={info.spectral} value={display} onChange={setDisplay}/>}
       {info?.kind === 'csv' && <>
         {[['X / 经度字段',csvX,setCsvX],['Y / 纬度字段',csvY,setCsvY]].map(([label,value,setValue]:any)=><label key={label}><span>{label} *</span><select aria-label={label} value={value} onChange={e=>setValue(e.target.value)}><option value="">选择字段</option>{info.fields.map((field:string)=><option key={field} value={field}>{field}</option>)}</select></label>)}
         <p className="gs-muted">共 {info.row_count} 行。坐标列建议仅供选择，请确认实际源坐标系；含有 WGS84 和其他地图坐标时应选择匹配的列。属性按原始文本保留。</p>

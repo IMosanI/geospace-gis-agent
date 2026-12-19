@@ -338,6 +338,7 @@ function buildImportBodyOptions(args) {
   if (args.name !== undefined) opts.name = args.name;
   if (args.layer_name !== undefined) opts.layer = args.layer_name;
   if (args.source_crs !== undefined) opts.source_crs = args.source_crs;
+  for(const key of ['target_crs','resolution','resampling'])if(args[key]!==undefined)opts[key]=args[key];
   if (args.override_source_crs !== undefined) opts.override_source_crs = args.override_source_crs;
   if (args.repair_geometry !== undefined) opts.repair_geometry = args.repair_geometry;
   if (args.csv !== undefined) opts.csv = args.csv;
@@ -770,6 +771,9 @@ export function createToolset(connection, options = {}) {
           feature_offset: { type: 'integer', minimum: 0 },
           feature_limit: { type: 'integer', minimum: 1, maximum: 10000 },
           add_to_project: { type: 'boolean', default: true, description: 'Automatically add imported resource as a layer in project_id.' },
+          target_crs:{type:'string',description:'Create a reprojected copy in this EPSG CRS.'},
+          resolution:{type:'number',exclusiveMinimum:0},
+          resampling:{type:'string',enum:['nearest','bilinear','cubic']},
           use_chunked: { type: 'boolean', default: false },
           geojson: { type: 'object', additionalProperties: true, description: 'GeoJSON FeatureCollection for action=geojson.' },
           request_key: { type: 'string', description: 'Stable retry key for package import.' },
@@ -840,6 +844,7 @@ export function createToolset(connection, options = {}) {
         let imported;
         if (prepared.mode === 'chunked') {
           const finalizeOpts = {
+            target_crs:args.target_crs,resolution:args.resolution,resampling:args.resampling,
             ...(args.name ? { name: args.name } : { name: basename(resolvedPath, extname(resolvedPath)) }),
             ...(args.source_crs ? { source_crs: args.source_crs } : {}),
             ...(args.override_source_crs ? { override_source_crs: true } : {}),

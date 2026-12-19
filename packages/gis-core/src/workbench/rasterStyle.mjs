@@ -16,7 +16,8 @@ export function rasterDisplayDefaults(descriptor,mode="single") {
   const count=rasterBands(descriptor).length;
   if(!count)throw new Error("栅格没有可显示波段");
   if(mode==="rgb"&&count<3)throw new Error("RGB 显示需要至少三个波段");
-  return {mode,band:1,red:1,green:Math.min(2,count),blue:Math.min(3,count),palette:"gray",stretch:"minmax",minimum:null,maximum:null,gamma:1};
+  const [red=1,green=Math.min(2,count),blue=Math.min(3,count)]=descriptor?.provenance?.spectral?.rgb||[];
+  return {mode,band:1,red,green,blue,palette:"gray",stretch:"minmax",minimum:null,maximum:null,gamma:1};
 }
 export function rasterManualRange(descriptor,display) {
   const band=rasterBands(descriptor).find(item=>item.index===(display.mode==="rgb"?display.red:display.band));

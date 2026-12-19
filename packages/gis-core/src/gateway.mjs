@@ -3,7 +3,7 @@ const id = '[A-Za-z0-9-]{1,128}';
 const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
 const terrainTilePath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/terrain/' + id + '/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png$');
 const patterns = {
-  GET: [/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
+  GET: [new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),
@@ -68,6 +68,7 @@ export function validateCall(input) {
       if (key === 'base' && /^-?\d{1,5}(?:\.\d{1,3})?$/.test(value) && Math.abs(Number(value)) <= 12000 && url.searchParams.getAll(key).length === 1) continue;
       if (key === 'clamp' && /^[01]$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
     }
+    if (method === 'GET' && layerPreviewPath.test(url.pathname) && key==='pane' && /^p[1-4]$/.test(value) && url.searchParams.getAll(key).length===1) continue;
     if (method === 'GET' && layerPreviewPath.test(url.pathname) && key === 'style' &&
       /^[0-9a-f]{64}$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
     if (contextPath && key === 'detail' && ['full', 'summary'].includes(value) && url.searchParams.getAll(key).length === 1) continue;
