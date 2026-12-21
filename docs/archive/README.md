@@ -8,7 +8,4 @@
 | 空间分析参数、计算范围、数值比对 | [分析记录](analysis/) |
 | 双宿主架构、运行包拆分、旧部署和迁移 | [平台记录](platform/) |
 | Web W1–W7、A–H 阶段实施与验收 | [阶段记录](milestones/) |
-| 毕业设计、CCB 迁移、原型评审及早期进度 | [规划与研究](planning/) · [原始需求基线](../requirements/) |
 | 机器回执、截图与原型 | [验收证据](../evidence/) · [插图](../assets/) · [交互原型](../prototypes/) |
-
-旧版基线及计划书可在整理前的提交 `e340626` 中按原路径查看。例如 `git ls-tree -r --name-only e340626 docs/history` 列出旧版本，`git show e340626:docs/history/项目实施计划书-V2.1-2026-10-07.md` 打开指定版本。
