@@ -151,3 +151,13 @@ node packages/geospace-mcp/bin/geospace.mjs export <project_id> package - --out 
 node packages/geospace-mcp/bin/geospace.mjs model <project_id> save --graph-file ./model.json
 node packages/geospace-mcp/bin/geospace.mjs model <project_id> run <model_id> --wait 120
 ```
+
+## 显式二值掩膜连续化导出
+
+一般分类和 QA 栅格始终保持类别语义，禁止显式连续插值。确需将本服务生成的单波段 0/1 分析掩膜作为连续数值研究时，必须显式确认，例如：
+
+```bash
+geospace --backend-url http://127.0.0.1:8768 export <project_id> raster <mask_layer> --target-crs EPSG:3857 --resampling bilinear --binary-mask-to-continuous --dtype float32 --out derived-continuous.tif
+```
+
+MCP `gis_export` / 资源转换使用 `binary_mask_to_continuous: true`，并指定 `target_crs`、`bilinear` 或 `average`、浮点 GeoTIFF/COG。输出 TIFF 记录 `GEOSPACE_SEMANTICS=interpolated_binary_fraction` 及重采样方法，重新导入时仍识别为连续量；原掩膜不改变。数值是重采样产生的连续插值，不是类别、不是经过独立验证的水体面积分数。名义类别、质量编码、非 0/1 掩膜、同 CRS、Cubic 和整型/拉伸导出都会拒绝这项转换。

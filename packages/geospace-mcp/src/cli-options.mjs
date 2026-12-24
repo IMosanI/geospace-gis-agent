@@ -13,10 +13,10 @@ const simpleFlags = {
   result: 'save-map',
   preview: 'band out',
 };
-const rasterOptions = 'resampling bands dtype compress nodata stretch';
+const rasterOptions = 'resampling bands dtype compress nodata stretch binary-mask-to-continuous';
 const switches = new Set([
   'full', 'no-models', 'no-tasks', 'resource-status', 'no-schema', 'repair', 'chunked',
-  'no-add', 'inspect-only', 'include-geometry', 'no-publish', 'no-cache', 'dry-run', 'override',
+  'no-add', 'inspect-only', 'include-geometry', 'no-publish', 'no-cache', 'dry-run', 'override', 'binary-mask-to-continuous',
 ]);
 
 // Resolve the action after tokenizing. Options may precede their positional arguments.

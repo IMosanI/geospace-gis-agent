@@ -77,6 +77,7 @@ function buildExportRequestBody(args, format) {
       'encoding',
       'include_wkt',
       'resampling',
+      'binary_mask_to_continuous',
       'bands',
       'dtype',
       'compress',
@@ -1499,6 +1500,7 @@ export function createToolset(connection, options = {}) {
           encoding: { type: 'string', enum: ['UTF-8', 'GBK', 'GB18030', 'LATIN1'] },
           include_wkt: { type: 'boolean', description: 'Include WKT column in CSV export (default true).' },
           resampling: { type: 'string', enum: ['nearest', 'bilinear', 'cubic', 'average'] },
+          binary_mask_to_continuous: { type: 'boolean', description: 'Explicitly opt into a continuous 0–1 export of a server-generated binary analytical mask. Requires reprojection with bilinear/average and float GeoTIFF/COG; no class/QA interpolation. Not a category mask or validated area fraction.' },
           bands: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 16 } },
           dtype: { type: 'string', enum: ['uint8', 'int16', 'uint16', 'int32', 'uint32', 'float32', 'float64'] },
           compress: { type: 'string', enum: ['deflate', 'lzw', 'zstd', 'none'] },
@@ -1508,6 +1510,9 @@ export function createToolset(connection, options = {}) {
         },
       },
       async execute(args, { signal }) {
+        if (args.binary_mask_to_continuous !== undefined && args.kind !== 'raster') {
+          throw new ToolInputError('binary_mask_to_continuous is only allowed for raster export');
+        }
         let outPath = await resolveLocalPath(args.output_path, { allowedRoots, mustExist: false });
 
         if (args.kind === 'project_package') {
@@ -1526,7 +1531,7 @@ export function createToolset(connection, options = {}) {
           const needsConversion =
             fmt !== 'gtiff' ||
             Boolean(args.format && !['tif', 'tiff', 'gtiff', 'geotiff'].includes(fmt)) ||
-            Boolean(args.target_crs || args.bands || args.dtype || args.nodata !== undefined || args.stretch || args.resampling || (args.compress && args.compress !== 'deflate'));
+            Boolean(args.binary_mask_to_continuous || args.target_crs || args.bands || args.dtype || args.nodata !== undefined || args.stretch || args.resampling || (args.compress && args.compress !== 'deflate'));
 
           if (!needsConversion) {
             let rid = args.raster_id;
@@ -1583,6 +1588,7 @@ export function createToolset(connection, options = {}) {
               kind: 'raster',
               format: fmt,
               target_crs: args.target_crs || null,
+              ...(args.binary_mask_to_continuous ? { semantics: 'interpolated_binary_fraction' } : {}),
               output_path: outPath,
               bytes: buf.length,
               media_type: reply.media_type,
@@ -1960,6 +1966,7 @@ export function createToolset(connection, options = {}) {
           encoding: { type: 'string', enum: ['UTF-8', 'GBK', 'GB18030', 'LATIN1'] },
           include_wkt: { type: 'boolean', description: 'Include WKT column for CSV export (default true).' },
           resampling: { type: 'string', enum: ['nearest', 'bilinear', 'cubic', 'average'] },
+          binary_mask_to_continuous: { type: 'boolean', description: 'Explicitly opt into a continuous 0–1 export of a server-generated binary analytical mask. Requires reprojection with bilinear/average and float GeoTIFF/COG; no class/QA interpolation. Not a category mask or validated area fraction.' },
           bands: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 16 } },
           dtype: { type: 'string', enum: ['uint8', 'int16', 'uint16', 'int32', 'uint32', 'float32', 'float64'] },
           compress: { type: 'string', enum: ['deflate', 'lzw', 'zstd', 'none'] },
@@ -2015,6 +2022,7 @@ export function createToolset(connection, options = {}) {
               output_path: outPath,
               format: fmt,
               target_crs: args.target_crs || null,
+              ...(args.binary_mask_to_continuous ? { semantics: 'interpolated_binary_fraction' } : {}),
               bytes: buf.length,
               media_type: reply.media_type,
             },

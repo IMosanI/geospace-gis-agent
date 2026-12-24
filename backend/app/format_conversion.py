@@ -293,6 +293,7 @@ class RasterExportRequest(StrictModel):
     format: str = Field(min_length=1, max_length=40)
     target_crs: str | None = Field(default=None, pattern=r'^EPSG:[0-9]{4,6}$')
     resampling: Literal['nearest', 'bilinear', 'cubic', 'average'] = 'nearest'
+    binary_mask_to_continuous: bool = Field(default=False, strict=True)
     bands: list[int] | None = Field(default=None, min_length=1, max_length=16)
     dtype: Literal['uint8', 'int16', 'uint16', 'int32', 'uint32', 'float32', 'float64'] | None = None
     compress: Literal['deflate', 'lzw', 'zstd', 'none'] = 'deflate'
@@ -323,6 +324,7 @@ class LayerExportRequest(StrictModel):
     encoding: Literal['UTF-8', 'GBK', 'GB18030', 'LATIN1'] | None = None
     include_wkt: bool | None = Field(default=None, strict=True)
     resampling: Literal['nearest', 'bilinear', 'cubic', 'average'] | None = None
+    binary_mask_to_continuous: bool | None = Field(default=None, strict=True)
     bands: list[int] | None = Field(default=None, min_length=1, max_length=16)
     dtype: Literal['uint8', 'int16', 'uint16', 'int32', 'uint32', 'float32', 'float64'] | None = None
     compress: Literal['deflate', 'lzw', 'zstd', 'none'] | None = None
@@ -337,7 +339,7 @@ class LayerExportRequest(StrictModel):
 
     def to_vector_request(self) -> VectorExportRequest:
         raster_only = [
-            k for k in ('bands', 'dtype', 'compress', 'nodata', 'resampling', 'stretch')
+            k for k in ('bands', 'dtype', 'compress', 'nodata', 'resampling', 'stretch', 'binary_mask_to_continuous')
             if getattr(self, k) is not None
         ]
         if raster_only:
@@ -364,6 +366,7 @@ class LayerExportRequest(StrictModel):
             format=fmt,
             target_crs=self.target_crs,
             resampling=self.resampling or 'nearest',
+            binary_mask_to_continuous=self.binary_mask_to_continuous is True,
             bands=self.bands,
             dtype=self.dtype,
             compress=self.compress or 'deflate',
@@ -381,6 +384,7 @@ class FileConvertRequest(StrictModel):
     encoding: Literal['UTF-8', 'GBK', 'GB18030', 'LATIN1'] | None = None
     include_wkt: bool | None = Field(default=None, strict=True)
     resampling: Literal['nearest', 'bilinear', 'cubic', 'average'] | None = None
+    binary_mask_to_continuous: bool | None = Field(default=None, strict=True)
     bands: list[int] | None = Field(default=None, min_length=1, max_length=16)
     dtype: Literal['uint8', 'int16', 'uint16', 'int32', 'uint32', 'float32', 'float64'] | None = None
     compress: Literal['deflate', 'lzw', 'zstd', 'none'] | None = None
@@ -396,6 +400,7 @@ class FileConvertRequest(StrictModel):
             encoding=self.encoding,
             include_wkt=self.include_wkt,
             resampling=self.resampling,
+            binary_mask_to_continuous=self.binary_mask_to_continuous,
             bands=self.bands,
             dtype=self.dtype,
             compress=self.compress,
@@ -809,11 +814,30 @@ def export_raster(
             dst_crs, dst_crs_str = src_crs, src_crs.to_string()
 
         need_reproject = dst_crs != src_crs
+        continuous_mask = request.binary_mask_to_continuous
+        if continuous_mask:
+            # Explicit semantic conversion is NOT a general exemption for classification/QA.
+            # Only a server-generated, single 0/1 analytical mask can be treated as 0..1
+            # continuous values. A nominal land-cover code or bitfield is never interpolated.
+            operation = (getattr(descriptor, 'provenance', {}) or {}).get('operation') or {}
+            binary_semantics = str(operation.get('output_semantics', '')).startswith('binary mask:')
+            if (getattr(descriptor, 'role', None) != 'mask' or not binary_semantics
+                    or len(bands) != 1 or ds.count != 1 or ds.colorinterp[0] in (ColorInterp.alpha, ColorInterp.palette)
+                    or not valid_masks[0].any()
+                    or not np.all(np.isin(band_arrays[0][valid_masks[0]], [0, 1]))):
+                raise ToolError('连续化仅支持本服务产生的单波段 0/1 分析掩膜；分类编码和 QA 不允许连续化。', 422)
+            if (not need_reproject or request.resampling not in ('bilinear', 'average')
+                    or fmt not in ('gtiff', 'cog') or request.dtype not in (None, 'float32', 'float64')
+                    or request.stretch not in (None, 'none')):
+                raise ToolError('连续化必须重投影，选 bilinear 或 average，导出浮点 GeoTIFF/COG，不得拉伸。', 422)
+            categorical = set()
+            descriptions = ['Interpolated binary proportion (continuous)']
+            units = [None]
         if need_reproject:
             if categorical and request.resampling != 'nearest':
                 raise ToolError(
                     f'分类、掩膜或 QA 波段 {sorted(categorical)} 不能使用 {request.resampling} 插值。'
-                    '请选择最邻近重采样（nearest），或仅导出连续波段。', 422,
+                    '请选择最邻近重采样（nearest），或仅导出连续波段。只有分析二值掩膜可显式确认连续化。', 422,
                 )
             dst_transform, dst_width, dst_height = calculate_default_transform(
                 src_crs, dst_crs, ds.width, ds.height, *ds.bounds
@@ -1030,6 +1054,10 @@ def export_raster(
                     # discrete band identities through filename changes, too.
                     out_ds.update_tags(**{f'GEOSPACE_BAND_{idx}_ROLE': 'categorical'
                                           for idx, source in enumerate(bands, 1) if source in categorical})
+                if continuous_mask:
+                    out_ds.update_tags(GEOSPACE_SEMANTICS='interpolated_binary_fraction',
+                                       GEOSPACE_RESAMPLING=request.resampling,
+                                       GEOSPACE_SOURCE_ROLE='binary_analytical_mask')
                 if fmt in ('gtiff', 'cog'):
                     for idx, source_band in enumerate(bands, 1):
                         if source_band in categorical:
@@ -1057,6 +1085,8 @@ def export_raster(
         'X-GeoSpace-Raster-Shape': f'{out_count}x{dst_height}x{dst_width}',
         'X-GeoSpace-Raster-Dtype': target_dtype,
     }
+    if continuous_mask:
+        headers['X-GeoSpace-Raster-Semantics'] = 'interpolated_binary_fraction'
     return ConvertedFile(
         data=data,
         media_type=spec['media_type'],

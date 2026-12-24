@@ -39,6 +39,13 @@ export function devicePoint({lon, lat, accuracy, altitude, provider, timestamp})
   };
 }
 
+export function recentDeviceFix(point, now = Date.now()) {
+  if (!point.capturedAt) return false;
+  const age = now - Date.parse(point.capturedAt);
+  // Allow a few seconds of device clock skew, not a future acquisition.
+  return Number.isFinite(age) && age >= -5000 && age <= 60000;
+}
+
 export function needsPointConfirmation(point) {
   return point.source !== 'gps' || !point.capturedAt;
 }

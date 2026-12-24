@@ -75,3 +75,30 @@ QGIS 为可选外部引擎：GEOSPACE_QGIS_EXECUTABLE 指向本机 qgis_process 
 桌面适配器通过服务 API 交换图层快照与成果，助手和模型链接打开同一工程。安装与适配范围见源码仓库的[桌面适配器说明](../../integrations/desktop/README.md)或适配器包内 README。
 
 ArcPy为可选已许可本机环境。在启动进程设置 GEOSPACE_ARCPY_PYTHON 指向Pro原生Python，例如 C:/path/to/Pro/bin/Python/envs/arcgispro-py3/python.exe；在扩展管理启用ArcGIS Pro。用户可在工具/模型中选择注册的四项ArcPy实现，默认内置分析不依赖该环境。不附带或自动安装ArcPy，不自动读取用户Pro账户。
+
+## 匹配 x64 源码预览包试用
+
+仅在已经得到同一次源码构建的 Web ZIP、Windows x64 GIS ZIP、`windows-preview.json`、`verify_windows_preview.ps1` 时使用。下载前端和 GIS 运行时不等于正式发布；预览收据中的 `windows_native_verified` 指示是否已做 Windows 原生验证。第一次启动须联网安装锁定的 Agent 依赖。
+
+在 Windows PowerShell 中进入下载双包的目录：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\verify_windows_preview.ps1
+node -p "process.platform + '-' + process.arch"
+node -v
+```
+
+输出应为 `win32-x64` 且 Node.js 版本 24+。如果摘要不一致或者平台错误，停止，不要启动可疑/不匹配的文件。建议在新的试验目录下展开两个 ZIP（下面的 ZIP 文件名按实际收据填写），使 Web 为 `geospace\`，GIS 为 `runtimes\win32-x64\`，并显式使用独立预览数据目录：
+
+```powershell
+$root = Join-Path $env:USERPROFILE "GeoSpace-preview"
+New-Item -ItemType Directory -Path $root -ErrorAction Stop
+Expand-Archive .\geospace-web-0.4.0.zip -DestinationPath $root
+Expand-Archive .\geospace-gis-0.32.0-win32-x64.zip -DestinationPath $root
+$env:GEOSPACE_RUNTIME_ROOT = Join-Path $root "runtimes\win32-x64"
+$env:GEOSPACE_HOME = Join-Path $root "preview-data"
+Set-Location (Join-Path $root "geospace")
+node scripts/start.mjs
+```
+
+打开终端打印的本机地址，在「GIS 服务检查」确认服务就绪，新建点缓冲区或合成水体示例，核对实际图层与任务结果。Ctrl+C 停止后按同一数据目录重启，核实项目内容保留。不需要将旧工程迁入预览，也不需要覆盖既有运行包；试验失败时关闭预览服务即可，原有工程/程序不受影响。外部正式分发还需要作者确认许可、平台支持和发布入口。

@@ -5,8 +5,17 @@ import { useGeoSpaceTheme } from './theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   emptyPoint, editCoordinate, mapPoint, devicePoint, readCoordinates, makeFieldPoint, needsPointConfirmation,
-  rasterLinks, saveViewChange,
+  rasterLinks, saveViewChange, recentDeviceFix,
 } from './mobile-workflows.mjs';
+
+type ViewSelection = Partial<{ basemap: MobileBasemap; mode: MobileMapMode }>;
+type ViewConflict = { project: any; desired: ViewSelection };
+
+function describeView(view: ViewSelection) {
+  const names = { blank: '离线国界', osm: '街道', satellite: '卫星影像' };
+  return [view.mode && (view.mode === '3d' ? '3D 地球' : '2D 平面'), view.basemap && names[view.basemap]]
+    .filter(Boolean).join(' · ');
+}
 
 interface GeoSpaceAndroidBridge {
   getAppInfo?: () => string;
@@ -94,6 +103,9 @@ export function MobileWorkbench() {
   const [tab, setTab] = useState<'map' | 'assistant' | 'layers'>('map');
   const prevTabRef = useRef(tab);
   const [layerContents, setLayerContents] = useState<Record<string, any>>({});
+  const [localPreview, setLocalPreview] = useState(false);
+  const localPreviewRef = useRef(false);
+  const [viewConflict, setViewConflict] = useState<ViewConflict | null>(null);
   const [mapMode, setMapMode] = useState<MobileMapMode>('3d');
   const [basemap, setBasemap] = useState<MobileBasemap>('blank');
   const [flyToToken, setFlyToToken] = useState(0);
@@ -122,8 +134,10 @@ export function MobileWorkbench() {
 
   const applyProject = useCallback((data: any) => {
     setContext(data);
-    setBasemap(normalizeBasemap(data.view.basemap));
-    setMapMode(data.view.mode);
+    if (!localPreviewRef.current) {
+      setBasemap(normalizeBasemap(data.view.basemap));
+      setMapMode(data.view.mode);
+    }
     setProjects(list => list.map(p => p.id === data.id ? {...p, name: data.name} : p));
   }, []);
 
@@ -157,6 +171,9 @@ export function MobileWorkbench() {
 
   useEffect(() => {
     setContext(null);
+    setViewConflict(null);
+    localPreviewRef.current = false;
+    setLocalPreview(false);
     setLayerContents({});
     setMobileDraft(null);
     // A fix requested in another project must not become this project's observation.
@@ -171,21 +188,51 @@ export function MobileWorkbench() {
   useEffect(() => {
     const prev = prevTabRef.current;
     prevTabRef.current = tab;
-    if (projectId && prev === 'assistant' && (tab === 'map' || tab === 'layers')) {
+    if (projectId && !savingView.current && prev === 'assistant' && (tab === 'map' || tab === 'layers')) {
       void loadContext(projectId).catch(() => {});
     }
   }, [tab, projectId, loadContext]);
 
-  async function patchProjectView(partial: Partial<{ basemap: MobileBasemap; mode: MobileMapMode }>) {
-    if (busy || savingView.current) return;
+  async function setViewScope(preview: boolean) {
+    if (busy || savingView.current || viewConflict) return;
+    localPreviewRef.current = preview;
+    setLocalPreview(preview);
+    setMapWarning('');
     setErrorMsg('');
-    if (!projectId) {
-      if (partial.mode) setMapMode(partial.mode);
-      if (partial.basemap) setBasemap(partial.basemap);
-      setStatusMsg('仅切换本机预览，选择工程后可保存共享视图。');
+    if (preview) {
+      setStatusMsg('当前为本机临时预览，切换底图和 2D/3D 不修改共享工程。');
       return;
     }
-    if (!context || context.id !== projectId) {
+    // Discard preview on return; never silently persist local choices.
+    if (!context || context.id !== projectId) return;
+    setBusy(true);
+    setBasemap(normalizeBasemap(context.view.basemap));
+    setMapMode(context.view.mode);
+    try {
+      await loadContext(projectId);
+      setStatusMsg('已读取共享工程视图；此后的切换会保存到工程。');
+    } catch (e: any) {
+      // No fresh revision obtained. Stay in preview instead of inviting a stale save.
+      localPreviewRef.current = true;
+      setLocalPreview(true);
+      setStatusMsg('');
+      setErrorMsg(`无法读取共享视图，请重试（${e.message}）`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function patchProjectView(partial: ViewSelection, reviewedBase?: any) {
+    if (busy || savingView.current || (viewConflict && !reviewedBase)) return;
+    setErrorMsg('');
+    if (!projectId || localPreviewRef.current) {
+      if (partial.mode) setMapMode(partial.mode);
+      if (partial.basemap) setBasemap(partial.basemap);
+      setStatusMsg('仅切换本机预览，没有保存到共享工程。');
+      return;
+    }
+    const base = reviewedBase || context;
+    if (!base || base.id !== projectId) {
       setErrorMsg('工程尚未载入，暂时无法保存视图。');
       return;
     }
@@ -194,29 +241,47 @@ export function MobileWorkbench() {
     setMapWarning('');
     setStatusMsg('正在保存共享工程视图…');
     const path = `/v1/projects/${projectId}`;
+    const request = ++contextRequest.current;
+    let refreshProject = base;
     try {
       const result = await saveViewChange(
-        context, partial,
+        base, partial,
         async (body: any) => (await gisRequest(path, 'PATCH', body)).data,
         async () => (await gisRequest(path + '/context?detail=summary')).data,
       );
+      refreshProject = result.project;
       applyProject(result.project);
       if (result.conflict) {
+        setViewConflict({project: result.project, desired: partial});
         setStatusMsg('');
-        setErrorMsg('其他端已更改工程视图，已载入最新设置。如需覆盖，请核对后再次选择。');
+        setErrorMsg('');
       } else {
+        setViewConflict(null);
         setStatusMsg(result.merged ? '工程已在其他端更新，已合并并保存共享视图。' : '已保存共享工程视图。');
       }
-      if (result.merged || result.conflict) {
-        // The shared view has been confirmed. Slow layer previews are versioned separately;
-        // waiting for them here caused the next enabled-looking view button to drop the tap.
-        void loadContent(result.project, ++contextRequest.current);
-      }
     } catch (e: any) {
+      // Preserve the reviewed conflict on an error so the user can retry or accept service.
       setStatusMsg('');
       setErrorMsg(`未能确认视图已保存，保留上次读取的设置。请刷新后重试（${e.message}）`);
     } finally {
+      // Invalidate any overlapping older context fetch; slow previews don't lock view clicks.
+      if (request === contextRequest.current) void loadContent(refreshProject, request);
       savingView.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function acceptServiceView() {
+    if (!viewConflict || busy) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      await loadContext(projectId);
+      setViewConflict(null);
+      setStatusMsg('已采用服务端最新视图，没有写入共享工程。');
+    } catch (e: any) {
+      setErrorMsg(`未能读取服务端最新视图（${e.message}）`);
+    } finally {
       setBusy(false);
     }
   }
@@ -259,7 +324,7 @@ export function MobileWorkbench() {
       const position = bridge?.requestLocation
         ? await invokeAndroidAsync(callbackId => bridge.requestLocation!(callbackId), 60000)
         : await new Promise((resolve, reject) => {
-            if (!navigator.geolocation) return reject(new Error('当前环境不支持浏览器定位'));
+            if (!navigator.geolocation || !window.isSecureContext) return reject(new Error('浏览器需要 HTTPS 或本机安全来源，局域网 HTTP 请使用 Android 客户端定位'));
             navigator.geolocation.getCurrentPosition(
               ({coords, timestamp}) => resolve({
                 lon: coords.longitude, lat: coords.latitude, accuracy: coords.accuracy,
@@ -270,12 +335,15 @@ export function MobileWorkbench() {
           });
       if (request !== locationRequest.current) return;
       const point = devicePoint(position);
+      if (point.capturedAt && !recentDeviceFix(point)) throw new Error('设备返回的定位超过 60 秒或测量时间异常，请重新获取');
       setGps(point);
       setFlyToToken(t => t + 1);
       setStatusMsg(`设备定位成功${point.accuracy !== null ? `（精度 ±${point.accuracy.toFixed(1)} m）` : ''}`);
     } catch (e: any) {
       if (request === locationRequest.current) {
-        setStatusMsg(`定位失败（${e.message}），请重试、手动输入或在地图上选点。`);
+        setStatusMsg('');
+        const reason = e?.code === 1 ? '浏览器定位权限未授予，可在站点权限中重新授权' : e?.code === 2 ? '设备未返回可用位置' : e?.code === 3 ? '定位请求超时' : (e?.message || '定位服务未返回有效位置');
+        setErrorMsg(`定位失败（${reason}），请重试、手动输入或在地图上选点。`);
       }
     } finally {
       if (request === locationRequest.current) setLocating(false);
@@ -331,6 +399,11 @@ export function MobileWorkbench() {
   }
 
   async function downloadLayerExport(layer: any) {
+    if (context?.id !== projectId) return;
+    if (layer.kind === 'raster' && !layerContents[layer.id]?.descriptor) {
+      setErrorMsg('尚未读取栅格属性，请先刷新图层信息再导出。');
+      return;
+    }
     if (rasterLinks(projectId, layer, layerContents[layer.id]?.descriptor)?.overBudget) {
       setErrorMsg('此栅格超出整图转换上限，请直接下载或先裁剪。');
       return;
@@ -451,7 +524,27 @@ export function MobileWorkbench() {
                 <strong>实时地球视窗 · {context?.layers?.length || 0} 个图层</strong>
                 <span className="mobile-tap-chip">点击地球拾取坐标</span>
               </div>
-              <fieldset className="mobile-map-controls" aria-label="地图视图操作" disabled={busy} aria-busy={busy}>
+              <div className="mobile-view-scope">
+                <label>视图切换范围
+                  <select aria-label="视图切换范围" value={!projectId || localPreview ? 'preview' : 'shared'}
+                    disabled={!context || busy || !!viewConflict} onChange={e => void setViewScope(e.target.value === 'preview')}>
+                    <option value="shared">共享工程设置（持久保存）</option>
+                    <option value="preview">本机临时预览（不保存）</option>
+                  </select>
+                </label>
+                <small className="mobile-note">{!projectId || localPreview ? '离开工程或切回共享设置后丢弃临时视图。' : '底图和 2D/3D 切换会同步给工程的其他入口。'}</small>
+              </div>
+              {viewConflict && <div className="mobile-view-conflict" role="alert">
+                <strong>其他端已更改工程视图</strong>
+                <small>当前服务端：{describeView(viewConflict.project.view)}</small>
+                <small>你的选择：{describeView(viewConflict.desired)}</small>
+                <small>重试时会重新校验工程版本；若再次发生同字段冲突，仍须确认。</small>
+                <div className="mobile-actions">
+                  <button type="button" className="mobile-btn-tonal" disabled={busy} onClick={() => void acceptServiceView()}>采用服务端</button>
+                  <button type="button" className="mobile-btn-primary" disabled={busy} onClick={() => void patchProjectView(viewConflict.desired, viewConflict.project)}>按我的选择重新保存</button>
+                </div>
+              </div>}
+              <fieldset className="mobile-map-controls" aria-label="地图视图操作" disabled={busy || !!viewConflict} aria-busy={busy}>
                 <MobileMapPane
                   project={context}
                   contents={layerContents}
@@ -556,13 +649,15 @@ export function MobileWorkbench() {
 
         {tab === 'layers' && (
           <div className="mobile-pane">
-            {(context?.layers || []).length === 0 ? (
+            {context?.id !== projectId || (context?.layers || []).length === 0 ? (
               <div className="mobile-empty-card">
                 <p className="mobile-empty">当前工程暂无图层，可在「地图与 GPS」采集点位或通过 GIS 助手导入数据。</p>
               </div>
             ) : (
               (context?.layers || []).map((layer: any) => {
-                const links = rasterLinks(projectId, layer, layerContents[layer.id]?.descriptor);
+                const descriptor = layerContents[layer.id]?.descriptor;
+                const awaitingRaster = layer.kind === 'raster' && !descriptor;
+                const links = awaitingRaster ? null : rasterLinks(projectId, layer, descriptor);
                 return <article key={layer.id} className="mobile-layer-card">
                   <div className="mobile-layer-top">
                     <label className="mobile-m3-switch-label">
@@ -583,6 +678,10 @@ export function MobileWorkbench() {
                       {layer.kind === 'raster' ? '栅格' : layer.kind === 'vector' ? '矢量' : 'WMS'}
                     </span>
                   </div>
+                  {awaitingRaster && <div className="mobile-actions">
+                    <small className="mobile-note">尚未读取栅格属性；暂不提供转换或下载。</small>
+                    <button type="button" className="mobile-btn-tonal" disabled={busy} onClick={() => void loadContext(projectId).catch(e => setErrorMsg(e.message))}>刷新图层信息</button>
+                  </div>}
                   {links && (
                     <>
                       {androidBridge?.downloadRasterFile ? (
@@ -616,7 +715,7 @@ export function MobileWorkbench() {
                       </small>
                     </>
                   )}
-                  {layer.kind !== 'wms' && !links?.overBudget && (
+                  {layer.kind !== 'wms' && (layer.kind !== 'raster' || (!!links && !links.overBudget)) && (
                     <div className="mobile-export-row">
                       <select
                         aria-label={`导出格式 ${layer.name}`}
@@ -669,7 +768,7 @@ export function MobileWorkbench() {
       </main>
 
       <nav className="mobile-tabs" aria-label="移动导航">
-        <button type="button" className={tab === 'map' ? 'active' : ''} onClick={() => setTab('map')}>
+        <button type="button" className={tab === 'map' ? 'active' : ''} disabled={busy} onClick={() => setTab('map')}>
           <span className="mobile-nav-indicator" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm6.93 9h-3.17a15.6 15.6 0 0 0-1.18-5.01A8.03 8.03 0 0 1 18.93 11ZM12 4.04c.83 1.2 1.48 2.95 1.82 4.96h-3.64c.34-2.01.99-3.76 1.82-4.96ZM9.42 5.99A15.6 15.6 0 0 0 8.24 11H5.07a8.03 8.03 0 0 1 4.35-5.01ZM5.07 13h3.17a15.6 15.6 0 0 0 1.18 5.01A8.03 8.03 0 0 1 5.07 13ZM12 19.96c-.83-1.2-1.48-2.95-1.82-4.96h3.64c-.34 2.01-.99 3.76-1.82 4.96ZM14.58 18.01A15.6 15.6 0 0 0 15.76 13h3.17a8.03 8.03 0 0 1-4.35 5.01Z" />
@@ -677,7 +776,7 @@ export function MobileWorkbench() {
           </span>
           <span className="mobile-nav-label">地图与 GPS</span>
         </button>
-        <button type="button" className={tab === 'assistant' ? 'active' : ''} onClick={() => setTab('assistant')}>
+        <button type="button" className={tab === 'assistant' ? 'active' : ''} disabled={busy} onClick={() => setTab('assistant')}>
           <span className="mobile-nav-indicator" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <path d="M19 3H5a2 2 0 0 0-2 2v14l4-4h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-6 9.5L11.8 10 9.5 8.8l2.3-1.2L13 5.2l1.2 2.4 2.3 1.2-2.3 1.2Z" />
@@ -685,7 +784,7 @@ export function MobileWorkbench() {
           </span>
           <span className="mobile-nav-label">GIS 助手</span>
         </button>
-        <button type="button" className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}>
+        <button type="button" className={tab === 'layers' ? 'active' : ''} disabled={busy} onClick={() => setTab('layers')}>
           <span className="mobile-nav-indicator" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <path d="m11.99 18.54-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27ZM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27Z" />

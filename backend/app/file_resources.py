@@ -551,6 +551,10 @@ def normalize_upload(request, *, decoded=None):
                         if ds.descriptions[index-1]: output.set_band_description(index, ds.descriptions[index-1])
                         if ds.units[index-1]: output.set_band_unit(index, ds.units[index-1])
                     output.scales = ds.scales; output.offsets = ds.offsets
+                    if provenance['spectral'].get('continuous_semantics') == 'interpolated_binary_fraction':
+                        # Keep the explicitly confirmed numerical interpretation across normalized imports.
+                        output.update_tags(**{k:ds.tags()[k] for k in
+                            ('GEOSPACE_SEMANTICS', 'GEOSPACE_RESAMPLING', 'GEOSPACE_SOURCE_ROLE')})
                     if indexed:
                         output.write_colormap(1, ds.colormap(1))
                     else:

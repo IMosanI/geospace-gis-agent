@@ -68,3 +68,13 @@ GEOSPACE_BACKEND_URL=http://127.0.0.1:8768 npm run dev --prefix apps/geospace-we
 一个可独立验证的行为改动，通常用一次提交交付实现、必要的回归和对应指南。提交正文写明验证结果。面向用户的操作更新工作台指南，安装变化更新所属宿主 README，值得跨版本查找的变化在[主题索引](changes.md)增加一项。
 
 只有需要长期复核的数据、兼容边界或设计取舍才单独存档。安装包、原始日志及本机验收材料保留在交付目录。Git 已记录每次提交与改动文件，旧的上传台账和进度表到归档版本为止。
+
+## 准备 Windows x64 匹配预览双包（维护者）
+
+预览双包与公开发行分开处理。先提交将要打包的源码（版本必须可追溯），再运行：
+
+```bash
+python3 scripts/prepare_windows_preview.py
+```
+
+脚本构建 Web、运行脱离仓库的 Web 宿主发行检查、使用锁定官方发行物和校验值组装 Windows x64 GIS 运行时，分别打包并输出精确提交、版本、平台、字节数、SHA-256 的 `windows-preview.json`，及配套 `verify_windows_preview.ps1`。可用 `--output` 指定一个新目录，`--runtime-cache` 重用已校验下载，`--registry` 配置 npm 镜像，已安装依赖和 npm 缓存可用时可指定 `--skip-deps`。默认不发布且不覆盖旧包。跨平台组装及 ZIP 检查成功不等于 Windows 原生运行通过；清洁 Windows x64 启动和重开见 [预览包试用说明](../apps/geospace-web/README.md#匹配-x64-源码预览包试用)。

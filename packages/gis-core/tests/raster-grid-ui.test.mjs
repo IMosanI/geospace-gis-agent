@@ -88,3 +88,11 @@ test('alignment locks nearest and zero coverage for QA only, preserving continuo
  await e.v.click(e.button('运行分析'));assert.equal(e.calls[0].body.input.resampling,'nearest');
  assert.equal(e.calls[0].body.input.minimum_valid_coverage,0);
 });
+
+test('explicit continuous analytical derivatives do not become class rasters because of a filename', async () => {
+  const {isDiscreteBand}=await import('../src/workbench/rasterGridForm.mjs');
+  const descriptor={count:1,name:'Water_mask',role:'generic',bands:[{index:1,name:'Interpolated binary proportion (continuous)'}],provenance:{spectral:{continuous_semantics:'interpolated_binary_fraction',mask_indices:[]}}};
+  assert.equal(isDiscreteBand(descriptor,1),false);
+  assert.equal(isDiscreteBand({...descriptor,role:'mask'},1),true);
+  assert.equal(isDiscreteBand({...descriptor,provenance:{spectral:{mask_indices:[1]}}},1),true);
+});

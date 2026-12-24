@@ -79,6 +79,9 @@ def warp(source, dest, original, request):
                         out.write_mask(vrt.read(vrt.count,window=window),window=window)
             out.scales, out.offsets = ds.scales, ds.offsets
             out.colorinterp = ds.colorinterp
+            if spectral_info(ds).get('continuous_semantics') == 'interpolated_binary_fraction':
+                out.update_tags(**{k:ds.tags()[k] for k in
+                    ('GEOSPACE_SEMANTICS', 'GEOSPACE_RESAMPLING', 'GEOSPACE_SOURCE_ROLE')})
             if palette:
                 out.write_colormap(1,ds.colormap(1))
     return [method.name for method in methods]

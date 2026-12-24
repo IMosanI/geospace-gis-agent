@@ -217,3 +217,19 @@ test('CLI propagates validation, task and pipeline outcomes through subprocess e
   assert.equal(mock.calls.at(-1).method, 'POST');
   assert.equal(mock.calls.at(-1).body, null);
 });
+
+test('CLI forwards explicit binary-mask continuous opt-in only for raster conversion', async t => {
+  const mock = await startCliMock();
+  t.after(() => new Promise(r => mock.server.close(r)));
+  const dir = await mkdtemp(join(tmpdir(), 'geospace-continue-flag-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const bin = fileURLToPath(new URL('../bin/geospace.mjs', import.meta.url));
+  const cli = (...args) => execFileAsync(process.execPath,[bin,'--backend-url',mock.origin,'--workspace',dir,...args]);
+  const out=join(dir,'derived.tif');
+  await assert.rejects(cli('export','p-cli','vector','Dem','--binary-mask-to-continuous','--out',out),{code:2});
+  assert.equal(mock.calls.length,0);
+  const converted=await cli('export','p-cli','raster','Dem','--target-crs','EPSG:3857','--resampling','bilinear','--binary-mask-to-continuous','--out',out);
+  assert.equal(mock.calls.at(-1).body.binary_mask_to_continuous,true);
+  assert.equal(mock.calls.at(-1).body.resampling,'bilinear');
+  assert.equal(JSON.parse(converted.stdout).semantics,'interpolated_binary_fraction');
+});

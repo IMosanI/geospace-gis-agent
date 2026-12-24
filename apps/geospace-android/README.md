@@ -26,6 +26,19 @@ powershell -ExecutionPolicy Bypass -File .\apps\geospace-android\scripts\build-a
 
 - `.\releases\geospace-android-debug.apk`
 
+## Linux / macOS 本地调试构建
+
+准备完整 JDK 17 或 21、Gradle 8.13、Android SDK API 36 和 Build Tools 36.1.0（从官方源安装并完成 SDK 工具的许可配置），然后在仓库根目录执行：
+
+```sh
+export JAVA_HOME=/path/to/full-jdk
+export ANDROID_HOME=/path/to/android-sdk
+export GRADLE_BIN=/path/to/gradle-8.13/bin/gradle
+bash apps/geospace-android/scripts/build-apk.sh
+```
+
+脚本检查工具版本、执行 JVM 单元测试和 debug 构建，打印本地 APK 路径及 SHA-256，不发布文件。使用预配置缓存离线构建可追加 `--offline`。即使构建通过，GPS 授权、USB/LAN、下载目录及取消清理仍需真实设备验收。
+
 ## 真机调试连接方式
 
 1. **局域网 Wi-Fi 模式**（服务端监听 `0.0.0.0:18780`）：启动 `geospace-web` 后，复制终端打印的 `Mobile / LAN URL` 粘贴到 App 顶部「快捷配对链接」点击解析并连接。

@@ -203,7 +203,7 @@ def describe(blob,name,role='generic',provenance=None):
         if 'spectral' not in provenance:
             from .band_roles import spectral_info
             spectral = spectral_info(ds, name)
-            if spectral['mask_indices'] or (ds.count >= 2 and (spectral['roles'] or spectral['sensor'])):
+            if spectral.get('continuous_semantics') or spectral['mask_indices'] or (ds.count >= 2 and (spectral['roles'] or spectral['sensor'])):
                 provenance['spectral'] = spectral
         descriptor=RasterDescriptor(id=str(uuid4()),name=name.strip(),version='sha256:'+hashlib.sha256(blob).hexdigest(),created_at=datetime.now(timezone.utc),
             width=ds.width,height=ds.height,count=ds.count,crs=ds.crs.to_string(),transform=list(tuple(ds.transform)[:6]),bounds=bounds,

@@ -666,3 +666,9 @@ body{margin:0}#root{height:100dvh;display:flex;flex-direction:column;overflow:hi
   padding:10px 14px;
 }
 .mobile-assistant-wrap .standalone-chat textarea:focus{outline:none;border-color:var(--m3-primary)}
+
+.mobile-view-scope,.mobile-view-conflict{display:grid;gap:6px;padding:8px}
+.mobile-view-scope label{display:grid;gap:4px;font-size:12px;color:var(--m3-on-surface)}
+.mobile-view-scope select{width:100%;padding:8px;min-height:36px;border-radius:9px;background:var(--m3-surface-container);color:var(--m3-on-surface);border:1px solid var(--m3-outline-variant)}
+.mobile-view-conflict{border:1px solid var(--m3-outline-variant);border-radius:12px;color:var(--m3-on-surface);background:var(--m3-surface-container)}
+.mobile-view-conflict .mobile-actions{flex-wrap:wrap}

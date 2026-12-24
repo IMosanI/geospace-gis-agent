@@ -71,6 +71,7 @@ export function algebraFormError(values, layers, contents, align=false) {
 export function isDiscreteBand(descriptor, band) {
   if (!descriptor || !Number.isInteger(band) || band<1) return false;
   if (['mask','classification'].includes(descriptor.role) || descriptor.provenance?.spectral?.mask_indices?.includes(band)) return true;
+  if (descriptor.count===1 && descriptor.provenance?.spectral?.continuous_semantics==='interpolated_binary_fraction') return false;
   const labels=[descriptor.bands?.find(b=>b.index===band)?.name, ...(descriptor.count===1?[descriptor.name]:[])];
   return labels.some(name=>typeof name==='string' && /(?:^|[^a-z0-9])(?:qa(?:\d+|\s*(?:pixel|radsat|aerosol|band|flags?))?|bqa|fmask|scl|categorical|class(?:es|ification)?|land\s*cover|cloud\s*mask|mask|alpha|质量|分类|掩膜|透明|土地利用)(?:$|[^a-z0-9])/i.test(name.replace(/[_-]+/g,' ')));
 }

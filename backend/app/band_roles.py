@@ -59,8 +59,13 @@ def categorical_band_role(descriptor, band, *, count=None, band_name=None):
     count = descriptor.count if count is None else count
     name = descriptor.bands[band - 1].name if band_name is None else band_name
     spectral = descriptor.provenance.get('spectral') or {}
-    if (band in spectral.get('mask_indices', ()) or categorical_label(name)
-            or (count == 1 and categorical_label(descriptor.name))):
+    if band in spectral.get('mask_indices', ()):
+        return 'classification'
+    if count == 1 and spectral.get('continuous_semantics') == 'interpolated_binary_fraction':
+        # A verified explicitly continuousized float mask is no longer a class raster.
+        # Explicit class role and band tags always outrank this weaker hint.
+        return None
+    if (categorical_label(name) or (count == 1 and categorical_label(descriptor.name))):
         return 'classification'
     return None
 
@@ -75,8 +80,17 @@ def spectral_info(ds, filename='', thumbnails=False):
     numbers = {}
     roles = {}
     tags = ds.tags()
+    continuous = (ds.count == 1 and ds.dtypes[0] in ('float32', 'float64')
+                  and ds.descriptions[0] == 'Interpolated binary proportion (continuous)'
+                  and tags.get('GEOSPACE_SEMANTICS') == 'interpolated_binary_fraction'
+                  and tags.get('GEOSPACE_RESAMPLING') in ('bilinear', 'average')
+                  and tags.get('GEOSPACE_SOURCE_ROLE') == 'binary_analytical_mask'
+                  and tags.get('GEOSPACE_BAND_1_ROLE') != 'categorical'
+                  and not categorical_tags(ds.tags(1))
+                  and ds.colorinterp[0].name not in ('alpha', 'palette')
+                  and ds.scales[0] == 1 and ds.offsets[0] == 0)
     # A filename identifies the role of a standalone asset, not of every band in a stack.
-    standalone_mask = ds.count == 1 and (
+    standalone_mask = ds.count == 1 and not continuous and (
         categorical_label(PurePath((filename or '').replace(chr(92), '/')).stem) or categorical_tags(tags)
     )
     conflicts = rgb_label_conflicts(ds)
@@ -96,8 +110,8 @@ def spectral_info(ds, filename='', thumbnails=False):
         color = ds.colorinterp[i-1].name
         if color in ('alpha', 'palette'):
             roles[i] = color
-        elif (standalone_mask or roles.get(i) == 'mask' or categorical_label(name) or categorical_tags(meta)
-              or tags.get(f'GEOSPACE_BAND_{i}_ROLE') == 'categorical'):
+        elif (not continuous and (standalone_mask or roles.get(i) == 'mask' or categorical_label(name) or categorical_tags(meta)
+              or tags.get(f'GEOSPACE_BAND_{i}_ROLE') == 'categorical')):
             # GDAL may assign default RGB labels to a stack that embeds a QA band.
             roles[i] = 'mask'
         elif color in RGB_ROLES:
@@ -131,6 +145,8 @@ def spectral_info(ds, filename='', thumbnails=False):
                       '色彩标签重复，无法唯一识别真彩色，请手动检查通道。' if conflicts
                       else '未能唯一识别真彩色，请检查通道。' if not recognized and ds.count>=3 else None
                   ))
+    if continuous:
+        result['continuous_semantics'] = 'interpolated_binary_fraction'
     result['basis'] = '颜色标签' if len(explicit)==3 else '波段名称或传感器编号' if recognized else '可用波段顺序'
     if thumbnails:
         h,w = max(1,round(ds.height*112/max(ds.shape))),max(1,round(ds.width*112/max(ds.shape)))

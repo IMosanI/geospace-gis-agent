@@ -612,3 +612,73 @@ def test_full_uint8_range_uses_embedded_mask_only_when_shared(env, fmt):
     desc = client.post('/v1/rasters?name=Mixed', content=_make_geotiff(mixed, nodata=256)).json()
     rejected = client.post(f'/v1/rasters/{desc["id"]}/export', json=params)
     assert rejected.status_code == 422 and 'NoData' in rejected.text
+
+
+@pytest.mark.parametrize('fmt', ['gtiff', 'cog'])
+def test_binary_mask_opt_in_exports_continuous_semantics_without_qa_exemption(env, fmt):
+    from app.raster_core import describe
+    from app.import_projection import categorical_bands
+    from rasterio.warp import reproject, Resampling
+    client, store, _ = env
+    # A real server-generated analytical mask with an explicit class provenance.
+    binary = np.zeros((30, 40), dtype='float32')
+    binary[:, 19:] = 1
+    binary[0, 0] = np.nan
+    blob = _make_geotiff(binary, nodata=np.nan)
+    desc = describe(blob, 'Water mask', 'mask', {'operation': {
+        'operation': 'otsu', 'output_semantics': 'binary mask: 1 selected by Otsu threshold, 0 unselected within valid source pixels'}})
+    store.save_raster(desc, blob)
+    url = f'/v1/rasters/{desc.id}/export'
+    request = {'format': fmt, 'target_crs': 'EPSG:3857', 'resampling': 'bilinear'}
+    assert client.post(url, json=request).status_code == 422
+    yes = dict(request, binary_mask_to_continuous=True)
+    result = client.post(url, json=yes)
+    assert result.status_code == 200, result.text
+    assert result.headers['x-geospace-raster-semantics'] == 'interpolated_binary_fraction'
+    with MemoryFile(blob) as src_mem, src_mem.open() as src, MemoryFile(result.content) as out_mem, out_mem.open() as out:
+        assert out.crs.to_string() == 'EPSG:3857'
+        assert out.tags()['GEOSPACE_SEMANTICS'] == 'interpolated_binary_fraction'
+        assert out.dtypes == ('float32',)
+        values = out.read(1, masked=True)
+        assert (values.compressed() > 0).any() and ((values.compressed() > 0) & (values.compressed() < 1)).any()
+        assert np.all((values.compressed() >= 0) & (values.compressed() <= 1))
+        # Independent direct reprojection of the original same mask.
+        expected = np.full(out.shape, np.nan, dtype='float64')
+        reproject(binary.astype('float64'), expected, src_transform=src.transform, src_crs=src.crs,
+                  src_nodata=np.nan, dst_transform=out.transform, dst_crs=out.crs, dst_nodata=np.nan,
+                  resampling=Resampling.bilinear)
+        np.testing.assert_array_equal(np.ma.getmaskarray(values), ~np.isfinite(expected))
+        np.testing.assert_array_equal(values.compressed(), expected[np.isfinite(expected)].astype('float32'))
+    # Even a filename containing "mask" must not turn the intentionally continuous export back into labels.
+    reopened = client.post('/v1/rasters?name=Water_mask', content=result.content)
+    assert reopened.status_code == 201, reopened.text
+    metadata = reopened.json()
+    assert metadata['role'] == 'generic'
+    assert metadata['provenance']['spectral']['continuous_semantics'] == 'interpolated_binary_fraction'
+    assert metadata['provenance']['spectral']['mask_indices'] == []
+    new_desc, new_blob = store.get_raster(metadata['id'])
+    from app.band_roles import categorical_band_role
+    contradictory = new_desc.model_copy(update={'provenance': {'spectral': {
+        'continuous_semantics':'interpolated_binary_fraction', 'mask_indices':[1]}}})
+    assert categorical_band_role(contradictory, 1) == 'classification'
+    with MemoryFile(new_blob) as mem, mem.open() as ds:
+        assert not categorical_bands(ds, new_desc)
+    uploaded = client.post('/v1/files/import', json={
+        'filename': 'Water_mask.tif', 'content_base64': base64.b64encode(result.content).decode()})
+    assert uploaded.status_code == 201, uploaded.text
+    normalized = uploaded.json()['descriptor']
+    assert normalized['provenance']['spectral']['continuous_semantics'] == 'interpolated_binary_fraction'
+    stored_descriptor, stored_blob = store.get_raster(normalized['id'])
+    with MemoryFile(stored_blob) as mem, mem.open() as ds:
+        assert ds.tags()['GEOSPACE_SEMANTICS'] == 'interpolated_binary_fraction'
+        assert not categorical_bands(ds, stored_descriptor)
+    # Normal nearest export is still allowed, but the explicit conversion cannot truncate, stretch or overshoot.
+    for bad in [dict(yes, dtype='uint8'), dict(yes, format='jp2'), dict(yes, resampling='cubic'),
+                dict(yes, target_crs='EPSG:32650'), dict(yes, stretch='minmax')]:
+        assert client.post(url, json=bad).status_code == 422, bad
+    qa = client.post('/v1/rasters?name=QA_mask', content=blob).json()
+    denied = client.post(f'/v1/rasters/{qa["id"]}/export', json=yes)
+    assert denied.status_code == 422 and 'QA' in denied.text
+    # The original mask remains unchanged.
+    retained, original = store.get_raster(desc.id)
+    assert retained.role == 'mask' and original == blob
