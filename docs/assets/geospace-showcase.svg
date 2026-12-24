@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="420" viewBox="0 0 1440 420" role="img" aria-labelledby="title desc">
+<title id="title">GeoSpace GIS Agent</title><desc id="desc">GeoSpace: local GIS, human-reviewed AI workflows, reproducible analysis. Illustrative cartographic contours and a three-node model.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101c2e"/><stop offset="1" stop-color="#152e3b"/></linearGradient>
+ <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8ae8d3"/><stop offset="1" stop-color="#46b8ff"/></linearGradient>
+ <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#7599aa" stroke-width="1" opacity=".10"/></pattern>
+ <clipPath id="panel"><rect x="760" y="0" width="680" height="420" rx="0"/></clipPath>
+</defs>
+<rect width="1440" height="420" rx="24" fill="url(#bg)"/>
+<rect x="0" y="0" width="1440" height="420" rx="24" fill="url(#grid)"/>
+<g clip-path="url(#panel)" fill="none" stroke="#8ed6cb" stroke-width="1.4" opacity=".32">
+ <path d="M710 383C792 348 768 275 836 241S984 252 1001 188 998 73 1084 71s126 46 202 17 86-66 171-36"/>
+ <path d="M735 402C815 370 790 291 856 262s149-5 170-68 7-97 69-100 124 43 207 18 105-58 161-20"/>
+ <path d="M754 424C833 394 813 310 878 283s148-18 172-77 19-90 59-83 134 48 208 22 117-57 151-10"/>
+ <path d="M827 432C853 383 856 337 913 312s132-27 160-94 36-64 79-42 128 50 201 11 85-31 120-5"/>
+ <path d="M886 442C899 390 904 369 950 341s127-32 152-90 40-35 72-19 116 51 186 13 79-21 112-6"/>
+ <path d="M730 195C819 207 858 159 919 125s45-80 85-125M746 219C829 222 888 174 943 138s60-94 99-138"/>
+ <path d="M1008 420C1040 373 1117 380 1170 350s98-36 163-12 95 21 131-8"/>
+ <path d="M1041 430C1082 395 1132 406 1186 378s91-34 146-11 99 18 132-7"/>
+</g>
+<g transform="translate(74 66)">
+ <rect width="62" height="62" rx="15" fill="#213d48" stroke="#6adac7" stroke-opacity=".65"/>
+ <path d="M12 18l18-9 20 10v25l-18 9-20-10zM30 9v25m20-15-20 15-18-16m20 35V34" fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+ <text x="81" y="25" fill="#b0cdd6" font-family="system-ui, sans-serif" font-size="16" letter-spacing="3">SPATIAL INTELLIGENCE</text>
+ <text x="81" y="51" fill="#73d9c8" font-family="system-ui, sans-serif" font-size="17" letter-spacing="2">RESEARCH WORKBENCH</text>
+</g>
+<text x="76" y="216" font-size="77" font-weight="700" fill="#f0fafb" font-family="system-ui, sans-serif" letter-spacing="-3">GeoSpace</text>
+<text x="79" y="267" font-size="40" font-weight="500" fill="#82ded2" font-family="system-ui, sans-serif" letter-spacing="1">GIS Agent</text>
+<text x="80" y="320" font-size="23" fill="#b6cdd6" font-family="system-ui, sans-serif">From spatial data to reproducible workflows.</text>
+<g font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#d7f1ed">
+ <rect x="78" y="350" width="139" height="32" rx="16" fill="#234a4f"/><text x="147.5" y="371" text-anchor="middle">LOCAL-FIRST</text>
+ <rect x="229" y="350" width="172" height="32" rx="16" fill="#234a4f"/><text x="315" y="371" text-anchor="middle">REVIEWABLE AI</text>
+ <rect x="413" y="350" width="171" height="32" rx="16" fill="#234a4f"/><text x="498.5" y="371" text-anchor="middle">REPRODUCIBLE</text>
+</g>
+<g font-family="system-ui, sans-serif">
+ <path d="M865 126H983Q1000 126 1000 143V203Q1000 220 1017 220H1110M1000 220V294Q1000 311 1017 311H1110" stroke="#71cfcb" stroke-width="2.5" fill="none"/>
+ <rect x="804" y="94" width="180" height="64" rx="12" fill="#1b3545" stroke="#71cfcb"/>
+ <circle cx="830" cy="126" r="10" fill="#71cfcb"/><path d="M825 126h10m-5-5v10" stroke="#173342" stroke-width="2"/>
+ <text x="849" y="122" fill="#f1fafb" font-size="17" font-weight="650">Input</text><text x="849" y="142" fill="#abc8d0" font-size="12">CRS · provenance</text>
+ <rect x="1073" y="188" width="235" height="64" rx="12" fill="#1b3545" stroke="#71cfcb"/>
+ <circle cx="1101" cy="220" r="10" fill="#79dbcb"/><path d="M1096 220l3 3 6-7" fill="none" stroke="#173342" stroke-width="2"/>
+ <text x="1120" y="216" fill="#f1fafb" font-size="17" font-weight="650">Model</text><text x="1120" y="236" fill="#abc8d0" font-size="12">validate · review · run</text>
+ <rect x="1073" y="279" width="235" height="64" rx="12" fill="#1b3545" stroke="#71cfcb"/>
+ <circle cx="1101" cy="311" r="10" fill="#72bcee"/><path d="M1096 315v-8h10v8z" stroke="#173342" fill="none" stroke-width="2"/>
+ <text x="1120" y="307" fill="#f1fafb" font-size="17" font-weight="650">Evidence</text><text x="1120" y="327" fill="#abc8d0" font-size="12">results · export · rerun</text>
+</g>
+<path d="M717 43v334" stroke="#91bfc1" stroke-opacity=".18"/>
+</svg>

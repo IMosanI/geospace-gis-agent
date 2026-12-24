@@ -1,27 +1,119 @@
-# GeoSpace GIS Agent
+<p align="center">
+  <img src="docs/assets/geospace-showcase.svg" alt="GeoSpace GIS Agent — Local-first, reviewable AI, reproducible workflows" width="100%">
+</p>
 
-**源码开发预览**。安装 Node.js 24+ 和 Python 3.12+ 后，从仓库根目录运行：
+<h1 align="center">GeoSpace GIS Agent</h1>
+<p align="center"><strong>面向可复现空间分析的 AI 辅助地理信息系统</strong><br>Local-first GIS workbench · Human-reviewed AI workflows · Reproducible spatial analysis</p>
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="docs/architecture.md">系统架构</a> ·
+  <a href="docs/showcase.md">演示与验收</a> ·
+  <a href="docs/README.md">使用指南</a>
+</p>
+
+> **开发预览 / Development preview** — 独立 Web 源码可运行，Windows x64 匹配预览包已完成交叉构建；当前不代表正式公开发行。平台与测试边界见[验收说明](docs/showcase.md#验收状态与边界)。
+
+## 项目定位
+
+GeoSpace 将传统 GIS 数据管理、地图表达、空间分析与自然语言交互连接起来。它既是一套可以**完全不依赖大语言模型**运行的本地 GIS 工作台，也是一个面向 AI 助手、脚本和研究流程的统一分析入口。
+
+与只输出地图截图或自然语言结论不同，GeoSpace 以真实图层、工具参数、任务状态和成果文件为依据：助手可生成可审查的分析模型，用户核对输入与参数后执行；模型与授权数据可作为研究复算包迁移，便于再次运行并比较成果。
+
+<p align="center">
+  <img src="docs/evidence/h3-real-model.png" alt="历史实测：真实数据模型构建及执行" width="49%">
+  <img src="docs/evidence/h3-rgb-style.png" alt="历史实测：遥感影像样式" width="49%">
+</p>
+<p align="center"><sub>仓库历史真实运行截图：模型构建、遥感影像浏览。界面可能随版本更新，非当前版本宣传效果图。</sub></p>
+
+## 核心能力
+
+| 能力 | 关键设计 |
+|---|---|
+| **GIS 数据与地图工作台** | 矢量/栅格/CSV 导入、坐标系转换、属性与几何编辑、专题表达、二维/三维、多图面对比 |
+| **空间与遥感分析** | 邻近、叠加、空间统计、地形分析、光谱指数、栅格对齐、阈值分类等；真实工具输出可回读 |
+| **AI 辅助工作流** | 获取工程上下文和工具 Schema、生成模型、参数预检、人工审查、任务执行与结果诊断 |
+| **可视化模型与无头调用** | 模型构建器的 DAG，可编辑、保存、重跑；提供原生 MCP Server 与 CLI，连接同一 GIS 服务 |
+| **可复现与可追溯** | 区分普通图层/视图快照和授权输入的研究复算包；记录输入、模型/工具版本及参考统计 |
+| **数据语义保护** | 保留原件、处理 CRS/NoData/波段标定，分类掩膜与连续栅格采取不同重采样策略 |
+| **多宿主与扩展** | 独立 Web、DSH 插件、Electron 外壳、移动工作台；可选桌面 GIS、云和数据库扩展 |
+
+跨宿主实现与真机验证不是同义词。可选外部引擎需要用户自行安装和授权，核心教学分析无需模型 API 密钥。
+
+## 快速开始
+
+安装 Node.js 24+ 和 Python 3.12+，克隆仓库，在根目录运行：
 
 ```bash
 python3 scripts/dev_web.py --setup
 ```
 
-Windows 可用 `py -3.12 scripts/dev_web.py --setup`。打开终端显示的本机地址（默认 `http://127.0.0.1:18780/`），新建教学工程即可在没有模型密钥和自备数据时完成一次空间分析。后续启动省略 `--setup`；安装与网络排查见[开发指南](docs/development.md)。源码压缩包不包含可直接运行的 GIS 环境。发行包步骤仅适用于已取得同批应用与运行包的用户。
+Windows 可用：
 
-GeoSpace 是在本机管理图层、编辑要素和执行空间分析的 GIS 工作台。可以直接使用独立 Web，也可以在 DSH 中打开同一套工作台。两者都能手动运行工具，也能让助手生成模型草稿，审查后再运行。
+```powershell
+py -3.12 scripts/dev_web.py --setup
+```
 
-| 我想做什么 | 从这里开始 |
+打开终端显示的本机地址（默认 `http://127.0.0.1:18780/`）。新建工程，选择**水体提取**或**点缓冲区**教学示例；系统准备合成数据并执行分析，结果可在任务与成果中查看。无需密钥、外部数据或 QGIS。后续启动省略 `--setup`；首次安装需要网络。
+
+- [详细开发与自检](docs/development.md)
+- [已取得匹配预览包的 Windows 试用流程](apps/geospace-web/README.md#匹配-x64-源码预览包试用)
+
+源码压缩包不包含已经安装的 GIS 环境。默认只监听本机；不要把单用户服务直接暴露到互联网。
+
+## 从数据到可复算成果
+
+```mermaid
+flowchart LR
+    A["导入 / 绑定数据"] --> B["核对 CRS、波段、有效掩膜"]
+    B --> C["手动工具 / AI 生成模型"]
+    C --> D["校验参数并审查"]
+    D --> E["浏览器或本地 GIS 执行"]
+    E --> F["地图、统计和诊断"]
+    F --> G["导出 / 授权研究包"]
+    G --> H["新工程复算对照"]
+```
+
+### 代表案例：鄱阳湖局部水体提取
+
+使用真实 Sentinel-2 L2A 样区，执行 **MNDWI → Otsu → 候选水体掩膜 → 面积统计 → 复算验证**。
+
+| 样区结果 | 实测记录 |
+|---|---:|
+| 影像网格 / 分辨率 | 467 × 752；80 m |
+| 有效像元 | 350,203 |
+| 候选水体像元 | 42,188 |
+| 候选水体面积 | 270.0032 km² |
+| Web / CLI / MCP 输出及研究包复算 | 同输入网格、有效掩膜及像元值一致 |
+
+这些数据是指定样区、日期与算法口径的**软件一致性验收**，并非鄱阳湖全湖面积、遥感分类精度或独立地面真值。详见[案例方法及验证限制](docs/showcase.md#案例二真实鄱阳湖局部样区)。
+
+## 系统架构
+
+| 模块 | 职责 |
 |---|---|
-| 手机采集、USB 连接或局域网配对 | [独立 Web 连接说明](apps/geospace-web/README.md#手机连接) · [Android 客户端](apps/geospace-android/README.md) |
-| 已取得发行包，安装并打开工作台 | [Electron 桌面端](apps/geospace-desktop/README.md) · [独立 Web 安装](apps/geospace-web/README.md)（Node.js 24+）或 [DSH 插件安装](plugins/dsh-geospace/README.md) |
-| 让 AI 助手/CLI 原生无头调用 GeoSpace | [MCP Server 与无头 CLI](packages/geospace-mcp/README.md)（`geospace-mcp` / `geospace`） |
-| 导入数据、选择要素、编辑属性、运行分析 | [工作台使用指南](docs/README.md) |
-| 从 QGIS 或 ArcGIS Pro 发送图层并回载成果 | [桌面适配器](integrations/desktop/README.md) |
-| 从源码运行、找模块、做本地检查 | [开发指南](docs/development.md) |
-| 查一个功能何时交付、看原始验收 | [按主题查提交](docs/changes.md) · [历史文档索引](docs/archive/README.md) |
+| [共享 GIS Core](packages/gis-core/README.md) | 工作台、公共类型、浏览器 Workers、网关、Agent 工具接口 |
+| [Python GIS 服务](backend/app/) | 工程持久化、地理计算、工具注册、模型编译执行 |
+| [独立 Web](apps/geospace-web/README.md) · [DSH](plugins/dsh-geospace/README.md) | 共享工作台的不同宿主、各自的会话与界面生命周期 |
+| [MCP 与 CLI](packages/geospace-mcp/README.md) | 不依赖 GUI 的工具发现、图层管理与分析流程 |
+| [桌面外壳](apps/geospace-desktop/README.md) · [Android](apps/geospace-android/README.md) | 平台接入与移动场景 |
+| [桌面 GIS 适配器](integrations/desktop/README.md) · [协议](protocols/README.md) | 图层与成果交换、外部系统集成 |
 
-安装时，应用包和 Python GIS 运行包分别选择。运行包按**服务所在机器**的系统和架构选择，工程数据独立保存。启动后打开“工程 → GIS 服务检查”可确认服务版本和数据目录。在同一台机器上使用两个宿主时，可以让它们连接同一个已启动的 GIS 服务。
+详细分层与设计取舍：[系统架构与技术说明](docs/architecture.md)。
 
-## 上传前检查
+## 文档导航
 
-后端领域模型生成共享 TypeScript 契约。修改模型后运行 `PYTHONPATH=backend .venv/bin/python scripts/generate_client_contracts.py`。上传前按改动范围在本地核对生成结果，并执行相关类型检查、共享回归、宿主兼容与发行启动验证。GitHub 的 Project checks 和 Standalone GIS Web 保持停用。[本地检查命令](docs/development.md)
+| 需求 | 入口 |
+|---|---|
+| 首次操作与分析 | [工作台使用指南](docs/README.md) · [演示与验收](docs/showcase.md) |
+| 发行包与安装说明 | [独立 Web](apps/geospace-web/README.md) · [Electron](apps/geospace-desktop/README.md) · [DSH](plugins/dsh-geospace/README.md) |
+| 手机采集、USB 或局域网连接 | [手机连接](apps/geospace-web/README.md#手机连接) · [Android](apps/geospace-android/README.md) |
+| AI / 脚本集成 | [MCP Server 与 CLI](packages/geospace-mcp/README.md) |
+| 开发、构建、自检和扩展 | [开发指南](docs/development.md) · [架构](docs/architecture.md) |
+| 技术演进与历史证据 | [按主题查提交](docs/changes.md) · [历史文档](docs/archive/README.md) |
+
+## 开发与验收
+
+后端领域模型生成共享 TypeScript 契约。修改模型后运行 `PYTHONPATH=backend .venv/bin/python scripts/generate_client_contracts.py`。上传前按改动范围核对契约、类型、共享回归、宿主兼容与发行启动。GitHub 的 Project checks 与 Standalone GIS Web 保持停用，详见[本地检查](docs/development.md)。
+
+当前实现与验收记录的许可证、目标平台运行、数据和结果适用范围应分别核对。第三方依赖说明见各宿主文档；正式分发前仍需确认根项目授权。
