@@ -62,3 +62,18 @@ test('browser engine loads only the immutable subset for the same selected-only 
  p.project.layers.push({id:'s',name:'snapshot',resource,visible:false});p.contents.s={...p.contents.a,descriptor:{feature_count:2},geojson:{type:'FeatureCollection',features}};
  const job=prepareBrowserJob(tool,{source:{kind:'dataset',id:'snapshot'}},p.project,p.contents,'subset','key');assert.deepEqual(job.computation.collections.source.features,features);assert.equal(job.publication.sources.source.resource.id,'snapshot');assert.equal(job.computation.collections.source.features.length,2);
 });
+
+test('generic buffer distinguishes the six-feature layer from two current hits',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const {project,contents}=props();
+ contents.a.geojson.features.push(...contents.a.geojson.features);
+ contents.a.descriptor.feature_count=6;
+ const selection=[0,1,1,2].map((index,i)=>({layerId:'a',version:i===3?'old':'v',index}));
+ const calls=[];
+ globalThis.fetch=async()=>reply({implementations:[]});
+ await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='vector.buffer'),project,contents,selection,
+   offset:0,onClose(){},onAccepted(){},onUseSelection:(...args)=>calls.push(args)}));
+ assert.match(v.container.textContent,/全层 6 个要素运行，已选 2 个/);
+ await v.click(button(v,'仅分析选中要素'));
+ assert.deepEqual(calls,[['a','vector.buffer']]);
+});

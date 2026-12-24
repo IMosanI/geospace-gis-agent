@@ -299,7 +299,19 @@ class TaskCreate(StrictModel):
 TaskStatus = Literal["queued", "running", "cancelling", "cancelled", "succeeded", "failed"]
 
 
+def task_source_snapshot(project, request):
+    """Remember a layer-backed primary input without copying any feature data."""
+    source = request.input.get('source')
+    if isinstance(source, dict):
+        for layer in project.layers:
+            if (layer.resource.kind, layer.resource.id) == (source.get('kind'), source.get('id')):
+                return layer.resource
+    return None
+
+
 class TaskRecord(StrictModel):
+    source_snapshot: ResourceRef | None = None
+    tool_version: str | None = None
     execution: dict[str, Any] | None = None
     model_run_id: str | None = None
     publish_layer: bool = True

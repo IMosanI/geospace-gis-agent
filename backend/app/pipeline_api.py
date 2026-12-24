@@ -1,27 +1,29 @@
-"""Declarative ephemeral multi-step project pipelines with preflight and caching."""
+"""Durable declarative multi-step project pipelines with preflight and caching."""
 from copy import deepcopy
 import json
 import time
-from typing import Annotated, Any
-from uuid import uuid4
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 
 from .model_builder.models import NodeId
 from .preflight import preflight_task, resolve_layer_shorthands
-from .reference_paths import entries, substitute
+from .reference_paths import entries
+from .json_values import validate_web_json_numbers
+from .pipeline_runtime import (
+    ACTIVE, cancel_pipeline, create_pipeline, get_pipeline, list_pipelines, previous_run,
+)
 from .registry import ToolError, get_registration
 from .schemas import StrictModel
 from .task_runtime import runner_for
 from .workflows import geometry_output
-from .workspace_api import Repo, _notify_runner
-from .workspace_models import Identifier, Name, TaskCreate
+from .workspace_api import Repo, _notify_runner, call
+from .workspace_models import Identifier, Name
 
 router = APIRouter(tags=['Declarative GIS pipelines'])
-MAX_CONCURRENT_STEP_TASKS = 2
 
 
 class PipelineStep(StrictModel):
@@ -31,6 +33,12 @@ class PipelineStep(StrictModel):
     input: dict[str, Any]
     output_name: Name | None = None
     publish: bool = Field(default=False, strict=True)
+
+    @field_validator('input')
+    @classmethod
+    def finite_input(cls, value):
+        validate_web_json_numbers(value)
+        return value
 
 
 class PipelineRequest(StrictModel):
@@ -145,6 +153,8 @@ def _compile_pipeline(repo, project_id: str, request: PipelineRequest):
                     placeholder_input[slot] = stub
             try:
                 reg.model.model_validate(placeholder_input)
+                # Freeze a type-checked input with refs ready for substitute().
+                resolved_inputs[sid] = placeholder_input
             except ValidationError as error:
                 for err in error.errors(include_context=False, include_input=False):
                     issues.append({
@@ -230,175 +240,64 @@ def _compact_artifact_summary(store, artifact_id: str | None) -> dict[str, Any] 
     }
 
 
-def _execute_pipeline(repo, project_id: str, request: PipelineRequest, plan: dict[str, Any]):
-    pipeline_id = request.request_key or f'pipe-{uuid4()}'
-    order = plan['order']
-    by_id = plan['by_id']
-    deps = plan['deps']
-    step_refs = plan['step_refs']
-    resolved_inputs = plan['resolved_inputs']
-    registrations = plan['registrations']
-
-    states: dict[str, str] = {sid: 'pending' for sid in order}
-    task_ids: dict[str, str] = {}
-    records: dict[str, Any] = {}
-    outputs: list[dict[str, Any]] = []
-    runner = runner_for(repo.store)
-    waiter = getattr(runner, 'wait_state_change', None)
-    deadline = time.monotonic() + request.wait_seconds
-
-    while True:
-        # 1. Refresh running step tasks
-        active_ids: list[str] = []
-        failed_sid: str | None = None
-        for sid in order:
-            if states[sid] in ('queued', 'running', 'cancelling'):
-                t = repo.get_task(project_id, task_ids[sid])
-                records[sid] = t
-                states[sid] = t.status
-                if t.status in ('failed', 'cancelled'):
-                    failed_sid = failed_sid or sid
-                elif t.status in ('queued', 'running', 'cancelling'):
-                    active_ids.append(sid)
-
-        if failed_sid is not None:
-            for active_sid in active_ids:
-                repo.cancel_task(project_id, task_ids[active_sid])
-            _notify_runner(repo.store)
-            fail_task = records[failed_sid]
-            diag = None
+def _receipt(repo, run):
+    steps, outputs = [], []
+    receipt = run.model_dump(mode='json', exclude={'steps', 'use_cache', 'project_id'})
+    receipt.update(order=[node.id for node in run.steps], steps=steps)
+    for node in run.steps:
+        item = {'id': node.id, 'tool_id': node.tool_id, 'status': node.status, 'task_id': node.task_id,
+                'depends_on': sorted(set(node.refs.values())), 'error': node.error}
+        if node.task_id:
+            task = repo.get_task(run.project_id, node.task_id)
+            item['cache_hit'] = bool((task.execution or {}).get('cache_hit'))
+            if node.status == 'succeeded':
+                summary = _compact_artifact_summary(repo.store, task.artifact_id)
+                item.update(
+                    artifact_id=task.artifact_id,
+                    output_resource={'kind': 'artifact', 'id': task.artifact_id} if task.artifact_id else None,
+                    output_layer_id=task.output_layer_id, summary=summary,
+                )
+                if node.publish or task.output_layer_id or (summary and summary.get('type') == 'MapLayout'):
+                    outputs.append(item)
+        steps.append(item)
+    receipt['outputs'] = outputs
+    if run.failed_step:
+        from .task_diagnostics import read_logs
+        failed = next(node for node in run.steps if node.id == run.failed_step)
+        if failed.task_id:
             try:
-                from .task_diagnostics import read_logs
-                diag = read_logs(repo, project_id, fail_task.id)
-            except Exception:
-                pass
-            return {
-                'pipeline_id': pipeline_id,
-                'name': request.name,
-                'status': 'failed',
-                'failed_step': failed_sid,
-                'error': fail_task.error or fail_task.status,
-                'diagnostics': diag,
-                'steps': [
-                    {
-                        'id': sid,
-                        'tool_id': by_id[sid].tool_id,
-                        'status': states[sid],
-                        'task_id': task_ids.get(sid),
-                        'error': records[sid].error if sid in records else None,
-                    }
-                    for sid in order
-                ],
-            }
+                receipt['diagnostics'] = read_logs(repo, run.project_id, failed.task_id)
+            except (ToolError, OSError):
+                receipt['diagnostics'] = None
+    return receipt
 
-        # 2. Admit dependency-ready steps (cache hits resolve immediately without consuming worker slots)
-        submitted_new = False
-        for sid in order:
-            if states[sid] != 'pending':
-                continue
-            if any(states[parent] != 'succeeded' for parent in deps[sid]):
-                continue
-            if len(active_ids) >= MAX_CONCURRENT_STEP_TASKS:
-                continue
 
-            step = by_id[sid]
-            reg = registrations[sid]
-            refs = step_refs[sid]
-            raw_input = deepcopy(resolved_inputs[sid])
-            for path, upstream_id in refs.items():
-                upstream_art = records[upstream_id].artifact_id
-                slot, sep, idx = path.partition(':')
-                prev = raw_input[slot][int(idx)] if sep else raw_input[slot]
-                resolved_ref = {**_strip_ref_keys(prev), 'kind': 'artifact', 'id': upstream_art}
-                if sep:
-                    raw_input[slot][int(idx)] = resolved_ref
-                else:
-                    raw_input[slot] = resolved_ref
-
-            req = TaskCreate(
-                request_key=f'{pipeline_id}-{sid}',
-                tool_id=step.tool_id,
-                implementation_id=step.implementation_id,
-                input=raw_input,
-                output_name=step.output_name or reg.spec.name,
-                publish_layer=step.publish,
-                use_cache=request.use_cache,
-            )
-            task = repo.create_task(project_id, req)
-            task_ids[sid] = task.id
-            records[sid] = task
-            states[sid] = task.status
-            if task.status == 'succeeded':
-                submitted_new = True
-            elif task.status in ('queued', 'running', 'cancelling'):
-                active_ids.append(sid)
-                submitted_new = True
-            else:
-                failed_sid = sid
-                break
-
-        if submitted_new:
-            _notify_runner(repo.store)
-
-        if failed_sid is not None:
-            continue
-
-        if all(states[sid] == 'succeeded' for sid in order):
-            step_summaries = []
-            for sid in order:
-                t = records[sid]
-                summary = _compact_artifact_summary(repo.store, t.artifact_id)
-                entry = {
-                    'id': sid,
-                    'tool_id': by_id[sid].tool_id,
-                    'status': t.status,
-                    'task_id': t.id,
-                    'artifact_id': t.artifact_id,
-                    'output_resource': {'kind': 'artifact', 'id': t.artifact_id} if t.artifact_id else None,
-                    'output_layer_id': t.output_layer_id,
-                    'cache_hit': bool((t.execution or {}).get('cache_hit')),
-                    'summary': summary,
-                }
-                step_summaries.append(entry)
-                if by_id[sid].publish or t.output_layer_id or (summary and summary.get('type') == 'MapLayout'):
-                    outputs.append(entry)
-            return {
-                'pipeline_id': pipeline_id,
-                'name': request.name,
-                'status': 'succeeded',
-                'order': order,
-                'steps': step_summaries,
-                'outputs': outputs,
-            }
-
-        # Re-loop immediately if new ready steps or cache hits unlocked downstream steps
-        if submitted_new and not active_ids:
-            continue
-
+def _wait(repo, project_id, pipeline_id, seconds):
+    deadline = time.monotonic() + seconds
+    runner = runner_for(repo.store)
+    while True:
+        run = get_pipeline(repo, project_id, pipeline_id)
         remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return {
-                'pipeline_id': pipeline_id,
-                'name': request.name,
-                'status': 'running',
-                'order': order,
-                'steps': [
-                    {
-                        'id': sid,
-                        'tool_id': by_id[sid].tool_id,
-                        'status': states[sid],
-                        'task_id': task_ids.get(sid),
-                        'artifact_id': records[sid].artifact_id if sid in records else None,
-                        'output_layer_id': records[sid].output_layer_id if sid in records else None,
-                    }
-                    for sid in order
-                ],
-            }
+        if run.status not in ACTIVE or remaining <= 0:
+            return _receipt(repo, run)
+        runner.wait_state_change(min(1.0, remaining))
 
-        if callable(waiter):
-            waiter(min(1.0, remaining))
-        else:
-            time.sleep(min(0.1, remaining))
+
+@router.get('/v1/projects/{project_id}/pipelines')
+def pipelines(project_id: str, repo: Repo):
+    return {'pipelines': call(list_pipelines, repo, project_id)}
+
+
+@router.get('/v1/projects/{project_id}/pipelines/{pipeline_id}')
+def pipeline_status(project_id: str, pipeline_id: str, repo: Repo, wait_seconds: int = Query(0, ge=0, le=60)):
+    return call(_wait, repo, project_id, pipeline_id, wait_seconds)
+
+
+@router.post('/v1/projects/{project_id}/pipelines/{pipeline_id}/cancel')
+def pipeline_cancel(project_id: str, pipeline_id: str, repo: Repo):
+    run = call(cancel_pipeline, repo, project_id, pipeline_id)
+    _notify_runner(repo.store)
+    return _receipt(repo, run)
 
 
 @router.post('/v1/projects/{project_id}/pipelines')
@@ -416,14 +315,17 @@ async def run_pipeline(project_id: str, request: Request, repo: Repo):
         raise HTTPException(422, 'pipeline request must contain valid JSON') from None
 
     def run_sync():
-        try:
-            plan, issues = _compile_pipeline(repo, project_id, payload)
-        except ToolError as error:
-            raise HTTPException(error.status_code, str(error)) from error
+        if not payload.dry_run:
+            fingerprint, existing = call(previous_run, repo, project_id, payload)
+            if existing:
+                return call(_wait, repo, project_id, existing, payload.wait_seconds)
+        plan, issues = call(_compile_pipeline, repo, project_id, payload)
         if issues:
             return JSONResponse(status_code=422, content={'valid': False, 'issues': issues})
         if payload.dry_run:
             return {'valid': True, 'dry_run': True, 'order': plan['order'], 'steps': plan['compiled_steps']}
-        return _execute_pipeline(repo, project_id, payload, plan)
+        pipeline_id = call(create_pipeline, repo, project_id, payload, plan, fingerprint)
+        _notify_runner(repo.store)
+        return call(_wait, repo, project_id, pipeline_id, payload.wait_seconds)
 
     return await run_in_threadpool(run_sync)

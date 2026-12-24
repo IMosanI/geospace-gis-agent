@@ -1338,3 +1338,45 @@
   justify-content: space-between;
   gap: 8px;
 }
+
+.gs-mobile-hint { display: none; }
+@container gs-map-workspace (max-width: 560px) {
+  .gs-mobile-hint {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 12px;
+    background: var(--gs-surface);
+    border-bottom: 1px solid var(--gs-line);
+  }
+  .gs-mobile-hint a { color: inherit; font-size: 13px; }
+  .gs-map-workspace .gs-left-dock.gs-layers-overlay {
+    inset: auto 0 0;
+    min-width: 100%;
+    max-width: 100%;
+    height: 48%;
+    border-top: 1px solid var(--gs-line);
+    border-right: 0;
+  }
+  .gs-map-workspace .gs-map-status {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    height: auto;
+    flex: none;
+  }
+  .gs-map-status .gs-map-view-status {
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+  }
+}
+
+.gs-offline-brief,.gs-replay {
+  background: var(--gs-surface);
+  border: 1px solid var(--gs-line);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.gs-offline-brief summary,.gs-replay summary {cursor:pointer;font-weight:600}
+.gs-replay textarea {width:100%;margin-top:6px}

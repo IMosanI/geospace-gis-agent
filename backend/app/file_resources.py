@@ -97,10 +97,18 @@ def decode_upload(request):
 def verify_vector_signature(suffix, blob):
     # Do this before any GDAL driver auto-probing can follow OGR_VRT sources.
     if suffix in {'.geojson','.json'}:
-        try: body = json.loads(blob)
-        except ValueError as error: raise ToolError('GeoJSON must be a JSON Feature or FeatureCollection') from error
+        try:
+            body = json.loads(blob)
+        except UnicodeDecodeError as error:
+            raise ToolError('GeoJSON 文件编码错误，请另存为 UTF-8 后重新选择。') from error
+        except json.JSONDecodeError as error:
+            raise ToolError(f'GeoJSON 第 {error.lineno} 行第 {error.colno} 列存在语法错误，请检查引号、逗号和括号。') from error
+        except (ValueError, RecursionError) as error:
+            raise ToolError('GeoJSON 数值过长或嵌套过深，请简化文件。') from error
         if not isinstance(body, dict) or body.get('type') not in ('Feature','FeatureCollection'):
-            raise ToolError('GeoJSON must be a JSON Feature or FeatureCollection')
+            raise ToolError('GeoJSON 顶层 type 应为 Feature 或 FeatureCollection，请检查文件格式。')
+        if body['type'] == 'FeatureCollection' and not isinstance(body.get('features'), list):
+            raise ToolError('GeoJSON 的 FeatureCollection 需要 features 数组。')
     elif suffix == '.fgb':
         if blob[:8] != bytes.fromhex('6667620366676201'): raise ToolError('invalid FlatGeobuf signature')
     elif suffix == '.gpkg':

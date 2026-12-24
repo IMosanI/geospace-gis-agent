@@ -48,3 +48,17 @@ test('search finds localized tool names and empty state gives the next step', as
   await v.setInput(v.container.querySelector('input'),'缓冲区');
   assert.equal(v.container.querySelectorAll('.gs-task').length,1);
 });
+
+test('only a published successful MNDWI result can start Otsu',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const result=task('m','succeeded',{output_layer_id:'out',artifact_id:'exact',request:{tool_id:'raster.index',input:{index:'MNDWI'}}});
+ const calls=[];
+ await v.render(React.createElement(TaskPanel,{...defaults,onOtsu:arg=>calls.push(arg),tasks:[
+   result,{...result,id:'hidden',output_layer_id:null},{...result,id:'bad',status:'failed'},
+   {...result,id:'other',request:{tool_id:'raster.index',input:{index:'NDVI'}}}
+ ]}));
+ const actions=[...v.container.querySelectorAll('button')].filter(b=>b.textContent.includes('Otsu'));
+ assert.equal(actions.length,1);
+ await v.click(actions[0]);
+ assert.equal(calls[0],result);
+});

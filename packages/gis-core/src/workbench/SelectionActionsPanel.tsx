@@ -8,7 +8,7 @@ import panelCss from './attribute-selection.css';
 
 export function SelectionActionsPanel({action,project,contents,tools,editing,onClose,onAccepted,onViewTask}:any){
  const element=useRef<HTMLElement>(null),header=useFloatingWindow(element),alive=useRef(true),retry=useRef<any>(null),saved=useRef<any>(null);
- const [layerId,setLayerId]=useState(action.groups[0]?.layerId||''),[name,setName]=useState((action.groups[0]?.name||'图层').slice(0,180)+'·选中要素'),[toolId,setToolId]=useState('vector.buffer'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState<any>(null);
+ const [layerId,setLayerId]=useState(action.groups[0]?.layerId||''),[name,setName]=useState((action.groups[0]?.name||'图层').slice(0,180)+'·选中要素'),[toolId,setToolId]=useState(action.toolId || 'vector.buffer'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState<any>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const group=action.groups.find((item:any)=>item.layerId===layerId),origin=project.layers.find((item:any)=>item.id===layerId);
  const stale=!origin||['kind','id','version'].some(key=>origin.resource[key]!==group?.resource[key]);

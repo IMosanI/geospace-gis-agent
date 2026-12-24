@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { probeService } from '../../gis-core/server.mjs';
 import { resolveLocalPath } from './runtime.mjs';
 import {
+  ToolInputError,
   computeFitView,
   hasLayerShorthands,
   reportToCsv,
@@ -1847,20 +1848,23 @@ export function createToolset(connection, options = {}) {
     // 16. gis_pipeline
     {
       name: 'gis_pipeline',
-      description: 'Compile, preflight, and execute an ephemeral multi-step GIS pipeline in ONE call without creating a saved model. Steps may wire project layers ({ layer: "<name>" }) or upstream step outputs ({ step: "<step_id>" }), reuse deterministic cache (use_cache=true), dry_run=true for instant DAG preflight, and keep intermediate steps unpublished (publish=false by default).',
+      description: 'Submit a persisted GIS pipeline without a saved model (action=run, default). Pass wait_seconds=0 to return a pipeline_id, then call action=status with pipeline_id to poll or wait, action=cancel to stop it, or action=list to inspect runs. Steps may wire project layers ({ layer: "<name>" }) or upstream step outputs ({ step: "<step_id>" }), reuse deterministic cache (use_cache=true), dry_run=true for instant DAG preflight, and keep intermediate steps unpublished (publish=false by default).',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         type: 'object',
         additionalProperties: false,
-        required: ['project_id', 'steps'],
+        required: ['project_id'],
         properties: {
           project_id: { type: 'string' },
+          action: { type: 'string', enum: ['run', 'list', 'status', 'cancel'], default: 'run' },
+          pipeline_id: { type: 'string', description: 'Required for status and cancel.' },
           name: { type: 'string', default: 'Pipeline' },
           request_key: { type: 'string' },
           use_cache: { type: 'boolean', default: true },
           dry_run: { type: 'boolean', default: false },
-          wait_seconds: { type: 'integer', minimum: 0, maximum: 60, default: 60 },
+          wait_seconds: { type: 'integer', minimum: 0, maximum: 60, description: 'Default 60 seconds for run, 0 for status.' },
           steps: {
+            description: 'Required for run, including dry_run.',
             type: 'array',
             minItems: 1,
             maxItems: 24,
@@ -1881,23 +1885,48 @@ export function createToolset(connection, options = {}) {
         },
       },
       async execute(args, { signal }) {
-        return {
-          data: await api.data(
-            {
-              method: 'POST',
-              path: `/v1/projects/${args.project_id}/pipelines`,
-              body: {
-                ...(args.name ? { name: args.name } : {}),
-                ...(args.request_key ? { request_key: args.request_key } : {}),
-                use_cache: args.use_cache !== false,
-                dry_run: Boolean(args.dry_run),
-                wait_seconds: args.wait_seconds ?? 60,
-                steps: args.steps,
-              },
-            },
-            signal
-          ),
-        };
+        const action = args.action ?? 'run';
+        const validId = id => typeof id === 'string' && /^[A-Za-z0-9-]{1,128}$/.test(id);
+        if (!validId(args.project_id)) throw new ToolInputError('A valid project_id is required');
+        const root = `/v1/projects/${args.project_id}/pipelines`;
+        if (!['run', 'list', 'status', 'cancel'].includes(action)) throw new ToolInputError('Unknown pipeline action');
+        if (action !== 'run' && ['name', 'steps', 'request_key', 'use_cache', 'dry_run'].some(key => args[key] !== undefined)) {
+          throw new ToolInputError('Submission arguments are only allowed for action=run');
+        }
+        if (args.pipeline_id !== undefined && !['status', 'cancel'].includes(action)) {
+          throw new ToolInputError('pipeline_id is only allowed for status and cancel');
+        }
+        const wait = args.wait_seconds;
+        if (wait !== undefined && (!Number.isInteger(wait) || wait < 0 || wait > 60 || !['run', 'status'].includes(action))) {
+          throw new ToolInputError('wait_seconds must be an integer from 0 to 60 for run or status');
+        }
+        if (action === 'list') return { data: await api.data({ path: root }, signal) };
+        if (action !== 'run') {
+          if (!validId(args.pipeline_id)) throw new ToolInputError('A valid pipeline_id is required');
+          const path = `${root}/${args.pipeline_id}`;
+          const request = action === 'cancel'
+            ? { method: 'POST', path: `${path}/cancel` }
+            : { path: `${path}?wait_seconds=${wait ?? 0}` };
+          return { data: await api.data(request, signal) };
+        }
+        if (!Array.isArray(args.steps) || !args.steps.length) throw new ToolInputError('A non-empty steps array is required');
+        const reply = await api.reply({
+          method: 'POST',
+          path: root,
+          body: {
+            ...(args.name ? { name: args.name } : {}),
+            ...(args.request_key ? { request_key: args.request_key } : {}),
+            use_cache: args.use_cache !== false,
+            dry_run: Boolean(args.dry_run),
+            wait_seconds: wait ?? 60,
+            steps: args.steps,
+          },
+        }, signal);
+        // Preserve the backend's structured DAG issues, even when it uses HTTP 422.
+        if (reply.status >= 400 && !(reply.status === 422 && reply.data?.valid === false)) {
+          throw new Error(`GIS ${reply.status}: ${JSON.stringify(reply.data?.detail || 'pipeline request failed').slice(0, 500)}`);
+        }
+        return { data: reply.data };
       },
     },
 

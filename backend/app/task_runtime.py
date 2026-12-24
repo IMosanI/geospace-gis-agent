@@ -260,6 +260,9 @@ class TaskRunner:
 
                     self.repository.recover_leases()
                     from .model_builder.runtime import advance_models
+                    from .pipeline_runtime import advance_pipelines
+                    if advance_pipelines(self.repository):
+                        changed = True
                     if advance_models(self.models, batch=True):
                         changed = True
 

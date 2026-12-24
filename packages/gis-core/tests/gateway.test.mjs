@@ -92,6 +92,11 @@ test('agent optimization routes expose bounded summary context, server wait, pre
   '/v1/projects/p1/tasks/t1/wait?timeout=61',
   '/v1/projects/p1/model-runs/r1/wait?foo=bar',
   '/v1/projects/p1/pipelines/extra',
+  '/v1/projects/p1/pipelines?wait_seconds=0',
+  '/v1/projects/p1/pipelines/pipe-a?wait_seconds=61',
+  '/v1/projects/p1/pipelines/pipe-a?wait_seconds=-1',
+  '/v1/projects/p1/pipelines/pipe-a?wait_seconds=0&wait_seconds=30',
+  '/v1/projects/p1/pipelines/pipe-a/cancel',
  ]) {
   assert.throws(() => validateCall({ path: bad }), bad);
  }
@@ -130,4 +135,14 @@ test('QGIS standalone project import route is exposed only on exact POST path', 
   assert.throws(() => validateCall({ path: '/v1/projects/p1/models/import-desktop' }), /not exposed/);
   assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects/p1/models/export-desktop/extra', body: {} }), /not exposed/);
   assert.throws(() => validateCall({ method: 'POST', path: '/v1/projects/p1/models/export-desktop?format=qgis_model3', body: {} }), /invalid GIS query/);
+});
+
+test('project pipeline receipts accept only bounded waits and explicit cancellation', () => {
+  const path = '/v1/projects/p1/pipelines';
+  for (const suffix of ['', '/pipe-1', '/pipe-1?wait_seconds=0', '/pipe-1?wait_seconds=60']) {
+    assert.equal(validateCall({ path: path + suffix }).path, path + suffix);
+  }
+  const cancel = path + '/pipe-1/cancel';
+  assert.equal(validateCall({ method: 'POST', path: cancel }).path, cancel);
+  assert.throws(() => validateCall({ method: 'POST', path: cancel + '?wait_seconds=1' }));
 });

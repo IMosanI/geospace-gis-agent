@@ -7,7 +7,7 @@ import rasterio
 from rasterio.enums import ColorInterp, Resampling
 from rasterio.warp import calculate_default_transform, reproject
 
-from .band_roles import categorical_label
+from .band_roles import categorical_label, spectral_info
 from .projection_api import projection_info
 from .registry import ToolError
 
@@ -27,6 +27,21 @@ def vector_copy(request, data):
     return result.data
 
 
+def categorical_bands(ds, descriptor):
+    """One-based class/QA bands for both projected imports and converted exports."""
+    if getattr(descriptor, 'role', None) in ('mask', 'classification'):
+        return set(ds.indexes)
+    # Normalization can strip source tags. Prefer the stored identification;
+    # direct raster uploads may have only the original TIFF metadata.
+    spectral = descriptor.provenance.get('spectral') or spectral_info(ds)
+    result = set(spectral.get('mask_indices', ()))
+    result.update(i for i, color in enumerate(ds.colorinterp, 1)
+                  if color in (ColorInterp.alpha, ColorInterp.palette))
+    if ds.count == 1 and categorical_label(descriptor.name):
+        result.add(1)
+    return result
+
+
 def warp(source, dest, original, request):
     from .large_rasters import MAX_UPLOAD_BYTES
     dst = target(request)
@@ -39,11 +54,7 @@ def warp(source, dest, original, request):
         palette = ColorInterp.palette in ds.colorinterp
         if palette and request.resampling not in (None, 'nearest'):
             raise ToolError('调色板数据请使用最邻近重采样。',422)
-        categorical = set(original.provenance.get('spectral', {}).get('mask_indices', ()))
-        categorical.update(i for i, color in enumerate(ds.colorinterp, 1)
-                           if color in (ColorInterp.alpha, ColorInterp.palette))
-        if ds.count == 1 and categorical_label(original.name):
-            categorical.add(1)
+        categorical = categorical_bands(ds, original)
         science = Resampling[request.resampling or 'bilinear']
         methods = [Resampling.nearest if i in categorical else science for i in ds.indexes]
         dtype = ds.dtypes[0] if palette else 'float64'

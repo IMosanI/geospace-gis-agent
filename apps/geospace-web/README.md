@@ -2,6 +2,8 @@
 
 使用独立地图工作台和聊天界面，内部复用 DSH Agent 核心包 0.2.1-rc.3；无需安装 DSH 产品。现有 Python GIS 服务、统一工具、GeoAgent流程、图层/成果引用与模型构建器继续共用。
 
+从仓库运行请先看[开发指南](../../docs/development.md)。另见 [CLI 与 MCP](../../packages/geospace-mcp/README.md)。
+
 ## 发布包启动
 
 1. 安装 Node.js 24 或更高版本（含 npm）。将 `geospace-web-<版本>.zip` 解压到应用目录，将同批、与服务所在系统匹配的 GIS 运行包中的 `runtimes` 解压到用户目录 `.geospace` 下。
@@ -14,9 +16,23 @@
 
 ## 模型配置
 
-将 model.example.json 复制到用户目录 .geospace/standalone/model.json，填写提供商地址、协议和模型 ID。apiKeyEnv 仅为环境变量名称；密钥通过启动环境提供，不写到浏览器或公开配置示例。可直接复用 DSH 中同提供商的 providers 字段和默认 provider/model，但本应用不自动读取 DSH 私人凭据。
+在服务电脑打开「模型配置」，添加供应商并选择默认模型。无密钥时可直接使用地图与手动分析。
+
+如需文件配置，将 model.example.json 复制到用户目录 .geospace/standalone/model.json，填写提供商地址、协议和模型 ID。apiKeyEnv 仅为环境变量名称；密钥通过启动环境提供，不写到浏览器或公开配置示例。可直接复用 DSH 中同提供商的 providers 字段和默认 provider/model，但本应用不自动读取 DSH 私人凭据。
 
 也可以用 GEOSPACE_MODEL_CONFIG 指定配置文件。配置后重新启动应用。无模型配置时地图、数据导入和手动工具仍可用。
+
+## 手机连接
+
+优先使用 USB。电脑保持默认回环监听，启用并授权 USB 调试后执行 `adb reverse tcp:18780 tcp:18780`，在 [Android 客户端](../geospace-android/README.md) 选择 USB 预设。完成后执行 `adb reverse --remove tcp:18780` 并关闭 USB 调试。
+
+局域网连接仅适用于受信任的私有网络。按开发指南启动本机 GIS 服务并构建 Web 后，在仓库根目录运行以下命令。请按实际端口调整 8768。
+
+```bash
+GEOSPACE_HOST=0.0.0.0 GEOSPACE_BACKEND_URL=http://127.0.0.1:8768 npm run dev --prefix apps/geospace-web
+```
+
+仅允许可信设备访问 Web 端口，GIS 后端继续监听回环。手机打开终端打印的 Mobile / LAN URL。该地址含配对令牌，请勿转发或截图。明文 HTTP 下浏览器可能禁用定位，可使用 USB 或原生客户端。使用完毕按 Ctrl+C 停止，以相同命令去掉 `GEOSPACE_HOST=0.0.0.0` 后重启，确认仅监听 127.0.0.1。
 
 ## 数据与可选引擎
 

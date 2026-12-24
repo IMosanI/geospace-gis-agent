@@ -191,7 +191,14 @@ def publish(repo, project_id, payload, *, lease=None):
             metadata = deepcopy(payload.metadata)
             expected = semantics(data, source, payload.request.tool_id)
             for key, value in expected.items():
-                if canonical(metadata.get(key)) != canonical(value):
+                if key == 'calibration':
+                    # JSON.stringify serializes 1.0 as 1. Compare the four numbers
+                    # exactly, without accepting bools or changing request hashes.
+                    claimed = metadata.get(key)
+                    if (not isinstance(claimed, dict) or claimed.keys() != value.keys() or
+                            any(not finite_web_number(claimed[k]) or claimed[k] != v for k, v in value.items())):
+                        raise ToolError('校准参数（calibration）与源波段不一致，请重新选择输入波段并计算后再保存。')
+                elif canonical(metadata.get(key)) != canonical(value):
                     raise ToolError('browser raster metadata contradicts the tool request: ' + key)
             if payload.request.tool_id == 'raster.index':
                 warnings = metadata.get('warnings', [])

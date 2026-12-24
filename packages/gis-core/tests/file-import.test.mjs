@@ -83,3 +83,37 @@ test('failed TIFF chunk cancels staging and files above 1 GiB never start', asyn
   await assert.rejects(uploadTiff({ size: 1024 * 1024 * 1024 + 1 }, signal(), request, () => {}), /1 GiB/);
   assert.equal(calls.length, before);
 });
+
+test('GeoJSON replacement re-inspects only the new file, keeps the name and restores keyboard focus', async t => {
+  const {compileComponent, domHarness, React} = await import('./helpers/react-dom.mjs');
+  const Dialog = await compileComponent(new URL('../src/workbench/FileImportDialog.tsx', import.meta.url), 'FileImportDialog');
+  const v = await domHarness();
+  t.after(() => v.cleanup());
+  const trigger = document.body.appendChild(document.createElement('button'));
+  trigger.focus();
+  const requests = [];
+  globalThis.fetch = async (_, options) => {
+    const {body} = JSON.parse(options.body);
+    requests.push(body.filename);
+    return body.filename === 'bad.geojson'
+      ? {ok:false, json:async()=>({status:422,data:{detail:'第 2 行第 8 列'}})}
+      : {ok:true, json:async()=>({status:200,data:{kind:'vector',layers:[{name:'fixed',crs:'EPSG:4326'}]}})};
+  };
+  let closed = false;
+  await v.render(React.createElement(Dialog, {file:file('bad.geojson'),onClose(){closed=true;}}));
+  const name = v.container.querySelector('.gs-tool-fields input');
+  assert.equal(document.activeElement,name);
+  await v.setInput(name,'我的采样点');
+  assert.match(v.container.textContent,/第 2 行第 8 列/);
+  const chooser = v.container.querySelector('input[type=file]');
+  Object.defineProperty(chooser,'files',{value:[file('fixed.geojson')]});
+  await v.event(chooser,new Event('change',{bubbles:true}));
+  assert.deepEqual(requests,['bad.geojson','fixed.geojson']);
+  assert.equal(name.value,'我的采样点');
+  assert.equal(v.container.querySelector('[role=alert]'),null);
+  assert.equal(v.container.querySelector('footer button').disabled,false);
+  await v.event(name,new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.ok(closed);
+  await v.render(null);
+  assert.equal(document.activeElement,trigger);
+});

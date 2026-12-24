@@ -88,6 +88,9 @@ test('standalone profile enables summary context, {layer} resolution, gis_pipeli
    }
    if (path === '/v1/projects/one/tasks/preflight') return { valid: true, cache_hit: false, issues: [] };
    if (path === '/v1/projects/one/tasks' && method === 'POST') return { id: 'task-1', status: 'queued', request: body };
+   if (path === '/v1/projects/one/pipelines' && method === 'GET') return {pipelines:[]};
+   if (path === '/v1/projects/one/pipelines/pipe-a?wait_seconds=0' && method === 'GET') return {status:'running'};
+   if (path === '/v1/projects/one/pipelines/pipe-a/cancel' && method === 'POST') return {status:'cancelled'};
    if (path === '/v1/projects/one/pipelines' && method === 'POST') return { status: 'succeeded', steps: [] };
    if (path === '/v1/projects/one/layers/lyr-1/content') return { kind: 'raster', descriptor: { id: 'ras-1' }, preview_url: '/v1/rasters/ras-1/preview.png', bounds: [115, 28, 116, 29] };
    if (path === '/v1/formats' && method === 'GET') return { export: { vector: { gpkg: {} }, raster: { cog: {} } } };
@@ -127,6 +130,10 @@ test('standalone profile enables summary context, {layer} resolution, gis_pipeli
 
   const pipeOut = await pipeTool.execute({ project_id: 'one', steps: [{ id: 's1', tool_id: 'raster.otsu', input: { source: { layer: 'Water' } } }] }, { signal });
   assert.equal(pipeOut.status, 'succeeded');
+  const receipt = {project_id:'one', pipeline_id:'pipe-a'};
+  assert.deepEqual((await pipeTool.execute({project_id:'one', action:'list'}, {signal})).pipelines, []);
+  assert.equal((await pipeTool.execute({...receipt, action:'status'}, {signal})).status, 'running');
+  assert.equal((await pipeTool.execute({...receipt, action:'cancel'}, {signal})).status, 'cancelled');
 
   const prevOut = await prevTool.execute({ project_id: 'one', layer: 'Water' }, { signal });
   assert.equal(prevOut.layer_id, 'lyr-1');

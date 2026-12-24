@@ -19,6 +19,7 @@ from .data import MAX_DATASET_BYTES, describe_collection
 from .json_values import validate_web_json_numbers
 from .large_rasters import MAX_UPLOAD_BYTES, checked_managed_tiff
 from .registry import ToolError
+from .research_package import WaterRecipe, recovered_model, validate_recipe, water_source
 from .source_support import SourceError
 from .resource_models import RasterDescriptor
 from .schemas import DatasetDescriptor, StrictModel
@@ -72,6 +73,13 @@ class PackageManifest(StrictModel):
     origin_project: OriginProject
     project: PackageProject
     resources: list[PackageResource] = Field(max_length=100)
+
+
+class ResearchManifest(PackageManifest):
+    version: Literal['2.0.0']
+    scope: Literal['water-research']
+    recipe: WaterRecipe
+    recipe_sha256: str = Field(pattern='^[0-9a-f]{64}$')
 
 
 @dataclass
@@ -142,7 +150,7 @@ def _snapshot_resource(connection, store, ref):
     return kind, descriptor, io.BytesIO(canonical(collection).encode())
 
 
-def export_package(repo, project_id):
+def export_package(repo, project_id, research_task=None):
     output = tempfile.TemporaryFile(mode='w+b')
     try:
         resources, layers, keys = [], [], {}
@@ -150,6 +158,14 @@ def export_package(repo, project_id):
         with repo.store._connect() as connection:
             connection.execute('BEGIN')
             project = repo._project(connection, project_id)
+            recipe = None
+            if research_task:
+                layer, recipe = water_source(repo, connection, project, research_task)
+                # Only the exact source of the selected analysis belongs in this archive.
+                project.name = '水体研究复算'
+                project.layers = [layer.model_copy(update={'name':'研究源影像','style':LayerStyle(),'visible':True})]
+                project.workspace = None
+                project.view = MapView()
             with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
                 for layer in project.layers:
                     identity = (layer.resource.kind, layer.resource.id, layer.resource.version)
@@ -159,6 +175,11 @@ def export_package(repo, project_id):
                         key = 'r' + str(index).zfill(3)
                         keys[identity] = key
                         kind, descriptor, source = _snapshot_resource(connection, repo.store, layer.resource)
+                        if recipe:
+                            descriptor = descriptor.model_copy(update={
+                                'name':'研究源影像',
+                                'provenance':{'source_crs_override':descriptor.provenance.get('source_crs_override') is True},
+                                'bands':[b.model_copy(update={'name':f'波段 {b.index}'}) for b in descriptor.bands]})
                         path = 'resources/' + str(index).zfill(3) + _suffix(kind)
                         digest, size = hashlib.sha256(), 0
                         with source, archive.open(path, 'w', force_zip64=True) as target:
@@ -186,6 +207,11 @@ def export_package(repo, project_id):
                 payload = manifest.model_dump(mode='json')
                 if not project.workspace:
                     payload['project'].pop('workspace')
+                if recipe:
+                    recipe.source_sha256 = resources[0].sha256
+                    validate_recipe(recipe, resources[0])
+                    payload.update(version='2.0.0',scope='water-research',recipe=recipe.model_dump(mode='json'))
+                    payload['recipe_sha256'] = version(payload['recipe'])
                 encoded = canonical(payload).encode()
                 if len(encoded) > MAX_MANIFEST_BYTES:
                     raise ToolError('工程包清单超过2MiB，无法保存', 413)
@@ -220,7 +246,14 @@ def _manifest(archive):
     raw = archive.read(entry)
     value = json.loads(raw)
     validate_web_json_numbers(value)
-    manifest = PackageManifest.model_validate(value)
+    if isinstance(value, dict) and value.get('scope') == 'water-research':
+        manifest = ResearchManifest.model_validate(value)
+        if (len(manifest.resources) != 1 or len(manifest.project.layers) != 1 or manifest.project.workspace
+                or version(value['recipe']) != manifest.recipe_sha256):
+            raise ToolError('研究包的参数校验失败或输入数量不正确', 422)
+        validate_recipe(manifest.recipe, manifest.resources[0])
+    else:
+        manifest = PackageManifest.model_validate(value)
     resources = {resource.key:resource for resource in manifest.resources}
     if len(resources) != len(manifest.resources):
         raise ToolError('工程包资源标识重复', 422)
@@ -382,6 +415,9 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                     for key,(resource,descriptor,_) in prepared.items()}
             project = ProjectRecord(id=str(uuid4()),name=ProjectCreate(name=name or manifest.project.name).name,
                 created_at=now(),updated_at=now(),view=manifest.project.view)
+            if isinstance(manifest, ResearchManifest):
+                from .workspace_store import fit_first_layer
+                fit_first_layer(project, prepared['r000'][1].bounds)
             for layer in manifest.project.layers:
                 resource, descriptor, content = prepared[layer.resource_key]
                 if layer.style.classification is not None:
@@ -428,6 +464,14 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
             result = {'project':project.model_dump(mode='json'), 'summary':{'layers':len(project.layers),'resources':len(prepared)},
                 'resource_map':[{'source':resource.origin.model_dump(mode='json'),'resource':refs[key].model_dump(mode='json')}
                                 for key,(resource,_,_) in prepared.items()], 'reused':False}
+            model = None
+            if isinstance(manifest, ResearchManifest):
+                from .model_builder.store import ModelRepository
+                ModelRepository(repo)  # Ensure schema exists before the import transaction.
+                model = recovered_model(project, manifest.recipe)
+                result['project'] = project.model_dump(mode='json')
+                result['summary']['research_model_id'] = model.id
+                result['warnings'] = ['研究模型已绑定到新工程。请在地理建模中打开“研究复算 · MNDWI → Otsu”，检查后运行。']
             external = sum(resource.kind == 'wms' for resource, _, _ in prepared.values())
             if external:
                 result['summary']['external_resources'] = external
@@ -452,6 +496,8 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                         linked.append(target)
                         connection.execute('INSERT INTO managed_rasters VALUES (?,?,?)', (descriptor.id,descriptor.model_dump_json(),descriptor.created_at.isoformat()))
                 connection.execute('INSERT INTO gis_projects VALUES (?,?)', (project.id,project.model_dump_json()))
+                if model:
+                    connection.execute('INSERT INTO gis_models VALUES (?,?,?)', (model.id,project.id,model.model_dump_json()))
                 connection.execute('INSERT INTO gis_package_imports VALUES (?,?,?)', (request_key,fingerprint,canonical(result)))
             return result
     except (zipfile.BadZipFile, zlib.error, ValueError, KeyError, TypeError, ValidationError) as error:

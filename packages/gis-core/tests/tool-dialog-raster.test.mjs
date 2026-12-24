@@ -12,6 +12,6 @@ test('InSAR requires explicit quantity, units and LOS direction; oversized brows
  async function choose(select,value){select.value=value;await v.event(select,new v.window.Event('change',{bubbles:true}));}
  await choose(selects[2],'velocity');await choose(selects[3],'m/year');await choose(selects[4],'away');
  const reference=[...v.container.querySelectorAll('label')].find(l=>l.textContent.includes('参考基准')).querySelector('input');await v.setInput(reference,'explicit stable point');
- assert.match(v.container.textContent,/先裁剪/);await choose(selects[0],'python');assert.doesNotMatch(v.container.textContent,/请先裁剪或选择 GIS 服务/);
+ assert.match(v.container.textContent,/先裁剪/);await v.click([...v.container.querySelectorAll('button')].find(b=>b.textContent==='改用 GIS 服务计算'));assert.equal(selects[0].value,'python');assert.doesNotMatch(v.container.textContent,/请先裁剪或选择 GIS 服务/);
  assert.ok([...v.container.querySelectorAll('button')].find(b=>b.textContent==='运行分析').disabled===false);
 });

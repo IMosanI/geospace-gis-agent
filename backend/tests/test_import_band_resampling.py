@@ -117,3 +117,20 @@ def test_file_import_reports_methods_for_projected_geotiff(managed):
         with MemoryFile(fetched.content) as mem, mem.open() as projected:
             assert projected.res == (27, 27)
             assert set(np.unique(projected.read(3, masked=True).compressed())) == {4, 6}
+
+
+def test_stateless_reprojection_checks_selected_qa_bands_only():
+    source = _tiff(_cells(), ('Green', 'SWIR 1', 'QA60'))
+    params = {
+        'upload': {'filename': 'scene.tif', 'content_base64': base64.b64encode(source).decode()},
+        'format': 'gtiff', 'target_crs': 'EPSG:3857', 'resampling': 'bilinear',
+    }
+    with TestClient(app) as client:
+        for selection in ({}, {'bands': [3]}, {'bands': [3, 1]}):
+            rejected = client.post('/v1/files/convert', json={**params, **selection})
+            assert rejected.status_code == 422 and 'nearest' in rejected.text
+        projected = client.post('/v1/files/convert', json={**params, 'bands': [2, 1]})
+        assert projected.status_code == 200, projected.text
+        with MemoryFile(projected.content) as mem, mem.open() as ds:
+            values = ds.read(masked=True).compressed()
+            assert ds.count == 2 and np.any(values != np.rint(values))

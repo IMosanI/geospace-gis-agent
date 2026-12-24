@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +12,84 @@ import { createGeospaceConnection } from '../src/runtime.mjs';
 import { createToolset } from '../src/tools.mjs';
 
 const execFileAsync = promisify(execFile);
+
+// Exercise the distributed clients over real process boundaries against the same
+// test-only service. A --wait 0 submission must outlive the submitting process.
+async function verifyCliAndStdio(connection, workDir, pid, steps) {
+  const args = ['--backend-url', connection.origin, '--workspace', workDir];
+  const cliBin = fileURLToPath(new URL('../bin/geospace.mjs', import.meta.url));
+  const cli = (...command) => execFileAsync(process.execPath, [cliBin, ...args, ...command], { timeout: 65_000 });
+  const output = join(workDir, 'reprojected.tif');
+  const exportArgs = ['export', pid, 'raster', 'MNDWI_Grid', '--out', output];
+  await assert.rejects(cli(...exportArgs, '--target-crss', 'EPSG:3857'), { code: 2 });
+  await assert.rejects(readFile(output), { code: 'ENOENT' });
+  await cli(...exportArgs, '--target-crs', 'EPSG:3857');
+  const crs = await execFileAsync(connection.info().python, [
+    '-c', 'import rasterio,sys; print(rasterio.open(sys.argv[1]).crs)', output,
+  ]);
+  assert.equal(crs.stdout.trim(), 'EPSG:3857');
+
+  const bad = { ...steps[0], input: { ...steps[0].input, band: 9 } };
+  const noSamples = { id: 'empty', tool_id: 'raster.otsu', input: { source: { layer: 'MNDWI_Grid' }, value_min: 2 } };
+  await assert.rejects(cli('run', pid, bad.tool_id, '--input', JSON.stringify(bad.input), '--dry-run'),
+    err => err.code === 2 && JSON.parse(err.stdout).valid === false);
+  await assert.rejects(cli('pipeline', pid, '--steps', JSON.stringify([noSamples]), '--no-cache'),
+    err => err.code === 1 && JSON.parse(err.stdout).status === 'failed');
+
+  const submit = ['pipeline', pid, '--steps', JSON.stringify(steps), '--wait', '0', '--no-cache', '--request-key', 'live-async'];
+  const submitted = JSON.parse((await cli(...submit)).stdout);
+  assert.ok(submitted.pipeline_id);
+  assert.ok(['running', 'succeeded'].includes(submitted.status));
+  assert.equal(JSON.parse((await cli(...submit)).stdout).pipeline_id, submitted.pipeline_id);
+  await assert.rejects(cli(...submit, '--name', 'different'), err => JSON.parse(err.stderr).status === 409);
+
+  const mcpBin = fileURLToPath(new URL('../bin/geospace-mcp.mjs', import.meta.url));
+  const child = spawn(process.execPath, [mcpBin, ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const closed = once(child, 'close');
+  const lines = createInterface({ input: child.stdout });
+  let id = 0;
+  const send = payload => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n');
+  const rpc = async (method, params) => {
+    const response = once(lines, 'line', { signal: AbortSignal.timeout(65_000) });
+    send({ method, params, id: ++id });
+    const msg = JSON.parse((await response)[0]);
+    assert.equal(msg.id, id);
+    assert.equal(msg.error, undefined);
+    return msg.result;
+  };
+  const call = (name, params) => rpc('tools/call', { name, arguments: { project_id: pid, ...params } });
+  try {
+    await rpc('initialize', { protocolVersion: '2025-06-18' });
+    send({ method: 'notifications/initialized' });
+    const result = await call('gis_pipeline', { action: 'status', pipeline_id: submitted.pipeline_id, wait_seconds: 30 });
+    assert.equal(result.isError, undefined);
+    const receipt = JSON.parse(result.content[0].text);
+    assert.equal(receipt.status, 'succeeded');
+    assert.deepEqual(receipt.steps.map(s => s.status), ['succeeded', 'succeeded']);
+    assert.ok(receipt.steps.every(s => s.task_id && !s.cache_hit));
+    const listed = await call('gis_pipeline', { action: 'list' });
+    const runs = JSON.parse(listed.content[0].text).pipelines;
+    assert.equal(runs.filter(p => p.pipeline_id === submitted.pipeline_id).length, 1);
+    for (const [name, params] of [
+      ['gis_run', { tool_id: bad.tool_id, input: bad.input, dry_run: true }],
+      ['gis_pipeline', { steps: [bad], dry_run: true }],
+    ]) {
+      const invalid = await call(name, params);
+      assert.equal(invalid.isError, true);
+      assert.equal(invalid.structuredContent.valid, false);
+      assert.ok(invalid.structuredContent.issues.length);
+      assert.deepEqual(JSON.parse(invalid.content[0].text), invalid.structuredContent);
+    }
+    const failed = await call('gis_pipeline', { steps: [noSamples], use_cache: false });
+    assert.equal(failed.isError, true);
+    assert.equal(failed.structuredContent.status, 'failed');
+    assert.equal(failed.structuredContent.failed_step, noSamples.id);
+  } finally {
+    lines.close();
+    child.stdin.end();
+    await closed;
+  }
+}
 
 async function createSyntheticGeoTiff(pythonPath, outPath) {
   const script = `
@@ -272,6 +353,7 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     assert.equal(pipeRun.status, 'succeeded');
     assert.equal(pipeRun.steps[0].cache_hit, true); // MNDWI_Grid threshold (0..1) hits previous task cache!
     assert.equal(pipeRun.steps[1].summary.report.rows.length, 2);
+    await verifyCliAndStdio(connection, workDir, pid, pipeSteps);
 
     // 9. Multi-format conversion (gis_convert + gis_export + vector.rasterize)
     const fmtCatalog = (await call('gis_convert', { action: 'formats' })).data;

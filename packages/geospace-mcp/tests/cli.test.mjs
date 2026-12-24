@@ -7,16 +7,19 @@ import { PassThrough } from 'node:stream';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runCli } from '../src/cli.mjs';
 
 const execFileAsync = promisify(execFile);
 const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 function startCliMock() {
+  const calls = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = chunks.length && req.headers['content-type']?.includes('json') ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null;
+    calls.push({ method: req.method, url: req.url, body });
     const url = new URL(req.url, 'http://127.0.0.1');
     const json = (status, data) => {
       res.writeHead(status, { 'content-type': 'application/json' });
@@ -42,6 +45,15 @@ function startCliMock() {
         layers: [{ id: 'l-1', name: 'Dem', visible: true, resource: { kind: 'raster', id: 'r-1', version: 'v1' } }],
       });
     }
+    const invalid = { valid: false, issues: [{ code: 'invalid_input' }] };
+    if (url.pathname === '/v1/projects/p-cli/tasks/preflight') return json(200, invalid);
+    if (url.pathname === '/v1/projects/p-cli/pipelines') {
+      if (req.method === 'GET') return json(200, { pipelines: [{ pipeline_id: 'pipe-a' }] });
+      if (body.dry_run) return json(422, invalid);
+      return json(200, { pipeline_id: 'pipe-a', status: body.wait_seconds === 0 ? 'running' : 'failed' });
+    }
+    if (url.pathname === '/v1/projects/p-cli/pipelines/pipe-a') return json(200, { status: 'succeeded' });
+    if (url.pathname === '/v1/projects/p-cli/pipelines/pipe-a/cancel') return json(200, { status: 'cancelled' });
     if (url.pathname === '/v1/projects/p-cli/tasks') return json(202, { id: 't1', status: 'queued' });
     if (url.pathname === '/v1/projects/p-cli/tasks/t1/wait') return json(200, { id: 't1', status: 'failed', error: 'tool execution failed' });
     if (url.pathname === '/v1/projects/p-cli/layers/l-1/content') {
@@ -72,7 +84,7 @@ function startCliMock() {
 
   return new Promise(resolve => {
     server.listen(0, '127.0.0.1', () => {
-      resolve({ server, origin: `http://127.0.0.1:${server.address().port}` });
+      resolve({ server, calls, origin: `http://127.0.0.1:${server.address().port}` });
     });
   });
 }
@@ -123,16 +135,85 @@ test('CLI executes status, projects create, tools search, preview --out, and err
     assert.equal(JSON.parse(expOut).format, 'cog');
     assert.equal(await readFile(outCog, 'utf8'), 'cli-cog-cog');
 
-    // runCli in-process compact + unknown command returns exit code 1
+    // Unknown commands are invalid input.
     const stdout = new PassThrough();
     const stderr = new PassThrough();
     let errText = '';
     stderr.on('data', d => { errText += d.toString('utf8'); });
     const code = await runCli(['--backend-url', mock.origin, 'nonexistent-cmd'], { stdout, stderr });
-    assert.equal(code, 1);
+    assert.equal(code, 2);
     assert.match(errText, /Unknown command/);
   } finally {
     await rm(outDir, { recursive: true, force: true });
     await new Promise(r => mock.server.close(r));
   }
+});
+
+test('CLI rejects invalid flags before network or file I/O, preserving terminators and legal options', async t => {
+  const mock = await startCliMock();
+  t.after(() => new Promise(r => mock.server.close(r)));
+  const dir = await mkdtemp(join(tmpdir(), 'geospace-flags-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const out = join(dir, 'original.tif');
+  await writeFile(out, 'keep');
+  const bin = fileURLToPath(new URL('../bin/geospace.mjs', import.meta.url));
+  const cli = (...args) => execFileAsync(process.execPath, [bin, '--backend-url', mock.origin, ...args]);
+  for (const extra of [
+    ['--target-crss', 'EPSG:3857'], ['--target-crss=EPSG:3857'], ['--target-crs'], ['--target-crs='],
+    ['--no-cache'], ['--dtype'], ['--bands', '1,abc'], ['--nodata', 'NaN'], ['--out', 'other.tif'],
+    ['--__proto__'], ['--constructor'], ['--resampling', 'biliear'],
+  ]) {
+    await assert.rejects(cli('export', 'p-cli', 'raster', 'Dem', '--out', out, '--format', 'cog', ...extra), err => {
+      assert.equal(err.code, 2);
+      const details = JSON.parse(err.stderr);
+      assert.equal(details.error_kind, 'validation');
+      if (extra[0].startsWith('--target-crss')) assert.match(details.error, /--target-crs\b/);
+      return true;
+    });
+  }
+  await assert.rejects(cli('run', 'p-cli', 'vector.buffer', '--wait', 'n/a'), { code: 2 });
+  await assert.rejects(cli('run', 'p-cli', 'vector.buffer', '--input', '{'), { code: 2 });
+  await assert.rejects(cli('projects', 'list', '--name', 'new'), { code: 2 });
+  await assert.rejects(cli('tools', 'schema', 'raster.otsu', '--limit=5'), { code: 2 });
+  await assert.rejects(cli('export', 'p-cli', 'package', '-', '--out', out, '--target-crs', 'EPSG:3857'), { code: 2 });
+  await assert.rejects(cli('pipeline', 'p-cli', '--wait', '61', '--steps', '[]'), { code: 2 });
+  await assert.rejects(cli('pipeline', 'p-cli', 'cancel'), { code: 2 });
+  await assert.rejects(cli('--workspace', '--compact', 'status'), { code: 2 });
+  assert.equal(await readFile(out, 'utf8'), 'keep');
+  assert.equal(mock.calls.length, 0);
+  const project = await cli('--compact', '--workspace', dir, '--workspace', dir, 'projects', 'create', '--', '--real-name');
+  assert.equal(JSON.parse(project.stdout).name, '--real-name');
+  await cli('export', 'p-cli', 'raster', 'Dem', '--target-crs=EPSG:3857', '--out', out, '--dtype', 'float32', '--nodata', '-9999');
+  assert.equal(mock.calls.at(-1).body.target_crs, 'EPSG:3857');
+  assert.equal(mock.calls.at(-1).body.nodata, -9999);
+});
+
+test('CLI propagates validation, task and pipeline outcomes through subprocess exit codes', async t => {
+  const mock = await startCliMock();
+  t.after(() => new Promise(r => mock.server.close(r)));
+  const bin = fileURLToPath(new URL('../bin/geospace.mjs', import.meta.url));
+  const cli = (...args) => execFileAsync(process.execPath, [bin, '--backend-url', mock.origin, ...args]);
+  const steps = JSON.stringify([{ id: 'a', tool_id: 'raster.otsu', input: {} }]);
+  for (const args of [
+    ['run', 'p-cli', 'raster.otsu', '--dry-run'],
+    ['pipeline', 'p-cli', '--dry-run', '--steps', steps],
+    ['call', 'gis_run', JSON.stringify({ project_id: 'p-cli', tool_id: 'raster.otsu', input: {}, dry_run: true })],
+  ]) {
+    await assert.rejects(cli(...args), err => err.code === 2 && JSON.parse(err.stdout).issues[0].code === 'invalid_input');
+  }
+  await assert.rejects(cli('pipeline', 'p-cli', '--steps', steps), err =>
+    err.code === 1 && JSON.parse(err.stdout).status === 'failed');
+  await assert.rejects(cli('call', 'gis_pipeline', JSON.stringify({ project_id: 'p-cli', steps: JSON.parse(steps) })), { code: 1 });
+  const submit = await cli('pipeline', 'p-cli', '--steps', steps, '--wait', '0', '--request-key', 'run-a');
+  assert.equal(JSON.parse(submit.stdout).status, 'running');
+  assert.equal(mock.calls.at(-1).body.request_key, 'run-a');
+  const status = await cli('pipeline', 'p-cli', 'status', 'pipe-a', '--wait=5');
+  assert.equal(JSON.parse(status.stdout).status, 'succeeded');
+  assert.equal(mock.calls.at(-1).url, '/v1/projects/p-cli/pipelines/pipe-a?wait_seconds=5');
+  const list = await cli('pipeline', 'p-cli', 'list');
+  assert.equal(JSON.parse(list.stdout).pipelines[0].pipeline_id, 'pipe-a');
+  const cancel = await cli('pipeline', 'p-cli', 'cancel', 'pipe-a');
+  assert.equal(JSON.parse(cancel.stdout).status, 'cancelled');
+  assert.equal(mock.calls.at(-1).method, 'POST');
+  assert.equal(mock.calls.at(-1).body, null);
 });

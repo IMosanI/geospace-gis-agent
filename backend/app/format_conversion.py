@@ -26,6 +26,7 @@ from .coordinates import transform as transform_geometry
 from . import file_resources
 from .data import MAX_FEATURES
 from .file_api import FileUpload
+from .import_projection import categorical_bands
 from .raster_core import MAX_CELLS, MAX_PIXELS, band_values, clean_band_name, opened
 from .registry import ToolError
 from .schemas import StrictModel
@@ -755,6 +756,23 @@ def _stretch_band(
     return stretched
 
 
+def _free_integer_nodata(arrays, masks, info):
+    """Find a code unused by every valid, rounded band, or None if the type is full."""
+    preferred = -9999 if info.min <= -9999 else 0
+    if not any(np.any(valid & (a == preferred)) for a, valid in zip(arrays, masks)):
+        return preferred
+
+    # At most N + 1 candidates for N pixels, even for a uint32 destination.
+    cells = sum(a.size for a in arrays)
+    high = info.max if info.bits <= 16 else cells
+    low = max(info.min, high - cells)
+    used = np.zeros(high - low + 1, dtype=bool)
+    for a, valid in zip(arrays, masks):
+        selected = a[valid & (a >= low) & (a <= high)]
+        used[selected.astype('int64') - low] = True
+    return None if used.all() else high - int(np.argmin(used[::-1]))
+
+
 def export_raster(
     descriptor: Any,
     blob: Any,
@@ -772,6 +790,7 @@ def export_raster(
             if b > ds.count:
                 raise ToolError(f'波段编号 {b} 超出源栅格波段数 ({ds.count})', 422)
 
+        categorical = categorical_bands(ds, descriptor).intersection(bands)
         band_arrays: list[np.ndarray] = []
         valid_masks: list[np.ndarray] = []
         descriptions: list[str] = []
@@ -791,6 +810,11 @@ def export_raster(
 
         need_reproject = dst_crs != src_crs
         if need_reproject:
+            if categorical and request.resampling != 'nearest':
+                raise ToolError(
+                    f'分类、掩膜或 QA 波段 {sorted(categorical)} 不能使用 {request.resampling} 插值。'
+                    '请选择最邻近重采样（nearest），或仅导出连续波段。', 422,
+                )
             dst_transform, dst_width, dst_height = calculate_default_transform(
                 src_crs, dst_crs, ds.width, ds.height, *ds.bounds
             )
@@ -892,47 +916,57 @@ def export_raster(
     elif is_float and stretch_mode != 'none':
         raise ToolError('stretch 参数仅适用于整型目标 dtype（如 uint8 / uint16）', 422)
 
-    # Resolve nodata & cast
+    # One NoData code applies across all output bands. Check in the actual
+    # destination dtype: rounding or stretching can turn a valid value into it.
+    internal_mask = False
     if is_float:
         nodata_val: float | int | None = (
             float(request.nodata)
             if request.nodata is not None
             else (-9999.0 if fmt == 'asc' else float('nan'))
         )
-        cast_arrays = [
-            np.where(m, a, nodata_val).astype(target_dtype)
-            for a, m in zip(band_arrays, valid_masks)
-        ]
+        with np.errstate(over='ignore', invalid='ignore'):
+            nodata_val = float(np.dtype(target_dtype).type(nodata_val))
+            cast_arrays = [
+                np.where(m, a, nodata_val).astype(target_dtype)
+                for a, m in zip(band_arrays, valid_masks)
+            ]
+        if math.isinf(nodata_val) or any(not np.isfinite(a[m]).all() for a, m in zip(cast_arrays, valid_masks)):
+            raise ToolError(f'像元值或 NoData 超出 {target_dtype} 表示范围，请改用 float64。', 422)
     else:
         info = np.iinfo(np.dtype(target_dtype))
-        if request.nodata is not None:
-            if request.nodata != math.trunc(request.nodata) or not info.min <= request.nodata <= info.max:
-                raise ToolError(f'nodata 值 {request.nodata} 超出 {target_dtype} 表示范围 [{info.min}, {info.max}]', 422)
-            nodata_val = int(request.nodata)
-        elif fmt in ('png', 'jpeg'):
-            nodata_val = None
-        else:
-            has_nodata = any(not m.all() for m in valid_masks)
-            if not has_nodata:
-                nodata_val = None
-            elif target_dtype in ('int16', 'int32'):
-                nodata_val = -9999
-            else:
-                nodata_val = 0
-
         cast_arrays = []
         for a, m in zip(band_arrays, valid_masks):
-            if m.any():
-                vals = np.rint(a[m])
+            vals = np.rint(a[m])
+            if vals.size:
                 lo, hi = float(vals.min()), float(vals.max())
                 if lo < info.min or hi > info.max:
                     raise ToolError(
                         f'像元值范围 [{lo:.3g}, {hi:.3g}] 超出 {target_dtype} 范围 [{info.min}, {info.max}]；请改用 float32 或开启 stretch',
                         422,
                     )
-            fill = 0 if nodata_val is None else nodata_val
-            filled = np.where(m, np.rint(a), fill).astype(target_dtype)
+            filled = np.zeros(a.shape, dtype=target_dtype)
+            filled[m] = vals
             cast_arrays.append(filled)
+
+        nodata_val = None
+        if request.nodata is not None:
+            if request.nodata != math.trunc(request.nodata) or not info.min <= request.nodata <= info.max:
+                raise ToolError(f'nodata 值 {request.nodata} 超出 {target_dtype} 表示范围 [{info.min}, {info.max}]', 422)
+            nodata_val = int(request.nodata)
+        elif fmt not in ('png', 'jpeg') and any(not m.all() for m in valid_masks):
+            nodata_val = _free_integer_nodata(cast_arrays, valid_masks, info)
+            if nodata_val is None:
+                if fmt not in ('gtiff', 'cog') or any(not np.array_equal(m, valid_masks[0]) for m in valid_masks[1:]):
+                    raise ToolError(f'{target_dtype} 无可用的 NoData 值，无法无损保存各波段掩膜，请选更宽的类型或分波段导出。', 422)
+                internal_mask = True
+        if nodata_val is not None:
+            for a, m in zip(cast_arrays, valid_masks):
+                a[~m] = nodata_val
+
+    if (nodata_val is not None and fmt not in ('png', 'jpeg') and math.isfinite(nodata_val) and
+            any(np.any(m & (a == nodata_val)) for a, m in zip(cast_arrays, valid_masks))):
+        raise ToolError(f'NoData 值 {nodata_val} 与转换后的有效像元冲突，请更换 NoData 或选择其他像元类型。', 422)
 
     # For PNG with transparent NoData, append alpha band if 1 or 3 bands have holes.
     if fmt == 'png' and len(cast_arrays) in (1, 3) and any(not m.all() for m in valid_masks):
@@ -970,10 +1004,19 @@ def export_raster(
             profile['compress'] = request.compress
         elif fmt == 'cog':
             profile['compress'] = request.compress.upper()
+            if categorical:
+                profile['overview_resampling'] = 'nearest'
 
-        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO', GDAL_CACHEMAX=16 * 1024 * 1024):
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO',
+                          GDAL_CACHEMAX=16 * 1024 * 1024, GDAL_TIFF_INTERNAL_MASK=True):
             with rasterio.open(out_path, 'w', **profile) as out_ds:
                 out_ds.write(stacked)
+                if internal_mask:
+                    out_ds.write_mask(valid_masks[0])
+                if fmt in ('gtiff', 'cog'):
+                    for idx, source_band in enumerate(bands, 1):
+                        if source_band in categorical:
+                            out_ds.update_tags(idx, ROLE='categorical')
                 if fmt in ('gtiff', 'cog', 'img'):
                     for idx, name in enumerate(descriptions[:out_count], 1):
                         out_ds.set_band_description(idx, clean_band_name(name, 128))

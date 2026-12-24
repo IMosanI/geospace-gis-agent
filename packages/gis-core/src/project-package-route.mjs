@@ -10,10 +10,13 @@ export function projectPackageRoute(api){
       let path,options={signal:request.signal,redirect:'error'};
       if(request.method==='GET'){
         const keys=[...query.keys()];
-        if(keys.some(key=>!['project_id','format'].includes(key))||query.getAll('project_id').length!==1||!validId(query.get('project_id')))throw new Error('工程包需要有效的工程标识');
+        if(keys.some(key=>!['project_id','format','task_id'].includes(key))||query.getAll('project_id').length!==1||!validId(query.get('project_id')))throw new Error('工程包需要有效的工程标识');
         const fmt=query.get('format')||'geospace';
-        if(query.getAll('format').length>1||!['geospace','qgis','arcgis'].includes(fmt))throw new Error('不支持的工程包导出格式');
-        path='/v1/projects/'+query.get('project_id')+'/package'+(fmt==='geospace'?'':'?format='+fmt);
+        if(query.getAll('format').length>1||!['geospace','qgis','arcgis','research'].includes(fmt))throw new Error('不支持的工程包导出格式');
+        const research=fmt==='research';
+        if(query.getAll('task_id').length!==(research?1:0)||research&&!validId(query.get('task_id')))throw new Error('研究包需要有效的任务标识');
+        path='/v1/projects/'+query.get('project_id')+'/package'+(fmt==='geospace'?'':'?format='+fmt)
+          +(research?'&task_id='+query.get('task_id'):'');
       }else if(request.method==='POST'){
         if([...query.keys()].some(key=>key!=='name')||query.getAll('name').length>1)throw new Error('工程包导入参数不正确');
         const name=query.get('name');

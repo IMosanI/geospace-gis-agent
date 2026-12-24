@@ -12,6 +12,8 @@ import {TaskSubmissionFooter} from './TaskSubmissionFooter.tsx';
 import { contractFor, engineOptions, supportsBrowser } from '../processing/contract.mjs';
 import { rasterParameterError, browserRasterSourceError } from '../processing/raster-job.mjs';
 import { formKind, initialScalarValue, parseIntegerList, parseNumberList, parseScalar, preferredLayer, queryFieldValues, referenceGeometryCompatible, toolGeometryTypes, resolveInput, validateForm } from './toolForm.mjs';
+import {recipes,replayValues} from './taskReplay.mjs';
+import {captureSelection, selectionInputField} from './selectionActions.mjs';
 import {toolFormSchema} from './toolCatalog.mjs';
 import {imageryBandError} from './toolForm.mjs';
 import {useDockedPanel} from './WorkspaceViews';
@@ -41,11 +43,14 @@ function optionLabel(key: string, value: any) {
 }
 const scalarLabels: Record<string, string> = { string: '字符串', number: '数值', boolean: '布尔值', null: '空值' };
 
-function StandardToolDialog({ tool, project, contents, offset, onClose, onAccepted, onViewTask, initialLayerId, defaultImplementation, fixedSelection, dockedRight, onToggleFloat }: { tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count:number}; dockedRight?: boolean; onToggleFloat?: () => void; onClose: () => void; onAccepted: (task?:Task) => void; onViewTask?: (id:string)=>void }) {
+function StandardToolDialog({ replay, tool, project, contents, offset, onClose, onAccepted, onViewTask, initialLayerId, defaultImplementation, fixedSelection, selection, onUseSelection, dockedRight, onToggleFloat }: { replay?:Task; tool: Tool; project: Project; contents: Record<string, Content>; offset: number; initialLayerId?: string; defaultImplementation?: string; fixedSelection?: {field:string;layerId:string;resource:any;count?:number}; selection?:any[]; onUseSelection?:(layerId:string,toolId:string)=>void; dockedRight?: boolean; onToggleFloat?: () => void; onClose: () => void; onAccepted: (task?:Task) => void; onViewTask?: (id:string)=>void }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef, Boolean(dockedRight));
   const docked = useDockedPanel();
   const isDocked = docked || Boolean(dockedRight);
   const schema = toolFormSchema(tool);
+  const historic = replay && replayValues(replay,tool,project.layers);
+  const [boundVersion,setBoundVersion]=useState(replay?.source_snapshot?.version);
+  const [recipeText,setRecipeText]=useState('');
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [publishLayer, setPublishLayer] = useState(true), [browserBusy, setBrowserBusy] = useState(false);
   const submission=useTaskSubmission(project.id,onAccepted);
   const busy=browserBusy||submission.busy||!!submission.receipt;
@@ -76,6 +81,12 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   const queryField = queryFields.find((field: any) => field.name === values.field);
   const bounds = selectedContent?.bounds || selectedContent?.descriptor?.bounds || selectedContent?.descriptor?.bbox;
   useEffect(() => {
+    if(replay && historic){
+      setValues(historic.input);
+      setName((replay.request.output_name || toolName(tool)).slice(0,190)+' · 重跑');
+      setPublishLayer(replay.request.publish_layer !== false);
+      return;
+    }
     const initial: Record<string, any> = {};
     for (const [key, raw] of fields) {
       const node = resolveInput(schema, raw), kind = formKind(key, node, tool.id);
@@ -119,10 +130,17 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   const listError = Object.entries(listDrafts).map(([key, draft]) => {const node=resolveInput(schema,schema.properties[key]);return formKind(key,node,tool.id)==='numbers'?parseNumberList(draft,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'}).error:parseIntegerList(draft,node.maxItems).error;}).find(Boolean);
   const rasterEngine = contractFor(tool)?.kind === 'raster';
   const frozenLayer=fixedSelection&&project.layers.find(layer=>layer.id===fixedSelection.layerId);
-  const selectionError=fixedSelection&&(!frozenLayer||['kind','id','version'].some(key=>(frozenLayer.resource as any)[key]!==fixedSelection.resource[key]))?'选择快照已移除或重新绑定，请重新准备选中要素分析。':'';
-  const validation = selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || imageryBandError(tool.id,values,selectedContent?.descriptor?.count) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
+  const selectionError=fixedSelection&&(!frozenLayer||['kind','id','version'].some(key=>(frozenLayer.resource as any)[key]!==fixedSelection.resource[key]))?(fixedSelection.count === undefined ? '来源成果已变化，请从任务列表重新选择结果。' : '选择快照已移除或重新绑定，请重新准备选中要素分析。'):'';
+  const bound = project.layers.find(l=>l.resource.kind===values.source?.kind && l.resource.id===values.source?.id);
+  const replayError = replay && (!bound || bound.resource.version!==boundVersion)
+    ? '请重新选择输入图层并核对参数。' : '';
+  const validation = replayError || selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || imageryBandError(tool.id,values,selectedContent?.descriptor?.count) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const engines = engineOptions(tool, implementations);
-  const manualBands=React.useRef(new Set<string>());
+  const sourceLayer = options.find(l => l.resource.kind === values.source?.kind && l.resource.id === values.source?.id);
+  const selectedGroup = !fixedSelection && sourceLayer?.kind === 'vector' && selection?.length
+    ? captureSelection(project, contents, selection, sourceLayer.id).find(group => group.layerId === sourceLayer.id) : undefined;
+  const browserLimit = rasterEngine && implementation === contractFor(tool)?.id && selectedContent?.descriptor && browserRasterSourceError(selectedContent.descriptor);
+  const manualBands=React.useRef(new Set<string>(replay ? ['red_band','nir_band','band_a','band_b'] : []));
   const roles=selectedContent?.descriptor?.provenance?.spectral?.roles;
   useEffect(()=>{
     if(!roles||!['raster.ndvi','raster.index'].includes(tool.id))return;
@@ -140,7 +158,10 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
   },[tool.id,values.source?.id,values.index,roles]);
   function change(key: string, value: any, keepEmpty = false) {
     if(key===fixedSelection?.field)return;
-    if(key==='source')manualBands.current.clear();
+    if(key==='source'){
+      manualBands.current.clear();
+      setBoundVersion(project.layers.find(l=>l.resource.kind===value?.kind && l.resource.id===value?.id)?.resource.version);
+    }
     if(['red_band','nir_band','band_a','band_b'].includes(key))manualBands.current.add(key);
     setValues(v => {
       let next = { ...v };
@@ -161,13 +182,41 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
     });
   }
   const supportsPublish = ['RasterResult', 'FeatureCollection'].includes(tool.output_kind);
+  const recipe=replay && !validation && recipes(project.id,tool.id,values,publishLayer);
+  useEffect(()=>setRecipeText(''),[values,publishLayer,validation]);
   const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name,...(supportsPublish&&!publishLayer?{publish_layer:false}:{})};
   return <section ref={floatingRef} className="gs-tool" role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool) + '工具'} style={isDocked?undefined:{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
     <header {...(isDocked?{}:headerProps)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button onClick={onClose} aria-label="关闭工具窗口">×</button></div>}</header>
     {tool.catalog&&<p className="gs-tool-path" aria-label="工具分类">{tool.catalog.path.join(' › ')}</p>}
-    {fixedSelection&&<p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
+    {fixedSelection && fixedSelection.count === undefined && <p role="status" className="gs-description">固定使用 MNDWI 成果 · {frozenLayer?.name} · 版本 {fixedSelection.resource.version.slice(0, 10)}</p>}
+    {fixedSelection && fixedSelection.count !== undefined && <p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
     <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
+      {replay && <div className="gs-replay">
+        <strong>从历史任务重跑 · {replay.id.slice(0,8)}</strong>
+        <p>新建独立任务，保留原结果。工具版本 {replay.tool_version || '未知'} → {tool.version}</p>
+        {historic?.warning && <p role="status">{historic.warning}，请核对当前输入。</p>}
+        {bound && <p>当前输入 {bound.name} · 版本 {bound.resource.version.slice(0,16)}</p>}
+        {recipe && <details><summary>复制当前参数到 CLI / MCP</summary>
+          <p>使用同一工程的 GIS 服务执行，复用当前参数，不使用缓存。</p>
+          {Object.entries(recipe).map(([key,code])=><button type="button" key={key} onClick={async()=>{
+            setRecipeText(code);
+            try { await navigator.clipboard.writeText(code); } catch { /* allow manual copy */ }
+          }}>复制 {key}</button>)}
+          {recipeText && <textarea aria-label="当前分析配方" rows={4} readOnly value={recipeText} onFocus={e=>e.target.select()}/>}
+        </details>}
+      </div>}
+      {selectedGroup && <div role="status">
+        当前按全层 {selectedContent?.descriptor?.feature_count ?? selectedContent?.geojson?.features?.length} 个要素运行，已选 {selectedGroup.indices.length} 个。
+        {onUseSelection && selectionInputField(tool,selectedGroup.geometryTypes) === 'source' &&
+          <button type="button" onClick={() => onUseSelection(selectedGroup.layerId,tool.id)}>仅分析选中要素</button>}
+      </div>}
+      {browserLimit && <div role="status">
+        当前网格 {selectedContent?.descriptor?.width * selectedContent?.descriptor?.height} 像元。{browserLimit}。
+        {engines.some(engine => engine.id === 'python' && engine.available) &&
+          <button type="button" onClick={() => setImplementation('python')}>改用 GIS 服务计算</button>}
+        切换引擎后需手动提交。
+      </div>}
       {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => setImplementation(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {fields.map(([key, raw]) => {
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
@@ -204,7 +253,7 @@ function StandardToolDialog({ tool, project, contents, offset, onClose, onAccept
         if (key === 'elevation_unit') return <React.Fragment key={key}><label><span>{label} *</span><select value={values[key] ?? ''} onChange={e => change(key, e.target.value || undefined)}><option value="">请选择高程单位</option>{node.enum.map((value: string) => <option key={value} value={value}>{optionLabels[value] || value}</option>)}</select></label><div className="gs-muted">源波段声明单位：{selectedContent?.descriptor?.bands?.find((band: any) => band.index === (values.band || 1))?.unit || '未声明，请核对数据来源'}</div></React.Fragment>;
         const reference = kind === 'reference';
         const choices = reference ? compatible(node, key) : key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : [];
-        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select disabled={key===fixedSelection?.field} aria-label={key===fixedSelection?.field?'选中要素输入快照':undefined} value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabel(key, v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? (node.format === 'date' ? 'date' : 'text') : 'number'} placeholder={node.type === 'string' && node.format === 'date' ? 'YYYY-MM-DD' : undefined} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}{node.description&&<small className="gs-muted">{node.description}</small>}</label>;
+        return <label key={key}><span>{label}{required ? ' *' : ''}</span>{reference || key === 'dataset_id' ? <select disabled={key===fixedSelection?.field} aria-label={key===fixedSelection?.field?(fixedSelection?.count === undefined ? '固定 MNDWI 输入' : '选中要素输入快照'):undefined} value={key === 'dataset_id' ? values[key] || '' : values[key]?.id || ''} onChange={e => { const layer = choices.find(l => l.resource.id === e.target.value); change(key, layer ? key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id } : undefined); }}><option value="">选择图层</option>{choices.map(l => <option key={l.id} value={l.resource.id}>{l.name}</option>)}</select> : node.enum ? <select value={values[key] ?? ''} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'number' || node.type === 'integer' ? Number(e.target.value) : e.target.value)}><option value="">{required ? '请选择' : '默认'}</option>{node.enum.map((v: any) => <option key={String(v)} value={v}>{optionLabel(key, v)}</option>)}</select> : node.type === 'boolean' ? <input type="checkbox" checked={Boolean(values[key])} onChange={e => change(key, e.target.checked)} /> : <input type={node.type === 'string' ? (node.format === 'date' ? 'date' : 'text') : 'number'} placeholder={node.type === 'string' && node.format === 'date' ? 'YYYY-MM-DD' : undefined} value={values[key] ?? ''} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} step={node.type === 'integer' ? 1 : 'any'} onChange={e => change(key, e.target.value === '' ? undefined : node.type === 'string' ? e.target.value : Number(e.target.value))} />}{node.description&&<small className="gs-muted">{node.description}</small>}</label>;
       })}
       <label><span>结果名称</span><input value={name} onChange={e => setName(e.target.value)} /></label>
       {supportsPublish && <label className="gs-tool-publish-toggle"><span>结果加入地图图层</span><input type="checkbox" checked={publishLayer} onChange={e => setPublishLayer(e.target.checked)} /></label>}

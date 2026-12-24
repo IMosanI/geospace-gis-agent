@@ -59,6 +59,7 @@ import {WmsDialog,WmsStyleEditor} from './WmsDialog';
 import {GeoServerDialog} from './GeoServerDialog';
 import {VectorStyleEditor,VectorLegend} from './VectorStyleEditor';
 import {graduatedModel} from './vectorClassification.mjs';
+import {runTutorial} from './tutorials.mjs';
 import { ProjectDialog } from './ProjectDialog';
 import { ServiceDiagnostics } from './ServiceDiagnostics';
 import { connectService } from './serviceConnection.mjs';
@@ -81,6 +82,12 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   const [visited,setVisited]=useState(()=>new Set<WorkspaceId>([workspace]));
   const [dataSource,setDataSource]=useState('layers');
   const [mapToolId,setMapToolId]=useState('map.thematic');
+  const [showMobileHint,setShowMobileHint]=useState(() => {
+    if(host!=='web' || new URLSearchParams(window.location.search).get('view')==='desktop')return false;
+    try { return sessionStorage.getItem('gs-keep-desktop')!=='1'; } catch { return true; }
+  });
+  const [replay,setReplay]=useState<Task|null>(null);
+  const [otsuSource,setOtsuSource]=useState<Layer|null>(null);
   const [renderTaskId,setRenderTaskId]=useState<string|null>(null);
   const [selectionFit,setSelectionFit]=useState(0);
   const [rasterLegends,setRasterLegends]=useState<Record<string,{key:string;data:RasterLegendData}>>({});
@@ -219,7 +226,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
         try { await flushStyles(origin); }
         catch { setError('图层样式尚未保存，已留在当前工程。请在样式面板重试，或重新选择目标工程。'); return; }
       }
-      setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setSelectionFit(0);resetWindows();features.cancel();drawingHandler.current=null;
+      setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setSelectionFit(0);resetWindows();setOtsuSource(null);setReplay(null);features.cancel();drawingHandler.current=null;
       clearTimeout(viewTimer.current);
       setStyleSaveError('');exportEpoch.current++;setExporting(false);latestView.current=null;
       beginProject(id);setError('');
@@ -286,10 +293,23 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     });
   },[extensions]);
   function create(){setCreateOpen(true);}
-  async function createProject(name:string) {
+  async function createProject(name:string,tutorial?:string) {
     const p:Project=await api('POST','/v1/projects',{name});
     setProjects(old=>[p,...old.filter(value=>value.id!==p.id)]);
+    let message='';
+    if(tutorial){
+      try {
+        const receipt=await runTutorial(tutorial,p.id,api);
+        if(receipt.status!=='succeeded')message='示例任务仍在后台运行，可在任务与成果查看进度。';
+      } catch(e:any){message='示例工程已创建，分析未确认完成。'+e.message;}
+    }
     await choose(p.id);
+    if(tutorial && current.current?.id===p.id){
+      navigate('map');
+      if(message)setError(message);
+      const result=current.current.layers.at(-1);
+      if(result){setSelected(result.id);setFit(result.id);}
+    }
     if(current.current?.id!==p.id)throw new Error('工程已创建，但载入失败，请重试选择此工程');
   }
   async function prepareProjectPackage() {
@@ -558,6 +578,29 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     const token=++exportEpoch.current;setExporting(true);setError('');
     try{const blob=await handler();if(token!==exportEpoch.current||requested.current!==p.id)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=mapFilename(p.name);link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){if(token===exportEpoch.current&&requested.current===p.id)failure(e);}finally{if(token===exportEpoch.current)setExporting(false);}
   }
+  const replayTool=replay && availableTools.find(t=>t.id===replay.request.tool_id);
+  function replayTask(task:Task){
+    if(!availableTools.some(tool=>tool.id===task.request.tool_id)){
+      setError('原工具未启用，请检查扩展设置。');
+      return;
+    }
+    setReplay(task);setOtsuSource(null);navigate('map');
+  }
+  const reportTask=analysisReport ? tasks.find(task=>task.artifact_id===analysisReport) : undefined;
+  const reportSource=reportTask?.request.input.source as {kind?:string;id?:string}|undefined;
+  const canResearch=enabled('workspace.packages') && Boolean(reportTask?.tool_version && reportSource?.kind==='artifact' &&
+    tasks.some(task=>task.artifact_id===reportSource.id && task.request.tool_id==='raster.index' &&
+      task.request.input.index==='MNDWI' && task.tool_version && task.source_snapshot &&
+      project?.layers.some(layer=>layer.resource.id===task.source_snapshot?.id && layer.resource.version===task.source_snapshot?.version)));
+  const otsuTool=availableTools.find(tool=>tool.id==='raster.otsu');
+  function analyzeIndex(task:Task){
+    const layer=project?.layers.find(item=>item.id===task.output_layer_id);
+    if(!layer || layer.resource.kind!=='artifact' || layer.resource.id!==task.artifact_id){
+      setError('原始 MNDWI 成果图层已移除或重新绑定，请重新生成指数。');
+      return;
+    }
+    setReplay(null);setOtsuSource(layer); navigate('map');
+  }
   async function showResult(layerId:string){
     const id=current.current?.id;if(!id)return;
     setResultNotice('');
@@ -725,6 +768,13 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
       <div className="gs-shell-body">
       <div className="gs-viewport" ref={viewport}>
         <section className="gs-workspace-page gs-map-workspace" aria-label="地图工作区" hidden={!onMap}>
+          {showMobileHint && <aside className="gs-mobile-hint" aria-label="窄屏视图选择">
+            <a href={'/?view=mobile&project_id='+encodeURIComponent(project?.id || '')}>切换到移动版</a>
+            <button type="button" onClick={()=>{
+              setShowMobileHint(false);
+              try { sessionStorage.setItem('gs-keep-desktop','1'); } catch { /* session storage unavailable */ }
+            }}>继续使用桌面版</button>
+          </aside>}
           <div className="gs-body">
           {leftDockOpen&&<><aside className={'gs-layers gs-left-dock'+(compactLayers?' gs-layers-overlay':'')+(toolbox&&project?' is-toolbox':'')} style={{width:leftDockWidth}}>
             <div className="gs-panel-header gs-left-dock-header">
@@ -792,7 +842,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
               </div>)}
             </div>}
             {dockedToolEntries.map(({id,tool})=><div key={id} className="gs-tool-dock-item" data-docked hidden={id!==currentDockedToolId}>
-              <ToolDialog dockedRight onToggleFloat={()=>toggleToolFloat(id)} offset={0} onViewTask={viewSubmittedTask} initialLayerId={selected} defaultImplementation={preferred[tool.id]} tool={tool} project={project} contents={contents} onClose={()=>closeTool(id)} onAccepted={()=>void refresh(project.id)}/>
+              <ToolDialog dockedRight onToggleFloat={()=>toggleToolFloat(id)} offset={0} onViewTask={viewSubmittedTask} selection={features.selection} onUseSelection={(layerId:string,toolId:string)=>features.openSelectionAction('analyze',layerId,toolId)} initialLayerId={selected} defaultImplementation={preferred[tool.id]} tool={tool} project={project} contents={contents} onClose={()=>closeTool(id)} onAccepted={()=>void refresh(project.id)}/>
             </div>)}
           </aside>}
           </div>
@@ -849,8 +899,8 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     </section>
         <section className="gs-workspace-page" aria-label="任务与成果工作区" hidden={workspace!=='tasks'}>
           {visited.has('tasks')&&<div className="gs-split-workspace gs-tasks-workspace">
-            <div className="gs-tasks-content">{project?<TaskPanel key={'TaskPanel:'+project.id} tasks={tasks} tools={tools} contents={contents} notice={resultNotice} focusTask={taskFocus} pythonEnabled={enabled('python.gis')} onResult={id=>void showResult(id)} onDiagnostics={id=>selectTaskDetail('diagnostic',id)} onReport={id=>selectTaskDetail('report',id)} onPython={id=>selectTaskDetail('python',id)} onTable={id=>selectTaskDetail('database',id)} onMap={id=>selectTaskDetail('map',id)} onDownload={task=>void download('/v1/artifacts/'+task.artifact_id,(task.request.output_name||'GIS成果')+'.json').catch(failure)} onCancel={async id=>{const origin=project.id;await api('POST','/v1/projects/'+origin+'/tasks/'+id+'/cancel');if(requested.current===origin)await refresh(origin);}}/>:<p className="gs-empty">新建或选择工程后，在这里查看任务与成果。</p>}</div>
-            <Dock>{analysisReport&&<AnalysisReportDialog artifactId={analysisReport} task={tasks.find(task=>task.artifact_id===analysisReport)} onClose={()=>setAnalysisReport(null)}/>}{diagnosticTaskId&&project&&<TaskDiagnostics projectId={project.id} taskId={diagnosticTaskId} onClose={()=>setDiagnosticTaskId(null)}/>}
+            <div className="gs-tasks-content">{project?<TaskPanel key={'TaskPanel:'+project.id} tasks={tasks} tools={tools} contents={contents} notice={resultNotice} focusTask={taskFocus} pythonEnabled={enabled('python.gis')} onReplay={replayTask} onOtsu={otsuTool?analyzeIndex:undefined} onResult={id=>void showResult(id)} onDiagnostics={id=>selectTaskDetail('diagnostic',id)} onReport={id=>selectTaskDetail('report',id)} onPython={id=>selectTaskDetail('python',id)} onTable={id=>selectTaskDetail('database',id)} onMap={id=>selectTaskDetail('map',id)} onDownload={task=>void download('/v1/artifacts/'+task.artifact_id,(task.request.output_name||'GIS成果')+'.json').catch(failure)} onCancel={async id=>{const origin=project.id;await api('POST','/v1/projects/'+origin+'/tasks/'+id+'/cancel');if(requested.current===origin)await refresh(origin);}}/>:<p className="gs-empty">新建或选择工程后，在这里查看任务与成果。</p>}</div>
+            <Dock>{analysisReport&&<AnalysisReportDialog artifactId={analysisReport} task={reportTask} canPackage={canPackage && canResearch} onClose={()=>setAnalysisReport(null)}/>}{diagnosticTaskId&&project&&<TaskDiagnostics projectId={project.id} taskId={diagnosticTaskId} onClose={()=>setDiagnosticTaskId(null)}/>}
               {databaseOpen&&databaseTaskId&&<DatabaseArtifactWindow error={databaseResultError} artifact={databaseArtifact} onClose={()=>setDatabaseOpen(false)}/>}
               {mapPreview&&<MapPreview artifactId={mapPreview} onClose={()=>setMapPreview(null)}/>}
               {pythonTaskId&&pythonOpen&&project&&enabled('python.gis')&&<PythonGisDialog key={'python:'+project.id} project={project} contents={contents} tasks={tasks} initialTaskId={pythonTaskId} onClose={()=>setPythonOpen(false)} onChanged={()=>refresh(project.id)}/>}
@@ -911,7 +961,21 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     {onMap&&project&&features.selectionAction&&<SelectionActionsPanel key={'selection:'+project.id+':'+features.selectionAction.id} action={features.selectionAction} project={project} contents={contents} tools={availableTools} editing={!!features.edit} onViewTask={viewSubmittedTask} onClose={()=>features.setSelectionAction(null)} onAccepted={async(receipt:any,show:boolean)=>{const id=project.id;await refresh(id);if(requested.current===id&&show){setSelected(receipt.layer_id);setTable(true);}}}/>}
     {onMap&&project&&features.locationOpen&&<LocationSelectionPanel key={'location:'+project.id} project={project} contents={contents} activeLayerId={selected} selection={features.selection} editing={!!features.edit} onApply={features.selectLayer} onClose={()=>features.setLocationOpen(false)} onTable={layerId=>{setSelected(layerId);setTable(true);}}/>}
     {onMap&&project&&features.queryOpen&&<AttributeSelectionPanel key={project.id} project={project} contents={contents} activeLayerId={selected} selection={features.selection} editing={!!features.edit} onApply={features.selectLayer} onClose={()=>features.setQueryOpen(false)} onTable={layerId=>{setSelected(layerId);setTable(true);}}/>}
-    {onMap && project && floatingToolEntries.map(({id,tool},index)=><ToolDialog key={id} offset={index} onToggleFloat={()=>toggleToolFloat(id)} onViewTask={viewSubmittedTask} initialLayerId={selected} defaultImplementation={preferred[tool.id]} tool={tool} project={project} contents={contents} onClose={()=>closeTool(id)} onAccepted={()=>void refresh(project.id)}/>)}
+    {onMap && project && replay && replay.project_id===project.id && replayTool &&
+      <ToolDialog key={'replay:'+replay.id} replay={replay} tool={replayTool} project={project} contents={contents}
+        defaultImplementation={replay.request.implementation_id || 'python'} offset={0}
+        onClose={()=>setReplay(null)} onViewTask={viewSubmittedTask} onAccepted={(task?:Task)=>{
+          if(task){setReplay(null);viewSubmittedTask(task.id);}
+          else void refresh(project.id);
+        }}/>}
+    {onMap && project && otsuTool && otsuSource && <ToolDialog key={'otsu:'+otsuSource.resource.id} tool={otsuTool}
+      offset={0} project={project} contents={contents} initialLayerId={otsuSource.id}
+      fixedSelection={{field:'source',layerId:otsuSource.id,resource:otsuSource.resource}}
+      onClose={()=>setOtsuSource(null)} onAccepted={(task?:Task)=>{
+        if(task){setOtsuSource(null);viewSubmittedTask(task.id);}
+        else void refresh(project.id);
+      }} onViewTask={viewSubmittedTask}/>}
+    {onMap && project && floatingToolEntries.map(({id,tool},index)=><ToolDialog key={id} offset={index} onToggleFloat={()=>toggleToolFloat(id)} onViewTask={viewSubmittedTask} selection={features.selection} onUseSelection={(layerId:string,toolId:string)=>features.openSelectionAction('analyze',layerId,toolId)} initialLayerId={selected} defaultImplementation={preferred[tool.id]} tool={tool} project={project} contents={contents} onClose={()=>closeTool(id)} onAccepted={()=>void refresh(project.id)}/>)}
     {onMap && drawingOpen && enabled('workspace.drawing') && project && <DrawingPanel projectId={project.id} onClose={() => { setDrawingOpen(false); setDrawingDraft(null); drawingHandler.current=null; }} onRegisterHandler={registerDrawing} onPreview={setDrawingDraft} onSaved={async receipt => { await refresh(receipt.project_id); if (requested.current === receipt.project_id) { setSelected(receipt.layer_id); locate(receipt.layer_id); } }} />}
     {uploadFiles.length > 0 && project && <FileImportDialog targetCrs={activeView?.crs} key={project.id + ':'+importQueue.length+uploadFiles.map(file=>file.name).join(',')} files={uploadFiles} rebindName={rebindTarget?.name} onClose={() => {setUploadFiles([]);setImportQueue([]);setRebindTarget(null);}}
         panes={panes.workspace?.panes.slice(0,paneCounts[panes.workspace.layout])} activePane={panes.active?.id} onTarget={activatePane}

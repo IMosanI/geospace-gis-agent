@@ -2,6 +2,8 @@
 
 面向外业现场巡检、原生硬件 GPS 采集、自然语言空间分析与移动端成果导出的 GeoSpace Android 原生客户端。
 
+连接前参阅 [Web 端 USB 与局域网设置](../geospace-web/README.md#手机连接)。当前原生保存桥限制为 32 MiB，更大原件请使用浏览器下载。
+
 ## 核心能力
 
 - **一键配对与服务切换**：支持直接粘贴服务端 `Mobile / LAN URL（含 ?view=mobile&token=...）`，或使用 `USB 反向代理 127.0.0.1`、`模拟器 10.0.2.2` 预设；连接前执行 `/api/app/pair` 或 `/api/app/access-info` 预检并记忆最近 5 条服务配置。

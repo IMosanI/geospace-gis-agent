@@ -204,14 +204,26 @@ export function computeFitView(bounds, currentView = {}) {
   };
 }
 
+/** Arguments rejected before an operation can be dispatched. */
+export class ToolInputError extends Error {}
+
+/** Shared CLI and MCP result semantics, including HTTP 200 validation failures. */
+export function toolExitCode(data, action) {
+  if (data?.valid === false || data?.validation?.valid === false || data?.headless_unsupported) return 2;
+  if (data?.status === 'failed') return 1;
+  if (data?.status === 'cancelled' && !['cancel', 'run_cancel'].includes(action)) return 1;
+  return 0;
+}
+
 /**
  * Format errors into structured, actionable JSON payloads for AI callers.
  */
 export function formatToolError(error) {
   const message = error instanceof Error ? error.message : String(error || 'Unknown GIS error');
   const out = { error: message };
-  const statusMatch = /^GIS (\d{3}):/.exec(message);
+  const statusMatch = /^(?:GIS |GIS export failed \(HTTP )(\d{3})\)?:/.exec(message);
   if (statusMatch) out.status = Number(statusMatch[1]);
+  out.error_kind = error instanceof ToolInputError || [400, 422].includes(out.status) ? 'validation' : 'execution';
 
   if (error?.preflight?.issues?.length) {
     out.preflight_issues = error.preflight.issues;

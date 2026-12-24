@@ -474,3 +474,96 @@ def test_vector_rasterize_tool_and_preflight(env):
     art2 = client.get(f'/v1/artifacts/{done2["artifact_id"]}').json()
     assert art2['raster']['crs'] == 'EPSG:32650'
     assert art2['metadata']['valid_count'] > 0
+
+
+
+@pytest.fixture
+def otsu_export(env):
+    from app.raster_classification import Otsu, otsu_handler
+    from app.raster_core import describe
+
+    client, store, _ = env
+    y, x = np.indices((32, 32))
+    cells = ((x // 3 + y // 3) % 2).astype('float32')
+    cells[0, 0] = np.nan
+    blob = _make_geotiff(cells, nodata=np.nan)
+    source = describe(blob, 'Index')
+    store.save_raster(source, blob)
+    staged = otsu_handler(Otsu(source={'kind': 'raster', 'id': source.id}), store)
+    store.save_raster(*staged.raster)
+    return client, f'/v1/rasters/{staged.raster[0].id}/export', cells
+
+
+@pytest.mark.parametrize('fmt', ['gtiff', 'cog'])
+def test_otsu_uint8_roundtrip_keeps_background_and_valid_mask(otsu_export, fmt):
+    client, url, cells = otsu_export
+    result = client.post(url, json={'format': fmt, 'dtype': 'uint8'})
+    assert result.status_code == 200, result.text
+    with MemoryFile(result.content) as mem, mem.open() as ds:
+        assert ds.dtypes == ('uint8',)
+        data = ds.read(1, masked=True)
+        np.testing.assert_array_equal(np.ma.getmaskarray(data), ~np.isfinite(cells))
+        np.testing.assert_array_equal(data.compressed(), cells[np.isfinite(cells)])
+    # Reimport under an unrelated filename, then try interpolating the saved classes.
+    uploaded = client.post('/v1/files/import', json={
+        'filename': 'result.tif', 'content_base64': base64.b64encode(result.content).decode(),
+    })
+    assert uploaded.status_code == 201, uploaded.text
+    desc = uploaded.json()['descriptor']
+    assert desc['bands'][0]['valid_count'] == 1023
+    again = client.post(f'/v1/rasters/{desc["id"]}/export', json={
+        'format': 'gtiff', 'target_crs': 'EPSG:3857', 'resampling': 'bilinear',
+    })
+    assert again.status_code == 422 and 'nearest' in again.text
+
+
+def test_otsu_resampling_requires_nearest_for_reprojection(otsu_export):
+    client, url, _ = otsu_export
+    params = {'format': 'gtiff', 'target_crs': 'EPSG:3857'}
+    for method in ('bilinear', 'cubic', 'average'):
+        rejected = client.post(url, json={**params, 'resampling': method})
+        assert rejected.status_code == 422 and 'nearest' in rejected.text
+    result = client.post(url, json=params)
+    assert result.status_code == 200, result.text
+    with MemoryFile(result.content) as mem, mem.open() as ds:
+        assert ds.crs.to_epsg() == 3857
+        assert set(ds.read(1, masked=True).compressed()) == {0, 1}
+
+
+@pytest.mark.parametrize('dtype', ['int16', 'uint16', 'uint32'])
+def test_integer_nodata_ignores_invalid_cells_but_checks_all_rounded_bands(env, dtype):
+    client, _, _ = env
+    sentinel = -9999 if dtype == 'int16' else 0
+    cells = np.array([[[2, np.nan], [1, 2]], [[sentinel + .1, 5], [np.nan, 255.]]], dtype='float32')
+    desc = client.post('/v1/rasters?name=Science', content=_make_geotiff(cells, nodata=np.nan)).json()
+    url = f'/v1/rasters/{desc["id"]}/export'
+    params = {'format': 'gtiff', 'dtype': dtype}
+    collision = client.post(url, json={**params, 'nodata': sentinel})
+    assert collision.status_code == 422 and 'NoData' in collision.text
+    result = client.post(url, json=params)
+    assert result.status_code == 200, result.text
+    with MemoryFile(result.content) as mem, mem.open() as ds:
+        data = ds.read(masked=True)
+        np.testing.assert_array_equal(np.ma.getmaskarray(data), ~np.isfinite(cells))
+        np.testing.assert_array_equal(data.compressed(), np.rint(cells[np.isfinite(cells)]))
+
+
+@pytest.mark.parametrize('fmt', ['gtiff', 'cog'])
+def test_full_uint8_range_uses_embedded_mask_only_when_shared(env, fmt):
+    client, _, _ = env
+    cells = np.arange(257, dtype='int16')[None, :]
+    blob = _make_geotiff(cells, nodata=256)
+    desc = client.post('/v1/rasters?name=Codes', content=blob).json()
+    params = {'format': fmt, 'dtype': 'uint8'}
+    result = client.post(f'/v1/rasters/{desc["id"]}/export', json=params)
+    assert result.status_code == 200, result.text
+    with MemoryFile(result.content) as mem, mem.open() as ds:
+        assert ds.nodata is None
+        data = ds.read(1, masked=True)
+        np.testing.assert_array_equal(data.compressed(), np.arange(256))
+        assert np.ma.getmaskarray(data)[0, -1]
+
+    mixed = np.stack([cells, cells[:, ::-1]])
+    desc = client.post('/v1/rasters?name=Mixed', content=_make_geotiff(mixed, nodata=256)).json()
+    rejected = client.post(f'/v1/rasters/{desc["id"]}/export', json=params)
+    assert rejected.status_code == 422 and 'NoData' in rejected.text

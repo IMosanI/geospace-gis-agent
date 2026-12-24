@@ -237,6 +237,8 @@ export type TaskCreate = {
 };
 
 export type TaskRecord = {
+  "source_snapshot": ResourceRef | null;
+  "tool_version": string | null;
   "execution": Record<string, unknown> | null;
   "model_run_id": string | null;
   "publish_layer": boolean;

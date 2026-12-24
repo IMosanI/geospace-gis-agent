@@ -6,6 +6,21 @@
 
 ---
 
+## 管线运行与退出码
+
+管线执行记录保存在项目中。使用常驻 GIS 服务时，将全局参数 `--backend-url http://127.0.0.1:8768` 放在子命令前，按实际端口调整。客户端自行启动的服务会随客户端退出而关闭，需用同一数据目录重启服务才能继续。
+
+```text
+geospace --backend-url http://127.0.0.1:8768 pipeline <project_id> --steps '<JSON数组>' --wait 0 --request-key survey-001
+geospace --backend-url http://127.0.0.1:8768 pipeline <project_id> list
+geospace --backend-url http://127.0.0.1:8768 pipeline <project_id> status <pipeline_id> --wait 30
+geospace --backend-url http://127.0.0.1:8768 pipeline <project_id> cancel <pipeline_id>
+```
+
+等待范围为 0～60 秒。超时后保存返回的 `pipeline_id` 并查询状态。同项目同请求键可重试相同输入，换输入请更换键。MCP 使用 `gis_pipeline` 的 `action` 选择 run、list、status 或 cancel。取消不会删除已发布结果。
+
+退出码 2 表示参数或预检无效，1 表示执行失败，0 表示命令成功或任务已受理。脚本必须再检查 `status`，仅在 succeeded 后消费完成结果。分类栅格重投影请选 nearest，导出整数时自动避开有效值作为 NoData。
+
 ## 快速配置 MCP 客户端
 
 ### 1. 连接本地仓库环境（Linux / macOS / WSL）
@@ -88,7 +103,7 @@
 | `gis_layer` | 图层查看、`update`（改名/显隐/样式局部合并）、`delete`、`set_visibility`（支持 `only_visible`）、`reorder`、`fit_view`、`content` | 按名称或 ID 解析，自动处理 `revision` |
 | `gis_edit` | 无头矢量绘面（`draw`）、属性单元格/字段编辑、字段计算器、选区快照、要素编辑、重绑定 | 自动注入 `expected_resource` 与 `request_key` |
 | `gis_run` | 提交并等待 GIS 工具任务（预热 Worker 池 + 服务端 `/wait` 长轮询） | 支持 `{ layer }` 简写、`dry_run=true` 同步预检与自修复提示、`use_cache=true` 确定性结果复用、`publish_layer=false` |
-| `gis_pipeline` | **声明式一次性多步 DAG 流水线**（无需先保存永久模型） | 一次调用执行完整分析链；支持 `{ step: "s1" }` 与 `{ layer }` 引用、`dry_run` 与缓存复用 |
+| `gis_pipeline` | **可查询、可取消的多步 DAG 流水线**（无需先保存永久模型） | 一次调用执行完整分析链；支持 `{ step: "s1" }` 与 `{ layer }` 引用、`dry_run` 与缓存复用 |
 | `gis_task` | 任务 `list`（按名称/工具/状态过滤）、`status`、`wait`、`cancel`、`diagnostics`、`events` | 长任务可靠等待与失败日志诊断 |
 | `gis_result` | 读取任务结果摘要、矢量属性采样、保存 `MapLayout`（png/svg/pdf/jpg） | 默认随 MCP 返回 **原生 `image` 内容块** |
 | `gis_preview` | 渲染栅格图层（默认预览或自定义样式/波段）为 PNG 并返回图例 JSON | 返回 **原生 MCP `image/png` 内容块**，无需截图 |

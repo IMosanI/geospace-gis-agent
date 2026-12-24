@@ -32,9 +32,16 @@ async def operation(function, *args):
 async def export_project(
     project_id: str,
     repo: Repo,
-    format: Literal['geospace', 'qgis', 'arcgis'] = Query(default='geospace'),
+    format: Literal['geospace', 'qgis', 'arcgis', 'research'] = Query(default='geospace'),
+    task_id: str | None = Query(default=None,pattern='^[A-Za-z0-9-]{1,128}$'),
 ):
-    if format == 'qgis':
+    if (format == 'research') != (task_id is not None):
+        raise HTTPException(422, '研究包需要指定原始 Otsu 任务')
+    if format == 'research':
+        package = await operation(project_packages.export_package, repo, project_id, task_id)
+        ext = '.research.geospace.zip'
+        ascii_name = 'GIS.research.geospace.zip'
+    elif format == 'qgis':
         from .qgis_projects import export_qgis_package
         package = await operation(export_qgis_package, repo, project_id)
         ext = '.qgis.zip'

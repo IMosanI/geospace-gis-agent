@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {Content, Task, Tool} from './api.ts';
 import {toolName} from './api.ts';
+import {canReplay} from './taskReplay.mjs';
 import {emptyVector} from './resultPresentation.mjs';
 
 const states: Record<string, string> = {queued: '排队中', running: '计算中', cancelling: '正在取消', cancelled: '已取消', succeeded: '已完成', failed: '失败'};
@@ -11,12 +12,14 @@ const matchesFilter = (task: Task, filter: string) => filter === 'all' || (filte
 type Props = {
   tasks: Task[]; tools: Tool[]; contents: Record<string, Content>; notice: string; pythonEnabled: boolean;
   focusTask?: {id:string};
+  onReplay?: (task:Task)=>void;
+  onOtsu?: (task: Task)=>void;
   onReport?: (id:string)=>void; onResult: (id: string) => void; onDiagnostics: (id: string) => void;
   onPython: (id: string) => void; onTable: (id: string) => void; onMap: (id: string) => void;
   onDownload: (task: Task) => void; onCancel: (id: string) => Promise<void>;
 };
 
-export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusTask, onReport, onResult, onDiagnostics, onPython, onTable, onMap, onDownload, onCancel}: Props) {
+export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusTask, onReplay, onOtsu, onReport, onResult, onDiagnostics, onPython, onTable, onMap, onDownload, onCancel}: Props) {
   const [filter, setFilter] = useState<string>('all'), [search, setSearch] = useState('');
   const [pending, setPending] = useState<Set<string>>(() => new Set()), [error, setError] = useState('');
   const cancelling = useRef(new Set<string>());
@@ -57,6 +60,11 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusT
         <footer>
           {['failed', 'cancelled'].includes(task.status) && <button onClick={() => onDiagnostics(task.id)}>查看诊断</button>}
           {task.request.tool_id === 'python.run' && pythonEnabled && <button onClick={() => onPython(task.id)}>{task.status === 'queued' && !task.execution?.confirmed ? '查看代码并确认' : '查看Python输出'}</button>}
+          {onReplay && canReplay(task) && tools.some(t=>t.id===task.request.tool_id) &&
+            <button onClick={()=>onReplay(task)}>编辑参数并重跑</button>}
+          {onOtsu && task.status === 'succeeded' && task.output_layer_id && task.artifact_id &&
+            task.request.tool_id === 'raster.index' && task.request.input?.index === 'MNDWI' &&
+            <button onClick={() => onOtsu(task)}>用此结果运行 Otsu</button>}
           {task.output_layer_id && <button className="gs-result-action" onClick={() => onResult(task.output_layer_id!)}>{emptyVector(contents[task.output_layer_id]) ? '查看空结果说明' : '查看结果'}</button>}
           {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['vector.summary','vector.frequency','raster.jenks','raster.governance_grid','raster.otsu','raster.change_matrix','raster.class_majority','raster.stats','raster.ndvi','raster.index'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
           {task.artifact_id && task.request.tool_id.startsWith('db.') && <button onClick={() => onTable(task.id)}>查看表格</button>}

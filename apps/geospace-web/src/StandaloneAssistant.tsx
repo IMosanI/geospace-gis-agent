@@ -22,7 +22,7 @@ function initialAnswers(card: any) {
   return init;
 }
 
-export function StandaloneAssistant({project,agentDraft}: any) {
+export function StandaloneAssistant({project,agentDraft,unconfiguredFallback}: any) {
   const saved = readDraft(project?.id);
   const [state, setState] = useState<any>(null);
   const [draft, setDraft] = useState(saved.text || '');
@@ -192,9 +192,10 @@ export function StandaloneAssistant({project,agentDraft}: any) {
       <div ref={bottom}/>
     </div>
     {(error || state?.error) && <p className="chat-error" role="alert">{error || state.error}</p>}
+    {state && !state.configured && !running && !pendingQuestion && unconfiguredFallback}
     <form onSubmit={e => {
       e.preventDefault();
-      if (busy || running || !state || !draft.trim()) return;
+      if (busy || running || !state?.configured || !draft.trim()) return;
       const references = selected.map(({project_id, type, id, version, indices}) => ({project_id, type, id, version,...(type==='selection'?{indices}:{})}));
       void action('send', {text: draft, references});
     }}>
@@ -208,7 +209,7 @@ export function StandaloneAssistant({project,agentDraft}: any) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
         }} placeholder="描述地理任务，或先引用工程数据…" rows={3}/>
-      <div className="chat-send"><small>{pendingQuestion ? '等待确认参数…' : running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state || !draft.trim()}>发送</button>}</div>
+      <div className="chat-send"><small>{pendingQuestion ? '等待确认参数…' : running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state?.configured || !draft.trim()}>发送</button>}</div>
     </form>
   </section>;
 }

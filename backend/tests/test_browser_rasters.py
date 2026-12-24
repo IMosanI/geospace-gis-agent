@@ -72,6 +72,8 @@ def test_publication_never_dispatches_atomic_idempotent_and_artifact_reusable(se
         original_registration(tool_id),handler=lambda *a,**k:pytest.fail("registered handler must not run")))
     response=post(client,pid,output,True); assert response.status_code==201,response.text
     task=response.json(); assert counts(repo)==(1,1,1,1,2)
+    assert task["tool_version"] == data["tool_version"]
+    assert task["source_snapshot"] == repo.get_project(pid).layers[0].resource.model_dump(mode="json")
     repeat=post(client,pid,output,True); assert repeat.status_code==201 and repeat.json()==task
     assert counts(repo)==(1,1,1,1,2)
     changed=copy.deepcopy(output); changed["request"]["output_name"]="conflict"
@@ -257,3 +259,28 @@ def test_real_corrupted_tiffs_are_422_and_rollback_instead_of_500(setup,damage):
     response=post(client,pid,output,True)
     assert response.status_code==422,response.text
     assert counts(repo)==before and repo.get_project(pid).revision==revision
+
+
+def test_browser_calibration_accepts_equivalent_json_numbers_only(setup):
+    repo, pid, client = setup
+    blob = source_blob([[[8, 2, -9999]], [[2, 8, 0]]])
+    result = publication(repo, payload(repo, pid, blob=blob, index='MNDWI'))
+    calibration = {'a_scale': 1, 'b_scale': 1, 'a_offset': 0, 'b_offset': 0}
+    before = counts(repo)
+    for bad in (
+        {**calibration, 'a_scale': True}, {**calibration, 'b_offset': False},
+        {**calibration, 'a_scale': '1'}, {**calibration, 'b_scale': 1.0000000001},
+        {**calibration, 'extra': 0}, {'a_scale': 1}, None, [1, 0, 1, 0],
+    ):
+        result['metadata']['calibration'] = bad
+        rejected = post(client, pid, result, True)
+        assert rejected.status_code == 422 and 'calibration' in rejected.text
+        assert counts(repo) == before
+    result['metadata']['calibration'] = calibration
+    saved = post(client, pid, result, True)
+    assert saved.status_code == 201, saved.text
+    assert post(client, pid, result, True).json() == saved.json()
+    restored = repo.get_project(pid)
+    assert saved.json()['output_layer_id'] in {layer.id for layer in restored.layers}
+    artifact = repo.store.get_artifact(saved.json()['artifact_id'])[0]
+    assert artifact['raster']['bands'][0]['valid_count'] == 2

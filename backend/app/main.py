@@ -20,12 +20,18 @@ from .workflows import MAX_WORKFLOW_BYTES, compile_workflow, execute_workflow
 
 bootstrap()
 
-from .task_runtime import stop_all
+from .task_runtime import runner_for, stop_all
 from .workspace_api import router as workspace_router, tool_validation_response
 
 
 @asynccontextmanager
 async def lifespan(_app):
+    # A pipeline with no attached client must also progress after a restart.
+    store = _app.dependency_overrides.get(get_store, get_store)()
+    with store._connect() as connection:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gis_pipeline_runs'").fetchone():
+            if connection.execute("SELECT 1 FROM gis_pipeline_runs WHERE status IN ('running','cancelling') LIMIT 1").fetchone():
+                runner_for(store)
     try:
         yield
     finally:

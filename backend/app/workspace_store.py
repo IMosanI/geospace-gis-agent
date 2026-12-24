@@ -73,6 +73,12 @@ class WorkspaceStore:
                     status TEXT NOT NULL, record TEXT NOT NULL,
                     lease_token TEXT, lease_until REAL, UNIQUE(project_id,request_key)
                 );
+                CREATE TABLE IF NOT EXISTS gis_pipeline_runs (
+                    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES gis_projects(id),
+                    request_key TEXT, request_hash TEXT NOT NULL, status TEXT NOT NULL, record TEXT NOT NULL,
+                    UNIQUE(project_id,request_key)
+                );
+                CREATE INDEX IF NOT EXISTS gis_pipeline_active ON gis_pipeline_runs(status);
                 CREATE TABLE IF NOT EXISTS gis_drawings (
                     project_id TEXT NOT NULL REFERENCES gis_projects(id), request_key TEXT NOT NULL,
                     request_hash TEXT NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(project_id,request_key)
@@ -632,6 +638,8 @@ class WorkspaceStore:
         data = registration.model.model_validate(request.input)
         from .implementations import choose
         from .browser_tasks import freeze_execution
+        from .workspace_models import task_source_snapshot
+        snapshot = task_source_snapshot(project, request)
         execution = freeze_execution(self, c, project, request, data, registration, model_artifacts=model_artifacts)
         selected_impl = request.implementation_id or registration.provider
         if execution is None:
@@ -666,6 +674,7 @@ class WorkspaceStore:
             if cached is not None:
                 cached_artifact_id, artifact_body = cached
                 task = TaskRecord(
+                    source_snapshot=snapshot, tool_version=registration.spec.version,
                     id=str(uuid4()),
                     project_id=project_id,
                     request=request,
@@ -684,7 +693,8 @@ class WorkspaceStore:
                 c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
                 self._save_task(c, task, "reused cached deterministic artifact")
                 return task
-        task = TaskRecord(id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=publish, execution=execution)
+        task = TaskRecord(source_snapshot=snapshot, tool_version=registration.spec.version,
+                          id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=publish, execution=execution)
         c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
         self._save_task(c, task, "accepted")
         return task

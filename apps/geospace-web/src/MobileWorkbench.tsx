@@ -3,6 +3,10 @@ import { MobileMapPane, type MobileBasemap, type MobileMapMode } from '@geospace
 import { StandaloneAssistant } from './StandaloneAssistant';
 import { useGeoSpaceTheme } from './theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import {
+  emptyPoint, editCoordinate, mapPoint, devicePoint, readCoordinates, makeFieldPoint,
+  rasterLinks, saveViewChange,
+} from './mobile-workflows.mjs';
 
 interface GeoSpaceAndroidBridge {
   getAppInfo?: () => string;
@@ -67,11 +71,11 @@ async function gisRequest(path: string, method = 'GET', body?: any) {
     body: JSON.stringify({ method, path, ...(body !== undefined ? { body } : {}) }),
   });
   const reply = await res.json();
-  if (!res.ok) throw new Error(reply?.error || `HTTP ${res.status}`);
-  if (reply.status >= 400) {
-    throw new Error(
-      typeof reply.data?.detail === 'string' ? reply.data.detail : JSON.stringify(reply.data?.detail || `GIS ${reply.status}`)
-    );
+  if (!res.ok || reply.status >= 400) {
+    const detail = reply.data?.detail;
+    const status = reply.status >= 400 ? reply.status : res.status;
+    const message = reply.error || (typeof detail === 'string' ? detail : JSON.stringify(detail)) || `GIS ${status}`;
+    throw Object.assign(new Error(message), { status });
   }
   return reply;
 }
@@ -92,15 +96,15 @@ export function MobileWorkbench() {
   const [mapMode, setMapMode] = useState<MobileMapMode>('3d');
   const [basemap, setBasemap] = useState<MobileBasemap>('blank');
   const [flyToToken, setFlyToToken] = useState(0);
-  const [gps, setGps] = useState<{ lon: string; lat: string; accuracy: number | null; altitude?: number | null; source: string }>({
-    lon: '116.0200',
-    lat: '29.0200',
-    accuracy: null,
-    altitude: null,
-    source: '默认坐标',
-  });
+  const [gps, setGps] = useState(emptyPoint);
+  const [confirmed, setConfirmed] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const locationRequest = useRef(0);
+  const contextRequest = useRef(0);
+  const savingView = useRef(false);
   const [pointName, setPointName] = useState('外业采集点');
   const [pointCategory, setPointCategory] = useState('起降点/巡检点');
+  const [mapWarning,setMapWarning] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -115,36 +119,48 @@ export function MobileWorkbench() {
     if (!projectId && list.length) setProjectId(list[0].id);
   }, [projectId]);
 
-  const loadContext = useCallback(async (pid: string) => {
-    if (!pid) {
-      setContext(null);
-      setLayerContents({});
-      return;
-    }
-    const { data } = await gisRequest(`/v1/projects/${pid}/context?detail=summary`);
+  const applyProject = useCallback((data: any) => {
     setContext(data);
-    if (data?.view?.basemap) {
-      setBasemap(normalizeBasemap(data.view.basemap));
-    }
+    setBasemap(normalizeBasemap(data.view.basemap));
+    setMapMode(data.view.mode);
+    setProjects(list => list.map(p => p.id === data.id ? {...p, name: data.name} : p));
+  }, []);
+
+  const loadContent = useCallback(async (data: any, request: number) => {
     const nextContents: Record<string, any> = {};
     for (const layer of data.layers || []) {
-      if (!layer.visible) continue;
+      if (request !== contextRequest.current) return;
+      // Raster content is metadata only. Hidden rasters also need provenance for downloads.
+      if (!layer.visible && layer.kind !== 'raster') continue;
       try {
-        const content = await gisRequest(`/v1/projects/${pid}/layers/${layer.id}/content`);
+        const content = await gisRequest(`/v1/projects/${data.id}/layers/${layer.id}/content`);
         if (content.data) nextContents[layer.id] = content.data;
       } catch {
-        // Ignore single layer fetch error during mobile preview
+        // One unavailable layer should not prevent previews for other layers.
       }
     }
-    setLayerContents(nextContents);
+    if (request === contextRequest.current) setLayerContents(nextContents);
   }, []);
+
+  const loadContext = useCallback(async (pid: string) => {
+    const request = ++contextRequest.current;
+    const { data } = await gisRequest(`/v1/projects/${pid}/context?detail=summary`);
+    if (request !== contextRequest.current) return;
+    applyProject(data);
+    await loadContent(data, request);
+  }, [applyProject, loadContent]);
 
   useEffect(() => {
     void loadProjects().catch(e => setErrorMsg(e.message));
   }, [loadProjects]);
 
   useEffect(() => {
+    setContext(null);
+    setLayerContents({});
+    setMobileDraft(null);
+    setConfirmed(false);
     if (projectId) void loadContext(projectId).catch(e => setErrorMsg(e.message));
+    return () => { contextRequest.current++; };
   }, [projectId, loadContext]);
 
   useEffect(() => {
@@ -156,27 +172,46 @@ export function MobileWorkbench() {
   }, [tab, projectId, loadContext]);
 
   async function patchProjectView(partial: Partial<{ basemap: MobileBasemap; mode: MobileMapMode }>) {
-    if (!projectId || !context) return;
-    try {
-      const { data } = await gisRequest(`/v1/projects/${projectId}`, 'PATCH', {
-        revision: context.revision,
-        view: { ...context.view, ...partial },
-      });
-      setContext((prev: any) => (prev ? { ...prev, ...data, layers: prev.layers } : data));
-    } catch {
-      // Keep optimistic mobile UI state even when concurrent revision changes occur
+    if (busy || savingView.current) return;
+    setErrorMsg('');
+    if (!projectId) {
+      if (partial.mode) setMapMode(partial.mode);
+      if (partial.basemap) setBasemap(partial.basemap);
+      setStatusMsg('仅切换本机预览，选择工程后可保存共享视图。');
+      return;
     }
-  }
-
-  function handleBasemapChange(next: MobileBasemap) {
-    setBasemap(next);
-    setStatusMsg('');
-    void patchProjectView({ basemap: next });
-  }
-
-  function handleModeChange(next: MobileMapMode) {
-    setMapMode(next);
-    void patchProjectView({ mode: next });
+    if (!context || context.id !== projectId) {
+      setErrorMsg('工程尚未载入，暂时无法保存视图。');
+      return;
+    }
+    savingView.current = true;
+    setBusy(true);
+    setMapWarning('');
+    setStatusMsg('正在保存共享工程视图…');
+    const path = `/v1/projects/${projectId}`;
+    try {
+      const result = await saveViewChange(
+        context, partial,
+        async (body: any) => (await gisRequest(path, 'PATCH', body)).data,
+        async () => (await gisRequest(path + '/context?detail=summary')).data,
+      );
+      applyProject(result.project);
+      if (result.conflict) {
+        setStatusMsg('');
+        setErrorMsg('其他端已更改工程视图，已载入最新设置。如需覆盖，请核对后再次选择。');
+      } else {
+        setStatusMsg(result.merged ? '工程已在其他端更新，已合并并保存共享视图。' : '已保存共享工程视图。');
+      }
+      if (result.merged || result.conflict) {
+        await loadContent(result.project, ++contextRequest.current);
+      }
+    } catch (e: any) {
+      setStatusMsg('');
+      setErrorMsg(`未能确认视图已保存，保留上次读取的设置。请刷新后重试（${e.message}）`);
+    } finally {
+      savingView.current = false;
+      setBusy(false);
+    }
   }
 
   async function createQuickProject() {
@@ -195,92 +230,59 @@ export function MobileWorkbench() {
     }
   }
 
-  function locateGps() {
+  function changePoint(next: ReturnType<typeof emptyPoint>) {
+    // Manual edits or a map pick take precedence over a pending device callback.
+    locationRequest.current++;
+    setLocating(false);
+    setGps(next);
+    setConfirmed(false);
+    setStatusMsg('');
     setErrorMsg('');
+  }
+
+  async function locateGps() {
+    const request = ++locationRequest.current;
     const bridge = getAndroidBridge();
-    if (bridge?.requestLocation) {
-      setStatusMsg('正在请求 Android 原生 GPS / 定位服务…');
-      void invokeAndroidAsync<{
-        lon: number;
-        lat: number;
-        accuracy?: number | null;
-        altitude?: number | null;
-        provider?: string;
-      }>(callbackId => bridge.requestLocation!(callbackId), 15000)
-        .then(pos => {
-          const acc = pos.accuracy != null && Number.isFinite(Number(pos.accuracy)) ? Math.round(Number(pos.accuracy)) : null;
-          const alt = pos.altitude != null && Number.isFinite(Number(pos.altitude)) ? Math.round(Number(pos.altitude)) : null;
-          setGps({
-            lon: Number(pos.lon).toFixed(6),
-            lat: Number(pos.lat).toFixed(6),
-            accuracy: acc,
-            altitude: alt,
-            source: `Android 定位 (${pos.provider || 'gps'})`,
+    setLocating(true);
+    setConfirmed(false);
+    if (gps.source === 'gps') setGps(emptyPoint());
+    setErrorMsg('');
+    setStatusMsg('正在请求设备定位…');
+    try {
+      const position = bridge?.requestLocation
+        ? await invokeAndroidAsync(callbackId => bridge.requestLocation!(callbackId), 15000)
+        : await new Promise((resolve, reject) => {
+            if (!navigator.geolocation) return reject(new Error('当前环境不支持浏览器定位'));
+            navigator.geolocation.getCurrentPosition(
+              ({coords, timestamp}) => resolve({
+                lon: coords.longitude, lat: coords.latitude, accuracy: coords.accuracy,
+                altitude: coords.altitude, timestamp, provider: 'browser',
+              }),
+              reject, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+            );
           });
-          setFlyToToken(t => t + 1);
-          setStatusMsg(
-            `原生定位成功${acc !== null ? `（精度 ±${acc} m` : ''}${alt !== null ? `${acc !== null ? '，' : '（'}高程 ${alt} m` : ''}${acc !== null || alt !== null ? '）' : ''}`
-          );
-        })
-        .catch((err: any) => {
-          setStatusMsg(`未能获取原生定位（${err.message}），可手动调整下方经纬度`);
-        });
-      return;
+      if (request !== locationRequest.current) return;
+      const point = devicePoint(position);
+      setGps(point);
+      setFlyToToken(t => t + 1);
+      setStatusMsg(`设备定位成功${point.accuracy !== null ? `（精度 ±${point.accuracy.toFixed(1)} m）` : ''}`);
+    } catch (e: any) {
+      if (request === locationRequest.current) {
+        setStatusMsg(`定位失败（${e.message}），请重试、手动输入或在地图上选点。`);
+      }
+    } finally {
+      if (request === locationRequest.current) setLocating(false);
     }
-    if (!navigator.geolocation) {
-      setStatusMsg('当前环境不支持浏览器 Geolocation API，可直接输入经纬度');
-      return;
-    }
-    setStatusMsg('正在请求 GPS / 定位服务…');
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        setGps({
-          lon: pos.coords.longitude.toFixed(6),
-          lat: pos.coords.latitude.toFixed(6),
-          accuracy: Math.round(pos.coords.accuracy),
-          altitude: pos.coords.altitude != null ? Math.round(pos.coords.altitude) : null,
-          source: '设备定位 (GPS)',
-        });
-        setFlyToToken(t => t + 1);
-        setStatusMsg(`定位成功（精度 ±${Math.round(pos.coords.accuracy)} m）`);
-      },
-      err => {
-        setStatusMsg(`未能自动获取定位（${err.message}），可手动调整下方经纬度`);
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
   }
 
   async function saveGpsLayer() {
-    if (!projectId) {
-      setErrorMsg('请先选择或创建一个工程');
-      return;
-    }
-    const lon = Number(gps.lon);
-    const lat = Number(gps.lat);
-    if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) {
-      setErrorMsg('请输入有效的 WGS84 经度 [-180,180] 与纬度 [-90,90]');
-      return;
-    }
+    if (!projectId || locating) return;
     setBusy(true);
     setErrorMsg('');
     try {
-      const layerTitle = pointName.trim() || '外业定位点';
-      const fc = {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            geometry: { type: 'Point', coordinates: [lon, lat] },
-            properties: {
-              name: layerTitle,
-              category: pointCategory.trim() || 'field_point',
-              accuracy_m: gps.accuracy,
-              captured_at: new Date().toISOString(),
-            },
-          },
-        ],
-      };
+      const feature = makeFieldPoint(gps, pointName, pointCategory, confirmed);
+      const layerTitle = feature.properties.name;
+      const fc = { type: 'FeatureCollection', features: [feature] };
       const ds = (await gisRequest('/v1/datasets', 'POST', { name: layerTitle, geojson: fc })).data;
       await gisRequest(`/v1/projects/${projectId}/layers`, 'POST', {
         name: layerTitle,
@@ -296,6 +298,7 @@ export function MobileWorkbench() {
   }
 
   function sendGpsToAssistant() {
+    if (!canUsePoint) return;
     setMobileDraft({
       id: `${Date.now()}`,
       text: `请基于外业采集点 "${pointName}"（WGS84: [${gps.lon}, ${gps.lat}]，类别：${pointCategory}）在当前工程执行 1000 米缓冲区分析并汇总周边空间要素情况。`,
@@ -321,6 +324,10 @@ export function MobileWorkbench() {
   }
 
   async function downloadLayerExport(layer: any) {
+    if (rasterLinks(projectId, layer, layerContents[layer.id]?.descriptor)?.overBudget) {
+      setErrorMsg('此栅格超出整图转换上限，请直接下载或先裁剪。');
+      return;
+    }
     const defaultFmt = layer.kind === 'raster' ? 'cog' : 'gpkg';
     const fmt = exportFmt[layer.id] || defaultFmt;
     const crs = exportCrs[layer.id] || '';
@@ -382,8 +389,10 @@ export function MobileWorkbench() {
     }
   }
 
-  const gpsLonNum = gps.lon.trim() === '' ? null : Number(gps.lon);
-  const gpsLatNum = gps.lat.trim() === '' ? null : Number(gps.lat);
+  const coordinates = readCoordinates(gps);
+  const sourceLabel = gps.source === 'gps' ? '设备定位 (GPS)' : gps.source === 'map_pick' ? '地图选点' : gps.source === 'manual' ? '手动输入' : '未采集';
+  const needsConfirmation = coordinates && gps.source !== 'gps';
+  const canUsePoint = !!coordinates && !!projectId && !locating && !busy && (!needsConfirmation || confirmed);
 
   return (
     <div className="mobile-shell">
@@ -399,14 +408,14 @@ export function MobileWorkbench() {
                 切换服务
               </button>
             )}
-            <a className="mobile-desktop-link" href={`/?project_id=${encodeURIComponent(projectId)}`}>
+            <a className="mobile-desktop-link" href={`/?view=desktop&project_id=${encodeURIComponent(projectId)}`}>
               桌面版
             </a>
             <ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="mobile" />
           </div>
         </div>
         <div className="mobile-project-bar">
-          <select aria-label="选择工程" value={projectId} onChange={e => setProjectId(e.target.value)}>
+          <select aria-label="选择工程" value={projectId} disabled={busy} onChange={e => { setStatusMsg(''); setErrorMsg(''); setProjectId(e.target.value); }}>
             {projects.length === 0 && <option value="">暂无工程</option>}
             {projects.map(p => (
               <option key={p.id} value={p.id}>
@@ -441,35 +450,34 @@ export function MobileWorkbench() {
                 mode={mapMode}
                 theme={theme}
                 gps={{
-                  lon: gpsLonNum !== null && Number.isFinite(gpsLonNum) ? gpsLonNum : null,
-                  lat: gpsLatNum !== null && Number.isFinite(gpsLatNum) ? gpsLatNum : null,
+                  lon: coordinates?.[0] ?? null,
+                  lat: coordinates?.[1] ?? null,
                   accuracy: gps.accuracy,
                 }}
                 flyToToken={flyToToken}
-                onChangeBasemap={handleBasemapChange}
-                onChangeMode={handleModeChange}
-                onPickCoordinate={(lon, lat) =>
-                  setGps(prev => ({ ...prev, lon: lon.toFixed(6), lat: lat.toFixed(6), source: '地球点选' }))
-                }
-                onError={msg => setStatusMsg(msg)}
+                onChangeBasemap={next => void patchProjectView({ basemap: next })}
+                onChangeMode={next => void patchProjectView({ mode: next })}
+                onPickCoordinate={(lon, lat) => changePoint(mapPoint(lon, lat))}
+                onError={setMapWarning}
               />
             </section>
 
+            {mapWarning && <small className="mobile-note" role="status">{mapWarning}</small>}
             <section className="mobile-gps-card" aria-label="外业 GPS 采集">
               <div className="mobile-card-head">
                 <strong>GPS 外业点采集</strong>
                 <span className={gps.accuracy != null ? 'mobile-source-chip is-gps' : 'mobile-source-chip'}>
-                  {gps.source}
+                  {sourceLabel}
                 </span>
               </div>
               <div className="mobile-gps-grid">
                 <label className="mobile-field">
                   <span>经度 (Lon)</span>
-                  <input value={gps.lon} onChange={e => setGps(p => ({ ...p, lon: e.target.value }))} />
+                  <input value={gps.lon} placeholder="−180 至 180" onChange={e => changePoint(editCoordinate(gps, 'lon', e.target.value))} />
                 </label>
                 <label className="mobile-field">
                   <span>纬度 (Lat)</span>
-                  <input value={gps.lat} onChange={e => setGps(p => ({ ...p, lat: e.target.value }))} />
+                  <input value={gps.lat} placeholder="−90 至 90" onChange={e => changePoint(editCoordinate(gps, 'lat', e.target.value))} />
                 </label>
                 <label className="mobile-field">
                   <span>点位名称</span>
@@ -480,19 +488,26 @@ export function MobileWorkbench() {
                   <input value={pointCategory} onChange={e => setPointCategory(e.target.value)} />
                 </label>
               </div>
+              {!coordinates && <small className="mobile-note">请获取定位、在地图上选点或输入有效的 WGS84 经纬度。</small>}
+              {needsConfirmation && (
+                <label className="mobile-confirm">
+                  <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+                  确认{sourceLabel}的坐标无误，不附设备精度
+                </label>
+              )}
               <div className="mobile-actions">
-                <button type="button" className="mobile-btn-tonal-gps" onClick={locateGps} disabled={busy}>
-                  获取 GPS 定位
+                <button type="button" className="mobile-btn-tonal-gps" onClick={() => void locateGps()} disabled={busy || locating}>
+                  {locating ? '定位中…' : '获取 GPS 定位'}
                 </button>
                 <button
                   type="button"
                   className="mobile-btn-primary"
                   onClick={() => void saveGpsLayer()}
-                  disabled={busy || !projectId}
+                  disabled={!canUsePoint}
                 >
                   保存到工程图层
                 </button>
-                <button type="button" className="mobile-btn-tonal" onClick={sendGpsToAssistant} disabled={!projectId}>
+                <button type="button" className="mobile-btn-tonal" onClick={sendGpsToAssistant} disabled={!canUsePoint}>
                   交给助手分析
                 </button>
               </div>
@@ -503,7 +518,21 @@ export function MobileWorkbench() {
         {tab === 'assistant' && (
           <div className="mobile-assistant-wrap">
             {context ? (
-              <StandaloneAssistant key={context.id} project={context} agentDraft={mobileDraft} />
+              <StandaloneAssistant key={context.id} project={context} agentDraft={mobileDraft}
+                unconfiguredFallback={
+                  <div className="mobile-assistant-help">
+                    <small className="mobile-note">尚未配置主模型。请在提供服务的电脑上打开「模型配置」，或先手动采集和查看图层。</small>
+                    <div className="mobile-actions">
+                      {!androidBridge && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
+                        <a className="mobile-btn-tonal" href={`/?workspace=model-config&project_id=${encodeURIComponent(projectId)}`}>
+                          前往模型配置
+                        </a>
+                      )}
+                      <button type="button" className="mobile-btn-tonal" onClick={() => setTab('map')}>返回地图手动采集</button>
+                    </div>
+                  </div>
+                }
+              />
             ) : (
               <p className="mobile-empty">请先在顶部选择或创建一个 GIS 工程。</p>
             )}
@@ -517,8 +546,9 @@ export function MobileWorkbench() {
                 <p className="mobile-empty">当前工程暂无图层，可在「地图与 GPS」采集点位或通过 GIS 助手导入数据。</p>
               </div>
             ) : (
-              (context?.layers || []).map((layer: any) => (
-                <article key={layer.id} className="mobile-layer-card">
+              (context?.layers || []).map((layer: any) => {
+                const links = rasterLinks(projectId, layer, layerContents[layer.id]?.descriptor);
+                return <article key={layer.id} className="mobile-layer-card">
                   <div className="mobile-layer-top">
                     <label className="mobile-m3-switch-label">
                       <span className="mobile-m3-switch">
@@ -538,7 +568,27 @@ export function MobileWorkbench() {
                       {layer.kind === 'raster' ? '栅格' : layer.kind === 'vector' ? '矢量' : 'WMS'}
                     </span>
                   </div>
-                  {layer.kind !== 'wms' && (
+                  {links && (
+                    <>
+                      {androidBridge ? (
+                        <small className="mobile-note">请在已配对的手机浏览器中打开此工程，直接下载栅格文件。</small>
+                      ) : (
+                        <div className="mobile-actions" aria-label={`直接下载 ${layer.name}`}>
+                          {links.original && (
+                            <a className="mobile-btn-primary" href={links.original} target="_blank" rel="noreferrer">下载原件</a>
+                          )}
+                          {links.layer && (
+                            <a className="mobile-btn-tonal" href={links.layer} target="_blank" rel="noreferrer">下载图层 TIFF</a>
+                          )}
+                        </div>
+                      )}
+                      <small className="mobile-note">
+                        {links.overBudget ? '此栅格超出整图转换上限。可直接下载，或先裁剪后再转换。' :
+                          '直接下载保留文件原有坐标系和字节。更改格式或坐标系请使用下方转换。'}
+                      </small>
+                    </>
+                  )}
+                  {layer.kind !== 'wms' && !links?.overBudget && (
                     <div className="mobile-export-row">
                       <select
                         aria-label={`导出格式 ${layer.name}`}
@@ -579,12 +629,12 @@ export function MobileWorkbench() {
                         onClick={() => void downloadLayerExport(layer)}
                         disabled={busy}
                       >
-                        导出
+                        {layer.kind === 'raster' ? '转换导出' : '导出'}
                       </button>
                     </div>
                   )}
-                </article>
-              ))
+                </article>;
+              })
             )}
           </div>
         )}

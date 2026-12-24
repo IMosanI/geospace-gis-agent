@@ -6,7 +6,17 @@ import {SpectralPicker} from './SpectralPicker.tsx';
 import type {RasterDisplay} from '../contracts.generated.ts';
 export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,onTarget,targetCrs, file, files: selectedFiles, rebindName, onClose, onImported }: { choices?:Record<string,boolean>;remaining?:number;onNext?:()=>void;panes?:{id:string;name:string}[];activePane?:string;onTarget?:(id:string)=>void;targetCrs?:string; file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
-  const files = selectedFiles || (file ? [file] : []);
+  const [replacement, setReplacement] = useState<File | null>(null);
+  const customName = useRef(false);
+  const chooser = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    floatingRef.current?.querySelector<HTMLInputElement>('.gs-tool-fields input')?.focus();
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
+    };
+  }, []);
+  const files = replacement ? [replacement] : selectedFiles || (file ? [file] : []);
   const primary = files.find(f => /[.]shp$/i.test(f.name)) || files[0];
   const isCsv = /[.]csv$/i.test(primary?.name || '');
   const [encoding, setEncoding] = useState('utf-8-sig'), [delimiter, setDelimiter] = useState(',');
@@ -24,7 +34,7 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
   useEffect(() => {
     const abort = new AbortController(); abortRef.current = abort;
     setProgress(0); setPayload(null); setInfo(null); setError(''); setLayer(''); setCrs(''); setOverride(false); setRepair(false);
-    setName((primary?.name || '').replace(/([.]gdb)?[.][^.]+$/i, ''));
+    if (!customName.current) setName((primary?.name || '').replace(/([.]gdb)?[.][^.]+$/i, ''));
     (async () => {
       try {
         if (files.length === 1 && /[.]tiff?$/i.test(files[0].name)) {
@@ -45,7 +55,7 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
       const id = uploadRef.current; uploadRef.current = null;
       if (id) api('DELETE', '/v1/files/uploads/' + id).catch(() => {});
     };
-  }, [file, selectedFiles, encoding, delimiter]);
+  }, [file, selectedFiles, replacement, encoding, delimiter]);
   const selected = info?.kind === 'vector' ? info.layers?.find((l: any) => l.name === layer) : info;
   const [convert,setConvert]=useState(false), [resolution,setResolution]=useState(''), [resample,setResample]=useState('');
   const [display,setDisplay]=useState<RasterDisplay|null>(null);
@@ -75,11 +85,16 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
-  return <section ref={floatingRef} className="gs-tool gs-import" role="dialog" aria-label={rebindName?'重新绑定图层源文件':'添加GIS文件'}>
+  return <section ref={floatingRef} className="gs-tool gs-import" role="dialog" onKeyDown={event => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.defaultPrevented) {
+      event.stopPropagation();
+      if (!busy) onClose();
+    }
+  }} aria-label={rebindName?'重新绑定图层源文件':'添加GIS文件'}>
     <header {...headerProps}><span>{rebindName?'重新绑定：'+rebindName:'添加 GIS 文件'}</span><button onClick={onClose} aria-label="关闭数据导入">×</button></header>
     {rebindName&&<p className="gs-description">确认文件后替换此图层的数据源，保留图层名称、顺序与样式。历史分析成果仍保留原数据引用。</p>}
     <p className="gs-description">{files.map(f => f.name).join('、')} · {(files.reduce((sum, f) => sum + f.size, 0) / 1024).toFixed(1)} KiB</p>
-    <div className="gs-tool-fields"><label><span>图层名称</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
+    <div className="gs-tool-fields"><label><span>图层名称</span><input value={name} onChange={e => {customName.current = Boolean(e.target.value.trim()); setName(e.target.value);}} maxLength={200} /></label>
       {isCsv && <>
         <label><span>CSV 编码</span><select aria-label="CSV 编码" value={encoding} onChange={e=>setEncoding(e.target.value)}><option value="utf-8-sig">UTF-8（含 BOM）</option><option value="gb18030">GB18030 / GBK</option></select></label>
         <label><span>CSV 分隔符</span><select aria-label="CSV 分隔符" value={delimiter} onChange={e=>setDelimiter(e.target.value)}><option value=",">逗号</option><option value=";">分号</option><option value={'\t'}>制表符</option></select></label>
@@ -124,7 +139,18 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
       {info?.kind === 'vector' && <label><span><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)} />修复无效几何与边界浮点残差（保留修复计数）</span></label>}
       <p className="gs-muted">矢量数据会转换到WGS84并保留属性（支持 GeoJSON/GPKG/KML/GML/GPX/FGB、Shapefile 及 File Geodatabase 压缩包 .gdb.zip）。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
     </div>
-    {error && <p className="gs-error" role="alert">{error}</p>}
+    {error && <div className="gs-error" role="alert">{error}
+      {!busy && files.length === 1 && /[.](geojson|json)$/i.test(primary.name) && <>
+        <input hidden ref={chooser} type="file" accept=".geojson,.json" onChange={event => {
+          const next = event.currentTarget.files?.[0];
+          if (!next) return;
+          setBatchOffset(0); setBatchNotice(''); setBatch(false); setFilter(false);
+          setError(''); setPayload(null); setInfo(null); setReplacement(next);
+          floatingRef.current?.querySelector<HTMLInputElement>('.gs-tool-fields input')?.focus();
+        }} />
+        <button type="button" onClick={() => chooser.current?.click()}>重新选择 GeoJSON 文件</button>
+      </>}
+    </div>}
     <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || Boolean(csvError) || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':batchOffset?'继续导入下一批':'添加到工程'}</button></footer>
   </section>;
 }

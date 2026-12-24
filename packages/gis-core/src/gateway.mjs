@@ -2,6 +2,7 @@
 const id = '[A-Za-z0-9-]{1,128}';
 const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
 const terrainTilePath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/terrain/' + id + '/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png$');
+const pipelinePath = new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}$');
 const patterns = {
   GET: [new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
@@ -15,6 +16,7 @@ const patterns = {
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
+    new RegExp('^/v1/projects/' + id + '/pipelines$'), pipelinePath,
     new RegExp('^/v1/projects/' + id + '/(sources|references|resource-status)$'),
     new RegExp('^/v1/projects/' + id + '/models(?:/(?!validate$|import-desktop$|export-desktop$)' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '(/wait)?)?$'),
@@ -44,6 +46,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/cancel)?$'),
     new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines)$'),
     new RegExp('^/v1/projects/' + id + '/tasks/preflight$'),
+    new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}/cancel$'),
     new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/(reconnect|disconnect|table-info))?$'),
   ],
@@ -72,6 +75,8 @@ export function validateCall(input) {
     if (method === 'GET' && layerPreviewPath.test(url.pathname) && key === 'style' &&
       /^[0-9a-f]{64}$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
     if (contextPath && key === 'detail' && ['full', 'summary'].includes(value) && url.searchParams.getAll(key).length === 1) continue;
+    if (method === 'GET' && pipelinePath.test(url.pathname) && key === 'wait_seconds' &&
+        /^\d{1,2}$/.test(value) && Number(value) <= 60 && url.searchParams.getAll(key).length === 1) continue;
     if (waitPath && key === 'timeout' && /^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 60 && url.searchParams.getAll(key).length === 1) continue;
     if(catalog){
       if(!['kind','search','limit','offset'].includes(key)||url.searchParams.getAll(key).length!==1)throw new Error('invalid CRS catalog query');

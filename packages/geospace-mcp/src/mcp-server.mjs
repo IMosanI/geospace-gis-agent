@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { formatToolError } from './references.mjs';
+import { formatToolError, toolExitCode } from './references.mjs';
 import { createToolset } from './tools.mjs';
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -281,11 +281,14 @@ export function createMcpServer(connection, options = {}) {
               mimeType: img.mimeType || 'image/png',
             }))),
           ];
-          sendResult(id, { content });
+          const failed = toolExitCode(result?.data, params.arguments?.action) !== 0;
+          sendResult(id, failed ? { content, isError: true, structuredContent: result.data } : { content });
         } catch (toolError) {
+          const failure = formatToolError(toolError);
           sendResult(id, {
             isError: true,
-            content: [{ type: 'text', text: JSON.stringify(formatToolError(toolError), null, 2) }],
+            structuredContent: failure,
+            content: [{ type: 'text', text: JSON.stringify(failure, null, 2) }],
           });
         }
         return;

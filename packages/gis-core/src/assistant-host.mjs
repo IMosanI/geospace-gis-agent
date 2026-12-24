@@ -226,9 +226,27 @@ export function registerAssistant(ctx,config,api,{defineTool}){
     });
 
   if (isStandalone) {
-    tool('gis_pipeline', 'Compile, preflight, and execute a multi-step ephemeral GIS pipeline in one call without creating a saved model. Steps may wire project layers ({ layer: "<name>" }) or upstream step outputs ({ step: "<step_id>" }). Set dry_run=true to validate without running; intermediate steps default publish=false.',
-      { project_id: project, name: text('Pipeline name.', false), steps: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Ordered DAG steps [{ id, tool_id, input, output_name?, publish?, implementation_id? }].' }, dry_run: { type: 'boolean', description: 'Validate & check cache without executing.' }, use_cache: { type: 'boolean', description: 'Reuse deterministic cached step artifacts (default true).' }, wait_seconds: { type: 'number', description: 'Max seconds to wait (0..60; default 60).' } },
-      async (a, signal) => api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/pipelines', body: { ...(a.name ? { name: a.name } : {}), steps: a.steps, dry_run: Boolean(a.dry_run), use_cache: a.use_cache !== false, wait_seconds: a.wait_seconds ?? 60 } }, signal));
+    tool('gis_pipeline', 'Run a persisted DAG without creating a saved model. Steps may use {layer: "name"} or {step: "id"}. Save pipeline_id for status or cancellation after the wait expires. Use dry_run for preflight.',
+      { project_id: project, action: {type:'string', enum:['run','list','status','cancel']},
+        pipeline_id: text('Receipt for status or cancel.', false), request_key: text('Stable retry key.', false),
+        name: text('Pipeline name.', false), steps: { type:'array', items:{type:'object',additionalProperties:true}, description:'Required for run: [{id,tool_id,input,output_name?,publish?,implementation_id?}].' },
+        dry_run: {type:'boolean'}, use_cache: {type:'boolean'}, wait_seconds: {type:'number',description:'0..60, defaults to 60 on run and 0 on status.'} },
+      async (a, signal) => {
+        const base = '/v1/projects/' + a.project_id + '/pipelines';
+        const action = a.action ?? 'run';
+        if (action === 'list') return api.data({method:'GET', path:base}, signal);
+        if (action === 'status' || action === 'cancel') {
+          if (typeof a.pipeline_id !== 'string' || !/^pipe-[a-zA-Z0-9-]+$/.test(a.pipeline_id)) throw new Error('需要有效的 pipeline_id');
+          const path = base + '/' + a.pipeline_id;
+          return action === 'cancel'
+            ? api.data({method:'POST', path:path+'/cancel'}, signal)
+            : api.data({method:'GET', path:path+'?wait_seconds='+encodeURIComponent(a.wait_seconds ?? 0)}, signal);
+        }
+        if (action !== 'run' || !a.steps?.length) throw new Error('执行管线需要提供 steps');
+        return api.data({method:'POST', path:base, body:{ ...(a.name ? {name:a.name} : {}),
+          ...(a.request_key ? {request_key:a.request_key} : {}), steps:a.steps, dry_run:Boolean(a.dry_run),
+          use_cache:a.use_cache !== false, wait_seconds:a.wait_seconds ?? 60 }}, signal);
+      });
 
     tool('gis_preview', 'Render a raster layer in the project to PNG and save it to the bound workspace so visual tools can inspect it directly.',
       { project_id: project, layer_id: text('Target raster layer ID (or provide layer name).', false), layer: text('Target raster layer name.', false), band: { type: 'number', description: 'Optional 1-based band index for unstyled rasters.' } },

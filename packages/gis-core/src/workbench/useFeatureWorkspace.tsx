@@ -16,7 +16,10 @@ export function useFeatureWorkspace({project,contents,activeLayerId,onActive,onR
  const [selectionAction,setSelectionAction]=useState<any>(null);
  const [calculationAction,setCalculationAction]=useState<any>(null);
  function openCalculation(layerId=activeLayerId){if(edit)return;const layer=project?.layers.find((l:any)=>l.id===layerId);if(!layer||contents[layerId]?.kind!=="vector")return;setCalculationAction({id:crypto.randomUUID(),layerId,resource:{...layer.resource},indices:selection.filter(h=>h.layerId===layerId&&h.version===layer.resource.version).map(h=>h.index)});setContext(null);}
- function openSelectionAction(mode:string){if(edit)return;const groups=captureSelection(project,contents,selection,activeLayerId);if(groups.length){setSelectionAction({id:crypto.randomUUID(),mode,groups});setContext(null);}}
+ function openSelectionAction(mode:string, sourceId?:string, toolId?:string){
+   if(edit)return;
+   const groups=captureSelection(project,contents,selection,activeLayerId).filter(group=>!sourceId||group.layerId===sourceId);
+   if(groups.length){setSelectionAction({id:crypto.randomUUID(),mode,groups,toolId});setContext(null);}}
  const [queryOpen,setQueryOpen]=useState(false),[locationOpen,setLocationOpen]=useState(false);
  useEffect(()=>{setQueryOpen(false);setLocationOpen(false);setSelectionAction(null);setCalculationAction(null);},[project?.id]);
  function openQuery(){if(edit)return;setQueryOpen(true);setLocationOpen(false);setContext(null);}

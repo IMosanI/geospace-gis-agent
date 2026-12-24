@@ -849,3 +849,15 @@ def test_unsafe_filegdb_zip_members_rejected_before_gdal(api, isolated_store, mo
     response = api.post("/v1/files/import", json=envelope("bad.gdb.zip", buf.getvalue()))
     assert response.status_code == expected_status
     assert_empty_store(isolated_store)
+
+
+@pytest.mark.parametrize("blob, hint", [
+    (b'{\n "type": }', '第 2 行第 10 列'),
+    (b'{"name":"\xff"}', 'UTF-8'),
+    (b'{}', '顶层 type'),
+    (b'{"type":"FeatureCollection","features":{}}', 'features 数组'),
+])
+def test_inspect_geojson_repair_hint(api, blob, hint):
+    response = api.post('/v1/files/inspect', json=envelope('broken.geojson', blob))
+    assert response.status_code == 422
+    assert hint in response.json()['detail']

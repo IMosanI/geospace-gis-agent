@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { createGeospaceConnection } from './runtime.mjs';
 import { createToolset } from './tools.mjs';
-import { formatToolError } from './references.mjs';
+import { formatToolError, ToolInputError, toolExitCode } from './references.mjs';
+import { parseCommandArgs } from './cli-options.mjs';
 
 const HELP = `GeoSpace Headless CLI — Native GIS Automation without Browser UI
 
@@ -31,7 +32,8 @@ Commands:
   layer <project_id> get|update|delete|show|hide|only|reorder|fit|content ...
   edit <project_id> <action> [--layer <id_or_name>] [--json <json>]
   run <project_id> <tool_id> [--input <json> | --input-file <path>] [--output-name <n>] [--no-publish] [--no-cache] [--dry-run] [--impl <id>] [--wait <sec>]
-  pipeline <project_id> (--steps <json> | --steps-file <path>) [--name <n>] [--dry-run] [--no-cache] [--wait <sec>]
+  pipeline <project_id> (--steps <json> | --steps-file <path>) [--request-key <key>] [--name <n>] [--dry-run] [--no-cache] [--wait <sec>]
+  pipeline <project_id> list | status <pipeline_id> [--wait 0..60] | cancel <pipeline_id>
   task <project_id> list|status|wait|cancel|diagnostics|events [task_id] [--search <q>] [--status <s>] [--wait <sec>]
   result <project_id> <task_id> [--save-map <path>]
   preview <project_id> <layer_id_or_name> [--out <png_path>] [--band N]
@@ -39,6 +41,11 @@ Commands:
   convert formats | <input_path> <output_path> [--format <fmt>] [--source-crs EPSG:xxxx] [--target-crs EPSG:xxxx] [--bands 1,2,3] [--dtype ...] [--compress ...] [--stretch ...] | --project <pid> --layer <name_or_id> <output_path> [flags]
   model <project_id> catalog|list|read|validate|save|delete|run|run-status|run-wait|run-cancel|runs ...
   call <tool_name> [<json_args> | -]
+
+Exit codes:
+  0  Success or accepted request. Check status before consuming asynchronous results.
+  1  Execution error or failed task.
+  2  Invalid options, input, or preflight.
 `;
 
 async function readStdinText() {
@@ -59,6 +66,10 @@ function parseArgv(argv) {
   const tokens = [...argv];
   while (tokens.length > 0) {
     const cur = tokens[0];
+    if (['--backend-url', '--state-dir', '--runtime-root', '--python', '--workspace'].includes(cur)
+        && (!tokens[1]?.trim() || tokens[1].startsWith('--'))) {
+      throw new ToolInputError(`${cur} requires a value`);
+    }
     if (cur === '--help' || cur === '-h') {
       global.help = true;
       tokens.shift();
@@ -90,51 +101,20 @@ function parseArgv(argv) {
   return { global, tokens };
 }
 
-function parseCommandArgs(tokens) {
-  const positional = [];
-  const flags = {};
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t === '--') {
-      positional.push(...tokens.slice(i + 1));
-      break;
-    }
-    if (t.startsWith('--')) {
-      const eq = t.indexOf('=');
-      if (eq !== -1) {
-        flags[t.slice(2, eq)] = t.slice(eq + 1);
-      } else {
-        const key = t.slice(2);
-        const next = tokens[i + 1];
-        if (next === undefined || (next.startsWith('--') && next !== '--')) {
-          flags[key] = true;
-        } else {
-          flags[key] = next;
-          i += 1;
-        }
-      }
-    } else {
-      positional.push(t);
-    }
-  }
-  return { positional, flags };
-}
-
-async function dispatchCliCommand(tokens, { byName }) {
-  const [cmd, ...rest] = tokens;
-  const { positional, flags } = parseCommandArgs(rest);
+async function dispatchCliCommand(cmd, { positional, flags }, { byName }) {
 
   const runTool = async (name, args) => {
     const tool = byName.get(name);
-    if (!tool) throw new Error(`Unknown tool: ${name}`);
-    return tool.execute(args, { signal: undefined });
+    if (!tool) throw new ToolInputError(`Unknown tool: ${name}`);
+    const { data } = await tool.execute(args, { signal: undefined });
+    return { data, code: toolExitCode(data, args?.action) };
   };
 
   if (cmd === 'status') return runTool('gis_status', {});
 
   if (cmd === 'call') {
     const toolName = positional[0];
-    if (!toolName) throw new Error('Usage: geospace call <tool_name> [<json_args> | -]');
+    if (!toolName) throw new ToolInputError('Usage: geospace call <tool_name> [<json_args> | -]');
     const argSource = flags.json || flags.input || positional[1];
     const parsedArgs = flags['input-file']
       ? JSON.parse(await readFile(flags['input-file'], 'utf8'))
@@ -156,7 +136,7 @@ async function dispatchCliCommand(tokens, { byName }) {
         ...(flags.revision ? { revision: Number(flags.revision) } : {}),
       });
     }
-    throw new Error(`Unknown projects subcommand: ${sub}`);
+    throw new ToolInputError(`Unknown projects subcommand: ${sub}`);
   }
 
   if (cmd === 'context') {
@@ -203,7 +183,7 @@ async function dispatchCliCommand(tokens, { byName }) {
       });
     }
     if (sub === 'python') return runTool('gis_providers', { action: 'python_env', project_id: positional[1] });
-    throw new Error(`Unknown providers subcommand: ${sub}`);
+    throw new ToolInputError(`Unknown providers subcommand: ${sub}`);
   }
 
   if (cmd === 'source') {
@@ -231,6 +211,7 @@ async function dispatchCliCommand(tokens, { byName }) {
 
   if (cmd === 'import-geojson') {
     const [project_id, name, source] = positional;
+    if (!source) throw new ToolInputError('Usage: geospace import-geojson <project_id> <name> <geojson_file_or_json>');
     let geojson;
     if (source.trim().startsWith('{')) geojson = JSON.parse(source);
     else geojson = JSON.parse(await readFile(source, 'utf8'));
@@ -283,11 +264,12 @@ async function dispatchCliCommand(tokens, { byName }) {
         ...(flags['include-geometry'] ? { include_geometry: true } : {}),
       });
     }
-    throw new Error(`Unknown layer subcommand: ${sub}`);
+    throw new ToolInputError(`Unknown layer subcommand: ${sub}`);
   }
 
   if (cmd === 'edit') {
     const [project_id, action] = positional;
+    if (!action) throw new ToolInputError('Usage: geospace edit <project_id> <action>');
     const payload = flags.json ? await parseJsonInput(flags.json) : undefined;
     return runTool('gis_edit', {
       project_id,
@@ -307,6 +289,7 @@ async function dispatchCliCommand(tokens, { byName }) {
       project_id,
       tool_id,
       input,
+      ...(flags['request-key'] ? { request_key: flags['request-key'] } : {}),
       ...(flags['output-name'] ? { output_name: flags['output-name'] } : {}),
       ...(flags['no-publish'] ? { publish_layer: false } : {}),
       use_cache: !flags['no-cache'],
@@ -317,13 +300,25 @@ async function dispatchCliCommand(tokens, { byName }) {
   }
 
   if (cmd === 'pipeline') {
-    const project_id = positional[0];
+    const [project_id, action, pipeline_id] = positional;
+    if (['list', 'status', 'cancel'].includes(action)) {
+      if (positional.length !== (action === 'list' ? 2 : 3)) {
+        throw new ToolInputError('Usage: geospace pipeline <project_id> list | status <pipeline_id> [--wait 0..60] | cancel <pipeline_id>');
+      }
+      return runTool('gis_pipeline', {
+        project_id, action,
+        ...(pipeline_id ? { pipeline_id } : {}),
+        ...(flags.wait ? { wait_seconds: Number(flags.wait) } : {}),
+      });
+    }
+    if (positional.length > (flags.steps || flags['steps-file'] ? 1 : 2)) throw new ToolInputError('Unexpected pipeline argument');
     const rawSteps = flags['steps-file']
       ? JSON.parse(await readFile(flags['steps-file'], 'utf8'))
       : await parseJsonInput(flags.steps || positional[1]);
-    const steps = Array.isArray(rawSteps) ? rawSteps : rawSteps.steps;
+    const steps = Array.isArray(rawSteps) ? rawSteps : rawSteps?.steps;
     return runTool('gis_pipeline', {
       project_id,
+      ...(flags['request-key'] ? { request_key: flags['request-key'] } : {}),
       ...(flags.name ? { name: flags.name } : {}),
       use_cache: !flags['no-cache'],
       dry_run: Boolean(flags['dry-run']),
@@ -376,7 +371,7 @@ async function dispatchCliCommand(tokens, { byName }) {
       ...(flags['layer-name'] ? { layer_name: flags['layer-name'] } : {}),
       ...(flags.encoding ? { encoding: flags.encoding } : {}),
       ...(flags.resampling ? { resampling: flags.resampling } : {}),
-      ...(flags.bands ? { bands: String(flags.bands).split(',').map(v => Number(v.trim())).filter(Number.isInteger) } : {}),
+      ...(flags.bands ? { bands: String(flags.bands).split(',').map(v => Number(v.trim())) } : {}),
       ...(flags.dtype ? { dtype: flags.dtype } : {}),
       ...(flags.compress ? { compress: flags.compress } : {}),
       ...(flags.nodata !== undefined ? { nodata: Number(flags.nodata) } : {}),
@@ -384,6 +379,7 @@ async function dispatchCliCommand(tokens, { byName }) {
     };
     if (kind === 'raster' || kind === 'vector') {
       if (flags.task) args.task_id = flags.task;
+      else if (flags.artifact) args.artifact_id = flags.artifact;
       else if (flags.raster) args.raster_id = flags.raster;
       else if (flags.dataset) args.dataset_id = flags.dataset;
       else args.layer = target;
@@ -408,13 +404,13 @@ async function dispatchCliCommand(tokens, { byName }) {
       ...(flags['layer-name'] ? { layer_name: flags['layer-name'] } : {}),
       ...(flags.encoding ? { encoding: flags.encoding } : {}),
       ...(flags.resampling ? { resampling: flags.resampling } : {}),
-      ...(flags.bands ? { bands: String(flags.bands).split(',').map(v => Number(v.trim())).filter(Number.isInteger) } : {}),
+      ...(flags.bands ? { bands: String(flags.bands).split(',').map(v => Number(v.trim())) } : {}),
       ...(flags.dtype ? { dtype: flags.dtype } : {}),
       ...(flags.compress ? { compress: flags.compress } : {}),
       ...(flags.nodata !== undefined ? { nodata: Number(flags.nodata) } : {}),
       ...(flags.stretch ? { stretch: flags.stretch } : {}),
     };
-    if (flags.project || flags.dataset || flags.raster || flags.artifact) {
+    if (flags.project || flags.dataset || flags.raster || flags.artifact || flags.task) {
       return runTool('gis_convert', {
         action: 'convert',
         ...(flags.project ? { project_id: flags.project } : {}),
@@ -464,47 +460,50 @@ async function dispatchCliCommand(tokens, { byName }) {
     });
   }
 
-  throw new Error(`Unknown command "${cmd}". Run "geospace --help" for usage.`);
+  throw new ToolInputError(`Unknown command "${cmd}". Run "geospace --help" for usage.`);
 }
 
 /**
  * Run the GeoSpace CLI against argv and write JSON results to stdout/stderr.
  */
 export async function runCli(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr } = {}) {
-  const { global, tokens } = parseArgv(argv);
-  if (global.help || tokens.length === 0) {
-    stdout.write(HELP);
-    return 0;
-  }
-  if (global.version) {
-    stdout.write('geospace 0.1.0\n');
-    return 0;
-  }
-
-  const envRoots = (process.env.GEOSPACE_ALLOWED_PATHS || '')
-    .split(',')
-    .map(s => s.trim())
-    .filter(Boolean);
-  const connection = await createGeospaceConnection({
-    backendUrl: global.backendUrl,
-    stateDir: global.stateDir,
-    runtimeRoot: global.runtimeRoot,
-    python: global.python,
-  });
-
+  let connection;
   try {
+    const { global, tokens } = parseArgv(argv);
+    if (global.help || (!global.version && tokens.length === 0)) {
+      stdout.write(HELP);
+      return 0;
+    }
+    if (global.version) {
+      stdout.write('geospace 0.1.0\n');
+      return 0;
+    }
+
+    const [cmd, ...rest] = tokens;
+    const parsed = parseCommandArgs(cmd, rest);
+    const envRoots = (process.env.GEOSPACE_ALLOWED_PATHS || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    connection = await createGeospaceConnection({
+      backendUrl: global.backendUrl,
+      stateDir: global.stateDir,
+      runtimeRoot: global.runtimeRoot,
+      python: global.python,
+    });
+
     const toolset = createToolset(connection, {
       allowedRoots: [...global.allowedRoots, ...envRoots],
     });
-    const result = await dispatchCliCommand(tokens, toolset);
+    const result = await dispatchCliCommand(cmd, parsed, toolset);
     const out = global.compact ? JSON.stringify(result.data) : JSON.stringify(result.data, null, 2);
     stdout.write(`${out}\n`);
-    return tokens[0] === 'run' && result.data?.status === 'failed' ? 1 : 0;
+    return result.code;
   } catch (err) {
-    const formatted = formatToolError(err);
+    const formatted = formatToolError(err instanceof SyntaxError ? new ToolInputError(err.message) : err);
     stderr.write(`${JSON.stringify(formatted, null, 2)}\n`);
-    return 1;
+    return formatted.error_kind === 'validation' ? 2 : 1;
   } finally {
-    await connection.close();
+    await connection?.close();
   }
 }
