@@ -2,13 +2,13 @@
 
 使用独立地图工作台和聊天界面，内部复用 DSH Agent 核心包 0.2.1-rc.3；无需安装 DSH 产品。现有 Python GIS 服务、统一工具、GeoAgent流程、图层/成果引用与模型构建器继续共用。
 
-从仓库运行请先看[开发指南](../../docs/development.md)。另见 [CLI 与 MCP](../../packages/geospace-mcp/README.md)。
+从仓库运行可执行 `python3 scripts/dev_web.py --setup`（Windows 见[开发指南](../../docs/development.md)），后续省略 `--setup`。另见 [CLI 与 MCP](../../packages/geospace-mcp/README.md)。
 
 ## 发布包启动
 
 1. 安装 Node.js 24 或更高版本（含 npm）。将 `geospace-web-<版本>.zip` 解压到应用目录，将同批、与服务所在系统匹配的 GIS 运行包中的 `runtimes` 解压到用户目录 `.geospace` 下。
 2. Windows 双击 start.cmd；Linux/macOS 运行 node scripts/start.mjs。第一次联网安装锁定的 Agent 依赖，后续启动复用。Python GIS 环境已经在运行包中，不需要 pip 或 QGIS 才能使用内置分析。
-3. 浏览器打开终端显示的 http://127.0.0.1:18780/。服务只监听本机。
+3. 浏览器打开终端显示的 http://127.0.0.1:18780/。默认只监听本机（手机 USB / 受信任的 LAN 模式见下文）。
 
 应用和 GIS 运行包独立更新。首次启动需要联网安装 Node 依赖。交付包支持的平台与校验值见对应交付目录。导入、选择、属性编辑和分析见仓库的[工作台使用指南](../../docs/README.md)。
 

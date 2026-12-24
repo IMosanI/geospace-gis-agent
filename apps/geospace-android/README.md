@@ -2,14 +2,15 @@
 
 面向外业现场巡检、原生硬件 GPS 采集、自然语言空间分析与移动端成果导出的 GeoSpace Android 原生客户端。
 
-连接前参阅 [Web 端 USB 与局域网设置](../geospace-web/README.md#手机连接)。当前原生保存桥限制为 32 MiB，更大原件请使用浏览器下载。
+连接前参阅 [Web 端 USB 与局域网设置](../geospace-web/README.md#手机连接)。在「图层与导出」中点「下载原件」可直接保存已托管的 GeoTIFF，不做坐标或格式转换；不再走 32 MiB 的 Base64 转换桥。旧版客户端请使用已配对的手机浏览器。
 
 ## 核心能力
 
 - **一键配对与服务切换**：支持直接粘贴服务端 `Mobile / LAN URL（含 ?view=mobile&token=...）`，或使用 `USB 反向代理 127.0.0.1`、`模拟器 10.0.2.2` 预设；连接前执行 `/api/app/pair` 或 `/api/app/access-info` 预检并记忆最近 5 条服务配置。
 - **Android 原生 JS 桥 (`window.GeoSpaceAndroid`)**：
-  - `requestLocation`：调用 Android `LocationManager` 原生 GPS / Fused 定位，突破局域网明文 HTTP 浏览器禁用 Geolocation API 的限制，返回精确经纬度、精度与海拔。
-  - `saveExportFile`：通过系统 `MediaStore.Downloads` 将 GPKG、GeoJSON、Shapefile、COG/GeoTIFF 等成果直接写入系统 `Download/GeoSpace/` 目录并调起系统分享弹窗。
+  - `requestLocation`：调用 Android `LocationManager` 原生 GPS / Fused 定位，突破局域网明文 HTTP 浏览器禁用 Geolocation API 的限制，返回坐标、测量时间、可用的精度与海拔。只接受最近 60 秒内的有效定位，不将历史位置标记为新观测。
+  - `downloadRasterFile`：在原生窗口确认后，从已配对服务流式保存原件或当前图层 TIFF（最多 1 GiB）。传输期间可以取消；中断时清理未完成的文件。Android 10 及以上保存到系统下载目录，旧版保存到应用专属目录并可分享。
+  - `saveExportFile`（仅转换结果，最多 32 MiB）：保存 GPKG、GeoJSON、Shapefile、COG/GeoTIFF 等转换结果；保存路径规则与上文相同，可在完成提示中点「分享」。
   - `onShowFileChooser`：原生调起系统文件选择器导入矢量或栅格数据。
 - **移动外业与完整桌面双视图**：工具栏一键在 `移动外业视图` 与 `完整桌面工作台` 间切换。
 
@@ -34,3 +35,17 @@ powershell -ExecutionPolicy Bypass -File .\apps\geospace-android\scripts\build-a
    adb install -r .\releases\geospace-android-debug.apk
    ```
    随后在 App 内点击「USB 反向代理 127.0.0.1」即可免令牌直连电脑端服务。
+
+
+### 不依赖 Android SDK 的栅格传输回归
+
+在仓库根目录用 JDK 17+ 运行（不替代真机的授权、系统下载目录与分享测试）：
+
+```sh
+out=$(mktemp -d)
+javac -d "$out" apps/geospace-android/app/src/main/java/com/geospace/android/RasterTransfer.java \
+  apps/geospace-android/scripts/tests/RasterTransferSmoke.java
+java -Xmx32m -cp "$out" com.geospace.android.RasterTransferSmoke
+```
+
+测试在本机 HTTP 回环分别传输约 40 MB、100 MiB，逐字节摘要对照，检查取消、截断、非 TIFF 和不得跟随重定向。

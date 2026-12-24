@@ -16,7 +16,24 @@
 
 ## 跑起独立 Web
 
-使用 Node.js 24+。在第一个终端构建工作台、安装开发依赖并启动本地 GIS 服务。
+使用 Node.js 24+ 和 Python 3.12+。推荐从仓库根目录运行一条命令：
+
+```bash
+python3 scripts/dev_web.py --setup
+```
+
+在 Windows 原生环境可用 `py -3.12 scripts/dev_web.py --setup`。脚本依次安装锁定依赖、构建独立 Web、准备 Python 虚拟环境，并启动两个只监听本机的服务。启动后会打印 Web 地址、移动工作台地址、工具数和数据目录，Ctrl+C 停止两项本次启动的服务。
+
+- 后续启动：`python3 scripts/dev_web.py`（修改源码或升级后再带 `--setup` 重新安装并构建）。
+- 只安装与构建：`python3 scripts/dev_web.py --setup-only`。
+- 本地启动自检：`python3 scripts/dev_web.py --check`（检查健康状态、工具目录、Web 构建产物与 GIS 网关连接后停止，不代表全部 GIS 工具通过测试）。
+- npm 默认使用官方 registry；若网络需要国内镜像，可在安装时使用 `--registry https://registry.npmmirror.com`。锁定文件使用官方地址和固定 integrity，npm 按配置选择镜像，不需要修改版本或手工改锁文件。
+- Web 默认端口 18780，GIS 默认 8768。冲突时指定 `--web-port 18781 --gis-port 8769`，脚本不会关闭其他进程。数据默认保存在仓库内 .state/dev-web（不进入 Git），也可指定 `--data-dir`。不要让运行中的两个 GIS 服务共享该目录。
+- 此启动入口只监听回环地址。如果要在受信任的局域网内连接手机，请使用[独立 Web 手机连接说明](../apps/geospace-web/README.md#手机连接)的显式启动方式；不要把本机单用户服务直接公开到互联网。
+
+### 手动启动（用于开发、调试及局域网模式）
+
+在第一个终端构建工作台、安装开发依赖并启动本地 GIS 服务。
 
 ```bash
 npm ci --prefix packages/gis-core
@@ -43,6 +60,7 @@ GEOSPACE_BACKEND_URL=http://127.0.0.1:8768 npm run dev --prefix apps/geospace-we
 | MCP Server 与 CLI | `npm test --prefix packages/geospace-mcp` |
 | DSH 插件 | 在 `plugins/dsh-geospace` 运行 `npm ci`、`npm test`、`npm run build`、`node scripts/verify-release.mjs` |
 | 独立 Web | 在 `apps/geospace-web` 运行 `npm ci`、`npm test`、`npm run build`、`node scripts/verify-release.mjs` |
+| 源码一键启动 | `python3 -m unittest discover -s scripts/tests`；构建后运行 `python3 scripts/dev_web.py --check` |
 | 仅文档 | 核对示例和本地链接，确认移动过的文档和图片仍可找到，运行 `git diff --check` |
 
 ## 一项改动如何留档

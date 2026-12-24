@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fromArrayBuffer} from 'geotiff';
 import {canReplay,replayValues,recipes} from '../src/workbench/taskReplay.mjs';
-import {tutorialImage,runTutorial} from '../src/workbench/tutorials.mjs';
+import {tutorialImage,runTutorial,tutorialResultLayer} from '../src/workbench/tutorials.mjs';
 import {otsuBrief} from '../src/workbench/offlineBrief.mjs';
 import {projectPackageRoute} from '../src/project-package-route.mjs';
 import {compileComponent,domHarness,React} from './helpers/react-dom.mjs';
@@ -97,4 +97,39 @@ test('research download accepts task identity only for the research format',asyn
     const response=await route.fetch(new Request('http://local/api/geospace/project-package?project_id=p&'+query));
     assert.equal(response.status,400);assert.doesNotMatch(await response.text(),/unexpected transport/);
   }
+});
+
+test('Otsu uses the explicitly selected MNDWI artifact and refuses a silent rebind',async t=>{
+  const Dialog=await compileComponent(new URL('../src/workbench/ToolDialog.tsx',import.meta.url),'ToolDialog');
+  const v=await domHarness();t.after(()=>v.cleanup());
+  const sent=[];
+  globalThis.fetch=async(_,options)=>{
+    const req=JSON.parse(options.body);
+    if(req.method==='POST')sent.push(req.body);
+    return {ok:true,json:async()=>({data:req.method==='GET'?{implementations:[]}:{id:'from-index'}})};
+  };
+  const result={id:'index-layer',name:'教学 · MNDWI',resource:{kind:'artifact',id:'index-result',version:'sha256:original-index-version'}};
+  const props={tool,project:{id:'p',layers:[layer,result]},offset:0,
+    fixedSelection:{layerId:result.id,field:'source',resource:{...result.resource}},contents:{
+      a:{kind:'raster',descriptor:{count:2}},[result.id]:{kind:'raster',descriptor:{count:1,bands:[{index:1,name:'MNDWI',dtype:'float32'}]}}
+    },onAccepted(){},onClose(){}};
+  await v.render(React.createElement(Dialog,props));
+  const selected=v.container.querySelector('[aria-label="固定 MNDWI 输入"]');
+  assert.ok(selected.disabled);assert.equal(selected.value,'index-result');
+  assert.match(v.container.querySelector('[aria-label="本次分析的固定输入"]').textContent,/教学 · MNDWI.*index-result.*波段 1.*float32/);
+  await v.render(React.createElement(Dialog,{...props,project:{...props.project,layers:[layer,{...result,resource:{...result.resource,version:'changed'}}]}}));
+  assert.match(v.container.textContent,/来源成果已变化/);
+  assert.equal(v.container.querySelector('footer button.gs-primary').disabled,true);
+  assert.deepEqual(sent,[]);
+  await v.render(React.createElement(Dialog,props));
+  await v.click(v.container.querySelector('footer button.gs-primary'));
+  assert.deepEqual(sent[0].input.source,{kind:'artifact',id:'index-result'});assert.equal(sent[0].input.band,1);
+});
+
+test('tutorial result is the published final step by identity, never the source or a same-name rebound layer',()=>{
+ const raw={id:'raw',resource:{kind:'raster',id:'file'}},index={id:'index1',resource:{kind:'artifact',id:'idx'}},mask={id:'mask1',resource:{kind:'artifact',id:'mask_art'}};
+ const run={status:'succeeded',steps:[{id:'index',status:'succeeded',output_layer_id:'index1',artifact_id:'idx'},{id:'mask',status:'succeeded',output_layer_id:'mask1',artifact_id:'mask_art'}]};
+ for(const layers of [[raw,mask,index],[index,mask,raw]])assert.equal(tutorialResultLayer('water',run,layers),mask);
+ assert.equal(tutorialResultLayer('water',{...run,status:'running'},[raw,index,mask]),null);
+ assert.equal(tutorialResultLayer('water',run,[raw,index,{...mask,resource:{kind:'artifact',id:'wrong'}}]),null);
 });

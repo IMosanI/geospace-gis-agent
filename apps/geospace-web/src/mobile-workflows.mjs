@@ -29,20 +29,25 @@ export function devicePoint({lon, lat, accuracy, altitude, provider, timestamp})
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     throw new Error('定位服务未返回有效的 WGS84 坐标');
   }
-  const observed = new Date(Number.isFinite(timestamp) && timestamp > 0 ? timestamp : Date.now());
+  // Older native shells may omit the acquisition time. Never substitute the callback time.
+  const observed = new Date(Number.isFinite(timestamp) && timestamp > 0 ? timestamp : NaN);
   return {
     lon: lon.toFixed(6), lat: lat.toFixed(6), source: 'gps',
-    capturedAt: observed.toISOString(), provider: provider || null,
+    capturedAt: Number.isNaN(observed.valueOf()) ? null : observed.toISOString(), provider: provider || null,
     accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : null,
     altitude: Number.isFinite(altitude) ? altitude : null,
   };
+}
+
+export function needsPointConfirmation(point) {
+  return point.source !== 'gps' || !point.capturedAt;
 }
 
 export function makeFieldPoint(point, name, category, confirmed) {
   const coordinates = readCoordinates(point);
   if (!coordinates || !point.source) throw new Error('请输入有效的 WGS84 经度 [-180,180] 与纬度 [-90,90]');
   const fromDevice = point.source === 'gps';
-  if (!fromDevice && !confirmed) throw new Error('请先确认点位坐标和来源');
+  if (needsPointConfirmation(point) && !confirmed) throw new Error('请先确认点位坐标和来源');
   return {
     type: 'Feature',
     geometry: {type: 'Point', coordinates},

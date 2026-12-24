@@ -51,6 +51,20 @@ def categorical_tags(tags):
     return any(categorical_label(value) for key, value in tags.items() if key.lower() in _CATEGORICAL_TAGS)
 
 
+def categorical_band_role(descriptor, band, *, count=None, band_name=None):
+    """Use identical discrete-band rules for a live grid and a preflight descriptor."""
+    role = getattr(descriptor, 'role', None)
+    if role in ('mask', 'classification'):
+        return role
+    count = descriptor.count if count is None else count
+    name = descriptor.bands[band - 1].name if band_name is None else band_name
+    spectral = descriptor.provenance.get('spectral') or {}
+    if (band in spectral.get('mask_indices', ()) or categorical_label(name)
+            or (count == 1 and categorical_label(descriptor.name))):
+        return 'classification'
+    return None
+
+
 def rgb_label_conflicts(ds):
     labels = [color.name for color in ds.colorinterp]
     return {role for role in RGB_ROLES if labels.count(role) > 1}
@@ -82,12 +96,13 @@ def spectral_info(ds, filename='', thumbnails=False):
         color = ds.colorinterp[i-1].name
         if color in ('alpha', 'palette'):
             roles[i] = color
-        elif standalone_mask or roles.get(i) == 'mask' or categorical_label(name) or categorical_tags(meta):
+        elif (standalone_mask or roles.get(i) == 'mask' or categorical_label(name) or categorical_tags(meta)
+              or tags.get(f'GEOSPACE_BAND_{i}_ROLE') == 'categorical'):
             # GDAL may assign default RGB labels to a stack that embeds a QA band.
             roles[i] = 'mask'
         elif color in RGB_ROLES:
             roles[i] = color
-        if roles.get(i) in ('mask','alpha'):
+        if roles.get(i) in ('mask','alpha','palette'):
             masked.append(i)
     hint = ' '.join([filename or '', *names, *(tags.get(k,'') for k in ('SPACECRAFT_ID','SATELLITE','PLATFORM','platform'))])
     sensor = next((s for s, pattern in zip(SENSORS, (

@@ -872,6 +872,10 @@ def export_raster(
     elif fmt == 'jp2':
         if request.dtype is not None and request.dtype not in ('uint8', 'int16', 'uint16'):
             raise ToolError('JP2 格式仅支持 uint8 / int16 / uint16 整型像元', 422)
+        # A single JP2 can publish a GDAL dataset-level NoData tuple, not
+        # separate validity masks for each band. Never silently merge masks.
+        if any(not np.array_equal(m, valid_masks[0]) for m in valid_masks[1:]):
+            raise ToolError('单文件 JP2 无法保留各波段不同的有效像元掩膜，请分波段导出或改用 GeoTIFF / COG。', 422)
         stretch_mode = request.stretch or 'none'
         if request.dtype is not None:
             target_dtype = request.dtype
@@ -1006,6 +1010,12 @@ def export_raster(
             profile['compress'] = request.compress.upper()
             if categorical:
                 profile['overview_resampling'] = 'nearest'
+        elif fmt == 'jp2':
+            # OpenJPEG defaults to irreversible, lossy coding even for an
+            # integer class raster. Store metadata in the JP2 XML box rather
+            # than relying on a sibling .aux.xml that is never downloaded.
+            profile.update(REVERSIBLE='YES', QUALITY=100, YCC='NO', WRITE_METADATA='YES')
+            profile.pop('nodata', None)
 
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO',
                           GDAL_CACHEMAX=16 * 1024 * 1024, GDAL_TIFF_INTERNAL_MASK=True):
@@ -1013,6 +1023,13 @@ def export_raster(
                 out_ds.write(stacked)
                 if internal_mask:
                     out_ds.write_mask(valid_masks[0])
+                if fmt == 'jp2':
+                    if nodata_val is not None:
+                        out_ds.update_tags(NODATA_VALUES=' '.join([str(nodata_val)] * out_count))
+                    # Per-band tags are sidecar-only in this driver. Carry
+                    # discrete band identities through filename changes, too.
+                    out_ds.update_tags(**{f'GEOSPACE_BAND_{idx}_ROLE': 'categorical'
+                                          for idx, source in enumerate(bands, 1) if source in categorical})
                 if fmt in ('gtiff', 'cog'):
                     for idx, source_band in enumerate(bands, 1):
                         if source_band in categorical:

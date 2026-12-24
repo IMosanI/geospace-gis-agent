@@ -21,6 +21,10 @@ geospace --backend-url http://127.0.0.1:8768 pipeline <project_id> cancel <pipel
 
 退出码 2 表示参数或预检无效，1 表示执行失败，0 表示命令成功或任务已受理。脚本必须再检查 `status`，仅在 succeeded 后消费完成结果。分类栅格重投影请选 nearest，导出整数时自动避开有效值作为 NoData。
 
+`raster.align` 和 `raster.resample` 对已识别的分类、掩膜和 QA 波段默认使用最邻近，拒绝显式指定双线性、三次插值或面积平均；连续波段的插值选择不变。
+
+JP2 科学栅格按无损方式编码。单文件用 GDAL 的 `NODATA_VALUES` 元数据保存共享有效掩膜；在 Rasterio 中用 `read_masks()` 或 `read(masked=True)` 读取，不要只检查 `nodata` 属性。若波段之间的有效掩膜不同，请改用 GeoTIFF / COG，或逐波段导出 JP2。
+
 ## 快速配置 MCP 客户端
 
 ### 1. 连接本地仓库环境（Linux / macOS / WSL）

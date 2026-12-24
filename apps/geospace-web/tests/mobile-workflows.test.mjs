@@ -52,6 +52,19 @@ test('GPS time and precision belong to the acquired location and never survive a
   }
 });
 
+test('older native shells with no observation timestamp do not fabricate a fresh GPS fix', () => {
+  for (const timestamp of [undefined, null, 0, NaN, Infinity, 1e18]) {
+    const point = devicePoint({lon: 0, lat: 0, accuracy: 7, provider: 'network', timestamp});
+    assert.equal(point.capturedAt, null);
+    assert.throws(() => makeFieldPoint(point, '', '', false), /确认/);
+    const {properties} = makeFieldPoint(point, '', '', true);
+    assert.equal(properties.captured_at, null);
+    assert.equal(properties.location_provider, 'network');
+    assert.equal(properties.accuracy_m, 7);
+    assert.ok(properties.saved_at);
+  }
+});
+
 test('raster links only allow project and layer references, and distinguish original uploads from converted layers', () => {
   const layer = { id: 'layer-1', kind: 'raster', availability: 'ready' };
   const descriptor = {provenance: {kind: 'uploaded_file', storage: 'managed_original_tiff', full_resolution_analysis_supported: false}};

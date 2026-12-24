@@ -18,6 +18,7 @@ import {toolFormSchema} from './toolCatalog.mjs';
 import {imageryBandError} from './toolForm.mjs';
 import {useDockedPanel} from './WorkspaceViews';
 import {rasterBands} from './rasterStyle.mjs';
+import {isDiscreteBand} from './rasterGridForm.mjs';
 
 const labels: Record<string, string> = {
   overlay:'叠加 / 连接图层',zones:'分区面图层',predicate:'空间关系',invert:'反选结果',join_type:'连接类型',match_mode:'匹配方式',target_field:'输入连接字段',join_field:'被连接字段',group_field:'分组字段',maximum_distance:'最大搜索距离（米）',tolerance:'简化容差（米）',iterations:'平滑次数',spacing:'采样间距（米）',include_end:'包含终点',cell_size:'目标单元大小',padding:'范围扩展距离（米）',distances:'缓冲半径列表（米）',expression:'栅格表达式',breaks:'分界值列表',new_values:'对应新值列表',unmatched:'未匹配像元',window_size:'邻域窗口边长（像元）',statistic:'统计量',ignore_nodata:'忽略 NoData',crop:'裁剪到掩膜范围',all_touched:'包括与边界接触的像元',connectivity:'连通方式',resampling:'重采样方法',
@@ -55,10 +56,17 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
   const submission=useTaskSubmission(project.id,onAccepted);
   const busy=browserBusy||submission.busy||!!submission.receipt;
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
-  const initialEngine = defaultImplementation || contractFor(tool)?.id || 'python';
-  const [implementation, setImplementation] = useState(initialEngine), [implementations, setImplementations] = useState<any[]>([{ id: 'python', available: true }]);
-  useEffect(() => { setImplementation(initialEngine); }, [initialEngine]);
-  useEffect(() => { const abort = new AbortController(); api('GET', '/v1/implementations', undefined, abort.signal).then(v => setImplementations(v.implementations.filter((i: any) => i.tool_id === tool.id))).catch(() => {}); return () => abort.abort(); }, [tool.id]);
+  const browserContract = contractFor(tool);
+  const [chosenEngine, chooseEngine] = useState<string | undefined>(defaultImplementation);
+  const [registry, setRegistry] = useState<{toolId:string; entries:any[]}>();
+  useEffect(() => { chooseEngine(defaultImplementation); }, [tool.id, defaultImplementation]);
+  useEffect(() => {
+    const abort = new AbortController();
+    api('GET','/v1/implementations',undefined,abort.signal).then(list => {
+      if (!abort.signal.aborted) setRegistry({toolId:tool.id, entries:list.implementations.filter((i:any)=>i.tool_id===tool.id)});
+    }).catch(() => {});
+    return () => abort.abort();
+  }, [tool.id]);
   const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
 
   const fields = Object.entries(schema.properties || {}).filter(([key]) => !['coordinate', 'geometry',...(tool.catalog?.hiddenFields||[])].includes(key) && !(key === 'dataset_id' && schema.properties.source));
@@ -128,18 +136,30 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
     setValues(v => { const next = tool.id === 'vector.query' ? queryFieldValues(v, undefined) : { ...v }; delete next.source; delete next.dataset_id; if (tool.id === 'raster.clip') delete next.bbox; return next; });
   }, [tool.id, values.source?.kind, values.source?.id, values.dataset_id, sourceValid]);
   const listError = Object.entries(listDrafts).map(([key, draft]) => {const node=resolveInput(schema,schema.properties[key]);return formKind(key,node,tool.id)==='numbers'?parseNumberList(draft,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'}).error:parseIntegerList(draft,node.maxItems).error;}).find(Boolean);
-  const rasterEngine = contractFor(tool)?.kind === 'raster';
+  const rasterEngine = browserContract?.kind === 'raster';
+  const descriptor = selectedContent?.descriptor;
+  const gridError = rasterEngine && descriptor ? browserRasterSourceError(descriptor) : '';
+  const discreteResample=tool.id==='raster.resample' && isDiscreteBand(descriptor,values.band);
+  const entries = registry?.toolId === tool.id ? registry.entries : undefined;
+  const engines = engineOptions(tool, entries ?? []);
+  const serviceAvailable = engines.some(engine => engine.id === 'python' && engine.available);
+  // Only choose a fallback confirmed by this tool's registry. Never submit or change an explicit choice.
+  const recommended = gridError && serviceAvailable ? 'python' : browserContract?.id || 'python';
+  const implementation = chosenEngine || recommended;
+  const unavailableEngine = rasterEngine && chosenEngine && chosenEngine !== browserContract?.id &&
+    !engines.some(engine => engine.id === chosenEngine && engine.available)
+    ? (entries ? '所选服务引擎当前不可用，请换用可用引擎。' : '尚未确认所选服务引擎可用，请检查服务连接。') : '';
+
   const frozenLayer=fixedSelection&&project.layers.find(layer=>layer.id===fixedSelection.layerId);
   const selectionError=fixedSelection&&(!frozenLayer||['kind','id','version'].some(key=>(frozenLayer.resource as any)[key]!==fixedSelection.resource[key]))?(fixedSelection.count === undefined ? '来源成果已变化，请从任务列表重新选择结果。' : '选择快照已移除或重新绑定，请重新准备选中要素分析。'):'';
   const bound = project.layers.find(l=>l.resource.kind===values.source?.kind && l.resource.id===values.source?.id);
+  const fixedBand = descriptor?.bands?.find((band:{index:number}) => band.index===values.band);
   const replayError = replay && (!bound || bound.resource.version!==boundVersion)
     ? '请重新选择输入图层并核对参数。' : '';
-  const validation = replayError || selectionError || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || imageryBandError(tool.id,values,selectedContent?.descriptor?.count) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
-  const engines = engineOptions(tool, implementations);
+  const validation = replayError || selectionError || unavailableEngine || listError || validateForm(schema, values, tool.id, queryFields, availableReferences) || imageryBandError(tool.id,values,selectedContent?.descriptor?.count) || (rasterEngine ? rasterParameterError(tool, values, selectedContent?.descriptor) || (implementation === contractFor(tool)?.id ? browserRasterSourceError(selectedContent?.descriptor) : '') : '');
   const sourceLayer = options.find(l => l.resource.kind === values.source?.kind && l.resource.id === values.source?.id);
   const selectedGroup = !fixedSelection && sourceLayer?.kind === 'vector' && selection?.length
     ? captureSelection(project, contents, selection, sourceLayer.id).find(group => group.layerId === sourceLayer.id) : undefined;
-  const browserLimit = rasterEngine && implementation === contractFor(tool)?.id && selectedContent?.descriptor && browserRasterSourceError(selectedContent.descriptor);
   const manualBands=React.useRef(new Set<string>(replay ? ['red_band','nir_band','band_a','band_b'] : []));
   const roles=selectedContent?.descriptor?.provenance?.spectral?.roles;
   useEffect(()=>{
@@ -184,11 +204,15 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
   const supportsPublish = ['RasterResult', 'FeatureCollection'].includes(tool.output_kind);
   const recipe=replay && !validation && recipes(project.id,tool.id,values,publishLayer);
   useEffect(()=>setRecipeText(''),[values,publishLayer,validation]);
-  const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name,...(supportsPublish&&!publishLayer?{publish_layer:false}:{})};
+  const payload={tool_id:tool.id,implementation_id:implementation,input:discreteResample?{...values,resampling:'nearest'}:values,output_name:name,...(supportsPublish&&!publishLayer?{publish_layer:false}:{})};
   return <section ref={floatingRef} className="gs-tool" role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool) + '工具'} style={isDocked?undefined:{ left: position.x, top: position.y, ...(supportsBrowser(tool) ? { height: 620 } : {}) }}>
     <header {...(isDocked?{}:headerProps)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button onClick={onClose} aria-label="关闭工具窗口">×</button></div>}</header>
     {tool.catalog&&<p className="gs-tool-path" aria-label="工具分类">{tool.catalog.path.join(' › ')}</p>}
-    {fixedSelection && fixedSelection.count === undefined && <p role="status" className="gs-description">固定使用 MNDWI 成果 · {frozenLayer?.name} · 版本 {fixedSelection.resource.version.slice(0, 10)}</p>}
+    {fixedSelection && fixedSelection.count === undefined && <p role="status" className="gs-description" aria-label="本次分析的固定输入">
+      固定使用 MNDWI 成果 · {frozenLayer?.name || '图层已移除'}<br/>
+      成果编号 {fixedSelection.resource.id} · 版本 {fixedSelection.resource.version.replace(/^sha256:/,'').slice(0,12)}
+      {values.band && <> · 波段 {values.band}{fixedBand?.name && '（'+fixedBand.name+'）'}{fixedBand?.dtype && ' · '+fixedBand.dtype}</>}
+    </p>}
     {fixedSelection && fixedSelection.count !== undefined && <p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
     <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
@@ -211,14 +235,21 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
         {onUseSelection && selectionInputField(tool,selectedGroup.geometryTypes) === 'source' &&
           <button type="button" onClick={() => onUseSelection(selectedGroup.layerId,tool.id)}>仅分析选中要素</button>}
       </div>}
-      {browserLimit && <div role="status">
-        当前网格 {selectedContent?.descriptor?.width * selectedContent?.descriptor?.height} 像元。{browserLimit}。
-        {engines.some(engine => engine.id === 'python' && engine.available) &&
-          <button type="button" onClick={() => setImplementation('python')}>改用 GIS 服务计算</button>}
-        切换引擎后需手动提交。
+      {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => chooseEngine(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
+      {rasterEngine && descriptor && <div role="status" aria-label="计算位置与引擎推荐" className="gs-engine-guidance">
+        <strong>{!chosenEngine && gridError && !serviceAvailable ? '当前输入没有已确认可执行的引擎' :
+          (chosenEngine ? '已指定：' : '自动推荐：')+(implementation === browserContract?.id ? '当前浏览器' : engines.find(i=>i.id===implementation)?.label || implementation)}</strong>
+        <span>{descriptor.width > 0 && descriptor.height > 0 && `输入网格 ${descriptor.width} × ${descriptor.height}。`}{gridError
+          ? gridError.split('，请')[0]+'。'+(serviceAvailable
+            ? (implementation === browserContract?.id ? '手动选择已保留；请切换到 GIS 服务，或先裁剪输入。' : '在 GIS 服务处理原始网格，无需先裁剪。')
+            : '尚未确认有可用的 GIS 服务；请先裁剪输入，或检查服务连接。')
+          : (implementation === browserContract?.id ? '当前网格符合浏览器计算条件。' : '按所选服务计算；当前网格也支持浏览器。')}</span>
+        {chosenEngine && <button type="button" onClick={() => chooseEngine(undefined)}>恢复自动推荐</button>}
       </div>}
-      {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => setImplementation(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {fields.map(([key, raw]) => {
+        if(key==='resampling' && discreteResample)return <label key={key}><span>重采样方法</span>
+          <select disabled aria-label="重采样方法" value="nearest"><option value="nearest">最近邻（类别数据）</option></select>
+          <small>此波段是分类或质量掩膜，只使用最近邻，避免生成原数据中不存在的类别值。</small></label>;
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
         const label = node['x-geospace-label'] || fieldLabel(key) || node.title || key;
         if (key==='bands' && kind==='numbers') return <label key={key}><span>{label}</span>

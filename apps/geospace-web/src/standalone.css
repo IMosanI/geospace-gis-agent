@@ -317,6 +317,8 @@ body{margin:0}#root{height:100dvh;display:flex;flex-direction:column;overflow:hi
   gap:8px;
   box-shadow:var(--m3-card-shadow);
 }
+.mobile-map-controls{border:0;padding:0;margin:0;min-width:0}
+.mobile-map-controls:disabled button{opacity:.55}
 .mobile-map-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px 0}
 .mobile-map-card-head strong{font-size:13.5px;font-weight:700;color:var(--m3-on-surface)}
 .mobile-tap-chip{

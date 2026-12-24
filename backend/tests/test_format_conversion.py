@@ -292,11 +292,11 @@ def test_raster_export_all_formats_and_validation(env):
     with rasterio.open(img_path) as ds:
         assert ds.driver == 'HFA' and ds.count == 2
 
-    # 4. JP2 (float requires explicit stretch/dtype)
+    # 4. JP2: one scientific band with explicit stretch/dtype.
     assert client.post(f'/v1/rasters/{ras["id"]}/export', json={'format': 'jp2'}).status_code == 422
     r_jp2 = client.post(
         f'/v1/rasters/{ras["id"]}/export',
-        json={'format': 'jp2', 'dtype': 'uint16', 'stretch': 'minmax'},
+        json={'format': 'jp2', 'bands': [1], 'dtype': 'uint16', 'stretch': 'minmax'},
     )
     assert r_jp2.status_code == 200, r_jp2.text
 
@@ -528,6 +528,51 @@ def test_otsu_resampling_requires_nearest_for_reprojection(otsu_export):
     with MemoryFile(result.content) as mem, mem.open() as ds:
         assert ds.crs.to_epsg() == 3857
         assert set(ds.read(1, masked=True).compressed()) == {0, 1}
+
+
+def test_single_file_jp2_preserves_classes_validity_and_band_role(otsu_export):
+    client, url, cells = otsu_export
+    result = client.post(url, json={'format': 'jp2', 'dtype': 'uint8'})
+    assert result.status_code == 200, result.text
+    # Reopen *only* the downloaded bytes; GDAL may otherwise read .aux.xml.
+    with MemoryFile(result.content) as mem, mem.open() as ds:
+        assert ds.driver == 'JP2OpenJPEG' and ds.count == 1 and ds.crs.to_epsg() == 32650
+        data = ds.read(1, masked=True)
+        np.testing.assert_array_equal(np.ma.getmaskarray(data), ~np.isfinite(cells))
+        np.testing.assert_array_equal(data.compressed(), cells[np.isfinite(cells)])
+
+    uploaded = client.post('/v1/files/import', json={'filename': 'plain.jp2',
+                           'content_base64': base64.b64encode(result.content).decode()})
+    assert uploaded.status_code == 201, uploaded.text
+    desc = uploaded.json()['descriptor']
+    assert desc['bands'][0]['valid_count'] == np.isfinite(cells).sum()
+    assert desc['provenance']['spectral']['mask_indices'] == [1]
+    unsafe = client.post(f'/v1/rasters/{desc["id"]}/export', json={
+        'format': 'gtiff', 'target_crs': 'EPSG:3857', 'resampling': 'bilinear',
+    })
+    assert unsafe.status_code == 422 and 'nearest' in unsafe.text
+
+
+def test_jp2_is_lossless_for_signed_bands_and_rejects_unrepresentable_masks(env):
+    client, _, _ = env
+    rng = np.random.default_rng(805)
+    cells = rng.integers(-30000, 30001, (3, 64, 64), dtype='int16')
+    cells[:, 15:21, 6:12] = -32768
+    def upload(data):
+        r = client.post('/v1/rasters?name=Science', content=_make_geotiff(data, nodata=-32768))
+        assert r.status_code == 201, r.text
+        return f'/v1/rasters/{r.json()["id"]}/export'
+
+    result = client.post(upload(cells), json={'format': 'jp2', 'nodata': -32768})
+    assert result.status_code == 200, result.text
+    with MemoryFile(result.content) as mem, mem.open() as ds:
+        assert ds.dtypes == ('int16',) * 3
+        data = ds.read(masked=True)
+        np.testing.assert_array_equal(np.ma.getmaskarray(data), cells == -32768)
+        np.testing.assert_array_equal(data.compressed(), cells[cells != -32768])
+    cells[1, 0, 0] = -32768
+    mixed = client.post(upload(cells), json={'format': 'jp2'})
+    assert mixed.status_code == 422 and 'GeoTIFF' in mixed.text
 
 
 @pytest.mark.parametrize('dtype', ['int16', 'uint16', 'uint32'])

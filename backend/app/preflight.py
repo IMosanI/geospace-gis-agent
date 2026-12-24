@@ -10,6 +10,7 @@ from .extensions import require_tool
 from .implementations import choose
 from .reference_paths import entries
 from .raster_core import RasterAnalysisBudgetError
+from .raster_grid import CategoricalResamplingError
 from .registry import SourceState, ToolError, get_registration, iter_references, list_tools
 from .schemas import DataRef
 from .workspace_models import ResourceRef
@@ -197,6 +198,9 @@ def _source_state_for_ref(repo, ref, expected_kind):
 
 def _enrich_preflight_error(error: ValueError, loaded_descriptors: list[Any]) -> dict[str, Any]:
     message = str(error)
+    if isinstance(error, CategoricalResamplingError):
+        return {'code': 'categorical_resampling', 'field': 'resampling', 'message': message,
+                'hint': '将重采样方法改为 nearest。'}
     if isinstance(error, RasterAnalysisBudgetError):
         return {'code': 'raster_capacity_exceeded', 'message': message,
                 'raster': error.raster, 'limits': error.limits, 'exceeded': error.exceeded,

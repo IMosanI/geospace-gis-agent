@@ -4,7 +4,7 @@ import { StandaloneAssistant } from './StandaloneAssistant';
 import { useGeoSpaceTheme } from './theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import {
-  emptyPoint, editCoordinate, mapPoint, devicePoint, readCoordinates, makeFieldPoint,
+  emptyPoint, editCoordinate, mapPoint, devicePoint, readCoordinates, makeFieldPoint, needsPointConfirmation,
   rasterLinks, saveViewChange,
 } from './mobile-workflows.mjs';
 
@@ -13,6 +13,7 @@ interface GeoSpaceAndroidBridge {
   getTheme?: () => string;
   setTheme?: (theme: string) => void;
   requestLocation?: (callbackId: string) => void;
+  downloadRasterFile?: (projectId: string, layerId: string, variant: string, name: string) => void;
   saveExportFile?: (filename: string, mimeType: string, base64Data: string, callbackId: string) => void;
   openServerSettings?: () => void;
 }
@@ -158,6 +159,10 @@ export function MobileWorkbench() {
     setContext(null);
     setLayerContents({});
     setMobileDraft(null);
+    // A fix requested in another project must not become this project's observation.
+    locationRequest.current++;
+    setLocating(false);
+    setGps(emptyPoint());
     setConfirmed(false);
     if (projectId) void loadContext(projectId).catch(e => setErrorMsg(e.message));
     return () => { contextRequest.current++; };
@@ -203,7 +208,9 @@ export function MobileWorkbench() {
         setStatusMsg(result.merged ? '工程已在其他端更新，已合并并保存共享视图。' : '已保存共享工程视图。');
       }
       if (result.merged || result.conflict) {
-        await loadContent(result.project, ++contextRequest.current);
+        // The shared view has been confirmed. Slow layer previews are versioned separately;
+        // waiting for them here caused the next enabled-looking view button to drop the tap.
+        void loadContent(result.project, ++contextRequest.current);
       }
     } catch (e: any) {
       setStatusMsg('');
@@ -250,7 +257,7 @@ export function MobileWorkbench() {
     setStatusMsg('正在请求设备定位…');
     try {
       const position = bridge?.requestLocation
-        ? await invokeAndroidAsync(callbackId => bridge.requestLocation!(callbackId), 15000)
+        ? await invokeAndroidAsync(callbackId => bridge.requestLocation!(callbackId), 60000)
         : await new Promise((resolve, reject) => {
             if (!navigator.geolocation) return reject(new Error('当前环境不支持浏览器定位'));
             navigator.geolocation.getCurrentPosition(
@@ -276,7 +283,7 @@ export function MobileWorkbench() {
   }
 
   async function saveGpsLayer() {
-    if (!projectId || locating) return;
+    if (!projectId || context?.id !== projectId || locating || busy) return;
     setBusy(true);
     setErrorMsg('');
     try {
@@ -390,9 +397,10 @@ export function MobileWorkbench() {
   }
 
   const coordinates = readCoordinates(gps);
-  const sourceLabel = gps.source === 'gps' ? '设备定位 (GPS)' : gps.source === 'map_pick' ? '地图选点' : gps.source === 'manual' ? '手动输入' : '未采集';
-  const needsConfirmation = coordinates && gps.source !== 'gps';
-  const canUsePoint = !!coordinates && !!projectId && !locating && !busy && (!needsConfirmation || confirmed);
+  const providers: Record<string, string> = {gps: 'GPS', network: '网络', fused: '融合', browser: '浏览器'};
+  const sourceLabel = gps.source === 'gps' ? (providers[gps.provider] ? `设备定位 (${providers[gps.provider]})` : '设备定位') : gps.source === 'map_pick' ? '地图选点' : gps.source === 'manual' ? '手动输入' : '未采集';
+  const needsConfirmation = coordinates && needsPointConfirmation(gps);
+  const canUsePoint = !!coordinates && !!projectId && context?.id === projectId && !locating && !busy && (!needsConfirmation || confirmed);
 
   return (
     <div className="mobile-shell">
@@ -443,23 +451,25 @@ export function MobileWorkbench() {
                 <strong>实时地球视窗 · {context?.layers?.length || 0} 个图层</strong>
                 <span className="mobile-tap-chip">点击地球拾取坐标</span>
               </div>
-              <MobileMapPane
-                project={context}
-                contents={layerContents}
-                basemap={basemap}
-                mode={mapMode}
-                theme={theme}
-                gps={{
-                  lon: coordinates?.[0] ?? null,
-                  lat: coordinates?.[1] ?? null,
-                  accuracy: gps.accuracy,
-                }}
-                flyToToken={flyToToken}
-                onChangeBasemap={next => void patchProjectView({ basemap: next })}
-                onChangeMode={next => void patchProjectView({ mode: next })}
-                onPickCoordinate={(lon, lat) => changePoint(mapPoint(lon, lat))}
-                onError={setMapWarning}
-              />
+              <fieldset className="mobile-map-controls" aria-label="地图视图操作" disabled={busy} aria-busy={busy}>
+                <MobileMapPane
+                  project={context}
+                  contents={layerContents}
+                  basemap={basemap}
+                  mode={mapMode}
+                  theme={theme}
+                  gps={{
+                    lon: coordinates?.[0] ?? null,
+                    lat: coordinates?.[1] ?? null,
+                    accuracy: gps.accuracy,
+                  }}
+                  flyToToken={flyToToken}
+                  onChangeBasemap={next => void patchProjectView({ basemap: next })}
+                  onChangeMode={next => void patchProjectView({ mode: next })}
+                  onPickCoordinate={(lon, lat) => changePoint(mapPoint(lon, lat))}
+                  onError={setMapWarning}
+                />
+              </fieldset>
             </section>
 
             {mapWarning && <small className="mobile-note" role="status">{mapWarning}</small>}
@@ -489,10 +499,15 @@ export function MobileWorkbench() {
                 </label>
               </div>
               {!coordinates && <small className="mobile-note">请获取定位、在地图上选点或输入有效的 WGS84 经纬度。</small>}
+              {gps.source === 'gps' && gps.capturedAt && <small className="mobile-note">
+                设备测量时间：<time dateTime={gps.capturedAt}>{new Date(gps.capturedAt).toLocaleString('zh-CN', {hour12: false})}</time>
+                {gps.accuracy !== null ? ` · 精度 ±${gps.accuracy.toFixed(1)} m` : ' · 未提供精度'}
+              </small>}
+              {gps.source === 'gps' && !gps.capturedAt && <small className="mobile-note">设备未提供测量时间，请核实点位后再保存；采集时间将记为未知。</small>}
               {needsConfirmation && (
                 <label className="mobile-confirm">
                   <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-                  确认{sourceLabel}的坐标无误，不附设备精度
+                  {gps.source === 'gps' ? '确认此设备坐标仍适用，测量时间未知' : `确认${sourceLabel}的坐标无误，不附设备精度`}
                 </label>
               )}
               <div className="mobile-actions">
@@ -570,8 +585,21 @@ export function MobileWorkbench() {
                   </div>
                   {links && (
                     <>
-                      {androidBridge ? (
-                        <small className="mobile-note">请在已配对的手机浏览器中打开此工程，直接下载栅格文件。</small>
+                      {androidBridge?.downloadRasterFile ? (
+                        <div className="mobile-actions" aria-label={`直接下载 ${layer.name}`}>
+                          {links.original && (
+                            <button className="mobile-btn-primary" onClick={() => androidBridge.downloadRasterFile!(
+                              projectId, layer.id, 'original', layerContents[layer.id]?.descriptor?.provenance?.filename || layer.name,
+                            )}>下载原件</button>
+                          )}
+                          {links.layer && (
+                            <button className="mobile-btn-tonal" onClick={() => androidBridge.downloadRasterFile!(
+                              projectId, layer.id, 'layer', layer.name,
+                            )}>下载图层 TIFF</button>
+                          )}
+                        </div>
+                      ) : androidBridge ? (
+                        <small className="mobile-note">此版本 Android 客户端不支持直接下载。请更新客户端，或在已配对的手机浏览器中打开此工程下载。</small>
                       ) : (
                         <div className="mobile-actions" aria-label={`直接下载 ${layer.name}`}>
                           {links.original && (

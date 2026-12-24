@@ -8,7 +8,7 @@ from pydantic import Field, model_validator
 
 from .schemas import StrictModel
 from .resource_models import RasterRef
-from .raster_grid import RasterGrid, ResamplingMethod, target_grid, grid_from, same_grid, aligned_band
+from .raster_grid import RasterGrid, ResamplingMethod, target_grid, grid_from, same_grid, aligned_band, class_preserving_resampling, check_discrete_output
 from .raster_core import opened, MAX_CELLS, encode, describe, stats
 from .registry import StagedResult, SourceState, resolve_raster
 
@@ -82,14 +82,15 @@ def expression_inputs(data, descriptors):
     return tree, result
 
 
-def output(values, valid, target, parents, name, operation):
+def output(values, valid, target, parents, name, operation, role=None):
+    check_discrete_output(values, valid, role)
     representable = np.isfinite(values) & (np.abs(values) <= np.finfo('float32').max)
     metadata = {**operation, 'invalid_result_count': int((valid & ~representable).sum()),
                 'grid': target.metadata(), 'calibrated_once': True, 'output_dtype': 'float32'}
     valid = valid & representable
     metadata.update(stats(values, valid))
     blob = encode(values, valid, target.transform, target.crs, [name])
-    descriptor = describe(blob, name[:200], 'generic', {'parents': parents, 'operation': metadata})
+    descriptor = describe(blob, name[:200], role or 'generic', {'parents': parents, 'operation': metadata})
     return StagedResult({'type': 'RasterResult', 'raster': descriptor.model_dump(mode='json'), 'metadata': metadata}, parents, (descriptor, blob))
 
 
@@ -109,10 +110,11 @@ def execute(operation, data, store):
             reference = descriptor; parents.append(parent)
         target = target_grid(data.grid, reference, next(iter(rasters.values())))
         if operation == 'align':
-            values, valid = aligned_band(rasters['source'], data.band, target, data.resampling, data.minimum_valid_coverage)
+            method, role = class_preserving_resampling(descriptors['source'], data)
+            values, valid = aligned_band(rasters['source'], data.band, target, method, data.minimum_valid_coverage)
             return output(values, valid, target, parents, '统一网格 / '+descriptors['source'].name,
-                          {'operation': 'align', 'resampling': data.resampling, 'source_band': data.band, 'minimum_valid_coverage': data.minimum_valid_coverage,
-                           'mask_policy': 'valid source values; outside coverage is NoData'})
+                          {'operation': 'align', 'resampling': method, 'source_band': data.band, 'minimum_valid_coverage': data.minimum_valid_coverage,
+                           'mask_policy': 'valid source values; outside coverage is NoData'}, role=role)
         tree, bindings = expression_inputs(data, descriptors)
         if target.width*target.height*len(bindings) > MAX_CELLS:
             raise ValueError('引用波段的目标总像元数超过上限')
@@ -134,16 +136,19 @@ def preflight(operation, data, sources):
     first = descriptors.get('source') or descriptors['rasters'][0]
     reference = sources['reference'].descriptor if data.reference else None
     target = target_grid(data.grid, reference, first)
+    role = None
     if operation == 'align':
         if data.band > first.count: raise ValueError('波段编号超出来源范围')
+        _, role = class_preserving_resampling(first, data)
     else:
         _, bindings = expression_inputs(data, descriptors)
         if target.width*target.height*len(bindings) > MAX_CELLS: raise ValueError('引用波段的目标总像元数超过上限')
         if data.grid is None and reference is None and any(not same_grid(grid_from(d), target) for d in descriptors['rasters']):
             raise ValueError('输入栅格网格不一致，请明确选择目标网格或参考栅格及重采样方法')
-    band = first.bands[0].model_copy(update={'index': 1, 'scale': 1.0, 'offset': 0.0, 'dtype': 'float32', 'nodata': None,
+    band = first.bands[data.band - 1 if operation == 'align' else 0].model_copy(update={'index': 1, 'scale': 1.0, 'offset': 0.0, 'dtype': 'float32', 'nodata': None,
                                          'nodata_is_nan': True, 'minimum': None, 'maximum': None, 'mean': None})
     corners = [target.transform @ point for point in [(0, 0), (target.width, 0), (0, target.height), (target.width, target.height)]]
     bounds = (min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners), max(y for _, y in corners))
     return SourceState(first.model_copy(update={'crs': target.metadata()['crs'], 'transform': target.metadata()['transform'],
-                       'width': target.width, 'height': target.height, 'bounds': bounds, 'count': 1, 'bands': [band], 'role': 'generic'}), fields_known=False)
+                       'width': target.width, 'height': target.height, 'bounds': bounds, 'count': 1, 'bands': [band], 'role': role or 'generic',
+                       'provenance': {} if operation == 'align' else first.provenance}), fields_known=False)

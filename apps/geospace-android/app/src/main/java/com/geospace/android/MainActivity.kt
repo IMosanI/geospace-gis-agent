@@ -27,6 +27,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -37,6 +38,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -87,6 +89,8 @@ class MainActivity : AppCompatActivity() {
     private var currentTheme: String = "dark"
     private var pendingNativeThemePush: Boolean = false
     private var lastProbeIsError: Boolean = false
+    private var rasterDialog: AlertDialog? = null
+    private var rasterCancellation: AtomicBoolean? = null
     private var pendingLocationCallbackId: String? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
@@ -206,6 +210,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onRequestLocation = { callbackId -> handleLocationBridgeCall(callbackId) },
+            onDownloadRaster = ::offerRasterDownload,
             onExportSaved = { saved -> notifyExportSaved(saved) },
             onOpenServerSettings = { showSetupPanel() },
             evaluateJs = { script -> webView.evaluateJavascript(script, null) }
@@ -637,12 +642,59 @@ class MainActivity : AppCompatActivity() {
                     .put("lon", res.lon)
                     .put("lat", res.lat)
                     .put("provider", res.provider)
+                    .put("timestamp", res.timestamp)
                 if (res.accuracyMeters != null) json.put("accuracy", res.accuracyMeters.toDouble())
                 if (res.altitudeMeters != null) json.put("altitude", res.altitudeMeters)
                 bridge.dispatchJson(callbackId, json)
             },
             onError = { err -> bridge.dispatchError(callbackId, err) }
         )
+    }
+
+    private fun offerRasterDownload(projectId: String, layerId: String, variant: String, rawName: String) {
+        if (isFinishing || isDestroyed || rasterDialog != null || rasterCancellation != null) return
+        val endpoint = activeEndpoint ?: return
+        val transfer = try { RasterTransfer(endpoint.baseUrl, projectId, layerId, variant) }
+            catch (_: IllegalArgumentException) { return }
+        // This bridge takes resource IDs, never an arbitrary URL, filename extension or auth token.
+        // The native confirmation keeps a page (including its frames) from silently writing files.
+        val requestedName = PairingConfig.sanitizeFileName(rawName.ifBlank { "geospace-raster.tif" }.take(120))
+        val filename = if (Regex("(?i).*\\.tiff?$").matches(requestedName)) requestedName else "${requestedName.take(110)}.tif"
+        val title = if (variant == "original") "下载栅格原件" else "下载当前图层 TIFF"
+        val confirmation = AlertDialog.Builder(this)
+            .setTitle(title).setMessage("从已配对服务 ${endpoint.baseUrl} 保存 $filename？不会转换坐标系或格式。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("下载") { _, _ ->
+                if (activeEndpoint != endpoint || !PairingConfig.sameOrigin(webView.url, endpoint.baseUrl)) return@setPositiveButton
+                val cookie = CookieManager.getInstance().getCookie(transfer.cookieUrl())
+                val cancelled = AtomicBoolean(false)
+                rasterCancellation = cancelled
+                val progress = AlertDialog.Builder(this)
+                    .setTitle("正在下载").setMessage(filename)
+                    .setNegativeButton("取消下载") { _, _ -> cancelled.set(true) }
+                    .setOnCancelListener { cancelled.set(true) }.show()
+                progress.setCanceledOnTouchOutside(false)
+                rasterDialog = progress
+                ioExecutor.execute {
+                    val result = runCatching {
+                        ExportFileSaver.write(applicationContext, filename, "image/tiff") { out ->
+                            transfer.writeTo(out, cookie, cancelled)
+                        }
+                    }
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        progress.dismiss()
+                        rasterDialog = null
+                        rasterCancellation = null
+                        result.fold(onSuccess = ::notifyExportSaved, onFailure = { err ->
+                            Snackbar.make(rootContainer, if (cancelled.get()) "下载已取消" else err.message ?: "下载失败", Snackbar.LENGTH_LONG).show()
+                        })
+                    }
+                }
+            }.create()
+        confirmation.setOnDismissListener { if (rasterDialog === confirmation) rasterDialog = null }
+        rasterDialog = confirmation
+        confirmation.show()
     }
 
     private fun notifyExportSaved(saved: SavedExport) {
@@ -661,6 +713,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        rasterCancellation?.set(true)
+        rasterDialog?.dismiss()
         ioExecutor.shutdownNow()
         webView.destroy()
         super.onDestroy()

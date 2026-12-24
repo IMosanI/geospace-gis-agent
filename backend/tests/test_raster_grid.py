@@ -22,13 +22,15 @@ from app.model_builder.store import ModelRepository
 from app.model_builder.runtime import advance_models
 
 
-def save(store, values, *, crs='EPSG:32650', transform=None, scale=1, offset=0):
-    values = np.asarray(values, dtype='float32')
+def save(store, values, *, crs='EPSG:32650', transform=None, scale=1, offset=0, names=None, dtype='float32'):
+    values = np.asarray(values, dtype=dtype)
     if values.ndim == 2: values = values[None]
     with MemoryFile() as memory:
         with memory.open(driver='GTiff', width=values.shape[2], height=values.shape[1], count=values.shape[0],
-                         dtype='float32', crs=crs, transform=transform or from_origin(269000, 2870500, 100, 100), nodata=-9999) as ds:
+                         dtype=dtype, crs=crs, transform=transform or from_origin(269000, 2870500, 100, 100),
+                         nodata=None if values.dtype.kind == 'u' else -9999) as ds:
             ds.write(values); ds.scales=(scale,)*len(values); ds.offsets=(offset,)*len(values)
+            if names: ds.descriptions = names
         blob = memory.read()
     descriptor=describe(blob, 'Synthetic grid source'); store.save_raster(descriptor, blob)
     return {'kind':'raster','id':descriptor.id}
@@ -59,6 +61,58 @@ def test_exact_grid_origin_and_dimensions():
     grid=target_grid(RasterGrid.model_validate({'crs':'EPSG:32650','bounds':[269000.,2836500.,308000.,2870500.],'cell_size':500.}))
     assert (grid.height,grid.width)==(68,78)
     assert grid.transform==Affine(500,0,269000,0,-500,2870500)
+
+
+@pytest.mark.parametrize('tool,options', [('align', {'grid': GRID}), ('resample', {'cell_size': 200})])
+def test_grid_tools_keep_mask_classes_and_refuse_interpolation(isolated_store, tool, options):
+    src = save(isolated_store, np.indices((4, 4)).sum(axis=0) % 2)
+    otsu, *_ = run(isolated_store, 'otsu', {'source': src})
+    source = {'kind': 'raster', 'id': otsu['raster']['id']}
+    assert otsu['raster']['role'] == 'mask'
+    params = {'source': source, **options}
+    art, expected, valid, _ = run(isolated_store, tool, {**params, 'resampling': 'nearest'})
+    default, actual, valid_default, _ = run(isolated_store, tool, params)
+    assert art['raster']['role'] == default['raster']['role'] == 'mask'
+    assert art['metadata']['resampling'] == default['metadata']['resampling'] == 'nearest'
+    assert valid.all() and valid_default.all() and set(np.unique(actual)).issubset({0., 1.})
+    np.testing.assert_array_equal(actual, expected)
+    for method in ('bilinear', 'cubic', 'average'):
+        with pytest.raises(ToolError, match='nearest'):
+            run(isolated_store, tool, {**params, 'resampling': method})
+    from app.preflight import preflight_task
+    repo = WorkspaceStore(isolated_store)
+    project = repo.create_project(ProjectCreate(name='Checks'))
+    repo.add_layer(project.id, LayerCreate(name='Classes', resource=ResourceRef(**source, version=otsu['raster']['version'])))
+    rejected = preflight_task(repo, project.id, tool_id='raster.'+tool, raw_input={**params, 'resampling': 'bilinear'})
+    assert not rejected['valid'] and rejected['issues'][0]['code'] == 'categorical_resampling'
+    assert rejected['issues'][0]['field'] == 'resampling' and 'nearest' in rejected['issues'][0]['hint']
+    # A second step must still recognize the first output as a mask, even
+    # when the original resource was not a file named e.g. "mask.tif".
+    coarser = {'cell_size': 400} if tool == 'resample' else {'grid': {**GRID, 'cell_size': 400}}
+    with pytest.raises(ToolError, match='nearest'):
+        run(isolated_store, tool, {'source': {'kind': 'raster', 'id': art['raster']['id']},
+                                   'resampling': 'cubic', **coarser})
+
+
+@pytest.mark.parametrize('tool,options', [('align', {'grid': GRID}), ('resample', {'cell_size': 200})])
+def test_only_the_selected_qa_band_is_discrete_in_a_mixed_stack(isolated_store, tool, options):
+    rows = np.indices((4, 4)).sum(axis=0)
+    src = save(isolated_store, np.stack([rows, rows % 2]), names=('Reflectance', 'QA_PIXEL'))
+    params = {'source': src, **options}
+    _, continuous, valid, _ = run(isolated_store, tool, {**params, 'band': 1, 'resampling': 'bilinear'})
+    assert valid.all() and np.any(continuous != np.rint(continuous))
+    art, codes, valid, _ = run(isolated_store, tool, {**params, 'band': 2})
+    assert valid.all() and set(np.unique(codes)).issubset({0., 1.})
+    assert art['raster']['role'] == 'classification'
+    with pytest.raises(ToolError, match='nearest'):
+        run(isolated_store, tool, {**params, 'band': 2, 'resampling': 'average'})
+
+
+@pytest.mark.parametrize('tool,options', [('align', {'grid': GRID}), ('resample', {'cell_size': 200})])
+def test_nearest_cannot_silently_round_large_qa_codes(isolated_store, tool, options):
+    source = save(isolated_store, np.full((4, 4), 16777217), names=('QA_PIXEL',), dtype='uint32')
+    with pytest.raises(ToolError, match='Float32'):
+        run(isolated_store, tool, {'source': source, 'resampling': 'nearest', **options})
 
 
 def test_average_ignores_nodata_and_coverage_includes_invalid_source_cells(isolated_store):

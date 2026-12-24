@@ -65,3 +65,12 @@ export function algebraFormError(values, layers, contents, align=false) {
   if(!source&&rows.some(row=>!names.includes(row.alias)))return '请移除公式未使用的图层变量';
   return '';
 }
+
+// High-confidence hints surfaced by GIS descriptors. The service also checks
+// native band tags at execution; absence of a hint is not a safety override.
+export function isDiscreteBand(descriptor, band) {
+  if (!descriptor || !Number.isInteger(band) || band<1) return false;
+  if (['mask','classification'].includes(descriptor.role) || descriptor.provenance?.spectral?.mask_indices?.includes(band)) return true;
+  const labels=[descriptor.bands?.find(b=>b.index===band)?.name, ...(descriptor.count===1?[descriptor.name]:[])];
+  return labels.some(name=>typeof name==='string' && /(?:^|[^a-z0-9])(?:qa(?:\d+|\s*(?:pixel|radsat|aerosol|band|flags?))?|bqa|fmask|scl|categorical|class(?:es|ification)?|land\s*cover|cloud\s*mask|mask|alpha|质量|分类|掩膜|透明|土地利用)(?:$|[^a-z0-9])/i.test(name.replace(/[_-]+/g,' ')));
+}

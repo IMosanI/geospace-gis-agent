@@ -1380,3 +1380,10 @@
 }
 .gs-offline-brief summary,.gs-replay summary {cursor:pointer;font-weight:600}
 .gs-replay textarea {width:100%;margin-top:6px}
+
+.gs-engine-guidance {display:grid;gap:3px;padding:6px 8px;border-left:2px solid var(--gs-line);font-size:12px;}
+.gs-engine-guidance span {color:var(--gs-secondary);}
+.gs-engine-guidance button {justify-self:start;}
+
+.gs-tutorial-status {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 10px;border-bottom:1px solid var(--gs-line);background:var(--gs-surface);font-size:12px;}
+.gs-tutorial-status>span {flex:1 1 140px;}

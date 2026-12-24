@@ -248,3 +248,31 @@ test('a pending terrain choice cannot be overwritten by switching to 2D, and ret
   await change(mode,'3d');assert.equal(factor().value,'5');assert.equal(baseInput().value,'250');assert.equal(clampBox().checked,true);
   await v.setInput(factor(),'1');assert.equal(writes.at(-1).view.vertical_exaggeration,1);
 });
+
+test('narrow desktop uses the toolbox bottom sheet through the 560px breakpoint, without an inline divider',async t=>{
+  const v=await setup(t,480);
+  await v.render(React.createElement(Workbench,{renderAssistant:()=>null,host:'web'}));
+  const tools=[...v.container.querySelectorAll('button')].find(el=>el.textContent==='分析工具箱');
+  await v.click(tools);
+  assert.ok(v.container.querySelector('.gs-left-dock.is-toolbox.gs-layers-overlay'));
+  assert.equal(v.container.querySelector('[aria-label="调整图层栏宽度"]'),null);
+  await v.click(v.container.querySelector('[aria-label="收起分析工具箱"]'));
+  assert.equal(v.container.querySelector('.gs-left-dock.is-toolbox'),null);
+});
+
+test('switching to mobile before the GIS service loads preserves only the requested project; active project wins afterwards',async t=>{
+  const v=await setup(t,390),original=globalThis.fetch;
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  globalThis.fetch=async(url,opts)=>{if(url==='/api/geospace/status')await gate;return original(url,opts);};
+  const render=()=>v.render(React.createElement(Workbench,{renderAssistant:()=>null,host:'web'}));
+  const href=()=>v.container.querySelector('.gs-mobile-hint a').getAttribute('href');
+  await render();assert.equal(href(),'/?view=mobile');
+  await v.render(null);v.window.history.replaceState({},'', '/?project_id=q&other=private');
+  await render();assert.equal(href(),'/?view=mobile&project_id=q');
+  await act(async()=>release());
+  const select=v.container.querySelector('[aria-label="选择GIS工程"]');
+  assert.equal(select.value,'q');
+  select.value='p';await v.event(select,new v.window.Event('change',{bubbles:true}));
+  assert.equal(href(),'/?view=mobile&project_id=p');
+});

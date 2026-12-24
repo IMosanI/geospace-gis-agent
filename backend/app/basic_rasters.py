@@ -27,7 +27,7 @@ from .data import describe_collection, MAX_FEATURES
 from .geometry import checked_collection
 from .builtin_modules.basic_analysis import geometries, extra_fields
 from .raster_algebra import Align, Calculator
-from .raster_grid import Grid, RasterGrid, target_grid
+from .raster_grid import Grid, RasterGrid, target_grid, class_preserving_resampling, check_discrete_output
 
 Finite=Annotated[float,Field(strict=True,allow_inf_nan=False)]
 
@@ -167,11 +167,12 @@ def focal_values(values,valid,size,statistic,ignore_nodata=True):
             output=minimum if statistic=='min' else maximum if statistic=='max' else maximum-minimum
     return output,output_valid&np.isfinite(output)
 
-def raster_output(values,valid,ds,descriptor,parent,operation,metadata,transform=None):
+def raster_output(values,valid,ds,descriptor,parent,operation,metadata,transform=None,role=None):
+    check_discrete_output(values, valid, role)
     representable=np.isfinite(values)&(np.abs(values)<=np.finfo('float32').max)
     metadata.update(invalid_result_count=int((valid&~representable).sum()),calibrated_once=True,output_dtype='float32')
     valid=valid&representable;metadata.update(stats(values,valid))
-    return generated(values,valid,ds,descriptor,parent,(operation+' / '+descriptor.name)[:200],operation,metadata,transform=transform)
+    return generated(values,valid,ds,descriptor,parent,(operation+' / '+descriptor.name)[:200],role or operation,metadata,transform=transform)
 
 def _rasterize_grid(data, bounds, ref_descriptor=None):
     if data.reference is not None or data.grid is not None:
@@ -305,12 +306,13 @@ def execute(operation,data,store):
             output,mask=focal_values(values,valid,data.window_size,data.statistic,data.ignore_nodata)
             return raster_output(output,mask,ds,descriptor,parent,operation,{'window_size':data.window_size,'statistic':data.statistic,'ignore_nodata':data.ignore_nodata,'edge_policy':'outside raster is NoData; statistics use valid neighbors'})
         if operation=='resample':
+            method, role = class_preserving_resampling(descriptor, data)
             x=math.hypot(ds.transform.a,ds.transform.d);y=math.hypot(ds.transform.b,ds.transform.e)
             width=max(1,math.ceil(ds.width*x/data.cell_size));height=max(1,math.ceil(ds.height*y/data.cell_size))
             if width*height>MAX_PIXELS:raise ValueError('重采样输出超过像元上限，请增大像元大小')
             affine=ds.transform @ Affine.scale(data.cell_size/x,data.cell_size/y);output=np.full((height,width),np.nan)
-            reproject(np.where(valid,values,np.nan),output,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=ds.crs,dst_nodata=np.nan,resampling=getattr(Resampling,data.resampling))
-            return raster_output(output,np.isfinite(output),ds,descriptor,parent,operation,{'cell_size':data.cell_size,'cell_size_units':ds.crs.to_string()+' map units','resampling':data.resampling},transform=affine)
+            reproject(np.where(valid,values,np.nan),output,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=ds.crs,dst_nodata=np.nan,resampling=getattr(Resampling,method))
+            return raster_output(output,np.isfinite(output),ds,descriptor,parent,operation,{'cell_size':data.cell_size,'cell_size_units':ds.crs.to_string()+' map units','resampling':method},transform=affine,role=role)
         if operation=='polygonize':
             if np.any(valid&((values!=np.rint(values))|(values<-(2**31))|(values>2**31-1))):raise ValueError('栅格转面需要 32 位整数类别值，请先重分类')
             project=Transformer.from_crs(ds.crs,4326,always_xy=True).transform;features=[]
@@ -350,8 +352,13 @@ def preflight(operation,data,sources):
     if operation in {'zonal','polygonize'}:
         state=sources['zones'].descriptor if operation=='zonal' else describe_collection('Polygonized raster',{'type':'FeatureCollection','features':[]})
         return SourceState(state.model_copy(update={'geometry_types':['Polygon','MultiPolygon'],'fields':[]}),fields_known=False)
-    first=descriptor.bands[0].model_copy(update={'index':1,'scale':1.0,'offset':0.0,'dtype':'float32','nodata':None,'nodata_is_nan':True,'minimum':None,'maximum':None,'mean':None})
-    return SourceState(descriptor.model_copy(update={'count':1,'bands':[first],'role':'generic'}),fields_known=False)
+    output_role = class_preserving_resampling(descriptor, data)[1] if operation == 'resample' else None
+    band_index = data.band-1 if operation == 'resample' else 0
+    first=descriptor.bands[band_index].model_copy(update={'index':1,'scale':1.0,'offset':0.0,'dtype':'float32','nodata':None,'nodata_is_nan':True,'minimum':None,'maximum':None,'mean':None})
+    predicted = {'count': 1, 'bands': [first], 'role': output_role or 'generic'}
+    if operation == 'resample':
+        predicted['provenance'] = {}  # Source stack band indices do not describe this single-band output.
+    return SourceState(descriptor.model_copy(update=predicted),fields_known=False)
 
 TOOLS=[
  ('calculator','栅格计算器','支持单影像波段或命名的多个图层；可明确统一目标网格，按共同有效像元执行地图代数。',Calculator),
@@ -369,7 +376,8 @@ def definitions():
     for operation,name,description,model in TOOLS:
         slots=('source','reference') if operation in {'calculator','align'} else ('source','mask') if operation=='clip_mask' else ('source','zones') if operation=='zonal' else ('source',)
         spec=GeoToolSpec(id='raster.'+operation,name=name,description=description,input_schema=model.model_json_schema(),version='1.0.0',output_kind='FeatureCollection' if operation in {'zonal','polygonize'} else 'RasterResult',output_media_type='application/geo+json' if operation in {'zonal','polygonize'} else 'application/json')
-        if operation in {'calculator','resample'}:spec=spec.model_copy(update={'version':'1.1.0'})
+        if operation in {'align','calculator','resample'}:
+            spec=spec.model_copy(update={'version':'1.2.0' if operation == 'resample' else '1.1.0'})
         result.append(Registration(spec,model,partial(execute,operation),slots,partial(preflight,operation),reference_types={**{slot:'raster' if slot in {'source','reference'} else 'geometry' for slot in slots},**({'rasters':'raster'} if operation=='calculator' else {})},reference_lists=('rasters',) if operation=='calculator' else (),eligibility_context=lambda context:context.get('raster') is not None))
     rasterize_spec=GeoToolSpec(
         id='vector.rasterize',

@@ -49,3 +49,11 @@ export async function runTutorial(kind,pid,api){
   if(receipt.status==='failed'||receipt.valid===false)throw new Error(receipt.error||'示例任务校验失败');
   return receipt;
 }
+
+// A finished step can publish anywhere in the project's layer order. Select its
+// identity, not the first/last layer or a localized display name.
+export function tutorialResultLayer(kind, receipt, layers) {
+  const step=receipt?.steps?.find(s=>s.id===(kind==='water'?'mask':'buffer') && s.status==='succeeded');
+  if(receipt?.status!=='succeeded' || !step?.output_layer_id || !step.artifact_id)return null;
+  return layers.find(l=>l.id===step.output_layer_id && l.resource.kind==='artifact' && l.resource.id===step.artifact_id) || null;
+}

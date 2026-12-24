@@ -59,7 +59,7 @@ import {WmsDialog,WmsStyleEditor} from './WmsDialog';
 import {GeoServerDialog} from './GeoServerDialog';
 import {VectorStyleEditor,VectorLegend} from './VectorStyleEditor';
 import {graduatedModel} from './vectorClassification.mjs';
-import {runTutorial} from './tutorials.mjs';
+import {runTutorial,tutorialResultLayer} from './tutorials.mjs';
 import { ProjectDialog } from './ProjectDialog';
 import { ServiceDiagnostics } from './ServiceDiagnostics';
 import { connectService } from './serviceConnection.mjs';
@@ -229,6 +229,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
       setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setSelectionFit(0);resetWindows();setOtsuSource(null);setReplay(null);features.cancel();drawingHandler.current=null;
       clearTimeout(viewTimer.current);
       setStyleSaveError('');exportEpoch.current++;setExporting(false);latestView.current=null;
+      setTutorialRun(null);setTutorialFeedback(null);
       beginProject(id);setError('');
       if (id) await refresh(id);
     } finally { switchingProject.current = false; }
@@ -292,23 +293,59 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
       return extension[source]&&!enabled(extension[source])?'layers':source;
     });
   },[extensions]);
+  const [tutorialRun,setTutorialRun]=useState<{projectId:string;kind:string;receipt:any;initialLayer?:string}|null>(null);
+  const [tutorialFeedback,setTutorialFeedback]=useState<{projectId:string;text:string;layerId?:string}|null>(null);
+  const tutorialView=useRef({workspace,selected});
+  tutorialView.current={workspace,selected};
+  useEffect(()=>{
+    if(!tutorialRun || project?.id!==tutorialRun.projectId)return;
+    const {projectId,kind,initialLayer}=tutorialRun,abort=new AbortController();
+    const active=()=>!abort.signal.aborted && requested.current===projectId;
+    (async()=>{
+      let receipt=tutorialRun.receipt;
+      // An accepted pipeline may still be publishing. Follow only this run, even
+      // if unrelated tasks finish, and stop on unmount/project switch or a deadline.
+      for(let attempt=0;active() && ['running','cancelling'].includes(receipt.status) && attempt<12;attempt++){
+        if(!receipt.pipeline_id)break;
+        receipt=await api('GET','/v1/projects/'+projectId+'/pipelines/'+receipt.pipeline_id+'?wait_seconds=4',undefined,abort.signal,12_000);
+      }
+      if(!active())return;
+      if(receipt.status!=='succeeded'){
+        const text=['failed','cancelled'].includes(receipt.status)
+          ? '示例分析'+(receipt.status==='failed'?'失败':'已取消')+'。'+(receipt.error||'请到任务与成果核对。')
+          : '示例已提交，尚未确认最终成果。可在任务与成果查看最新状态。';
+        setTutorialFeedback({projectId,text});return;
+      }
+      await refresh(projectId,true);
+      if(!active())return;
+      const layer=tutorialResultLayer(kind,receipt,current.current?.layers||[]);
+      if(!layer){setTutorialFeedback({projectId,text:'示例分析已完成，但最终成果图层未在当前工程找到。请到任务与成果检查。'});return;}
+      const focus=tutorialView.current;
+      if(focus.workspace==='map' && (!focus.selected || focus.selected===initialLayer || focus.selected===layer.id)){
+        setSelected(layer.id);setFit(layer.id);
+      }
+      setTutorialFeedback({projectId,text:'示例分析已完成：'+layer.name+'。',layerId:layer.id});
+    })().catch(e=>{if(active())setTutorialFeedback({projectId,text:'示例已提交，未能核对最终状态：'+(e?.message||'请查看任务与成果。')});})
+      .finally(()=>{if(active())setTutorialRun(null);});
+    return ()=>abort.abort();
+  },[tutorialRun,project?.id,refresh]);
   function create(){setCreateOpen(true);}
   async function createProject(name:string,tutorial?:string) {
     const p:Project=await api('POST','/v1/projects',{name});
     setProjects(old=>[p,...old.filter(value=>value.id!==p.id)]);
-    let message='';
+    let receipt:any,message='';
     if(tutorial){
-      try {
-        const receipt=await runTutorial(tutorial,p.id,api);
-        if(receipt.status!=='succeeded')message='示例任务仍在后台运行，可在任务与成果查看进度。';
-      } catch(e:any){message='示例工程已创建，分析未确认完成。'+e.message;}
+      try { receipt=await runTutorial(tutorial,p.id,api); }
+      catch(e:any){message='示例工程已创建，分析未确认完成。'+e.message;}
     }
     await choose(p.id);
     if(tutorial && current.current?.id===p.id){
       navigate('map');
       if(message)setError(message);
-      const result=current.current.layers.at(-1);
-      if(result){setSelected(result.id);setFit(result.id);}
+      else if(receipt){
+        setTutorialFeedback({projectId:p.id,text:'正在核对示例的最终成果…'});
+        setTutorialRun({projectId:p.id,kind:tutorial,receipt,initialLayer:current.current.layers[0]?.id});
+      }
     }
     if(current.current?.id!==p.id)throw new Error('工程已创建，但载入失败，请重试选择此工程');
   }
@@ -654,7 +691,11 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     return()=>window.clearTimeout(timeout);
   },[taskNotice]);
   const visibleLayout=fitPanelLayout({...layout,rightVisible:false,tableVisible:table&&Boolean(active)},viewportSize.width,viewportSize.height);
-  const compactLayers=viewportSize.width<410;
+  // Must match the bottom-sheet container query; a 256px inline toolbox leaves
+  // only 216px of map in a 480px workbench.
+  const compactLayers=viewportSize.width<=560;
+  const mobileProjectId=project?.id || requested.current || (!ready && new URLSearchParams(window.location.search).get('project_id'));
+  const mobileHref='/?view=mobile'+(mobileProjectId?'&project_id='+encodeURIComponent(mobileProjectId):'');
   const layersVisible=!toolbox&&(compactLayers?layersOverlay:visibleLayout.leftVisible);
   function toggleLayers(){
     setToolbox(false);
@@ -763,13 +804,18 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
           {headerActions}
         </div>
       </header>
+      {tutorialFeedback && tutorialFeedback.projectId===project?.id && <div className="gs-tutorial-status" role="status" aria-label="教学示例状态">
+        <span>{tutorialFeedback.text}</span>
+        {tutorialFeedback.layerId && <button type="button" onClick={()=>void showResult(tutorialFeedback.layerId!)}>在地图查看成果</button>}
+        <button type="button" aria-label="关闭示例提示" onClick={()=>setTutorialFeedback(null)}>×</button>
+      </div>}
       {error&&<div className="gs-banner" role="alert"><span>{error}</span><button aria-label="关闭错误提示" onClick={()=>setError('')}>×</button></div>}
       {project&&<BrowserTaskQueue key={'BrowserTaskQueue:'+project.id} project={project} tasks={tasks} authorizedRuns={authorizedBrowserRuns} onChanged={()=>void refresh(project.id)}/>}
       <div className="gs-shell-body">
       <div className="gs-viewport" ref={viewport}>
         <section className="gs-workspace-page gs-map-workspace" aria-label="地图工作区" hidden={!onMap}>
           {showMobileHint && <aside className="gs-mobile-hint" aria-label="窄屏视图选择">
-            <a href={'/?view=mobile&project_id='+encodeURIComponent(project?.id || '')}>切换到移动版</a>
+            <a href={mobileHref}>切换到移动版</a>
             <button type="button" onClick={()=>{
               setShowMobileHint(false);
               try { sessionStorage.setItem('gs-keep-desktop','1'); } catch { /* session storage unavailable */ }

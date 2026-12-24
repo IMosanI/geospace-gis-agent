@@ -71,3 +71,20 @@ test('model inspector lists raster resources for named inputs instead of vector 
  await v.click([...v.container.querySelectorAll('button')].find(b=>b.textContent==='＋ 添加输入'));
  assert.deepEqual(changed.at(-1).parameters.rasters[0],{alias:'R1',band:1});assert.equal(changed.at(-1).parameters.source,undefined);
 });
+
+test('alignment locks nearest and zero coverage for QA only, preserving continuous-band choices',async t=>{
+ const labeled=structuredClone(contents);
+ Object.assign(labeled.A.descriptor,{count:2,bands:[{index:1,name:'green'},{index:2,name:'QA_PIXEL'}]});
+ const e=await setup(t,'raster.align',{contents:labeled});
+ assert.equal(e.byLabel('重采样方法').value,'average');
+ await e.v.setInput(e.byLabel('有效源覆盖比例'),'0.5');
+ await e.v.setInput(e.byLabel('输入波段'),'2');
+ assert.ok(e.byLabel('重采样方法').disabled);assert.equal(e.byLabel('重采样方法').value,'nearest');assert.equal(e.byLabel('有效源覆盖比例'),null);
+ assert.match(e.v.container.textContent,/分类或质量掩膜/);
+ await e.v.setInput(e.byLabel('输入波段'),'1');
+ assert.equal(e.byLabel('重采样方法').disabled,false);
+ assert.equal(e.byLabel('有效源覆盖比例').value,'0.5');
+ await e.v.setInput(e.byLabel('输入波段'),'2');
+ await e.v.click(e.button('运行分析'));assert.equal(e.calls[0].body.input.resampling,'nearest');
+ assert.equal(e.calls[0].body.input.minimum_valid_coverage,0);
+});
