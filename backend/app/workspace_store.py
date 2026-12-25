@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from .desktop_sessions import DesktopSessions
 from .data import describe_collection
 from .registry import ToolError, get_registration
 from .schemas import DataRef
@@ -56,6 +57,7 @@ def spatial_artifact(body):
 class WorkspaceStore:
     def __init__(self, store: Store):
         self.store = store
+        self.desktop_sessions = DesktopSessions()
         with store._connect() as c:
             c.executescript("""
                 CREATE TABLE IF NOT EXISTS gis_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
@@ -401,6 +403,9 @@ class WorkspaceStore:
     def project_context(self, project_id, *, detail="full"):
         project = self.get_project(project_id)
         result = project.model_dump(mode="json")
+        sessions = self.desktop_sessions.list(project)
+        if sessions:
+            result["desktop_sessions"] = sessions
         from .layer_resources import availability
         from .project_references import layer_reference_version
         for layer, record in zip(result["layers"], project.layers):
@@ -434,11 +439,12 @@ class WorkspaceStore:
         layer = next((l for l in project.layers if l.id == layer_id), None)
         if layer is None:
             raise ToolError("layer not found in project", 404)
+        resource = layer.resource.model_dump(mode="json")
         info = self.resource_info(layer.resource)
         if info['kind'] == 'wms':
             from .wms import get_wms_resource, get_connection
             descriptor = get_wms_resource(self, layer.resource.id, project_id)
-            return {'kind': 'wms', 'descriptor': descriptor.model_dump(mode='json'),
+            return {'kind': 'wms', 'resource': resource, 'descriptor': descriptor.model_dump(mode='json'),
                     'bounds': descriptor.bounds, 'display_only': True,
                     'connection_revision':get_connection(self,project_id,descriptor.connection_id).revision}
         if info["kind"] == "raster":
@@ -448,7 +454,7 @@ class WorkspaceStore:
             display = layer.style.raster
             if display is not None:
                 preview = {"url": f"/v1/projects/{project_id}/layers/{layer_id}/preview.png", "bounds": descriptor["bounds"]}
-            return {"kind": "raster", "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"],
+            return {"kind": "raster", "resource": resource, "descriptor": descriptor, "preview_url": preview["url"], "bounds": preview["bounds"],
                     "preview_raster_style": display.model_dump(mode="json") if display else None,
                     "preview_style_version": raster_preview_version(layer) if display else None,
                     "download_url": "/v1/rasters/" + rid + "/download.tif"}
@@ -458,7 +464,7 @@ class WorkspaceStore:
             body = self.store.get_artifact(layer.resource.id)[0]
         if body["type"] == "Feature":
             body = {"type": "FeatureCollection", "features": [body]}
-        return {"kind": "vector", "descriptor": info["descriptor"], "geojson": body}
+        return {"kind": "vector", "resource": resource, "descriptor": info["descriptor"], "geojson": body}
 
     def layer_preview(self, project_id, layer_id, legend=None, expected_style=None, pane_id=None):
         project = self.get_project(project_id)

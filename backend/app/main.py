@@ -61,6 +61,8 @@ async def extension_admission(request: Request, call_next):
 
 
 app.include_router(workspace_router)
+from .desktop_session_api import router as desktop_session_router
+app.include_router(desktop_session_router)
 from .project_package_api import router as project_package_router
 app.include_router(project_package_router)
 from .project_sources import router as project_sources_router

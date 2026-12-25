@@ -146,3 +146,15 @@ test('project pipeline receipts accept only bounded waits and explicit cancellat
   assert.equal(validateCall({ method: 'POST', path: cancel }).path, cancel);
   assert.throws(() => validateCall({ method: 'POST', path: cancel + '?wait_seconds=1' }));
 });
+
+test('desktop bridge only exposes project-scoped bounded session methods and completed outputs', () => {
+ const root='/v1/projects/p/desktop-sessions', sid='34864b9c-d3ba-47b0-9408-642f4d91d62e', session=root+'/'+sid;
+ for(const path of [root,'/v1/projects/p/desktop-completed-outputs'])assert.equal(validateCall({path}).method,'GET');
+ for(const path of [session,session+'/close'])assert.equal(validateCall({method:'POST',path,body:{}}).path,path);
+ for(const input of [
+  {path:session}, {method:'POST',path:root,body:{}}, {method:'PATCH',path:session,body:{}},
+  {method:'POST',path:root+'/bad',body:{}}, {method:'POST',path:session+'/open',body:{}},
+  {method:'POST',path:session+'?after=1',body:{}}, {path:root+'?q=1'},
+  {path:'/v1/projects/p/desktop-completed-outputs/foo'}, {method:'POST',path:'/v1/projects/p/desktop-completed-outputs'},
+ ])assert.throws(()=>validateCall(input));
+});

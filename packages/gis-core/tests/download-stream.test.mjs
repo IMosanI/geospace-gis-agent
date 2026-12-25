@@ -30,3 +30,27 @@ test('bounded JSON binary gateway rejects advertised large originals before body
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  try{await assert.rejects(clientFor('http://127.0.0.1:'+server.address().port).reply({path:'/v1/rasters/r/download.tif'}),/32MiB/);}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('desktop download guards exact resource before opening immutable raster stream',async()=>{
+ const paths=[];
+ const expected={kind:'artifact',id:'a',version:'a'.repeat(64)};
+ let resource={...expected};
+ const server=createServer((request,response)=>{
+  paths.push(request.url);
+  if(request.url.endsWith('/content')){response.setHeader('content-type','application/json');response.end(JSON.stringify({kind:'raster',resource,download_url:'/v1/rasters/r/download.tif'}));return;}
+  response.setHeader('content-type','image/tiff');response.end('II*test');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const routes=[];apply({on(){},tools:{register(){}},connection:{fetch:{register:r=>routes.push(r)}},systemPrompt:{context(){},section(){}},sessionController:{}},{backendUrl:'http://127.0.0.1:'+server.address().port});
+ const route=routes.find(r=>r.path==='/api/geospace/download');
+ const url='http://dsh.test/api/geospace/download?project_id=p&layer_id=l&expected_kind=artifact&expected_id=a&expected_version='+expected.version;
+ try{
+   let answer=await route.fetch(new Request(url));assert.equal(answer.status,200);assert.equal(await answer.text(),'II*test');
+   assert.deepEqual(paths,['/v1/projects/p/layers/l/content','/v1/rasters/r/download.tif']);
+   resource={...expected,version:'b'.repeat(64)};answer=await route.fetch(new Request(url));assert.equal(answer.status,409);
+   delete resource.version;answer=await route.fetch(new Request(url));assert.equal(answer.status,409);
+   assert.equal(paths.filter(p=>p.endsWith('download.tif')).length,1);
+   assert.equal((await route.fetch(new Request(url+'&expected_id=a'))).status,400);
+   assert.equal((await route.fetch(new Request(url.split('&expected_version=')[0]))).status,400);
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});

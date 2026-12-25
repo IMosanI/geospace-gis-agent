@@ -76,7 +76,7 @@ function DatabaseArtifactWindow({error,artifact,onClose}:any){
 export type AssistantDraft={id:string;text?:string;references?:{project_id:string;type:'selection';id:string;version:string;name:string;indices:number[]}[]};
 export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSettings, headerActions, theme}:{
   renderAssistant:(project:Project|null,context?:{agentDraft?:AssistantDraft})=>React.ReactNode;
-  host?:'web'|'dsh'; extensionsPanel?:(onChanged:()=>void)=>React.ReactNode; modelSettings?:React.ReactNode; headerActions?:React.ReactNode; theme?:'dark'|'light';
+  host?:'web'|'dsh'; extensionsPanel?:(onChanged:()=>void)=>React.ReactNode; modelSettings?:React.ReactNode; headerActions?:React.ReactNode|((project:Project|null)=>React.ReactNode); theme?:'dark'|'light';
 }) {
   const [workspace,setWorkspace]=useState<WorkspaceId>(()=>workspaceFromSearch(window.location.search,!!modelSettings));
   const [visited,setVisited]=useState(()=>new Set<WorkspaceId>([workspace]));
@@ -730,6 +730,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   const canCalculate=content?.kind==='vector'&&!!connectionStatus?.service?.features?.includes('field_calculator');
   const canPackage=enabled('workspace.packages')&&!!connectionStatus?.service?.features?.includes('project_packages');
   const modelingEmbedded=workspace==='modeling'&&Boolean(project)&&enabled('workflow.models');
+  const scopedHeaderActions=typeof headerActions==='function'?headerActions(project):headerActions;
   const leftDockOpen=Boolean(toolbox&&project)||layersVisible;
   const leftDockWidth=toolbox&&project?Math.max(visibleLayout.leftWidth,256):visibleLayout.leftWidth;
   const openToolEntries=windows.map(id=>({id,tool:resolveCatalogTool(catalogTools,id,availableTools)})).filter((item):item is {id:string;tool:Tool}=>Boolean(item.tool));
@@ -801,7 +802,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
         </div></>:<strong className="gs-workspace-title">{workspaceTitle(workspace)}</strong>}
         <div className="gs-workspace-header-end">
           <button className="gs-assistant-toggle" aria-label="切换GIS助手栏" aria-pressed={rightVisible} onClick={toggleAssistant}>GIS 助手</button>
-          {headerActions}
+          {!modelingEmbedded&&scopedHeaderActions}
         </div>
       </header>
       {tutorialFeedback && tutorialFeedback.projectId===project?.id && <div className="gs-tutorial-status" role="status" aria-label="教学示例状态">
@@ -924,7 +925,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             {sources.find(source=>source.id===dataSource)?.disabled&&<WorkspaceMessage title="该数据源当前不可用"/>}
           </DataHubWorkspace>:<WorkspaceMessage title="先选择一个工程"/>)}
         </section>
-        <section className="gs-workspace-page" aria-label="地理建模工作区" hidden={workspace!=='modeling'}><Dock>{visited.has('modeling')&&enabled('workflow.models')&&project&&<ModelBuilder key={'ModelBuilder:'+project.id} project={project} contents={contents} onAuthorizeBrowserRun={(id:string)=>setAuthorizedBrowserRuns(old=>new Set([...old,id]))} embedded headerActions={headerActions} onToggleAssistant={toggleAssistant} assistantOpen={rightVisible} onClose={()=>navigate('map')} onAccepted={()=>void refresh(project.id)} onShowResult={showResult}/>}{(!project||!enabled('workflow.models'))&&<WorkspaceMessage title={project?EXTENSION_DISABLED_MESSAGE:'先选择一个工程'}/>}</Dock></section>
+        <section className="gs-workspace-page" aria-label="地理建模工作区" hidden={workspace!=='modeling'}><Dock>{visited.has('modeling')&&enabled('workflow.models')&&project&&<ModelBuilder key={'ModelBuilder:'+project.id} project={project} contents={contents} onAuthorizeBrowserRun={(id:string)=>setAuthorizedBrowserRuns(old=>new Set([...old,id]))} embedded headerActions={modelingEmbedded?scopedHeaderActions:null} onToggleAssistant={toggleAssistant} assistantOpen={rightVisible} onClose={()=>navigate('map')} onAccepted={()=>void refresh(project.id)} onShowResult={showResult}/>}{(!project||!enabled('workflow.models'))&&<WorkspaceMessage title={project?EXTENSION_DISABLED_MESSAGE:'先选择一个工程'}/>}</Dock></section>
         <section aria-label="遥感影像工作区" className="gs-workspace-page" hidden={workspace!=='imagery'}>
           {visited.has('imagery') && (project ? <ImageryWorkspace key={project.id} entries={catalogTools.filter(entry=>entry.catalog?.boxId==='imagery')}
             project={project} contents={contents} selected={selected} onImport={()=>upload.current?.click()}

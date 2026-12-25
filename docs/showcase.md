@@ -37,7 +37,7 @@
 | 光谱角色 | Green B03 / SWIR B11 |
 | 指数 | MNDWI = (Green − SWIR) / (Green + SWIR) |
 | 提取方法 | 对有效 MNDWI 使用 Otsu 阈值，得到候选水体二值掩膜 |
-| 基准数据说明 | 验收使用约 7.2 MB 同一源图；公开仓库未在本说明中附原始裁片、精确空间范围、完整下载/重采样配方和原始文件 SHA-256。须取得实际同源文件才可复现下列精确计数；仅凭场景标识不能复现裁片。 |
+| 基准数据说明 | 验收使用约 7.2 MB 同一源图；公开仓库未附原始裁片。后续已核对历史归档的范围、处理配方与准备输入 SHA-256，见[桌面联动实测与数据来源卡](evidence/desktop-interop-2026-12-25.md)。须取得实际同源文件才可复现下列精确计数；仅凭场景标识不能复现裁片。 |
 
 ```mermaid
 flowchart LR
@@ -103,6 +103,8 @@ flowchart LR
 正式发行前核对项目许可证、适用平台、安装说明、数据分发权限，并保留完整回归结果。开发预览和 GitHub Release 不等同。
 
 ### 可查阅的历史原始证据
+
+- [2026-12-25 桌面适配与 QGIS Processing 真实鄱阳湖复算](evidence/desktop-interop-2026-12-25.md)（单独专项验证，不代表 Windows Pro 真机通过）。
 
 - [独立 Web 模型运行证据](evidence/h1-web-acceptance.json)
 - [真实课程数据（矢量、遥感、DEM）验收](evidence/h3-real-data.json)

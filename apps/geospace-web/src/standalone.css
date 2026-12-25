@@ -672,3 +672,39 @@ body{margin:0}#root{height:100dvh;display:flex;flex-direction:column;overflow:hi
 .mobile-view-scope select{width:100%;padding:8px;min-height:36px;border-radius:9px;background:var(--m3-surface-container);color:var(--m3-on-surface);border:1px solid var(--m3-outline-variant)}
 .mobile-view-conflict{border:1px solid var(--m3-outline-variant);border-radius:12px;color:var(--m3-on-surface);background:var(--m3-surface-container)}
 .mobile-view-conflict .mobile-actions{flex-wrap:wrap}
+
+/* Project-scoped desktop presence. A native dialog avoids clipping by the
+   modeling toolbar or the compact assistant's scroll containers. */
+.desk-status-toggle{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;min-height:28px;padding:3px 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px}
+.desk-status-toggle[data-state=live]{color:var(--dsw-alias-state-business-primary)}
+.desk-status-toggle:hover,.desk-status-dialog button:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.desk-count{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground);padding:0 .4em;border-radius:8px;line-height:16px;font-variant-numeric:tabular-nums}
+.desk-status-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:18px;margin:auto;overflow:auto;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l4);border-radius:12px;box-shadow:0 12px 42px #0004;text-align:left;white-space:normal;font:14px/1.5 system-ui,sans-serif}
+.desk-status-dialog:not([open]){display:none}
+.desk-status-dialog::backdrop{background:#10182076}
+.desk-status-dialog h2,.desk-status-dialog p,.desk-status-dialog dl,.desk-status-dialog dd{margin:0}
+.desk-dialog-head,.desk-status-tools,.desk-session-host{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.desk-dialog-head h2{font-size:18px}
+.desk-kicker,.desk-status-dialog small,.desk-session-host time,.desk-note,.desk-project,.desk-grid dt{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.desk-status-dialog .desk-project{margin:8px 0;overflow-wrap:anywhere}
+.desk-status-tools{border-block:1px solid var(--dsw-alias-border-l3);padding:8px 0}
+.desk-status-dialog button{font:inherit;font-size:12px;cursor:pointer;border:1px solid var(--dsw-alias-border-l4);border-radius:5px;padding:4px 9px;color:inherit;background:var(--dsw-alias-bg-layer-1)}
+.desk-status-dialog button:disabled{cursor:default;opacity:.65}
+.desk-session-list,.desk-fields{list-style:none;padding:0;margin:0}
+.desk-session-card{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l3);margin:10px 0;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+.desk-session-host{justify-content:flex-start;flex-wrap:wrap}
+.desk-session-host time{margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.desk-status-dialog .desk-layer-name{margin:6px 0;font-weight:600}
+.desk-layer-name small{font-weight:400}
+.desk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:4px}
+.desk-grid dd{font-variant-numeric:tabular-nums}
+.desk-session-card details{font-size:12px;margin:5px 0}
+.desk-session-card summary{cursor:pointer}
+.desk-fields{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.desk-fields li{background:var(--dsw-alias-bg-layer-2);padding:0 4px;border-radius:3px}
+.desk-fields small{margin-inline-start:4px}
+.desk-status-dialog .desk-binding{margin-top:8px;padding:6px 8px;border-inline-start:2px solid var(--dsw-alias-state-business-primary);font-size:12px}
+.desk-status-dialog .desk-warn{border-inline-start-color:#b17a34}
+.desk-status-dialog .desk-status-empty{padding:15px 0}
+.desk-status-dialog .desk-note{margin-top:6px}
+@media(max-width:700px){.desk-status-text{display:none}.desk-status-toggle{padding-inline:5px}}

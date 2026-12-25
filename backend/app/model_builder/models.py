@@ -137,6 +137,8 @@ class ModelRunCreate(StrictModel):
     model_id: str = Field(min_length=1, max_length=128)
     revision: int = Field(ge=1, strict=True)
     request_key: str = Field(min_length=1, max_length=128)
+    # Optional desktop review receipt; compares every input node atomically.
+    expected_inputs: dict[NodeId, ResourceRef] | None = Field(default=None, max_length=64)
 
 class ModelStep(StrictModel):
     id: str

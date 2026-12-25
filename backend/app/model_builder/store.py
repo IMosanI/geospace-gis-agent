@@ -5,6 +5,28 @@ from ..workspace_store import now, version
 from .models import ModelRecord, ModelRun, ModelStep
 from .compiler import compile_model
 
+def reviewed_inputs_match(graph, reviewed, resolved):
+    """Accept compiler aliases for a reviewed wired input, never a hidden fixed port.
+
+    The compiler freezes both an input node and its concrete downstream tool
+    port(s). The desktop UI reviews node IDs, not compiler implementation keys.
+    An independently fixed reference—even to a reviewed resource—is not a
+    reviewed wire, and cannot acquire consent merely by sharing the same value.
+    """
+    inputs = {n.id for n in graph.nodes if n.kind == 'input'}
+    tools = {n.id for n in graph.nodes if n.kind == 'tool'}
+    if inputs != set(reviewed):
+        return False
+    expected = dict(reviewed)
+    for edge in graph.edges:
+        if edge.source in inputs and edge.target in tools:
+            ref = reviewed[edge.source]
+            alias = 'fixed:' + edge.target + ':' + edge.target_port + ':' + ref['id']
+            if alias in resolved:
+                expected[alias] = ref
+    return expected == resolved
+
+
 class ModelRepository:
     def __init__(self, repo):
         self.repo = repo
@@ -51,9 +73,9 @@ class ModelRepository:
         return {'deleted':model_id}
 
     def create_run(self, project_id, request):
-        fingerprint = version(request.model_dump(mode='json',exclude={'request_key'}))
+        fingerprint = version(request.model_dump(mode='json',exclude={'request_key'},exclude_none=True))
         with self.repo.store._connect() as c:
-            c.execute('BEGIN IMMEDIATE');self.repo._project(c,project_id)
+            c.execute('BEGIN IMMEDIATE');project = self.repo._project(c,project_id)
             existing=c.execute('SELECT request_hash,record FROM gis_model_runs WHERE project_id=? AND request_key=?',(project_id,request.request_key)).fetchone()
             if existing:
                 if existing[0]!=fingerprint:raise ToolError('model request_key belongs to different input',409)
@@ -61,7 +83,18 @@ class ModelRepository:
             model=self._model(c,project_id,request.model_id)
             if request.revision!=model.revision:raise ToolError('模型版本已变化，请重新载入',409)
             if c.execute("SELECT COUNT(*) FROM gis_model_runs WHERE project_id=? AND status IN ('queued','running','cancelling')",(project_id,)).fetchone()[0]>=4:raise ToolError('本工程最多同时执行 4 个模型',429)
+            reviewed = None
+            if request.expected_inputs is not None:
+                reviewed = {node: ref.model_dump(mode='json') for node, ref in request.expected_inputs.items()}
+                by_layer = {layer.id: layer.resource.model_dump(mode='json') for layer in project.layers}
+                current = {n.id: by_layer.get(n.layer_id) for n in model.graph.nodes if n.kind == 'input'}
+                if current != reviewed:
+                    # Reject even if the new binding is missing or would now
+                    # fail tool/geometry preflight for a different reason.
+                    raise ToolError('输入绑定已变化，请重新核对模型输入和版本', 409)
             compiled=compile_model(self.repo,project_id,model.graph)
+            if reviewed is not None and not reviewed_inputs_match(model.graph, reviewed, compiled['resolved_inputs']):
+                raise ToolError('模型包含未审核的固定输入，请重新检查模型连线', 409)
             run=ModelRun(id=str(uuid4()),project_id=project_id,model_id=model.id,revision=model.revision,status='queued',created_at=now(),updated_at=now(),graph=model.graph,steps=[ModelStep(id=node.id,kind=node.kind) for node in model.graph.nodes],**compiled)
             c.execute('INSERT INTO gis_model_runs VALUES (?,?,?,?,?,?)',(run.id,project_id,request.request_key,fingerprint,run.status,run.model_dump_json()))
             return run

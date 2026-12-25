@@ -412,3 +412,84 @@ def test_param_node_strict_value_type_validation():
     ]:
         with pytest.raises(ValidationError):
             ModelGraph.model_validate({'version': 1, 'name': 'Bad Param', 'nodes': [bad], 'edges': []})
+
+
+def test_desktop_run_reviewed_inputs_guard_is_atomic_and_legacy_retry_kept(setup):
+    from app.layer_resources import rebind
+    from app.layer_resource_api import LayerRebind
+    from app.workspace_store import version
+    repo, models, p, graph = setup
+    saved = models.save_model(p.id, ModelSave(graph=graph))
+    old = p.layers[0].resource
+    reviewed = dict(model_id=saved.id,revision=saved.revision,request_key="desktop-ok",expected_inputs={"in":old})
+    allowed=models.create_run(p.id, ModelRunCreate(**reviewed))
+    with pytest.raises(ToolError) as stale:
+        models.create_run(p.id, ModelRunCreate(**{**reviewed,"request_key":"missing-binding","expected_inputs":{}}))
+    assert stale.value.status_code == 409
+    # Real source change on the same layer + model revision.
+    geo={"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[113.2,22.2]}}]}
+    new=describe_collection("changed",geo);repo.store.save_dataset(new,geo)
+    current=ResourceRef(kind="dataset",id=new.id,version=new.version)
+    rebind(repo,p.id,p.layers[0].id,LayerRebind(revision=p.revision,expected_resource=old,resource=current))
+    with pytest.raises(ToolError) as changed:
+        models.create_run(p.id,ModelRunCreate(**{**reviewed,"request_key":"desktop-changed"}))
+    assert changed.value.status_code == 409
+    assert models.create_run(p.id,ModelRunCreate(**reviewed)).id == allowed.id
+    with pytest.raises(ToolError) as reused:
+        models.create_run(p.id,ModelRunCreate(**{**reviewed,"expected_inputs":{"in":current}}))
+    assert reused.value.status_code == 409
+    assert models.create_run(p.id,ModelRunCreate(**{**reviewed,"request_key":"updated","expected_inputs":{"in":current}})).resolved_inputs["in"] == current
+    # Requests without the optional key must hash as they did before this release.
+    legacy=ModelRunCreate(model_id=saved.id,revision=saved.revision,request_key="existing-client")
+    run=models.create_run(p.id, legacy)
+    with repo.store._connect() as c:
+        hash_=c.execute("SELECT request_hash FROM gis_model_runs WHERE id=?",(run.id,)).fetchone()[0]
+    assert hash_==version({"model_id":saved.id,"revision":saved.revision})
+
+
+def test_completed_desktop_outputs_only_successful_current_publications(setup, monkeypatch):
+    from app.layer_resources import rebind
+    from app.layer_resource_api import LayerRebind
+    from app.workspace_models import TaskCreate
+    from app.desktop_outputs import completed_layers
+    repo, models, p, graph = setup
+    root='/v1/projects/'+p.id
+    monkeypatch.setattr(workspace_api,'runner_for',lambda store:SimpleNamespace(repository=repo))
+    client=TestClient(app)
+    assert client.get(root+'/desktop-completed-outputs').json()=={"layers":[]}
+    task=repo.create_task(p.id,TaskCreate(tool_id='vector.buffer',input={'source':{'kind':'dataset','id':p.layers[0].resource.id},'distance':25,'unit':'m'},request_key='desktop-buffer'))
+    queued,token=repo.claim_task()
+    dispatch(queued.request.tool_id,queued.request.input,TaskOutputStore(repo,p.id,queued.id,token),queued.request.context,persist_failure=True)
+    task=repo.get_task(p.id,task.id)
+    assert task.status=='succeeded' and task.output_layer_id
+    def ids(): return {layer['id'] for layer in client.get(root+'/desktop-completed-outputs').json()['layers']}
+    assert ids()=={task.output_layer_id}
+    model,run,_=start(setup,key='desktop-model')
+    result=drain(repo,models,run)
+    assert result.status=='succeeded'
+    final=result.outputs[0]['layer_id']
+    assert ids()=={task.output_layer_id,final}
+    # Model outputs can be created before terminal success; never advertise
+    # cancelled / failed / still-running outputs or every intermediate task.
+    with repo.store._connect() as c:
+        c.execute("UPDATE gis_model_runs SET status='failed' WHERE id=?",(run.id,))
+    assert ids()=={task.output_layer_id}
+    project=repo.get_project(p.id)
+    layer=next(layer for layer in project.layers if layer.id==task.output_layer_id)
+    rebind(repo,p.id,layer.id,LayerRebind(revision=project.revision,expected_resource=layer.resource,resource=p.layers[0].resource))
+    assert ids()==set()
+    assert p.layers[0].id not in ids() and completed_layers(repo,repo.create_project(ProjectCreate(name="separate")).id)==[]
+
+
+def test_desktop_explicit_review_never_silently_accepts_fixed_resource(setup):
+    repo, models, project, graph = setup
+    ref=project.layers[0].resource
+    raw=graph.model_dump(mode="json")
+    # Same resource as the input node, but a fixed tool binding rather than
+    # the wire the desktop operator is authorizing.
+    raw["edges"]=[e for e in raw["edges"] if e["source"]!="in"]
+    raw["nodes"][1]["parameters"]["source"]={"kind":ref.kind,"id":ref.id}
+    saved=models.save_model(project.id,ModelSave(graph=ModelGraph.model_validate(raw)))
+    with pytest.raises(ToolError) as fixed:
+        models.create_run(project.id,ModelRunCreate(model_id=saved.id,revision=1,request_key="fixed",expected_inputs={"in":ref}))
+    assert fixed.value.status_code==409 and models.list_runs(project.id)==[]

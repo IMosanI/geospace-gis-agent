@@ -6,10 +6,13 @@
  </UserControl.Resources>
  <DockPanel Margin="6"><StackPanel DockPanel.Dock="Top">
   <TextBox x:Name="Endpoint" AutomationProperties.Name="GIS服务地址" Text="http://127.0.0.1:18780" ToolTip="Local GeoSpace endpoint"/>
-  <DockPanel Margin="0,5"><Button DockPanel.Dock="Right" Content="连接" Click="RefreshProjects"/><ComboBox x:Name="Projects" AutomationProperties.Name="GIS工程" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="SelectProject"/></DockPanel>
+  <DockPanel Margin="0,5"><Button DockPanel.Dock="Right" Content="断开" Click="DisconnectClick"/><Button DockPanel.Dock="Right" Content="连接" Click="RefreshProjects"/><ComboBox x:Name="Projects" AutomationProperties.Name="GIS工程" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="SelectProject"/></DockPanel>
   <WrapPanel><Button Content="发送活动图层" Click="SendLayer"/><Button Content="仅选择集" Click="SendSelection"/><Button Content="模型审查" Click="OpenModel"/></WrapPanel>
   <DockPanel Margin="0,5"><Button Content="刷新成果" Click="RefreshResults" DockPanel.Dock="Right"/><ComboBox x:Name="Results" AutomationProperties.Name="成果图层" DisplayMemberPath="Name" SelectedValuePath="Id"/></DockPanel>
-  <TextBlock Text="分析完成后：刷新成果 → 回载至 Pro 地图" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,3"/>
+  <CheckBox x:Name="ShareContext" IsChecked="False" Margin="2" Content="向此 GeoSpace 工程共享当前地图上下文" Checked="OnBridgeOption" Unchecked="OnBridgeOption" ToolTip="仅活动图层名称、字段名/类型、选中数量、地图范围与 CRS。元数据可能被配置的 AI 读取，不传属性值或要素。要分析，请手动发送快照。"/>
+  <CheckBox x:Name="FollowResults" IsChecked="False" Margin="2" Content="自动加入本次连接后成功的新空间成果" Checked="OnBridgeOption" Unchecked="OnBridgeOption" ToolTip="仅将新空间结果复制到当前地图；不写回源图层、不移动视图。切换地图、工程、断开或关闭面板后需重新启用。"/>
+  <TextBlock x:Name="BridgeStatus" FontSize="11" TextWrapping="Wrap" Margin="2,0"/>
+  <TextBlock Text="也可手动：刷新成果 → 回载至 Pro 地图" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,3"/>
   <Button Content="回载选中成果" Click="LoadResult"/>
   <TextBlock x:Name="Status" MaxHeight="44" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" Margin="0,4"/>
  </StackPanel><controls:WebViewBrowser x:Name="Chat"/></DockPanel>
