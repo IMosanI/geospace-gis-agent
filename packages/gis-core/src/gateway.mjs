@@ -14,7 +14,7 @@ const patterns = {
     /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/formats$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
-    new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
+    new RegExp('^/v1/artifacts/' + id + '(/assets/(?:map[.](?:svg|png|pdf|jpg)|recipe[.]json))?$'),
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),

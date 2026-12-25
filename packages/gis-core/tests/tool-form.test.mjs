@@ -168,3 +168,20 @@ test('map downloads select the chosen format and use final binary media types in
   assert.equal(mapDownloadName('任务结果.json', { type: 'MapLayout', format: 'pdf', filename: '用户指定.pdf' }), '用户指定.pdf');
   assert.equal(mapDownloadName('高程.json', { type: 'RasterResult' }), '高程.tif');
 });
+
+test('publication controls validate fixed class domains, exact colors and revision reuse without mutating history', async () => {
+  const {parseCategoryLabels, cartographyRevision}=await import('../src/workbench/toolForm.mjs');
+  assert.deepEqual(parseCategoryLabels('0=#ecebe5\n1=#2476ab',true), {value:{'0':'#ecebe5','1':'#2476ab'}});
+  assert.match(parseCategoryLabels('0=#aaaaaa\n0.0=#bbbbbb',true).error,/重复/);
+  assert.match(parseCategoryLabels('1=water',true).error,/RRGGBB/);
+  const schema={...mapSchema,properties:{...mapSchema.properties,layout_style:{type:'string',enum:['standard','publication']},class_min:{type:'number'},category_colors:{type:'object',additionalProperties:{type:'string'}}}};
+  assert.equal(validateCartographyForm(schema,{source,field:'height',scheme:'manual',class_min:0,breaks:[1,3,5],layout_style:'publication'},'map.thematic',mapFields,mapReferences,4),'');
+  assert.match(validateCartographyForm(schema,{source,field:'height',scheme:'manual',class_min:2,breaks:[1,3,5]},'map.thematic',mapFields,mapReferences,4),/固定下限/);
+  assert.match(validateCartographyForm(schema,{source,category_colors:{0:'#fff000'}},'map.raster',mapFields,mapReferences,4),/类别模式/);
+  const task={project_id:'one',request:{tool_id:'map.raster',implementation_id:'python',output_name:'水体图',input:{source:rasterSource,title:'水体分布',category_colors:{0:'#ecebe5',1:'#2476ab'},layout_style:'publication',unknown:12}}};
+  const revision=cartographyRevision(task,'one','map.raster',schema);
+  assert.equal(revision.values.unknown,undefined);assert.equal(revision.values.title,'水体分布');
+  revision.values.category_colors[0]='#ffffff';assert.equal(task.request.input.category_colors[0],'#ecebe5');
+  assert.equal(cartographyRevision(task,'other','map.raster',schema),null);
+  assert.equal(cartographyRevision(task,'one','map.thematic',schema),null);
+});

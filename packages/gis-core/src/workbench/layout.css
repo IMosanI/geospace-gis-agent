@@ -386,7 +386,8 @@
 .gs-cartography-controls{border-right:1px solid var(--gs-line)}
 .gs-cartography-history{display:flex;align-items:center;gap:8px;padding:8px;border-top:1px solid var(--gs-line)}
 .gs-cartography-history select{flex:1;min-width:0}
-.gs-map-preview .gs-map-preview-image{overflow:auto}
+.gs-map-preview .gs-map-preview-image{overflow:auto;flex:1;min-height:60px}
+.gs-dock>.gs-map-preview .gs-map-preview-image[data-fit="true"] img{width:100%;height:100%;object-fit:contain;background:transparent;border:0}
 .gs-map-preview footer,.gs-preview-zoom,.gs-preview-downloads{display:flex;flex-wrap:wrap;gap:5px}
 .gs-tasks-workspace{grid-template-columns:clamp(245px,35%,320px) minmax(0,1fr)}
 .gs-tasks-workspace>.gs-tasks-content{padding:0 12px;border-right:1px solid var(--gs-line);min-width:0}

@@ -108,6 +108,7 @@ flowchart LR
 | 首次操作与分析 | [工作台使用指南](docs/README.md) · [演示与验收](docs/showcase.md) |
 | 发行包与安装说明 | [独立 Web](apps/geospace-web/README.md) · [Electron](apps/geospace-desktop/README.md) · [DSH](plugins/dsh-geospace/README.md) |
 | 手机采集、USB 或局域网连接 | [手机连接](apps/geospace-web/README.md#手机连接) · [Android](apps/geospace-android/README.md) |
+| 论文专题图与可复制图 | [出版制图与跨期表现](docs/cartography-publication.md) |
 | AI / 脚本集成 | [MCP Server 与 CLI](packages/geospace-mcp/README.md) |
 | 开发、构建、自检和扩展 | [开发指南](docs/development.md) · [架构](docs/architecture.md) |
 | 技术演进与历史证据 | [按主题查提交](docs/changes.md) · [历史文档](docs/archive/README.md) |

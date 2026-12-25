@@ -90,6 +90,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   const [replay,setReplay]=useState<Task|null>(null);
   const [otsuSource,setOtsuSource]=useState<Layer|null>(null);
   const [renderTaskId,setRenderTaskId]=useState<string|null>(null);
+  const [mapRevision,setMapRevision]=useState<{task:Task;nonce:number}|null>(null);
   const [selectionFit,setSelectionFit]=useState(0);
   const [rasterLegends,setRasterLegends]=useState<Record<string,{key:string;data:RasterLegendData}>>({});
   const reportRasterLegend=useCallback((id:string,key:string,data:RasterLegendData)=>{
@@ -227,7 +228,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
         try { await flushStyles(origin); }
         catch { setError('图层样式尚未保存，已留在当前工程。请在样式面板重试，或重新选择目标工程。'); return; }
       }
-      setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setSelectionFit(0);resetWindows();setOtsuSource(null);setReplay(null);features.cancel();drawingHandler.current=null;
+      setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setMapRevision(null);setSelectionFit(0);resetWindows();setOtsuSource(null);setReplay(null);features.cancel();drawingHandler.current=null;
       clearTimeout(viewTimer.current);
       setStyleSaveError('');exportEpoch.current++;setExporting(false);latestView.current=null;
       setTutorialRun(null);setTutorialFeedback(null);
@@ -938,12 +939,12 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
         <section aria-label="专题图制作工作区" className="gs-workspace-page" hidden={workspace!=='cartography'}>
       {visited.has('cartography')&&project&&<div className="gs-split-workspace gs-cartography-workspace">
         <div className="gs-cartography-controls">
-          <div className="gs-source-navigation gs-horizontal"><button aria-pressed={mapToolId==='map.thematic'} onClick={()=>setMapToolId('map.thematic')}>矢量专题图</button><button aria-pressed={mapToolId==='map.raster'} onClick={()=>setMapToolId('map.raster')}>栅格专题图</button></div>
-          <Dock>{mapTool?<CartographyDialog key={project.id+':'+mapTool.id} tool={mapTool} project={project} contents={contents} offset={0} initialLayerId={selected} onClose={()=>navigate('map')} onViewTask={viewSubmittedTask} onAccepted={task=>{setRenderTaskId(task.id);void refresh(project.id);}}/>:<WorkspaceMessage title="没有可用的制图工具"/>}</Dock>
+          <div className="gs-source-navigation gs-horizontal"><button aria-pressed={mapToolId==='map.thematic'} onClick={()=>{setMapRevision(null);setMapToolId('map.thematic');}}>矢量专题图</button><button aria-pressed={mapToolId==='map.raster'} onClick={()=>{setMapRevision(null);setMapToolId('map.raster');}}>栅格专题图</button></div>
+          <Dock>{mapTool?<CartographyDialog key={project.id+':'+mapTool.id+':'+(mapRevision?.nonce||0)} revisionTask={mapRevision?.task} tool={mapTool} project={project} contents={contents} offset={0} initialLayerId={selected} onClose={()=>navigate('map')} onViewTask={viewSubmittedTask} onAccepted={task=>{setRenderTaskId(task.id);void refresh(project.id);}}/>:<WorkspaceMessage title="没有可用的制图工具"/>}</Dock>
         </div>
         <div className="gs-cartography-result">
           <Dock>{renderArtifact?<MapPreview artifactId={renderArtifact} onClose={()=>{setRenderTaskId(null);setMapPreview(null);}}/>:<WorkspaceMessage title={renderTaskId?'正在生成专题图':'专题图预览'} hint={renderTaskId?'正在渲染地图版式与图例，完成后将自动在此展示。':'在左侧选择数据图层与配色方案，点击“生成地图”后可在此预览并下载高清成果。'}>{renderTask?.error&&<p className="gs-error" role="alert">{renderTask.error}</p>}</WorkspaceMessage>}</Dock>
-          {mapTasks.length>0&&<div className="gs-cartography-history" role="group" aria-label="历史成图">{mapTasks.map(task=><button key={task.id} aria-pressed={task.id===renderTaskId} onClick={()=>setRenderTaskId(task.id)}><strong>{task.request.output_name||'专题图'}</strong><small>{task.status==='succeeded'?'已生成':task.status==='failed'?'失败':'等待成图'}</small></button>)}</div>}
+          {renderTask?.status==='succeeded'&&<div className="gs-cartography-history"><button onClick={()=>{setMapToolId(renderTask.request.tool_id);setMapRevision({task:renderTask,nonce:Date.now()});}}>复制历史参数并修订</button></div>}{mapTasks.length>0&&<div className="gs-cartography-history" role="group" aria-label="历史成图">{mapTasks.map(task=><button key={task.id} aria-pressed={task.id===renderTaskId} onClick={()=>setRenderTaskId(task.id)}><strong>{task.request.output_name||'专题图'}</strong><small>{task.status==='succeeded'?'已生成':task.status==='failed'?'失败':'等待成图'}</small></button>)}</div>}
         </div>
       </div>}
     </section>

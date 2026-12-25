@@ -120,34 +120,38 @@ export function validateForm(schema, values, toolId, queryFields = [], available
 }
 
 const cartographyBasic = new Set(['source', 'title', 'subtitle', 'source_label']);
-const cartographyTheme = new Set(['field', 'scheme', 'classes', 'breaks', 'cmap', 'symbol', 'band', 'rgb', 'categorical', 'category_labels', 'stretch', 'stretch_pct']);
-const cartographyLayout = new Set(['preset', 'fmt', 'dpi', 'figsize', 'output', 'legend', 'scalebar', 'north_arrow', 'graticule']);
+const cartographyTheme = new Set(['field', 'scheme', 'classes', 'breaks', 'class_min', 'cmap', 'symbol', 'band', 'rgb', 'categorical', 'category_labels', 'category_colors', 'stretch', 'stretch_pct']);
+const cartographyLayout = new Set(['layout_style', 'preset', 'fmt', 'dpi', 'figsize', 'output', 'legend', 'scalebar', 'north_arrow', 'graticule']);
 export function cartographyGroup(key) {
   return cartographyBasic.has(key) ? 'basic' : cartographyTheme.has(key) ? 'theme' : cartographyLayout.has(key) ? 'layout' : 'advanced';
 }
 
 export function cartographyKind(key, node) {
   if (['field', 'normalize_by', 'size_field', 'label_field'].includes(key)) return 'field';
-  if (key === 'category_labels' && node.type === 'object') return 'category_labels';
+  if (['category_labels','category_colors'].includes(key) && node.type === 'object') return key;
   if (node.type === 'array' && ['breaks', 'rgb', 'stretch_pct', 'figsize', 'extent'].includes(key)) return 'numbers';
   if (key === 'basemap' && node.type === 'array') return 'basemap';
   if (key === 'overlays' && node.type === 'array') return 'overlays';
   return formKind(key, node, 'map.thematic');
 }
 
-export function parseCategoryLabels(raw) {
+export function parseCategoryLabels(raw, colors = false) {
   const trimmed = String(raw ?? '').trim();
   if (!trimmed) return { value: undefined };
   const map = {};
   const entries = trimmed.split(/\r?\n|；|;/).map(item => item.trim()).filter(Boolean);
-  if (entries.length > 64) return { error: '最多填写 64 项类别标签映射' };
+  if (entries.length > (colors ? 32 : 64)) return { error: colors ? '最多填写 32 项类别颜色' : '最多填写 64 项类别标签映射' };
   for (const entry of entries) {
     const match = entry.match(/^([^=:：]+)\s*[=:：]\s*(.+)$/);
     if (!match) return { error: '每行请使用“数值=标签”格式，例如 0=持续非水体' };
-    const code = Number(match[1].trim());
+    const key=match[1].trim();
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(key)) return { error: '类别编码必须是有限数值' };
+    const code = Number(key);
     const label = match[2].trim();
     if (!Number.isFinite(code)) return { error: '类别编码必须是有限数值' };
     if (!label || label.length > 80 || /[\x00-\x08\x0b-\x1f]/.test(label)) return { error: '类别标签须为 1–80 个有效字符' };
+    if (colors && !/^#[0-9a-f]{6}$/i.test(label)) return { error: '每个类别颜色须使用 #RRGGBB 格式' };
+    if (Object.hasOwn(map,String(code))) return { error: '类别编码重复' };
     map[String(code)] = label;
   }
   return { value: map };
@@ -193,10 +197,11 @@ export function validateCartographyForm(schema, values, toolId, fields = [], ref
     }
     if (kind === 'basemap' && (!Array.isArray(value) || value.length > (node.maxItems ?? 6) || new Set(value).size !== value.length || value.some(item => !node.items.enum.includes(item)))) return 'basemap：请选择支持的背景要素';
     if (kind === 'overlays' && (!Array.isArray(value) || value.length > (node.maxItems ?? 4) || value.some(item => !references.overlays?.some(ref => ref.kind === item.kind && ref.id === item.id)))) return 'overlays：最多选择 4 个有效矢量图层';
-    if (kind === 'category_labels') {
-      if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 64) return 'category_labels：类别标签映射最多包含 64 项';
+    if (kind === 'category_labels' || kind === 'category_colors') {
+      if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > (kind === 'category_colors' ? 32 : 64)) return 'category_labels：类别标签映射最多包含 64 项';
       for (const [k, v] of Object.entries(value)) {
         if (!String(k).trim() || !Number.isFinite(Number(k))) return 'category_labels：类别编码必须是有限数值';
+        if (kind === 'category_colors' && !/^#[0-9a-f]{6}$/i.test(v)) return 'category_colors：需使用 #RRGGBB 颜色';
         if (typeof v !== 'string' || !v.trim() || v.trim().length > 80 || /[\x00-\x08\x0b-\x1f]/.test(v)) return 'category_labels：类别标签须为 1–80 个有效字符';
       }
     }
@@ -204,6 +209,7 @@ export function validateCartographyForm(schema, values, toolId, fields = [], ref
   if (toolId === 'map.thematic') {
     const scheme = values.method ?? values.scheme;
     if (scheme === 'manual' && (!values.breaks?.length || values.breaks.some((item, index, list) => index && list[index - 1] >= item))) return 'breaks：手动分级需要严格递增的分界值';
+    if (values.class_min != null && (scheme !== 'manual' || values.field == null || values.class_min > values.breaks?.[0])) return 'class_min：固定下限需要手动分级、专题字段且不超过第一分界值';
     if (values.normalize_by !== undefined && values.normalize_by !== null && (values.field === undefined || values.field === null)) return 'normalize_by：请先选择专题字段';
     if (scheme === 'categorical' && values.normalize_by !== undefined && values.normalize_by !== null) return 'normalize_by：类别分级不能归一化';
     if (values.size_min > values.size_max) return 'size_min：最小符号面积不能大于最大值';
@@ -214,6 +220,7 @@ export function validateCartographyForm(schema, values, toolId, fields = [], ref
     if (bandCount !== undefined && values.band > bandCount) return 'band：波段超出当前来源';
     const hasMin = values.vmin !== undefined && values.vmin !== null, hasMax = values.vmax !== undefined && values.vmax !== null;
     if (hasMin !== hasMax || hasMin && values.vmin >= values.vmax) return 'vmin：显示下限和上限须一起填写，且下限 < 上限';
+    if (values.category_colors != null && (!values.categorical || !Object.keys(values.category_colors).length)) return 'category_colors：固定配色要求类别模式与非空颜色映射';
     if (values.categorical && (values.rgb !== undefined && values.rgb !== null || (values.gamma ?? 1) !== 1 || hasMin)) return 'categorical：类别栅格不能使用 RGB、伽马调整或连续范围';
   }
   for (const key of ['background', 'edge_color', 'missing_color']) if (values[key] !== undefined && !/^#[0-9a-fA-F]{6}$/.test(values[key])) return key + '：请使用六位十六进制颜色';
@@ -239,4 +246,12 @@ export function toolGeometryTypes(toolId,key,node={}){
  if(['vector.dissolve','vector.difference'].includes(toolId)||toolId==='vector.intersection'&&key==='right')return polygons;
  const overlayTools=['vector.overlay_intersection','vector.union','vector.identity','vector.symmetric_difference'];
  return node['x-geospace-geometry-types'] ?? (['vector.simplify_degrees','vector.vertices'].includes(toolId)?lines:overlayTools.includes(toolId)||toolId==='vector.boundary'||toolId==='vector.summarize_within'&&key==='source'||toolId==='raster.clip_mask'&&key==='mask'||toolId==='raster.zonal'&&key==='zones'?polygons:['vector.voronoi','vector.delaunay'].includes(toolId)?['Point']:['vector.smooth','vector.extract_vertices','vector.points_along','vector.simplify'].includes(toolId)?[...polygons,...lines]:null);
+}
+
+export function cartographyRevision(task, projectId, toolId, schema) {
+  if (!task || task.project_id !== projectId || task.request?.tool_id !== toolId || !['map.thematic','map.raster'].includes(toolId)) return null;
+  const input=task.request.input;
+  if (!input || typeof input !== 'object' || Array.isArray(input) || !input.source?.id) return null;
+  const values=Object.fromEntries(Object.keys(schema.properties||{}).filter(key=>Object.hasOwn(input,key)).map(key=>[key,structuredClone(input[key])]));
+  return {values,name:(task.request.output_name||'专题图').slice(0,190)+' · 修订',implementation:task.request.implementation_id||'python'};
 }

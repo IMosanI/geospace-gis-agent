@@ -172,3 +172,9 @@ test('map linkage exposes only list, publish and close under the project and a c
     ['POST', session + '?revision=1'], ['GET', '/v1/map-links'], ['POST', '/v1/projects/p/map-links/../desktop-sessions'],
   ]) assert.throws(() => validateCall({method, path}));
 });
+
+test('map recipe route exposes only the declared immutable recipe asset',()=>{
+ assert.equal(validateCall({path:'/v1/artifacts/map-a/assets/recipe.json'}).path,'/v1/artifacts/map-a/assets/recipe.json');
+ for(const item of ['other.json','../recipe.json','recipe.json.bak','recipe%2ejson']) assert.throws(()=>validateCall({path:'/v1/artifacts/map-a/assets/'+item}));
+ assert.throws(()=>validateCall({method:'POST',path:'/v1/artifacts/map-a/assets/recipe.json',body:{}}));
+});

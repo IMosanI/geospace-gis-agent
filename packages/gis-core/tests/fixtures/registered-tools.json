@@ -7637,6 +7637,16 @@
             "title": "Source Label",
             "type": "string"
           },
+          "layout_style": {
+            "default": "standard",
+            "description": "Publication: white paper, black neatline, readable cartographic labeling and strict layout checks",
+            "enum": [
+              "standard",
+              "publication"
+            ],
+            "title": "Layout Style",
+            "type": "string"
+          },
           "preset": {
             "default": "web",
             "enum": [
@@ -7790,6 +7800,19 @@
             ],
             "default": null,
             "title": "Breaks"
+          },
+          "class_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fixed first lower bound for manual classes; permits empty classes and comparable map series",
+            "title": "Class Min"
           },
           "cmap": {
             "default": "YlOrRd",
@@ -8151,6 +8174,16 @@
             "title": "Source Label",
             "type": "string"
           },
+          "layout_style": {
+            "default": "standard",
+            "description": "Publication: white paper, black neatline, readable cartographic labeling and strict layout checks",
+            "enum": [
+              "standard",
+              "publication"
+            ],
+            "title": "Layout Style",
+            "type": "string"
+          },
           "preset": {
             "default": "web",
             "enum": [
@@ -8291,6 +8324,22 @@
             "default": false,
             "title": "Categorical",
             "type": "boolean"
+          },
+          "category_colors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fixed category code to hex RGB color domain; absent classes remain in legend, unknown classes are rejected",
+            "title": "Category Colors"
           },
           "category_labels": {
             "anyOf": [

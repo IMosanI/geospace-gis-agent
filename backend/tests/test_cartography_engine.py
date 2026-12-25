@@ -851,3 +851,107 @@ def test_32_category_bottom_legend_stays_inside_figure_and_above_source_footer()
         assert actual.x0>=1 and actual.x1<=w-1 and actual.y1<=h-1 and actual.y0>=h*.12
         assert assets["map.png"][0].startswith(bytes([137,80,78,71]))
         fig.clear()
+
+
+def test_publication_manual_series_keeps_empty_classes_and_exact_colors(api, isolated_store):
+    a, _, _ = save_vector(isolated_store, (1, 2, 3))
+    b, _, _ = save_vector(isolated_store, (7, 8, 9))
+    options=dict(field='value', scheme='manual', class_min=0, breaks=[3,6,10],
+                 classes=3, cmap='Blues', layout_style='publication', preset='print', dpi=100,
+                 title='Population density (synthetic)', source_label='Teaching fixture, equivalent units',
+                 graticule=True, scalebar=True, north_arrow=True)
+    record_a, first=run_map(api,'map.thematic',a,**options)
+    _,second=run_map(api,'map.thematic',b,**options)
+    am,bm=first['metadata'],second['metadata']
+    assert am['classification']['counts']==[3,0,0] and bm['classification']['counts']==[0,0,3]
+    assert am['classification']['labels']==bm['classification']['labels']==['[0, 3]','(3, 6]','(6, 10]']
+    assert am['class_colors']==bm['class_colors']
+    scale=am['decorations']['scalebar']
+    a_lon,a_lat=scale['anchor_wgs84'];b_lon,b_lat=scale['endpoint_wgs84']
+    assert Geod(ellps='WGS84').inv(a_lon,a_lat,b_lon,b_lat)[2]==pytest.approx(scale['distance_m'],rel=1e-7)
+    assert first['downloads']['recipe.json'].endswith('/assets/recipe.json')
+    recipe=api.get(first['downloads']['recipe.json']).json()
+    assert recipe['tool_id']=='map.thematic' and recipe['input']['class_min']==0
+    assert recipe['sources'][0]['version']==record_a['sources'][0]['version']
+    assert recipe['projection_wkt'] and recipe['rendered_metadata']['layout_qa']==am['layout_qa']
+    assert api.get(first['download_url']).content.startswith(b'\x89PNG')
+    assert any(issue['code']=='print_dpi_below_300' for issue in am['layout_qa'])
+
+
+def test_fixed_categorical_color_domain_is_independent_of_observed_classes(api, isolated_store):
+    a,_,_=save_tiff(isolated_store,[[0,0],[0,1]])
+    b,_,_=save_tiff(isolated_store,[[1,1],[1,1]])
+    mode=dict(categorical=True,category_labels={'0':'Non-water','1':'Water','2':'Other'},
+              category_colors={'0':'#ecebe5','1':'#2476ab','2':'#b77144'})
+    _,first=run_map(api,'map.raster',a,**mode)
+    _,second=run_map(api,'map.raster',b,**mode)
+    for item in (first,second):
+        display=item['metadata']['display']
+        assert display['categories']==[0,1,2]
+        assert display['category_palette']==mode['category_colors']
+        assert display['category_labels']==mode['category_labels']
+        assert display['category_counts'][2]==0
+        assert sum(display['category_counts'])==display['valid_pixels']
+        assert display['resampling']=='nearest' and display['fixed_category_domain']
+    assert second['metadata']['display']['category_counts'][0]==0
+    before=len(isolated_store.list_runs())
+    response=api.post('/v1/runs',json={'tool_id':'map.raster','input':{
+        'source':a,**map_parameters(categorical=True,category_colors={'0':'#ecebe5'})}})
+    assert response.status_code==422 and 'does not cover' in response.text
+    assert len(isolated_store.list_runs())==before
+
+
+def test_publication_rejects_long_clipped_title_without_creating_artifacts(api,isolated_store):
+    ref,_,_=save_vector(isolated_store)
+    response=api.post('/v1/runs',json={'tool_id':'map.thematic','input':{
+        'source':ref,**map_parameters(layout_style='publication',title='W'*100,legend=False)}})
+    assert response.status_code==422 and 'Publication layout' in response.text
+    assert_no_map_writes(isolated_store)
+
+
+@pytest.mark.parametrize('colors',[{}, {'0':'red'}, {'0':'#aaaaaa','0.0':'#bbbbbb'}, {'NaN':'#aaaaaa'}])
+def test_invalid_color_domain_fails_contract(colors):
+    with pytest.raises(ValueError):
+        RasterMapInput(source={'kind':'raster','id':'sample'},categorical=True,category_colors=colors)
+
+
+def test_raster_decoration_avoids_occupied_corner_and_legend():
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from app.cartography_engine.layout import corner,raster_occupancy
+    fig=Figure(figsize=(8,8));FigureCanvasAgg(fig);ax=fig.add_axes([.1,.1,.8,.8])
+    ax.set_xlim(0,100);ax.set_ylim(0,100)
+    mask=np.ones((100,100),dtype=bool);mask[:30,70:]=False
+    name,_=corner('auto',[],ax,kind='north',occupied=raster_occupancy(mask))
+    assert name=='upper_right'
+    name,_=corner('auto',[],ax,kind='north',occupied=raster_occupancy(mask),avoid=[(.7,.7,1,1)])
+    assert name!='upper_right'
+
+
+def test_classification_precision_does_not_print_distinct_bounds_identically():
+    from app.cartography_engine.classification import classify
+    result=classify([1.00000001,1.00000002,1.00000003],'manual',breaks=[1.00000001,1.00000002,1.00000003],class_min=1.)
+    assert len(set(result['labels']))==3
+    assert result['labels'][1]=='(1.00000001, 1.00000002]'
+
+
+def test_publication_graticule_ticks_are_actual_wgs84_intersections():
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from pyproj import Transformer
+    from app.cartography_engine.layout import publication_grid
+    from app.cartography_engine.projection import choose
+    bounds=(116.08,29,116.46,29.54)
+    crs,projection,limits=choose('epsg:32650',bounds)
+    fig=Figure(figsize=(8,8));FigureCanvasAgg(fig);ax=fig.add_axes([.1,.1,.8,.8])
+    ax.set_xlim(limits[0],limits[2]);ax.set_ylim(limits[1],limits[3])
+    assert publication_grid(ax,bounds,projection,limits)
+    inverse=Transformer.from_crs(crs,4326,always_xy=True)
+    for coord,label in zip(ax.get_xticks(),ax.get_xticklabels()):
+        lon,_=inverse.transform(coord,limits[1])
+        number=float(label.get_text().split('°')[0])
+        assert lon==pytest.approx(number,abs=1e-6)
+    for coord,label in zip(ax.get_yticks(),ax.get_yticklabels()):
+        _,lat=inverse.transform(limits[0],coord)
+        number=float(label.get_text().split('°')[0])
+        assert lat==pytest.approx(number,abs=1e-6)

@@ -1,5 +1,8 @@
 """Thematic geometry rendering with geodesic normalization and discrete legends."""
 import numpy as np
+import json
+import matplotlib,pyproj,rasterio
+from matplotlib.colors import to_hex
 from shapely.geometry import shape
 from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
@@ -7,7 +10,7 @@ from ..registry import resolve_source,StagedResult
 from .models import ThematicInput
 from .classification import numeric,classify
 from .projection import frame,choose,projected_geometry,RenderBudget
-from .layout import rc_context,LOCK,GEOD,prepare,draw_geometry,palette,legend,decorate,export,is_chinese_map
+from .layout import rc_context,LOCK,GEOD,prepare,draw_geometry,palette,legend,decorate,export,is_chinese_map,place_feature_labels
 
 def field_values(features,name):
     if not any(name in (feature.get('properties') or {}) for feature in features):raise ValueError('field does not exist: '+name)
@@ -33,13 +36,14 @@ def normalize(features,values,by):
     if np.any(np.isinf(result)):raise ValueError('normalization overflow')
     return [float(v) if np.isfinite(v) else None for v in result],{'method':by,'unit':unit,'invalid_denominators':int(np.sum(~np.isfinite(denominator)|(denominator<=0)))}
 
-def overlays(data,store,ax,transformer,bounds,budget=None):
+def overlays(data,store,ax,transformer,bounds,budget=None,geometries=None):
     sources=[];count=0
     for reference in data.overlays:
         descriptor,body,provenance=resolve_source(store,reference);sources.append(provenance);count+=descriptor.feature_count
         if count>4000:raise ValueError('overlay exceeds 4000 features')
         for feature in body['features']:
             geom=projected_geometry(shape(feature['geometry']),transformer,bounds,budget)
+            if geometries is not None:geometries.append(geom)
             draw_geometry(ax,geom,'#555555','#555555',.6,fill=False,zorder=6)
     return sources
 
@@ -50,7 +54,7 @@ def thematic(data,store):
     values=field_values(features,data.field) if data.field is not None else None
     norm={'method':'none','invalid_denominators':0}
     if values is not None:values,norm=normalize(features,values,data.normalize_by)
-    classified=classify(values,data.scheme,data.classes,data.breaks) if values is not None else {'indices':np.zeros(len(features),dtype=int),'bins':[],'labels':[data.legend_title or '要素'],'counts':[len(features)],'actual_classes':1}
+    classified=classify(values,data.scheme,data.classes,data.breaks,data.class_min) if values is not None else {'indices':np.zeros(len(features),dtype=int),'bins':[],'labels':[data.legend_title or '要素'],'counts':[len(features)],'actual_classes':1}
     point_layer=all(shape(feature['geometry']).geom_type in ('Point','MultiPoint') for feature in features)
     symbol=data.symbol if data.symbol!='auto' else 'proportional' if point_layer and data.field is not None and data.scheme!='categorical' else 'choropleth'
     if symbol in ('proportional','graduated') and not point_layer:raise ValueError('proportional / graduated symbols require point features')
@@ -62,7 +66,7 @@ def thematic(data,store):
         if not np.any(valid) or np.any(sized[valid]<0):raise ValueError('symbol sizes require nonnegative values')
         lo,hi=float(sized[valid].min()),float(sized[valid].max());size_valid=valid;size_missing=int(np.sum(~valid))
         if symbol=='graduated':
-            size_classes=classify([float(v) if np.isfinite(v) else None for v in sized],data.scheme if data.scheme!='categorical' else 'quantile',data.classes,data.breaks)
+            size_classes=classify([float(v) if np.isfinite(v) else None for v in sized],data.scheme if data.scheme!='categorical' else 'quantile',data.classes,data.breaks,data.class_min if data.size_field is None else None)
             sizes=np.array([data.size_min+(data.size_max-data.size_min)*max(0,i)/max(1,size_classes['actual_classes']-1) for i in size_classes['indices']])
         else:
             # Areas scale linearly from zero; maximum is capped, never inverse radius scaling.
@@ -101,9 +105,16 @@ def thematic(data,store):
 
         if size_missing:handles.append(Line2D([],[],linestyle='none',marker='x',color='#555555',label=(f'缺少大小数据（{size_missing}，已略过）' if is_chinese_map(data) else f'No size data ({size_missing}, omitted)')))
         legend(ax,data,handles)
-        sources=[source,*overlays(data,store,ax,transformer,bounds,budget)]
+        sources=[source,*overlays(data,store,ax,transformer,bounds,budget,geometries)]
+        label_layout=place_feature_labels(fig,ax,data) if data.label_field is not None else None
         decorations=decorate(fig,ax,data,bounds,crs,transformer,geometries,sources)
         assets,font=export(fig,data)
+        qa=list(fig._geospace_qa)
+        if label_layout and label_layout['omitted_overlap_or_frame']:qa.append({'code':'feature_labels_omitted','element':'labels','count':label_layout['omitted_overlap_or_frame']})
+        if data.field is not None and data.scheme!='categorical' and data.normalize_by is None and symbol=='choropleth':qa.append({'code':'check_normalization','element':'field'})
+        if classified['actual_classes']>1 and not data.legend:qa.append({'code':'missing_thematic_legend','element':'legend'})
         fig.clear()
-    artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'feature_count':len(features),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'classification':{key:value for key,value in classified.items() if key!='indices'},'scheme':data.scheme if values is not None else 'single','missing_features':missing,'excluded_size_count':size_missing,'normalization':norm,'symbol':symbol,'size_legend':size_legend,'symbol_size_method':'area proportional to nonnegative value, bounded by size_min/max' if symbol=='proportional' else 'classed area' if symbol=='graduated' else None,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'discrete classes and symbol areas' if size_legend else 'discrete classes'}}
+    artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'feature_count':len(features),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'layout_style':data.layout_style,'layout_qa':qa,'label_layout':label_layout,'class_colors':[to_hex(c) for c in colors],'classification':{key:value for key,value in classified.items() if key!='indices'},'scheme':data.scheme if values is not None else 'single','missing_features':missing,'excluded_size_count':size_missing,'normalization':norm,'symbol':symbol,'size_legend':size_legend,'symbol_size_method':'area proportional to nonnegative value, bounded by size_min/max' if symbol=='proportional' else 'classed area' if symbol=='graduated' else None,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'discrete classes and symbol areas' if size_legend else 'discrete classes'}}
+    recipe={'schema':'geospace.cartography.recipe/v1','tool_id':'map.thematic','input':data.model_dump(mode='json'),'sources':sources,'renderer':{'matplotlib':matplotlib.__version__,'pyproj':pyproj.__version__,'rasterio':rasterio.__version__},'projection_wkt':crs.to_wkt(),'rendered_metadata':artifact['metadata']}
+    assets['recipe.json']=(json.dumps(recipe,ensure_ascii=False,allow_nan=False,sort_keys=True,indent=2).encode('utf-8'),'application/json')
     return StagedResult(artifact,sources,assets=assets)

@@ -206,7 +206,7 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
                 preview_url += f'?band={selected_band}'
             artifact['preview'] = {'url': preview_url, 'bounds': list(saved[0].bounds)}
             artifact['download_url']='/v1/rasters/'+raster_id+'/download.tif'
-        allowed_assets={'map.svg':'image/svg+xml','map.png':'image/png','map.pdf':'application/pdf','map.jpg':'image/jpeg'}
+        allowed_assets={'map.svg':'image/svg+xml','map.png':'image/png','map.pdf':'application/pdf','map.jpg':'image/jpeg','recipe.json':'application/json'}
         if sum(len(blob) for blob,media in staged.assets.values())>32*1024*1024:raise ValueError('artifact assets exceed 32 MiB')
         for name,(blob,media) in staged.assets.items():
             if name not in allowed_assets or media!=allowed_assets[name] or len(blob)>20*1024*1024:raise ValueError('invalid or oversized artifact asset')
