@@ -1,4 +1,6 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
+import {MapLinkPanel} from './MapLinkPanel';
+import type {MapLinkPort} from '@geospace/gis-core/workbench';
 import {createSessionMonitor, readDesktopSessions} from './desktop-sessions.mjs';
 
 type Layer = {
@@ -45,7 +47,8 @@ function SessionCard({session}:{session:Session}) {
   </li>;
 }
 
-export function DesktopSessions({project}:{project:{id:string;name:string}}) {
+export function DesktopSessions({project,mapLink}:{project:{id:string;name:string};mapLink?:MapLinkPort|null}) {
+  const [opened,setOpened]=useState(false),[mapRole,setMapRole]=useState('off');
   const [state,setState] = useState<State>(INITIAL);
   const monitor = useRef<ReturnType<typeof createSessionMonitor> | null>(null);
   const dialog = useRef<HTMLDialogElement>(null), opener = useRef<HTMLButtonElement>(null);
@@ -76,28 +79,29 @@ export function DesktopSessions({project}:{project:{id:string;name:string}}) {
   const summary = state.phase === 'error' ? '状态未知' : state.phase === 'paused' ? '已暂停刷新'
     : state.phase === 'loading' ? '正在检查' : live ? n + ' 个活跃会话' : '未共享';
   function open() {
-    dialog.current?.showModal();
+    dialog.current?.showModal();setOpened(true);
     monitor.current?.refresh();
   }
   return <>
     <button type="button" ref={opener} className="desk-status-toggle" data-state={live?'live':state.phase}
-      aria-label={'桌面联动：'+summary} title={'桌面联动：'+summary}
+      aria-label={'桌面联动：'+summary+(mapRole==='follow'?'，跟随中':mapRole==='drive'?'，广播中':'')} title={'桌面联动：'+summary}
       aria-haspopup="dialog" aria-controls={dialogId} onClick={open}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M12 17v3m-4 0h8M6 12.5h3l2-4 2.5 5 1.5-2.5H18"/></svg>
-      <span className="desk-status-text">桌面联动</span>
+      <span className="desk-status-text">{mapRole==='follow'?'跟随中':mapRole==='drive'?'广播中':'桌面联动'}</span>
       {live && <span className="desk-count">{n}</span>}
       {state.phase === 'error' && <span aria-hidden="true">?</span>}
     </button>
     <dialog id={dialogId} ref={dialog} aria-labelledby={title} aria-describedby={desc} className="desk-status-dialog"
-      onClose={()=>opener.current?.focus()}>
+      onClose={()=>{setOpened(false);opener.current?.focus();}}>
       <div className="desk-dialog-head"><div><span className="desk-kicker">本机桌面连接</span><h2 id={title}>桌面联动状态</h2></div>
         <button type="button" aria-label="关闭桌面联动状态" onClick={()=>dialog.current?.close()}>关闭</button></div>
       <p id={desc} className="desk-project">当前工程：<strong>{project.name}</strong></p>
+      {mapLink?<MapLinkPanel key={mapLink.key} projectId={project.id} port={mapLink} opened={opened} onRole={setMapRole}/>:mapLink===null?<p className="desk-note">地图联动仅在未进行编辑的二维地图工作区可用。</p>:null}
       <div className="desk-status-tools"><span role="status">{summary}</span>
         <button type="button" disabled={state.busy} onClick={()=>monitor.current?.refresh()}>{state.busy?'读取中…':'刷新状态'}</button></div>
       {live ? <ul className="desk-session-list">{state.sessions.map(s=><SessionCard key={s.session_id} session={s}/>)}</ul>
         : <p className="desk-status-empty">{state.phase==='ready' ? '请在 QGIS 或 ArcGIS Pro 连接同一工程，并启用桌面上下文共享。' : state.phase==='error' ? state.error : state.phase==='paused' ? '窗口未激活，已暂停读取；返回后重新确认连接。' : '正在检查工程中的桌面会话…'}</p>}
-      <p className="desk-note">只读查看桌面端主动共享的信息，不传输几何、属性值或像元。要分析桌面数据，请先发送快照；此处不会写回图层或移动地图。</p>
+      <p className="desk-note">桌面会话列表只读，不会移动地图。要分析桌面数据，请先发送快照。</p>
     </dialog>
   </>;
 }

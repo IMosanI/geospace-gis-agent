@@ -11,7 +11,7 @@ import uuid
 from qgis.PyQt.QtCore import Qt, QThread, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QHBoxLayout, QInputDialog,
-                                QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton,
+                                QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea,
                                 QTextBrowser, QVBoxLayout, QWidget)
 try:
     from qgis.PyQt.QtGui import QAction
@@ -22,6 +22,7 @@ from qgis.core import (QgsApplication, QgsCoordinateTransform, QgsProject, QgsRa
 
 from .desktop_context import read_context
 from .geospace_desktop import Client, DesktopError
+from .map_link import MapLink
 from .processing_provider import GeoSpaceProvider
 
 
@@ -130,7 +131,13 @@ class GeoSpacePlugin:
         self.dock.setObjectName('GeoSpaceAssistant')
         widget = QWidget()
         layout = QVBoxLayout(widget)
-        self.dock.setWidget(widget)
+        # A short monitor must not grow the main QGIS window (and its map
+        # canvas) simply because more link controls or diagnostics are shown.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(widget)
+        self.dock.setWidget(scroll)
+        self.dock.setMinimumWidth(240)
         self.url = QLineEdit('http://127.0.0.1:18780')
         self.url.setAccessibleName('GeoSpace 服务地址')
         layout.addWidget(self.url)
@@ -156,6 +163,7 @@ class GeoSpacePlugin:
                               '不发送属性值、路径、要素或像元；要参与分析请显式发送快照。工程切换后需重新开启。')
         self.share.toggled.connect(self.toggle_share)
         layout.addWidget(self.share)
+        self.map_link = MapLink(self, layout)
         row = QHBoxLayout()
         button('发送活动图层', lambda: self.upload(False), row)
         button('仅发送选择集', lambda: self.upload(True), row)
@@ -218,6 +226,7 @@ class GeoSpacePlugin:
         self.dock.show()
 
     def update_controls(self):
+        self.map_link.controls()
         self.share.setEnabled(bool(self.client and self.pid))
         self.auto.setEnabled(bool(self.client and self.pid))
 
@@ -232,9 +241,10 @@ class GeoSpacePlugin:
             self.drop_consent()
             self.polling = self.uploading = False
             self.loaded_keys.clear()
-            self.status.setText('QGIS 工程已切换；桌面共享与自动回载已关闭')
+            self.status.setText('QGIS 工程已切换；地图联动、桌面共享与自动回载已关闭')
 
     def drop_consent(self):
+        self.map_link.stop()
         self.share.setChecked(False)
         self.auto.setChecked(False)
         self.debounce.stop()

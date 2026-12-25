@@ -158,3 +158,17 @@ test('desktop bridge only exposes project-scoped bounded session methods and com
   {path:'/v1/projects/p/desktop-completed-outputs/foo'}, {method:'POST',path:'/v1/projects/p/desktop-completed-outputs'},
  ])assert.throws(()=>validateCall(input));
 });
+
+test('map linkage exposes only list, publish and close under the project and a canonical v4 session', () => {
+  const root = '/v1/projects/p/map-links', session = root + '/34864b9c-d3ba-47b0-9408-642f4d91d62e';
+  assert.equal(validateCall({path: root}).method, 'GET');
+  for (const path of [session, session + '/close']) assert.equal(validateCall({method: 'POST', path, body: {}}).path, path);
+  for (const [path, body] of [[session, undefined], [session, {text: 'x'.repeat(4096)}], [session + '/close', {x: 1}]])
+    assert.throws(() => validateCall({method:'POST', path, body}));
+  for (const [method, path] of [
+    ['GET', session], ['POST', root], ['PUT', session], ['PATCH', session], ['DELETE', session], ['GET', session + '/close'],
+    ['POST', root + '/not-a-uuid'], ['POST', root + '/34864b9c-d3ba-17b0-9408-642f4d91d62e'],
+    ['POST', session + '/open'], ['POST', session + '/close/extra'], ['GET', root + '?project=x'],
+    ['POST', session + '?revision=1'], ['GET', '/v1/map-links'], ['POST', '/v1/projects/p/map-links/../desktop-sessions'],
+  ]) assert.throws(() => validateCall({method, path}));
+});

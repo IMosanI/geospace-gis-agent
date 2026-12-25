@@ -72,7 +72,9 @@ def model_catalog(store=None):
     return {'tools': tools, 'excluded': excluded, 'graph_version': 1}
 
 
-def compile_model(repo, project_id, graph):
+def compile_model(repo, project_id, graph, *, probe_engines=False):
+    from .engine_plan import review, probe_native
+    engine_plan, probes = {}, {}
     from ..extensions import require_tool
     project = repo.get_project(project_id)
     nodes = {node.id: node for node in graph.nodes}
@@ -98,7 +100,10 @@ def compile_model(repo, project_id, graph):
             reg = get_registration(node.tool_id)
             if reg is None or reg.provider == 'postgis' or node.tool_id in ('qgis.run','python.run','python.env'):
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
-            require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
+            try:
+                require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
+            except ToolError as error:
+                raise GraphError(str(error), node.id) from error
             types[node.id] = output_type(reg.spec.output_kind)
             versions[node.id] = reg.spec.version
             for _, slot, value in entries(reg, node.parameters):
@@ -172,11 +177,17 @@ def compile_model(repo, project_id, graph):
         try:
             data = reg.model.model_validate(raw)
             from ..browser_tasks import engine_for
-            if engine_for(node.tool_id, node.implementation_id) is None:
+            browser = engine_for(node.tool_id, node.implementation_id)
+            if browser is None:
                 from ..implementations import choose
                 # Share registration, availability and input restrictions with
                 # ordinary tasks, including connected intermediate resources.
-                choose(node.tool_id, node.implementation_id, reg.handler, data)
+                _, chosen = choose(node.tool_id, node.implementation_id, reg.handler, data)
+            else:
+                chosen = browser['id']
+            engine_plan[node.id] = review(node, reg, chosen, browser)
+            if probe_engines:
+                probe_native(engine_plan[node.id], probes)
             for path, slot, value in entries(reg, data.model_dump(mode='json')):
                 if path in node_refs: continue
                 actual = allowed.get((value['kind'], value['id']))
@@ -203,4 +214,4 @@ def compile_model(repo, project_id, graph):
             compile_workflow(workflow, repo.store)
         except (ValueError, ValidationError) as error:
             raise GraphError('模型工具预检查失败：'+str(error)[:500]) from error
-    return {'order':order,'resolved_inputs':inputs,'tool_inputs':raw_inputs,'tool_versions':versions}
+    return {'order':order,'resolved_inputs':inputs,'tool_inputs':raw_inputs,'tool_versions':versions,'engine_plan':engine_plan}

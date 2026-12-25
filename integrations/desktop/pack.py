@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'releases'
 SHARED=ROOT/'integrations/desktop/geospace_desktop'
-VERSION='0.2.0'
+VERSION='0.2.1'
 
 
 def add_client(z,prefix):

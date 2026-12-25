@@ -8,24 +8,15 @@ credentials or a multi-user authorization scheme.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from threading import Lock
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, StringConstraints, field_validator, model_validator
 
-from .registry import ToolError
+from .transient_sessions import (TransientSessions, MAX_SEQUENCE, TTL_SECONDS, CLOSE_GRACE_SECONDS,
+                                 MAX_LIVE, MAX_LIVE_PER_PROJECT, MAX_SLOTS, MAX_SLOTS_PER_PROJECT)
 from .schemas import StrictModel
 
 MAX_BODY = 16 * 1024
-TTL_SECONDS = 90
-CLOSE_GRACE_SECONDS = 180
-MAX_LIVE = 64
-MAX_LIVE_PER_PROJECT = 8
-MAX_SLOTS = 256                   # live + tombstones, never evict a fresh tombstone
-MAX_SLOTS_PER_PROJECT = 32
-MAX_SEQUENCE = 2**53 - 1         # exact across Python, JS and desktop clients
 
 
 def display_label(value: str) -> str:
@@ -97,39 +88,13 @@ class DesktopUpdate(StrictModel):
     capabilities: list[Capability] = Field(default_factory=list, max_length=16)
 
 
-@dataclass
-class _Slot:
-    # A tombstone retains no desktop metadata. Its deadline is monotonic.
-    expires: float
-    snapshot: DesktopUpdate | None = None
-    updated_at: str | None = None
-
-
 class DesktopSessions:
     def __init__(self, clock=time.monotonic):
-        self._clock = clock
-        self._lock = Lock()
-        self._slots: dict[tuple[str, str], _Slot] = {}
-
-    def _prune(self, now):
-        for key, slot in list(self._slots.items()):
-            if slot.expires <= now and slot.snapshot is not None:
-                self._slots[key] = slot = _Slot(slot.expires + CLOSE_GRACE_SECONDS)
-            if slot.expires <= now:
-                del self._slots[key]
-
-    def _can_reserve(self, project_id, *, live):
-        local = [slot for (pid, _), slot in self._slots.items() if pid == project_id]
-        if len(self._slots) >= MAX_SLOTS or len(local) >= MAX_SLOTS_PER_PROJECT:
-            raise ToolError("desktop session capacity reached; retry later", 429)
-        if live and (sum(s.snapshot is not None for s in self._slots.values()) >= MAX_LIVE or
-                     sum(s.snapshot is not None for s in local) >= MAX_LIVE_PER_PROJECT):
-            raise ToolError("too many live desktop sessions", 429)
+        self._entries = TransientSessions[DesktopUpdate]("desktop session", clock)
 
     @staticmethod
-    def _describe(sid, slot, versions):
-        snapshot = slot.snapshot
-        assert snapshot is not None
+    def _describe(sid, entry, versions):
+        snapshot = entry.value
         active = snapshot.active_layer
         state = "unbound"
         if active and active.geospace_layer_id is not None:
@@ -138,46 +103,15 @@ class DesktopSessions:
         # "matched" compares a previously sent snapshot's version only. It
         # never asserts that edits/selection on the native desktop were sent.
         return {**snapshot.model_dump(mode="json"), "session_id": sid, "binding_state": state,
-                "updated_at": slot.updated_at}
+                "updated_at": entry.updated_at}
 
     def put(self, project, sid, update):
-        with self._lock:
-            now = self._clock()
-            self._prune(now)
-            key = project.id, sid
-            slot = self._slots.get(key)
-            if slot is None:
-                self._can_reserve(project.id, live=True)
-            else:
-                last = slot.snapshot
-                if last is None:
-                    raise ToolError("desktop session expired or closed; open a new session", 409)
-                if last.host != update.host:
-                    raise ToolError("desktop session host mismatch", 409)
-                if update.sequence < last.sequence or (update.sequence == last.sequence and update != last):
-                    raise ToolError("desktop update sequence is stale or conflicting", 409)
-                if update.sequence == last.sequence:
-                    # Safe retry; unlike a new heartbeat it cannot extend TTL.
-                    return self._describe(sid, slot, {layer.id:layer.resource.version for layer in project.layers})
-            slot = _Slot(now + TTL_SECONDS, update, datetime.now(timezone.utc).isoformat())
-            self._slots[key] = slot
-            return self._describe(sid, slot, {layer.id:layer.resource.version for layer in project.layers})
+        entry = self._entries.put(project.id, sid, update)
+        return self._describe(sid, entry, {layer.id:layer.resource.version for layer in project.layers})
 
     def close(self, project_id, sid):
-        with self._lock:
-            now = self._clock()
-            self._prune(now)
-            key = project_id, sid
-            slot = self._slots.get(key)
-            if slot is None:  # close may precede an in-flight first update
-                self._can_reserve(project_id, live=False)
-            if slot is None or slot.snapshot is not None:
-                self._slots[key] = _Slot(now + CLOSE_GRACE_SECONDS)
-        return {"closed": True}
+        return self._entries.close(project_id, sid)
 
     def list(self, project):
         versions = {layer.id:layer.resource.version for layer in project.layers}
-        with self._lock:
-            self._prune(self._clock())
-            return [self._describe(sid, slot, versions) for (pid, sid), slot in sorted(self._slots.items())
-                    if pid == project.id and slot.snapshot is not None]
+        return [self._describe(sid, entry, versions) for sid, entry in self._entries.active(project.id)]

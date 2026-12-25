@@ -496,3 +496,9 @@
   .gs-model-wire.flowing,.gs-model-node.state-running{animation:none}
   .gs-model-canvas.gs-resetting,.gs-model-scroll.gs-resetting{transition:none}
 }
+
+.gs-engine-review { margin: 8px 0; }
+.gs-engine-review summary { cursor: pointer; font-weight: 600; }
+.gs-engine-review ol { margin: 6px 0; padding-inline-start: 24px; }
+.gs-engine-review li { margin: 3px 0; overflow-wrap: anywhere; }
+.gs-engine-review small, .gs-model-step-log > span > small { display: block; opacity: .8; }

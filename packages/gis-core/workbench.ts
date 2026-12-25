@@ -7,3 +7,4 @@ export {MobileMapPane} from './src/workbench/MobileMapPane';
 export type {MobileMapPaneProps, MobileBasemap, MobileMapMode} from './src/workbench/MobileMapPane';
 export {RasterStyleEditor} from './src/workbench/RasterStyleEditor';
 export type {Project, Layer, Ref, Task, Tool, Content} from './src/workbench/api';
+export type {MapLinkPort} from './src/workbench/MapLinkPort';

@@ -52,7 +52,7 @@ function ComponentsWorkspace({onChanged}:{onChanged:()=>void}){
 
 function App(){
  const [theme,toggleTheme]=useGeoSpaceTheme();
- return <Workbench host="web" theme={theme} headerActions={project=><>{project&&<DesktopSessions key={project.id} project={project}/>}<ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="desktop"/></>} extensionsPanel={onChanged=><ComponentsWorkspace onChanged={onChanged}/>} modelSettings={<ModelConfigWorkspace/>}
+ return <Workbench host="web" theme={theme} headerActions={(project,mapLink)=><>{project&&<DesktopSessions key={project.id} project={project} mapLink={mapLink}/>}<ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="desktop"/></>} extensionsPanel={onChanged=><ComponentsWorkspace onChanged={onChanged}/>} modelSettings={<ModelConfigWorkspace/>}
   renderAssistant={(project,context)=><StandaloneAssistant agentDraft={context?.agentDraft} key={project?.id||'none'} project={project}/>}/>;
 }
 const activeView=new URLSearchParams(location.search).get('view');

@@ -66,6 +66,19 @@ class DesktopInteropTests(unittest.TestCase):
         with self.assertRaises(DesktopError):self.client.model_input_bindings('p','m',2)
         self.saved['graph']['nodes'][1]['tool_id']='python.run'
         with self.assertRaises(DesktopError):self.client.model_input_bindings('p','m',2)
+    def test_native_review_allows_only_registered_qgis_buffer_alternative(self):
+        def api(method,path,body=None):
+            if method=='GET':return self.saved
+            self.assertEqual(body,{'graph':self.saved['graph'],'probe_engines':True})
+            return {'valid':True,'resolved_inputs':self.refs}
+        self.client.api=api
+        self.saved['graph']['nodes'][1]['implementation_id']='qgis'
+        self.assertEqual(self.client.model_input_bindings('p','m',2),self.refs)
+        self.saved['graph']['nodes'][1]['tool_id']='vector.intersection'
+        with self.assertRaises(DesktopError):self.client.model_input_bindings('p','m',2)
+        self.saved['graph']['nodes'][1]['tool_id']='qgis.run'
+        with self.assertRaises(DesktopError):self.client.model_input_bindings('p','m',2)
+
     def run_record(self,status):
         return {'id':'run','project_id':'p','model_id':'m','revision':2,'status':status,'graph':self.saved['graph'],'resolved_inputs':self.refs,
                 'outputs':[{'node_id':'out','kind':'vector','layer_id':'layer','artifact_id':'a'}]}
@@ -135,5 +148,17 @@ class DesktopInteropTests(unittest.TestCase):
         self.client.close_desktop_session('p','s');self.client.desktop_sessions('p');self.client.completed_outputs('p')
         self.assertEqual([x[:2] for x in calls],[('POST','/v1/projects/p/desktop-sessions/s'),('POST','/v1/projects/p/desktop-sessions/s/close'),('GET','/v1/projects/p/desktop-sessions'),('GET','/v1/projects/p/desktop-completed-outputs')])
         with self.assertRaises(DesktopError):self.client.desktop_sessions('../x')
+
+    def test_map_link_is_separate_from_project_writes(self):
+        calls=[]
+        def api(method,path,body=None):
+            calls.append((method,path,body));return {'links':[]}
+        self.client.api=api
+        payload={'host':'qgis','sequence':1,'kind':'viewport','view':{'crs':'EPSG:32650','extent':[1,2,3,4]}}
+        self.client.publish_map_link('p','session',payload)
+        self.client.map_links('p')
+        self.client.close_map_link('p','session')
+        self.assertEqual(calls,[('POST','/v1/projects/p/map-links/session',payload),('GET','/v1/projects/p/map-links',None),('POST','/v1/projects/p/map-links/session/close',{})])
+        with self.assertRaises(DesktopError):self.client.map_links('../outside')
 
 if __name__=='__main__':unittest.main()

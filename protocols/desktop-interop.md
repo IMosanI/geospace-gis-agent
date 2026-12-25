@@ -79,7 +79,7 @@ GET `/v1/projects/{pid}/desktop-completed-outputs` 返回 `layers`，仅包括�
 
 模型运行包含明确的工程、模型 ID、模型 revision、请求幂等键，以及审查时的 `expected_inputs`。在已有 `POST /v1/projects/{pid}/model-runs` 中，此字段可选；原生工具必须传入。服务在事务中重新编译图和解析输入：版本失配或输入绑定发生变化返回 409，不创建新运行。编译器产生的固定资源别名，仅当恰好来自已审查输入节点的实际连线且资源相同时才允许。未连线的固定输入、外部资源不能混入原生回执。其他 Web 调用不传该字段，保留旧协议。
 
-原生包装限定已审核的 12 个本地内置工具，拒绝任意脚本、浏览器执行、外部云或数据库工具。工具的运行版本记录在 ModelRun；服务仅在明确模型运行终态 succeeded 后提供最终空间结果。QGIS 提供原生 Processing 类型输出（矢量及栅格），ArcGIS Pro Python 工具箱提供对应类型的输出，实际桌面 SDK 安装与运行需分别验收。模型输入仍为 GeoSpace 工程快照，而非在本机原生 ModelBuilder 中无损重写一个任意工作流。
+原生包装限定已审核的 12 个本地内置工具。在 0.2.1 中另允许固定注册的 vector.buffer/QGIS 实现，仍由实时服务预检环境与参数；不允许通用 qgis.run 或未验收的 ArcPy 实现。拒绝任意脚本、浏览器执行、外部云或数据库工具。工具的运行版本记录在 ModelRun；服务仅在明确模型运行终态 succeeded 后提供最终空间结果。QGIS 提供原生 Processing 类型输出（矢量及栅格），ArcGIS Pro Python 工具箱提供对应类型的输出，实际桌面 SDK 安装与运行需分别验收。模型输入仍为 GeoSpace 工程快照，而非在本机原生 ModelBuilder 中无损重写一个任意工作流。
 
 ## 4. 验收与安全边界
 
@@ -90,3 +90,7 @@ GET `/v1/projects/{pid}/desktop-completed-outputs` 返回 `layers`，仅包括�
 - 当前是本机单用户协作架构，随机会话 ID 不是认证令牌，不用于互联网多租户或远程批处理。不要把服务直接开放到公网。
 
 相关：[桌面适配器](../integrations/desktop/README.md) · [项目架构](../docs/architecture.md) · [开发与验证](../docs/development.md)。
+
+## 第二阶段地图范围联动
+
+真正的跨端地图范围使用独立[地图联动协议](map-link.md)，将发布者与跟随者方向显式隔离。第一阶段的桌面元数据及版本化快照协议保持兼容；地图联动消息不是模型绑定或主机编辑命令。

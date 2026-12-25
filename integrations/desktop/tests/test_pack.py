@@ -17,8 +17,8 @@ class AdapterPackTests(unittest.TestCase):
             output=Path(tmp)
             proc=subprocess.run([sys.executable,str(PACK),'--output',str(output)],capture_output=True,text=True)
             self.assertEqual(proc.returncode,0,proc.stderr)
-            qgis=output/'geospace-qgis-0.2.0.zip'
-            pro=output/'geospace-arcgis-pro-0.2.0.zip'
+            qgis=output/'geospace-qgis-0.2.1.zip'
+            pro=output/'geospace-arcgis-pro-0.2.1.zip'
             self.assertEqual(sorted(p.name for p in output.glob('*.zip')),sorted([qgis.name,pro.name]))
             self.assertEqual(list(output.glob('*.esriAddinX')),[])
             for f in (qgis,pro):
@@ -32,7 +32,7 @@ class AdapterPackTests(unittest.TestCase):
                     self.assertTrue(any(n.endswith('/geospace_desktop/client.py') for n in archive.namelist()))
             with zipfile.ZipFile(qgis) as a:
                 self.assertIn('geospace/processing_provider.py',a.namelist())
-                self.assertIn('version=0.2.0',a.read('geospace/metadata.txt').decode())
+                self.assertIn('version=0.2.1',a.read('geospace/metadata.txt').decode())
             with zipfile.ZipFile(pro) as a:
                 self.assertIn('geospace-pro/GeoSpace.pyt',a.namelist())
             original=qgis.read_bytes()

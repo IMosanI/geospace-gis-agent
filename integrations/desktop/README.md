@@ -4,7 +4,7 @@
 
 ## QGIS
 
-QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.2.0.zip → GeoSpace菜单。
+QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.2.1.zip → GeoSpace菜单。
 连接、选择/新建工程；发送活动图层或选择集快照；在侧栏提问/停止、生成模型草稿。点击“审查/运行模型”打开同一Web工程。选择工程图层后“回载选中成果”。
 矢量通过GeoPackage保留源CRS、当前编辑缓冲区；空选择集拒绝，不误传整层。大TIFF分片传输原始像元，不发送WMS/屏幕预览。快照不会自动跟随后续桌面编辑。
 插件声明最低3.34；本机实际验证QGIS4.0.3 / Qt6.11。QGIS 3.x / 4.x 不同小版本须分别验收，不能视作全部版本已通过。
@@ -13,7 +13,7 @@ QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.2.0.zip → GeoSpace菜单�
 
 解压 `geospace-arcgis-pro-<版本>.zip`，目录中保留GeoSpace.pyt和geospace_desktop。目录添加到Pro文件夹连接，打开Python工具箱，按1–5使用。工具箱支持工程列举、新建、图层快照、对话/模型生成、成果回载、Web模型审查。先明确保存编辑，再勾选核实；工具不会替用户保存/丢弃编辑。
 
-可选 .NET 侧栏包 `geospace-pro-3.0-<版本>.esriAddinX` 面向 Pro 3.0 / .NET 6，使用宿主 WebView2。侧栏复用紧凑 Web 助手，模型在完整 Web 画板审查。其他版本的 Pro 应先核对 SDK 兼容性；新增侧栏代码未在已许可 Windows/Pro 环境编译或运行。0.2.0 的工具箱和原生验收见 [Pro 专项说明](../arcgis-pro/README.md)（ZIP 内 PRO_README.md）。已验证的操作见[Pro 3.0.1 实机记录](../../docs/archive/milestones/阶段H7-Pro侧栏实机验收.md)。
+可选 .NET 侧栏包 `geospace-pro-3.0-<版本>.esriAddinX` 面向 Pro 3.0 / .NET 6，使用宿主 WebView2。侧栏复用紧凑 Web 助手，模型在完整 Web 画板审查。其他版本的 Pro 应先核对 SDK 兼容性；新增侧栏代码未在已许可 Windows/Pro 环境编译或运行。新版工具箱和原生验收见 [Pro 专项说明](../arcgis-pro/README.md)（ZIP 内 PRO_README.md）。已验证的操作见[Pro 3.0.1 实机记录](../../docs/archive/milestones/阶段H7-Pro侧栏实机验收.md)。
 
 ## 可选计算引擎
 
@@ -65,3 +65,23 @@ python3 integrations/desktop/pack.py --output ./releases/desktop-preview
 ```
 
 不要对已有工作工程直接运行测试。
+
+## 0.2.1 地图范围联动开发预览
+
+在对应宿主地图面板中主动选择广播或跟随。同一工程的联动来源可为 GeoSpace Web、QGIS 或 ArcGIS Pro。具体使用见[地图联动协议](../../protocols/map-link.md)。
+
+- 广播：共享当前二维视口；明确发布选区外接范围时，提供定位提示。
+- 跟随：选择一个活跃来源，接收范围，不回传相机，不改变原选择或源要素数据。
+- 关闭或切换工程，停止当前联动。范围联动与原有桌面上下文、成果监视、模型执行是分开的功能。
+- 0.2.1 预览包要求匹配本轮 Web/GIS 服务。0.2.0 桌面元数据协议仍可用；不要使用新版源码清单配旧侧栏 DLL。
+
+第二阶段完整跨端验收可在全新测试服务上运行（另需 Python Playwright 和可运行的 Chromium）：
+
+```sh
+python3 integrations/desktop/tests/smoke_map_link_cross.py \
+  --endpoint http://127.0.0.1:18780 --qgis-python /usr/bin/python3 \
+  --chromium /path/to/chromium --zip /path/to/geospace-qgis-0.2.1.zip \
+  --output /path/to/new/disposable-test-output --create-synthetic-project
+```
+
+该脚本建立真实 PyQGIS 测试画布与真实 Web 地图，通过网关双向跟随。它拒绝非空服务，不能代替完整原生 GUI 和许可 ArcGIS Pro 实机验收。实测记录见[第二阶段专项报告](../../docs/evidence/map-link-hybrid-2026-12-25.md)。

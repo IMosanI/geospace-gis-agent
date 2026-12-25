@@ -125,6 +125,9 @@ class ModelSave(StrictModel):
     graph: ModelGraph
     revision: int | None = Field(default=None, ge=1, strict=True)
 
+class ModelValidate(ModelSave):
+    probe_engines: bool = Field(default=False, strict=True)
+
 class ModelRecord(StrictModel):
     id: str
     project_id: str
@@ -140,7 +143,33 @@ class ModelRunCreate(StrictModel):
     # Optional desktop review receipt; compares every input node atomically.
     expected_inputs: dict[NodeId, ResourceRef] | None = Field(default=None, max_length=64)
 
+class EnginePlan(StrictModel):
+    tool_id: str
+    tool_version: str
+    implementation_id: str
+    selection: Literal['explicit', 'default']
+    location: Literal['browser', 'gis-service']
+    availability: Literal['registered', 'configured', 'workbench_required', 'runtime_checked']
+    engine_version: str | None = None
+    version_source: Literal['service_interpreter', 'browser_contract', 'qgis_catalog', 'arcpy_status'] | None = None
+    algorithm_id: str | None = None
+
+
+class EngineExecution(StrictModel):
+    mode: Literal['published', 'empty_shortcut'] = 'published'
+    implementation_id: str
+    location: Literal['browser', 'gis-service']
+    tool_version: str
+    engine_version: str | None = None
+    version_source: Literal['worker_interpreter', 'browser_contract', 'qgis_result', 'arcpy_result'] | None = None
+    algorithm_id: str | None = None
+    run_id: str
+    artifact_id: str
+
+
 class ModelStep(StrictModel):
+    # Optional so historical records are never relabelled as observed.
+    execution: EngineExecution | None = None
     id: str
     kind: str
     status: str = 'pending'
@@ -159,6 +188,7 @@ class ModelRun(StrictModel):
     graph: ModelGraph
     order: list[str]
     tool_versions: dict[str, str]
+    engine_plan: dict[str, EnginePlan] = Field(default_factory=dict)
     resolved_inputs: dict[str, ResourceRef]
     tool_inputs: dict[str, dict[str, Any]]
     steps: list[ModelStep]

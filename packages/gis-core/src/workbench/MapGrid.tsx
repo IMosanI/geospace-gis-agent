@@ -15,7 +15,7 @@ export function LayoutMenu({manager,locked}:{manager:PaneManager;locked:boolean}
  return <><style>{gridCss}</style><WorkbenchMenu label="图面布局">
    {Object.entries(layouts).map(([key,label])=><button key={key} disabled={locked} aria-pressed={(ws?.layout||'single')===key} onClick={()=>manager.layout(key as MapWorkspace['layout'])}>{label}</button>)}
    {ws&&active&&<>
-    <label>视图联动<select value={ws.link} onChange={e=>update(v=>{
+    <label>视图联动<select aria-label="视图联动" value={ws.link} onChange={e=>update(v=>{
       const link=e.target.value as MapWorkspace['link'];
       return link==='none'?{...v,link}:moveCamera({...v,link},active.id,active.view,true);
     })}>{Object.entries(links).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
@@ -49,7 +49,7 @@ function Frame({base,pane,expanded,maximize}:{base:Props;pane:MapFrame;expanded:
      frame=requestAnimationFrame(()=>{
        const {pane:p,base:b}=latest.current;
        const next=[Math.round(width),Math.round(height)];
-       if(previous&&p.fit_mode==='manual'&&(b.manager.workspace?.link==='none'||!p.linked)){
+       if(previous&&!(b.manager.active?.id===p.id&&b.mapLink?.canvas?.following())&&p.fit_mode==='manual'&&(b.manager.workspace?.link==='none'||!p.linked)){
          if(!anchor||Math.abs(p.view.zoom-anchor.last)>.001)anchor={zoom:p.view.zoom,size:previous,last:p.view.zoom};
          const zoom=resizeZoom(anchor.zoom,anchor.size,next);
          anchor.last=zoom;
@@ -79,7 +79,7 @@ function Frame({base,pane,expanded,maximize}:{base:Props;pane:MapFrame;expanded:
     <button title={expanded?'恢复布局':'最大化图面'} onClick={maximize}>{expanded?'还原':'⛶'}</button>
    </header>
    <div ref={node} className="gs-frame-body" onPointerDownCapture={interact} onWheelCapture={interact} onKeyDownCapture={interact}>
-   <MapPane {...base} project={{...project,layers,view}} controlled contents={local} fit={fit} scaleTarget={scale}
+   <MapPane {...base} mapLink={active?base.mapLink:null} project={{...project,layers,view}} controlled contents={local} fit={fit} scaleTarget={scale}
      onRegisterExport={fn=>{exporter.current=fn;if(active)base.onRegisterExport?.(fn);}}
      onCoordinates={active?base.onCoordinates:undefined} onRasterLegend={active?base.onRasterLegend:undefined}
      onIdentify={active?base.onIdentify:()=>{}} onSelectFeatures={active?base.onSelectFeatures:undefined}

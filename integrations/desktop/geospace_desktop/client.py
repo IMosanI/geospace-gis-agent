@@ -21,6 +21,15 @@ LOCAL_MODEL_TOOLS = frozenset({
     'raster.reclassify', 'raster.calculator', 'raster.clip_mask',
     'vector.rasterize', 'raster.polygonize',
 })
+# Only the registered fixed QGIS buffer adapter is enabled here. It is
+# not a generic qgis.run, and actual availability is checked by the service
+# compiler. Keep ArcPy outside this native wrapper until licensed-host QA.
+LOCAL_ALTERNATE_IMPLEMENTATIONS = frozenset({('vector.buffer','qgis')})
+
+def local_model_tool(node):
+    tool=node.get('tool_id');impl=node.get('implementation_id')
+    return tool in LOCAL_MODEL_TOOLS and (impl in (None,'python') or (tool,impl) in LOCAL_ALTERNATE_IMPLEMENTATIONS)
+
 _IDENTIFIER = re.compile(r'^[A-Za-z0-9-]{1,128}$')
 _RESOURCE_KINDS = frozenset({'dataset','raster','artifact'})
 
@@ -106,6 +115,14 @@ class Client:
         return self.api('POST','/v1/projects/'+identifier(pid)+'/desktop-sessions/'+identifier(sid)+'/close',{})
     def desktop_sessions(self,pid):
         return self.api('GET','/v1/projects/'+identifier(pid)+'/desktop-sessions')['sessions']
+    def publish_map_link(self,pid,sid,body):
+        """Publish only a deliberate viewport/selection focus beacon."""
+        return self.api('POST','/v1/projects/'+identifier(pid)+'/map-links/'+identifier(sid),body)
+    def map_links(self,pid):
+        """Return active map beacons, isolated from persisted project state."""
+        return self.api('GET','/v1/projects/'+identifier(pid)+'/map-links')['links']
+    def close_map_link(self,pid,sid):
+        return self.api('POST','/v1/projects/'+identifier(pid)+'/map-links/'+identifier(sid)+'/close',{})
     def completed_outputs(self,pid):
         return self.api('GET','/v1/projects/'+identifier(pid)+'/desktop-completed-outputs')['layers']
     def models(self,pid):
@@ -120,9 +137,10 @@ class Client:
         graph=saved.get('graph') or {}
         tools=[n for n in graph.get('nodes',[]) if n.get('kind')=='tool']
         nodes={n['id'] for n in graph.get('nodes',[]) if n.get('kind')=='input'}
-        if not tools or not nodes or any(n.get('tool_id') not in LOCAL_MODEL_TOOLS or n.get('implementation_id') not in (None,'python') for n in tools):
-            raise DesktopError('原生工具箱只运行已审查的本地内置模型；其他工作流请在 GeoSpace 审查运行')
-        checked=self.api('POST','/v1/projects/'+identifier(pid)+'/models/validate',graph)
+        if not tools or not nodes or any(not local_model_tool(n) for n in tools):
+            raise DesktopError('原生工具箱只运行已审查的本地模型（含固定 QGIS 缓冲实现）；其他工作流请在 GeoSpace 审查运行')
+        payload={'graph':graph,'probe_engines':True} if any(n.get('implementation_id')=='qgis' for n in tools) else graph
+        checked=self.api('POST','/v1/projects/'+identifier(pid)+'/models/validate',payload)
         if not checked.get('valid'):
             details='；'.join(str(i.get('message','校验失败')) for i in checked.get('issues',[]))
             raise DesktopError('模型未通过校验：'+details)

@@ -1,6 +1,6 @@
 # GIS Agent implemented API contract: Web W7 (W1/W2 compatible IDs)
 
-> 历史 W1–W7 协议资料。当前桌面 GIS 会话、成果发现与原生模型联动见[桌面联动协议](desktop-interop.md)，共享核心接入参见[开发指南](../docs/development.md)。
+> 历史 W1–W7 协议资料。当前桌面 GIS 会话、成果发现与原生模型联动见[桌面联动协议](desktop-interop.md) 与[地图范围联动](map-link.md)，共享核心接入参见[开发指南](../docs/development.md)。
 
 This document describes implemented W1–W7 APIs, not the proposed V2 architecture. On 2026-10-05 the user rejected the project direction and usability; provider implementations, unified resources, primary LLM and asynchronous task/event interfaces are planned in the V2 implementation document and are not yet implemented.
 

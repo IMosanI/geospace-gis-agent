@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .desktop_sessions import DesktopSessions
+from .map_links import MapLinks
 from .data import describe_collection
 from .registry import ToolError, get_registration
 from .schemas import DataRef
@@ -58,6 +59,7 @@ class WorkspaceStore:
     def __init__(self, store: Store):
         self.store = store
         self.desktop_sessions = DesktopSessions()
+        self.map_links = MapLinks()
         with store._connect() as c:
             c.executescript("""
                 CREATE TABLE IF NOT EXISTS gis_connections(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
@@ -140,6 +142,12 @@ class WorkspaceStore:
         with self.store._connect() as c:
             rows = c.execute("SELECT record FROM gis_projects ORDER BY rowid DESC LIMIT 100").fetchall()
         return [ProjectRecord.model_validate_json(r[0]) for r in rows]
+
+    def require_project_id(self, project_id):
+        """Verify a map-link scope without serializing every layer on each poll."""
+        with self.store._connect() as c:
+            if not c.execute("SELECT 1 FROM gis_projects WHERE id=?", (project_id,)).fetchone():
+                raise ToolError("project not found", 404)
 
     def get_project(self, project_id):
         with self.store._connect() as c:

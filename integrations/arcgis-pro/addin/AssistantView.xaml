@@ -12,6 +12,15 @@
   <CheckBox x:Name="ShareContext" IsChecked="False" Margin="2" Content="向此 GeoSpace 工程共享当前地图上下文" Checked="OnBridgeOption" Unchecked="OnBridgeOption" ToolTip="仅活动图层名称、字段名/类型、选中数量、地图范围与 CRS。元数据可能被配置的 AI 读取，不传属性值或要素。要分析，请手动发送快照。"/>
   <CheckBox x:Name="FollowResults" IsChecked="False" Margin="2" Content="自动加入本次连接后成功的新空间成果" Checked="OnBridgeOption" Unchecked="OnBridgeOption" ToolTip="仅将新空间结果复制到当前地图；不写回源图层、不移动视图。切换地图、工程、断开或关闭面板后需重新启用。"/>
   <TextBlock x:Name="BridgeStatus" FontSize="11" TextWrapping="Wrap" Margin="2,0"/>
+  <Expander Header="地图范围联动（默认关闭）" IsExpanded="False" Margin="2,4">
+   <StackPanel Margin="4,0">
+    <TextBlock TextWrapping="Wrap" FontSize="11" Text="发布与跟随互斥，仅共享二维范围。定位选区不会在对端选中或修改要素。"/>
+    <WrapPanel><Button x:Name="MapOff" Content="关闭" Click="OffMapLink"/><Button x:Name="MapDrive" Content="发布当前视图" Click="DriveMapLink"/><Button x:Name="MapSelection" IsEnabled="False" Content="发送所选图层的选区范围" Click="SendMapSelection"/></WrapPanel>
+    <DockPanel><Button DockPanel.Dock="Left" x:Name="MapRefresh" Content="查找发布端" Click="RefreshMapSources"/><ComboBox x:Name="MapSources" IsSynchronizedWithCurrentItem="False" SelectedIndex="-1" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="选择要跟随的发布端"/></DockPanel>
+    <Button x:Name="MapFollow" Content="跟随选定发布端" Click="FollowMapLink"/>
+    <TextBlock x:Name="MapLinkStatus" Margin="2" FontSize="11" TextWrapping="Wrap" Text="未联动。跟随前须先查找并选择发布端。"/>
+   </StackPanel>
+  </Expander>
   <TextBlock Text="也可手动：刷新成果 → 回载至 Pro 地图" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,3"/>
   <Button Content="回载选中成果" Click="LoadResult"/>
   <TextBlock x:Name="Status" MaxHeight="44" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" Margin="0,4"/>

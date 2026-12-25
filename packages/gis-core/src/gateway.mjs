@@ -3,9 +3,10 @@ const id = '[A-Za-z0-9-]{1,128}';
 const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
 const terrainTilePath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/terrain/' + id + '/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png$');
 const pipelinePath = new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}$');
-const desktopSession = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const transientSession = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const mapLinkPublish = new RegExp('^/v1/projects/' + id + '/map-links/' + transientSession + '(?:/close)?$');
 const patterns = {
-  GET: [new RegExp('^/v1/projects/' + id + '/(desktop-sessions|desktop-completed-outputs)$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
+  GET: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),
@@ -26,7 +27,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|attribute-history|preview[.]png)$'),
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/(events|diagnostics|wait))?)?$'),
   ],
-  POST: [new RegExp('^/v1/projects/' + id + '/desktop-sessions/' + desktopSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
+  POST: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|map-links)/' + transientSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/(reconnect|disconnect|workspaces|catalog|publish-shapefile|publish-postgis|remove-layer|map-layers|wms-info))?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
@@ -93,6 +94,10 @@ export function validateCall(input) {
     throw new Error('GIS body must be an object');
   }
   const encoded = input.body === undefined ? undefined : JSON.stringify(input.body);
+  if (method === 'POST' && mapLinkPublish.test(url.pathname)) {
+    if (!encoded || Buffer.byteLength(encoded) > (url.pathname.endsWith('/close') ? 512 : 4096)) throw new Error('map-link body is missing or too large');
+    if (url.pathname.endsWith('/close') && Object.keys(input.body).length) throw new Error('map-link close accepts only an empty object');
+  }
   if (encoded && Buffer.byteLength(encoded) > 24 * 1024 * 1024) throw new Error('GIS request exceeds 24 MiB');
   return { method, path, encoded };
 }

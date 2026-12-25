@@ -14,7 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from geospace_desktop import Client,DesktopError
 
 class Toolbox:
-    def __init__(self):self.label='GeoSpace GIS Assistant';self.alias='geospace';self.tools=[Connect,SendLayer,Ask,FetchResults,OpenWorkbench,ReviewSavedModel,RunSavedModel,RunSavedRasterModel]
+    def __init__(self):self.label='GeoSpace GIS Assistant';self.alias='geospace';self.tools=[Connect,SendLayer,Ask,FetchResults,OpenWorkbench,ReviewSavedModel,RunSavedModel,RunSavedRasterModel,PublishMapBounds]
 
 def parameter(name,label,datatype='GPString',required=True):
     return arcpy.Parameter(displayName=label,name=name,datatype=datatype,parameterType='Required' if required else 'Optional',direction='Input')
@@ -353,3 +353,95 @@ class RunSavedRasterModel(_RunReviewed):
     label='8. 运行已审查的 GeoSpace 模型 → 栅格'
     description='无需模型密钥。按核对单运行，成功后返回新的 GeoTIFF，可连接 ModelBuilder 下游。'
     output_kind='raster'
+
+# One-shot, read-only counterpart to the native WPF panel. No always-on
+# service in the GP toolbox, and no attempt to drive another Pro window.
+def _link_camera():
+    project=current_project()
+    view=getattr(project,'activeView',None)
+    current_map=getattr(project,'activeMap',None)
+    map_uri=getattr(current_map,'URI',None)
+    if (not map_uri or getattr(getattr(view,'map',None),'URI',None)!=map_uri
+            or getattr(getattr(view,'camera',None),'mode',None)!='MAP'
+            or getattr(current_map,'mapType',None)!='MAP'):
+        raise DesktopError('请在 Pro 当前工程中打开二维地图视图；不支持布局、场景或无活动地图')
+    # Native identifiers are used only to prevent cross-project snapshots.
+    return (getattr(project,'filePath',None),map_uri),current_map,view
+
+
+def _link_epsg(sr):
+    # A factory code is not necessarily an EPSG identifier. Only label a
+    # small, independently known set; refuse ESRI/private/unknown WKIDs.
+    code=getattr(sr,'factoryCode',None)
+    if code not in (4326,3857,4490) and not (isinstance(code,int) and (32601<=code<=32660 or 32701<=code<=32760)):
+        raise DesktopError('工具 9 只识别 WGS84、Web Mercator、CGCS2000 和 WGS84 UTM；未知 WKID 不当作 EPSG')
+    return 'EPSG:'+str(code)
+
+
+def _link_box(extent,fallback_sr,flat):
+    import math
+    sr=getattr(extent,'spatialReference',None)
+    code=_link_epsg(sr if sr is not None else fallback_sr)
+    if fallback_sr is not None and _link_epsg(fallback_sr)!=code:raise DesktopError('范围与原生图层/地图坐标系不一致')
+    try:box=[float(getattr(extent,k)) for k in ('XMin','YMin','XMax','YMax')]
+    except (AttributeError,TypeError,ValueError) as exc:raise DesktopError('没有可用的二维范围') from exc
+    if (not all(math.isfinite(n) for n in box) or box[0]>box[2] or box[1]>box[3]
+            or (not flat and (box[0]==box[2] or box[1]==box[3]))):
+        raise DesktopError('二维范围为空、非有限数或已反转')
+    return code,box
+
+
+def _link_selection(map_obj,layer_name):
+    layers=[layer for layer in map_obj.listLayers() if getattr(layer,'isFeatureLayer',False)
+            and layer.longName==layer_name]
+    if len(layers)!=1:raise DesktopError('请填写当前地图内唯一的要素图层长名称（含分组）')
+    layer=layers[0]
+    # Freeze ONLY the selected IDs locally. Do not call getLayerExtent on a
+    # mutable selection: Esri explicitly falls back to the whole layer when it
+    # is empty. Every cursor below has an explicit bounded OID IN (...) filter.
+    ids=layer.getSelectionSet()
+    if not ids or len(ids)>4096:raise DesktopError('请先选择 1 至 4096 个要素；不会读取整层')
+    if any(type(x) is not int or x<0 for x in ids):raise DesktopError('不支持非整数 OID 选区')
+    desc=arcpy.Describe(layer)
+    field=arcpy.AddFieldDelimiters(layer,desc.OIDFieldName)
+    source_sr=desc.spatialReference
+    seen=set();box=None;code=None;ordered=sorted(ids)
+    for start in range(0,len(ordered),400):
+        where=field+' IN ('+','.join(str(n) for n in ordered[start:start+400])+')'
+        with arcpy.da.SearchCursor(layer,['OID@','SHAPE@'],where_clause=where) as rows:
+            for oid,shape in rows:
+                if oid not in ids or oid in seen or shape is None or getattr(shape,'pointCount',None)==0:
+                    raise DesktopError('选择集或几何无效；未发送部分范围')
+                this_code,part=_link_box(shape.extent,source_sr,True)
+                if code is not None and code!=this_code:raise DesktopError('选区坐标系不一致')
+                code=this_code;seen.add(oid)
+                box=part if box is None else [min(box[0],part[0]),min(box[1],part[1]),
+                                              max(box[2],part[2]),max(box[3],part[3])]
+    if box is None or seen!=ids or layer.getSelectionSet()!=ids:raise DesktopError('选择集已变化，未发送部分结果')
+    return code,box,len(seen)
+
+
+class PublishMapBounds(Base):
+    label='9. 单次发布当前视图 / 选区范围'
+    description='明确共享一个二维范围到本机 GeoSpace 工程，90 秒后失效。不会共享要素、属性、OID 或文件路径，也不会持续连接。'
+    def getParameterInfo(self):
+        kind=parameter('kind','范围种类');kind.filter.list=['viewport','selection'];kind.value='viewport'
+        layer=parameter('selection_layer','选区要素图层长名称（仅 selection；含分组）',required=False)
+        consent=parameter('confirm','允许同一 GeoSpace 工程的前台客户端查看该范围','GPBoolean');consent.value=False
+        return common()+[kind,layer,consent]
+    def execute(self,p,messages):
+        if str(p[4].valueAsText).strip().lower()!='true':raise DesktopError('请明确确认共享范围')
+        kind=p[2].valueAsText
+        key,map_obj,view=_link_camera()
+        if kind=='viewport':
+            code,bounds=_link_box(view.camera.getExtent(),map_obj.spatialReference,False);count=None
+        elif kind=='selection':
+            code,bounds,count=_link_selection(map_obj,p[3].valueAsText)
+        else:raise DesktopError('范围种类必须是 viewport 或 selection')
+        if getattr(arcpy.env,'isCancelled',False) or key!=_link_camera()[0]:
+            raise DesktopError('已取消或活动工程/地图已变化；没有发布')
+        sid=str(uuid4())
+        payload={'host':'arcgis-pro','sequence':1,'kind':kind,'view':{'crs':code,'extent':bounds}}
+        if count is not None:payload['selection_count']=count
+        Client(p[0].valueAsText).publish_map_link(p[1].valueAsText,sid,payload)
+        arcpy.AddMessage('一次性范围已发布：'+sid+'；在同一工程中选择该发布端。90 秒后自动失效，不会更新。')

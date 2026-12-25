@@ -56,6 +56,7 @@ namespace GeoSpace.Pro {
   }
   bool Current(Live s)=>ReferenceEquals(live,s)&&!s.Stop.IsCancellationRequested&&IsVisible&&SameTarget(s.Origin,s.Pid)&&MapKey()==s.MapKey;
   void InitDesktopBridge(){
+   InitMapLinks();
    bridgeTimer.Tick+=async(_,__)=>{if(live!=null)await TickBridge(live);};
    Endpoint.TextChanged+=(_,__)=>DisconnectPanel();
    IsVisibleChanged+=(_,__)=>{if(!IsVisible)ResetBridge();};
@@ -77,6 +78,7 @@ namespace GeoSpace.Pro {
    catch{/* A disconnected local service expires the bounded ephemeral session. */}
   }
   void ResetBridge(){
+   ResetMapLinks();
    EndSession();switching=true;
    try{if(ShareContext!=null)ShareContext.IsChecked=false;if(FollowResults!=null)FollowResults.IsChecked=false;}
    finally{switching=false;}

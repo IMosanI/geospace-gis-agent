@@ -6,6 +6,7 @@ from ..registry import ToolError, get_registration
 from ..workspace_models import LayerRecord, ResourceRef, TaskCreate
 from ..workspace_store import now, version
 from ..reference_paths import entries, substitute
+from .engine_plan import observe
 
 ACTIVE = ('queued','running','cancelling')
 MAX_PARALLEL_STEPS = 2
@@ -18,6 +19,7 @@ def fail_run(models, c, run, message):
         step.waiting_reason = None
         if step.task_id:
             task = models.repo._task(c, run.project_id, step.task_id)
+            observe(c, step, task)
             if task.status in ('queued', 'running'):
                 task.status = 'cancelled' if task.status == 'queued' else 'cancelling'
                 models.repo._save_task(c, task, 'another model branch failed')
@@ -69,6 +71,7 @@ def advance_run(models,c,run,*,batch=False):
             step.waiting_reason=None
             if step.task_id:
                 task=repo._task(c,run.project_id,step.task_id)
+                observe(c, step, task)
                 step.status=task.status;step.error=task.error
                 waiting=waiting or task.status in ACTIVE
             elif step.status=='pending':step.status='skipped'
@@ -80,6 +83,7 @@ def advance_run(models,c,run,*,batch=False):
     for step in run.steps:
         if step.task_id:
             task=repo._task(c,run.project_id,step.task_id)
+            observe(c, step, task)
             step.status=task.status;step.error=task.error
             step.waiting_reason=('browser' if task.execution and task.execution.get('location')=='browser' else 'service') if task.status=='queued' else None
             if task.status in ('failed','cancelled'):
@@ -124,7 +128,11 @@ def advance_run(models,c,run,*,batch=False):
                 if step.task_id:
                     task=repo._task(c,run.project_id,step.task_id)
                     if task.status=='succeeded' and task.artifact_id:allowed.add(('artifact',task.artifact_id))
-            task=repo._create_task_in(c,run.project_id,TaskCreate(request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name,implementation_id=node.implementation_id),model_run_id=run.id,model_artifacts=allowed)
+            # Freeze the registered implementation selected at submission. Older
+            # records without a plan keep their original default-selection behavior.
+            plan = run.engine_plan.get(node.id)
+            implementation = plan.implementation_id if plan else node.implementation_id
+            task=repo._create_task_in(c,run.project_id,TaskCreate(request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name,implementation_id=implementation),model_run_id=run.id,model_artifacts=allowed)
             selected.task_id=task.id;selected.status=task.status
             if task.status in ACTIVE:
                 active+=1

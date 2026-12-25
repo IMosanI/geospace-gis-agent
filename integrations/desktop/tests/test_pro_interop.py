@@ -151,7 +151,7 @@ class ProInterop(unittest.TestCase):
         self.assertEqual(self.f.downloads,2)
     def test_xaml_wiring_and_compatibility_target(self):
         base=TOOLBOX.parent/'addin';root=ET.parse(base/'AssistantView.xaml').getroot()
-        cs=(base/'AssistantView.xaml.cs').read_text()+(base/'DesktopBridge.cs').read_text()
+        cs='\n'.join(p.read_text() for p in base.glob('*.cs'))
         for el in root.iter():
             for name in ('Click','Checked','Unchecked','SelectionChanged'):
                 if name in el.attrib:self.assertIn(' '+el.get(name)+'(',cs)
