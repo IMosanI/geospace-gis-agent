@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'releases'
 SHARED=ROOT/'integrations/desktop/geospace_desktop'
-VERSION='0.2.1'
+VERSION='0.2.2'
 
 
 def add_client(z,prefix):
@@ -56,6 +56,11 @@ def main(argv=None):
     with zipfile.ZipFile(file,'x',zipfile.ZIP_DEFLATED) as z:
         z.write(pro/'GeoSpace.pyt','geospace-pro/GeoSpace.pyt')
         add_client(z,'geospace-pro')
+        # Source preview only. Never package proprietary ArcGIS references or
+        # a stale DLL in the .pyt ZIP. Build/verify on licensed target Windows.
+        for source in sorted((pro/'addin').iterdir()):
+            if source.is_file() and source.suffix in ('.cs','.csproj','.xaml','.daml'):
+                z.write(source,'geospace-pro/addin-source/'+source.name)
         z.write(ROOT/'integrations/desktop/README.md','geospace-pro/README.md')
         z.writestr('geospace-pro/PRO_README.md',(pro/'README.md').read_text(encoding='utf-8').replace('../desktop/README.md','README.md'))
     finish(file)

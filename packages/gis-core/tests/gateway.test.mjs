@@ -178,3 +178,14 @@ test('map recipe route exposes only the declared immutable recipe asset',()=>{
  for(const item of ['other.json','../recipe.json','recipe.json.bak','recipe%2ejson']) assert.throws(()=>validateCall({path:'/v1/artifacts/map-a/assets/'+item}));
  assert.throws(()=>validateCall({method:'POST',path:'/v1/artifacts/map-a/assets/recipe.json',body:{}}));
 });
+
+test('assistant result gateway permits only bounded scoped GET catalog, exact task, preview and map assets',()=>{
+ for(const suffix of ['', '/task-a','/task-a/preview.png','/task-a/asset/pdf','/task-a/asset/svg','/task-a/asset/png','/task-a/asset/jpg']){
+  const path='/v1/projects/project-a/assistant-results'+suffix;
+  assert.equal(validateCall({path}).path,path);
+ }
+ for(const suffix of ['/task-a/asset/exe','/task-a/asset/../../pdf','/task-a/asset/recipe.json','/task-a/other.png','?limit=1000','/task-a?path=/tmp','/task-a/preview%2Epng']){
+  assert.throws(()=>validateCall({path:'/v1/projects/project-a/assistant-results'+suffix}));
+ }
+ assert.throws(()=>validateCall({method:'POST',path:'/v1/projects/project-a/assistant-results/task-a',body:{}}));
+});

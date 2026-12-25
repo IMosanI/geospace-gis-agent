@@ -2,6 +2,10 @@
 import sys
 import json
 import hashlib
+import base64
+import binascii
+import struct
+from urllib.parse import urlencode
 import re
 import shutil
 from uuid import uuid4
@@ -14,7 +18,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from geospace_desktop import Client,DesktopError
 
 class Toolbox:
-    def __init__(self):self.label='GeoSpace GIS Assistant';self.alias='geospace';self.tools=[Connect,SendLayer,Ask,FetchResults,OpenWorkbench,ReviewSavedModel,RunSavedModel,RunSavedRasterModel,PublishMapBounds]
+    def __init__(self):self.label='GeoSpace GIS Assistant';self.alias='geospace';self.tools=[Connect,SendLayer,Ask,FetchResults,OpenWorkbench,ReviewSavedModel,RunSavedModel,RunSavedRasterModel,PublishMapBounds,InspectAssistantResults,SaveMapResult]
 
 def parameter(name,label,datatype='GPString',required=True):
     return arcpy.Parameter(displayName=label,name=name,datatype=datatype,parameterType='Required' if required else 'Optional',direction='Input')
@@ -103,10 +107,12 @@ class FetchResults(Base):
         focus=parameter('focus','定位结果并置顶（后台回载应关闭）','GPBoolean',False);focus.value=True
         return common()+[parameter('layer_id','成果图层ID'),parameter('directory','本地成果目录','DEFolder'),
                          parameter('resource_id','预期成果资源 ID',required=False),parameter('resource_version','预期成果版本',required=False),
-                         parameter('map_key','预期本机地图标识（侧栏填写）',required=False),focus]
+                         parameter('map_key','预期本机地图标识（侧栏填写）',required=False),focus,
+                         parameter('task_id','预期的成果任务 ID（侧栏填写）',required=False)]
     def execute(self,p,messages):
-        client=Client(p[0].valueAsText);pid=p[1].valueAsText
-        layer=next((layer for layer in client.project(pid)['layers'] if layer['id']==p[2].valueAsText),None)
+        client=Client(p[0].valueAsText);pid=require_id(p[1].valueAsText)
+        lid=require_id(p[2].valueAsText)
+        layer=next((layer for layer in client.project(pid)['layers'] if layer['id']==lid),None)
         if not layer:raise DesktopError('该工程中没有此图层ID')
         resource=layer.get('resource') or {}
         # Optional arguments preserve the manual v1 toolbox invocation. For a
@@ -118,9 +124,18 @@ class FetchResults(Base):
             raise DesktopError('回载前成果已改变，请刷新后重新选择')
         map_key=p[6].valueAsText if len(p)>6 else None
         focus=not (len(p)>7 and str(p[7].valueAsText).lower()=='false')
+        expected_task=p[8].valueAsText if len(p)>8 else None
         def destination():
             if getattr(getattr(arcpy,'env',None),'isCancelled',False):
                 raise DesktopError('回载已取消，不更改地图')
+            if expected_task:
+                # A source-edit revision may detach an output even though the
+                # old resource id still appears on the project layer record.
+                r=exact_result(client,pid,expected_task)
+                if (r.get('status')!='succeeded' or r.get('kind') not in ('vector','raster') or
+                    r.get('artifact_id')!=expected_id or r.get('output_layer_id')!=layer['id'] or
+                    r.get('resource')!={'kind':'artifact','id':expected_id,'version':expected_version}):
+                    raise DesktopError('这个任务的空间成果已移除、编辑或重绑；请刷新目录，不更改地图')
             project=current_project()
             if map_key:
                 current=getattr(getattr(project,'activeMap',None),'URI',None)
@@ -445,3 +460,133 @@ class PublishMapBounds(Base):
         if count is not None:payload['selection_count']=count
         Client(p[0].valueAsText).publish_map_link(p[1].valueAsText,sid,payload)
         arcpy.AddMessage('一次性范围已发布：'+sid+'；在同一工程中选择该发布端。90 秒后自动失效，不会更新。')
+
+
+# These two GP tools also work without the optional .NET dock pane. Their input
+# is a fixed, project-scoped catalog, never assistant-authored URLs or scripts.
+STATES={'queued':'排队中','running':'运行中','cancelling':'取消中','cancelled':'已取消','succeeded':'已完成','failed':'失败'}
+KINDS={'task':'任务','vector':'矢量','raster':'栅格','report':'统计报告','document':'文档','map':'专题图'}
+MAP_MIME={'png':'image/png','jpg':'image/jpeg','pdf':'application/pdf','svg':'image/svg+xml'}
+RESULT_FILTERS=['全部任务','已有成果','执行中（含排队）','未成功（失败或取消）']
+
+def display_text(value,limit=120):
+    import unicodedata
+    if not isinstance(value,(str,int,float)) or isinstance(value,bool):return ''
+    return ''.join(' ' if unicodedata.category(c) in ('Cc','Cf') else c for c in str(value)[:limit]).strip()
+
+def result_catalog(client,pid):
+    pid=require_id(pid)
+    doc=client.api('GET','/v1/projects/'+pid+'/assistant-results')
+    if not isinstance(doc,dict) or doc.get('project_id')!=pid or not isinstance(doc.get('results'),list):
+        raise DesktopError('成果目录与当前工程不符或服务版本不兼容；未显示任何成果')
+    records=[];seen=set()
+    for row in doc['results'][:40]:
+        tid=row.get('task_id') if isinstance(row,dict) else None
+        if not isinstance(tid,str) or not MODEL_ID.fullmatch(tid) or tid in seen:continue
+        seen.add(tid);records.append(row)
+    return records,doc.get('truncated') is True or len(doc['results'])>40
+
+def exact_result(client,pid,tid):
+    doc=client.api('GET','/v1/projects/'+require_id(pid)+'/assistant-results/'+require_id(tid))
+    r=doc.get('result') if isinstance(doc,dict) and doc.get('project_id')==pid else None
+    if not isinstance(r,dict) or r.get('task_id')!=tid:
+        raise DesktopError('成果详情与当前工程或任务不匹配')
+    return r
+
+def successful_artifact(row):
+    aid=row.get('artifact_id')
+    return row.get('status')=='succeeded' and isinstance(aid,str) and MODEL_ID.fullmatch(aid) is not None
+
+def allowed_map_asset(pid,row,preview):
+    if not successful_artifact(row) or row.get('kind')!='map':raise DesktopError('仅已成功登记的专题图可预览或导出')
+    fmt='png' if preview else row.get('format')
+    if not isinstance(fmt,str) or fmt not in MAP_MIME:raise DesktopError('未登记支持的版式格式')
+    route='/v1/projects/'+require_id(pid)+'/assistant-results/'+require_id(row.get('task_id'))
+    path=route+('/preview.png' if preview else '/asset/'+fmt)
+    if row.get('preview_path' if preview else 'download_path')!=path:
+        raise DesktopError('所选任务未提供本工程已核对的文件路径')
+    return path,fmt
+
+def choice(name,label,options):
+    p=parameter(name,label);p.filter.type='ValueList';p.filter.list=list(options);p.value=options[0];return p
+
+class InspectAssistantResults(Base):
+    label='10. 查看工程任务与成果（只读）'
+    description='在消息窗口列出最近的独立分析任务、真实指标和任务详情地址；不提交任务、不传地图数据、不改变当前地图。'
+    category='任务与成果'
+    def getParameterInfo(self):
+        return common()+[choice('show','显示记录',RESULT_FILTERS),parameter('task','任务 ID（可留空）',required=False)]
+    def execute(self,p,messages):
+        client=Client(p[0].valueAsText);pid=require_id(p[1].valueAsText);mode=p[2].valueAsText
+        if mode not in RESULT_FILTERS:raise DesktopError('请选择受支持的筛选方式')
+        task=require_id(p[3].valueAsText) if p[3].valueAsText else None
+        rows,truncated=([exact_result(client,pid,task)],False) if task else result_catalog(client,pid)
+        count=0
+        for r in rows:
+            tid=r['task_id'];s=r.get('status');kind=r.get('kind')
+            good=successful_artifact(r)
+            if (task and tid!=task or mode==RESULT_FILTERS[1] and not good or mode==RESULT_FILTERS[2] and s not in ('queued','running','cancelling')
+                or mode==RESULT_FILTERS[3] and s not in ('failed','cancelled')):continue
+            count+=1
+            title=display_text(r.get('name')) or display_text(r.get('tool_id')) or '工程任务'
+            arcpy.AddMessage(f'{count}. {title}  |  {STATES.get(s,"未知状态")} · {KINDS.get(kind,"任务")}')
+            arcpy.AddMessage('   任务 ID：'+tid+'  |  '+display_text(r.get('tool_id'))+'  |  '+display_text(r.get('updated_at')))
+            if good:
+                arcpy.AddMessage('   成果 ID：'+r['artifact_id'])
+                for m in (r.get('metrics') if isinstance(r.get('metrics'),list) else [])[:12]:
+                    if not isinstance(m,dict):continue
+                    label,val,unit=display_text(m.get('label'),64),display_text(m.get('value')),display_text(m.get('unit'),24)
+                    if label and val:arcpy.AddMessage('   '+label+'：'+val+(' '+unit if unit else ''))
+                if kind=='map':arcpy.AddMessage('   查看 PNG 预览或保存原图：使用工具 11。')
+                ref=r.get('resource');lid=r.get('output_layer_id')
+                if (kind in ('vector','raster') and isinstance(lid,str) and MODEL_ID.fullmatch(lid) and isinstance(ref,dict) and
+                    ref.get('kind')=='artifact' and ref.get('id')==r['artifact_id'] and isinstance(ref.get('version'),str) and
+                    re.fullmatch(r'(?:sha256:)?[A-Fa-f0-9]{64}',ref['version'])):
+                    arcpy.AddMessage('   工具 4 可回载图层 '+lid+'；预期资源 '+ref['id']+'，版本 '+ref['version'])
+            arcpy.AddMessage('   任务详情：'+client.origin+'/?'+urlencode(dict(workspace='tasks',project=pid,task=tid)))
+        if not rows:arcpy.AddMessage('当前工程没有独立分析任务；模型最终输出可通过模型工具取得。')
+        elif not count:arcpy.AddMessage('当前筛选没有匹配的记录。')
+        arcpy.AddMessage('显示 '+str(count)+' / '+str(len(rows))+' 项。'+('仅列最近 40 项。' if truncated else '')+'没有运行、下载或修改地图。')
+
+class SaveMapResult(Base):
+    label='11. 保存所选专题图（预览 / 版式原件）'
+    description='复制工程内指定任务与成果 ID 的实际输出到已有目录：PNG 预览或原始 PNG/JPG/PDF/SVG。不会自动打开文件、覆盖文件或改图。'
+    category='任务与成果'
+    def getParameterInfo(self):
+        return common()+[parameter('task','任务 ID（工具 10）'),parameter('artifact','预期成果 ID（工具 10）'),
+                         choice('variant','要另存的文件',['PNG 预览','版式原件']),parameter('directory','已有保存目录','DEFolder'),
+                         output_parameter('saved','新建的文件','DEFile')]
+    def execute(self,p,messages):
+        client=Client(p[0].valueAsText);pid=require_id(p[1].valueAsText);tid=require_id(p[2].valueAsText);aid=require_id(p[3].valueAsText)
+        if p[4].valueAsText not in ('PNG 预览','版式原件'):raise DesktopError('请选择 PNG 预览或版式原件')
+        preview=p[4].valueAsText=='PNG 预览';root=Path(p[5].valueAsText or '')
+        if not p[5].valueAsText or not root.is_dir():raise DesktopError('选择已有目录；不会创建未指定的路径')
+        def current():
+            if getattr(arcpy.env,'isCancelled',False):raise DesktopError('已取消，不保存原件')
+            row=exact_result(client,pid,tid)
+            if row.get('artifact_id')!=aid:raise DesktopError('工程任务或成果版本已变化；请重新核对工具 10')
+            return allowed_map_asset(pid,row,preview)
+        path,fmt=current();limit=(8 if preview else 32)*1024*1024
+        packet=client.request('/api/geospace/request',{'method':'GET','path':path})
+        if (not isinstance(packet,dict) or packet.get('status')!=200 or packet.get('encoding')!='base64' or
+            str(packet.get('media_type','')).split(';')[0].strip().lower()!=MAP_MIME[fmt]):raise DesktopError('返回的文件类型或状态不正确；未保存')
+        body=packet.get('data')
+        if not isinstance(body,str) or not body or len(body)>4*((limit+2)//3):raise DesktopError('文件为空或超过侧栏导出上限')
+        try:binary=base64.b64decode(body,validate=True)
+        except (ValueError,binascii.Error):raise DesktopError('文件编码损坏；未保存') from None
+        if not binary or len(binary)>limit:raise DesktopError('文件为空或超过侧栏导出上限')
+        if preview:
+            if len(binary)<33 or not binary.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'):raise DesktopError('不是有效的 PNG 预览')
+            w,h=struct.unpack('>II',binary[16:24])
+            if not (0<w<=8192 and 0<h<=8192 and w*h<=24000000):raise DesktopError('预览图尺寸超过上限')
+        if current()!=(path,fmt):raise DesktopError('下载期间成果已改变；未保存')
+        file=root/('geospace-'+tid+'-'+('preview-' if preview else '')+uuid4().hex[:12]+'.'+fmt)
+        created=False
+        try:
+            with file.open('xb') as output:created=True;output.write(binary)
+            if getattr(arcpy.env,'isCancelled',False):raise DesktopError('已取消，不保存文件')
+        except BaseException:
+            if created:file.unlink(missing_ok=True)
+            raise
+        p[6].value=str(file)
+        arcpy.AddMessage('已保存：'+str(file)+'；未自动打开文件或修改地图。')

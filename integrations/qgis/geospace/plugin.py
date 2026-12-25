@@ -10,9 +10,7 @@ import uuid
 
 from qgis.PyQt.QtCore import Qt, QThread, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QHBoxLayout, QInputDialog,
-                                QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea,
-                                QTextBrowser, QVBoxLayout, QWidget)
+from qgis.PyQt.QtWidgets import QDockWidget, QInputDialog
 try:
     from qgis.PyQt.QtGui import QAction
 except ImportError:
@@ -22,7 +20,7 @@ from qgis.core import (QgsApplication, QgsCoordinateTransform, QgsProject, QgsRa
 
 from .desktop_context import read_context
 from .geospace_desktop import Client, DesktopError
-from .map_link import MapLink
+from .assistant_ui import build
 from .processing_provider import GeoSpaceProvider
 
 
@@ -74,6 +72,9 @@ class GeoSpacePlugin:
         self.bindings = []
         self.layers = []
         self.last_sent = 0.0
+        self.connecting = self.sending = self.running = self.awaiting = False
+        self.configured = None
+        self.layer_read = self.turn_serial = 0
 
     def initGui(self):
         self.action = QAction('GeoSpace GIS 助手', self.iface.mainWindow())
@@ -129,78 +130,8 @@ class GeoSpacePlugin:
             return
         self.dock = QDockWidget('GeoSpace · GIS 助手', self.iface.mainWindow())
         self.dock.setObjectName('GeoSpaceAssistant')
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        # A short monitor must not grow the main QGIS window (and its map
-        # canvas) simply because more link controls or diagnostics are shown.
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(widget)
-        self.dock.setWidget(scroll)
-        self.dock.setMinimumWidth(240)
-        self.url = QLineEdit('http://127.0.0.1:18780')
-        self.url.setAccessibleName('GeoSpace 服务地址')
-        layout.addWidget(self.url)
-        row = QHBoxLayout()
-        self.projects = QComboBox()
-        self.projects.setAccessibleName('GIS工程')
-        row.addWidget(self.projects)
-
-        def button(text, fn, parent=layout):
-            item = QPushButton(text)
-            item.clicked.connect(fn)
-            parent.addWidget(item)
-            return item
-
-        button('连接', self.connect, row)
-        button('断开', self.disconnect, row)
-        button('新建工程', self.create, row)
-        layout.addLayout(row)
-        self.projects.currentIndexChanged.connect(self.change)
-
-        self.share = QCheckBox('共享桌面上下文（只读）')
-        self.share.setToolTip('仅共享当前图层/字段名、坐标系、选择数量和视图范围。'
-                              '不发送属性值、路径、要素或像元；要参与分析请显式发送快照。工程切换后需重新开启。')
-        self.share.toggled.connect(self.toggle_share)
-        layout.addWidget(self.share)
-        self.map_link = MapLink(self, layout)
-        row = QHBoxLayout()
-        button('发送活动图层', lambda: self.upload(False), row)
-        button('仅发送选择集', lambda: self.upload(True), row)
-        layout.addLayout(row)
-        self.messages = QTextBrowser()
-        self.messages.setOpenExternalLinks(False)
-        layout.addWidget(self.messages, 1)
-        self.text = QPlainTextEdit()
-        self.text.setAccessibleName('GIS分析请求')
-        self.text.setPlaceholderText('描述分析目标、距离/单位、期望成果…')
-        self.text.setMaximumHeight(85)
-        layout.addWidget(self.text)
-        row = QHBoxLayout()
-        button('发送', self.send, row)
-        button('停止', self.stop, row)
-        button('生成模型', self.model, row)
-        layout.addLayout(row)
-        self.results = QListWidget()
-        self.results.setAccessibleName('工程图层')
-        self.results.setMaximumHeight(110)
-        layout.addWidget(self.results)
-        self.auto = QCheckBox('自动添加新完成的空间成果（不移动视图）')
-        self.auto.setToolTip('仅关注此工程启用后新完成并已发布的空间成果；不回灌历史、不覆盖已有图层。')
-        self.auto.toggled.connect(self.toggle_auto)
-        layout.addWidget(self.auto)
-        row = QHBoxLayout()
-        button('刷新图层', self.refresh_layers, row)
-        button('回载选中成果', self.load_result, row)
-        layout.addLayout(row)
-        row = QHBoxLayout()
-        button('打开工作台', lambda: self.open_web(None), row)
-        button('审查/运行模型', lambda: self.open_web('model'), row)
-        layout.addLayout(row)
-        self.status = QLabel('先启动独立 GeoSpace，再连接工程。')
-        self.status.setWordWrap(True)
-        self.status.setTextFormat(Qt.TextFormat.PlainText if hasattr(Qt, 'TextFormat') else Qt.PlainText)
-        layout.addWidget(self.status)
+        build(self)
+        self.gallery.reset()
 
         self.timer = QTimer(self.dock)
         self.timer.setInterval(1500)
@@ -226,9 +157,22 @@ class GeoSpacePlugin:
         self.dock.show()
 
     def update_controls(self):
+        if not hasattr(self,'map_link') or not hasattr(self,'status'): return
+        active=bool(self.client and self.pid and not self.closing)
         self.map_link.controls()
-        self.share.setEnabled(bool(self.client and self.pid))
-        self.auto.setEnabled(bool(self.client and self.pid))
+        for w in (self.share,self.auto,self.selection_button,self.upload_button,self.layers_button,self.web_button,
+                  self.review_button,self.text,self.show_gallery):
+            w.setEnabled(active)
+        self.load_button.setEnabled(active and self.results.currentRow() >= 0)
+        self.send_button.setEnabled(active and self.configured is not False and not self.running and not self.sending
+                                    and not self.awaiting and bool(self.text.toPlainText().strip()))
+        self.model_button.setEnabled(active and not self.running and not self.sending and not self.text.toPlainText().strip())
+        self.stop_button.setEnabled(active and self.running)
+        self.disconnect_button.setEnabled(bool(self.client));self.create_button.setEnabled(bool(self.client) and not self.connecting)
+        self.connect_button.setEnabled(not self.connecting);self.connect_button.setText('重连' if self.client and not self.connecting else '连接')
+        self.projects.setEnabled(bool(self.client) and self.projects.count()>0 and not self.connecting)
+        self.connection.setText('连接中' if self.connecting else '已连接' if self.client else '未连接')
+        self.question.setVisible(active and self.awaiting)
 
     def visibility(self, visible):
         if not visible and self.dock:
@@ -239,7 +183,8 @@ class GeoSpacePlugin:
         if self.dock and not self.closing:
             self.epoch += 1
             self.drop_consent()
-            self.polling = self.uploading = False
+            self.polling = self.uploading = self.sending = False
+            self.gallery.reset()
             self.loaded_keys.clear()
             self.status.setText('QGIS 工程已切换；地图联动、桌面共享与自动回载已关闭')
 
@@ -255,19 +200,26 @@ class GeoSpacePlugin:
         self.drop_consent()
         self.epoch += 1
         self.client, self.pid = client, pid
-        self.polling = self.uploading = False
+        self.polling = self.uploading = self.running = self.sending = self.awaiting = False
+        self.configured = None
         self.timer.stop()
         self.layers = []
         self.loaded_keys.clear()
         self.results.clear()
         self.messages.clear()
+        self.text.clear()  # never submit a draft written for another project
+        self.gallery.reset()
+        self.chat_hint.setText('描述一个分析目标；工具运行产生的成果可在「成果」查看。' if pid else
+                               '先连接本机 GeoSpace，选择工程后描述分析目标。')
         self.update_controls()
 
     def disconnect(self):
+        self.connecting=False
         self.select_project(None, None)
         self.projects.blockSignals(True)
         self.projects.clear()
         self.projects.blockSignals(False)
+        self.update_controls()
         self.status.setText('已断开')
 
     def connect(self):
@@ -277,16 +229,26 @@ class GeoSpacePlugin:
         except (ValueError, DesktopError) as exc:
             self.status.setText(str(exc))
             return
-        self.client = client
-        self.job(client.projects, self.connected)
+        self.connecting=True
+        self.client = client;self.update_controls()
+        self.status.setText('正在连接本机 GeoSpace…')
+        def failed(msg):
+            self.disconnect()
+            self.status.setText('连接失败：'+str(msg))
+            self.chat_hint.setText('请启动独立 GeoSpace，在「联动」核对本机地址后重试。')
+        self.job(client.projects, self.connected, failed)
 
     def connected(self, projects):
+        self.connecting=False
         self.projects.blockSignals(True)
         self.projects.clear()
         for p in projects:
             self.projects.addItem(p['name'], p['id'])
         self.projects.blockSignals(False)
         self.change()
+        if not self.pid:
+            self.chat_hint.setText('已连接，但尚无工程。到「联动」点击「新建工程」开始。')
+            self.status.setText('服务已连接 · 暂无工程')
 
     def create(self):
         if not self.client:
@@ -300,8 +262,10 @@ class GeoSpacePlugin:
     def change(self, *unused):
         self.select_project(self.client, self.projects.currentData())
         if self.pid:
+            self.status.setText('本机已连接 · '+(self.projects.currentText() or '工程就绪'))
             self.poll()
             self.refresh_layers()
+            self.gallery.refresh()
 
     def toggle_share(self, enabled):
         if not enabled:
@@ -363,35 +327,79 @@ class GeoSpacePlugin:
         self.polling = True
         client, pid = self.client, self.pid
 
+        revision=self.turn_serial
         def done(state):
             self.polling = False
-            self.messages.setHtml('<br>'.join('<b>' + html.escape('你' if m['role'] == 'user' else m.get('name', 'GIS助手')) +
-                '</b><pre style="white-space:pre-wrap">' + html.escape(m.get('text') or (m.get('status', '') if m['role'] == 'tool' else '')) +
-                '</pre>' for m in state['messages']) + '<pre>' + html.escape(state.get('partial', '')) + '</pre>')
-            self.messages.verticalScrollBar().setValue(self.messages.verticalScrollBar().maximum())
-            self.status.setText('分析中…' if state['status'] == 'running' else state.get('error') or '已连接 · ' + str(state.get('model', '')))
+            if revision!=self.turn_serial:
+                self.poll();return
+            if state.get('project_id',pid) != pid:
+                self.status.setText('响应与当前工程不符，未显示会话。');return
+            was_running=self.running
+            self.configured=state.get('configured')
+            self.running=state.get('status') == 'running'
+            question=state.get('pending_question') or {}
+            self.awaiting=bool(question and question.get('project_id',pid)==pid)
+            def escaped(value):return html.escape(str(value or ''))[:32000]
+            messages=[]
+            for m in state.get('messages',[])[-128:]:
+                if not isinstance(m,dict):continue
+                role=m.get('role')
+                if role=='tool':
+                    name='工具 · '+str(m.get('name') or 'GIS')
+                    body={'running':'正在执行','done':'已完成','failed':'执行失败'}.get(m.get('status'),'状态未知')
+                else:
+                    name={'user':'你','assistant':'GIS 助手','notice':'运行提示'}.get(role,'消息')
+                    body=m.get('text')
+                messages.append('<p><b>'+escaped(name)+'</b><br>'+escaped(body).replace('\n','<br>')+'</p>')
+            if state.get('partial'):messages.append('<p><b>GIS 助手</b><br>'+escaped(state['partial']).replace('\n','<br>')+'</p>')
+            bar=self.messages.verticalScrollBar()
+            old_y=bar.value();follow=old_y>=bar.maximum()-6
+            self.messages.setHtml(''.join(messages))
+            bar.setValue(bar.maximum() if follow else old_y)
+            self.chat_hint.setText('等待确认：'+str(question.get('title') or '分析参数')[:160] if self.awaiting else
+                                   '尚未配置助手模型。工程成果仍可查看；请在工作台配置模型。' if self.configured is False else
+                                   '助手正在处理，请留意待确认的参数。' if self.running else
+                                   '描述一个分析目标，或先用模型草稿梳理步骤。' if not messages else
+                                   '以下是此工程的会话记录。')
+            self.update_controls()
+            self.status.setText('正在分析…' if self.running else state.get('error') or ('本机已连接 · '+str(state.get('model') or '工程就绪')))
             if state['status'] == 'running':
                 self.timer.start()
             else:
                 self.timer.stop()
-                self.refresh_layers()
+                # change() already populated both catalogs. Do not flash the
+                # loading state or clear an inspected preview on idle connect.
+                if was_running:
+                    self.refresh_layers()
+                    self.gallery.refresh()
 
         def failed(msg):
             self.polling = False
+            if revision!=self.turn_serial:
+                self.poll();return
             self.timer.stop()
-            self.status.setText(msg)
+            self.status.setText('无法读取助手对话：'+msg)
+            self.chat_hint.setText('对话暂不可用；仍可查看已提交的工程成果。')
         self.job(lambda: client.snapshot(pid), done, failed)
 
     def send(self):
         text, pid, client = self.text.toPlainText().strip(), self.pid, self.client
-        if pid and text:
-            self.job(lambda: client.send(pid, text), lambda _: (self.text.clear(), self.poll(), self.timer.start()))
+        if pid and text and not self.sending and not self.running and not self.awaiting and self.configured is not False:
+            self.sending=True;self.update_controls()
+            def accepted(_):
+                self.turn_serial+=1;self.sending=False;self.running=True
+                if self.text.toPlainText().strip()==text:self.text.clear()
+                self.update_controls();self.poll();self.timer.start()
+            def failed(msg):
+                self.sending=False;self.update_controls();self.status.setText('未发送，已保留草稿：'+msg)
+            self.job(lambda:client.send(pid,text),accepted,failed)
 
     def stop(self):
         pid, client = self.pid, self.client
         if pid: self.job(lambda: client.stop(pid), lambda _: self.poll())
 
     def model(self):
+        if self.text.toPlainText().strip():return
         self.text.setPlainText('为当前工程生成分析模型：核对相关输入、CRS、分辨率与单位，校验后保存草稿，不运行。目标：')
 
     def open_web(self, view):
@@ -449,11 +457,16 @@ class GeoSpacePlugin:
         client, pid = self.client, self.pid
         if not pid: return
 
+        self.layer_read+=1;serial=self.layer_read
         def done(project):
-            self.layers = project['layers']
-            self.results.clear()
-            for layer in self.layers: self.results.addItem(layer['name'])
-        self.job(lambda: client.project(pid), done)
+            if serial!=self.layer_read or project.get('id',pid)!=pid:return
+            previous=self.results.currentRow()
+            lid=self.layers[previous]['id'] if 0<=previous<len(self.layers) else None
+            self.layers=project['layers'];self.results.blockSignals(True);self.results.clear()
+            for layer in self.layers:self.results.addItem(layer['name'])
+            if lid:self.results.setCurrentRow(next((i for i,row in enumerate(self.layers) if row['id']==lid),-1))
+            self.results.blockSignals(False);self.update_controls()
+        self.job(lambda:client.project(pid),done)
 
     def toggle_auto(self, enabled):
         self.auto_epoch += 1

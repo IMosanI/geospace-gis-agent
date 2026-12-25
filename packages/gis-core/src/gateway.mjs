@@ -6,7 +6,8 @@ const pipelinePath = new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z
 const transientSession = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const mapLinkPublish = new RegExp('^/v1/projects/' + id + '/map-links/' + transientSession + '(?:/close)?$');
 const patterns = {
-  GET: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
+  GET: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'),
+    new RegExp('^/v1/projects/' + id + '/assistant-results(?:/' + id + '(?:/preview[.]png|/asset/(?:png|pdf|svg|jpg))?)?$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),

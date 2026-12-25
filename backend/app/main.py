@@ -65,6 +65,8 @@ from .desktop_session_api import router as desktop_session_router
 app.include_router(desktop_session_router)
 from .map_link_api import router as map_link_router
 app.include_router(map_link_router)
+from .assistant_results_api import router as assistant_results_router
+app.include_router(assistant_results_router)
 from .project_package_api import router as project_package_router
 app.include_router(project_package_router)
 from .project_sources import router as project_sources_router

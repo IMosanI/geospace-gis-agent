@@ -59,11 +59,11 @@ namespace GeoSpace.Pro {
    InitMapLinks();
    bridgeTimer.Tick+=async(_,__)=>{if(live!=null)await TickBridge(live);};
    Endpoint.TextChanged+=(_,__)=>DisconnectPanel();
-   IsVisibleChanged+=(_,__)=>{if(!IsVisible)ResetBridge();};
-   Unloaded+=(_,__)=>{ResetBridge();connectionGeneration++;};
+   IsVisibleChanged+=(_,__)=>{if(!IsVisible){connectionGeneration++;ResetBridge();ResetWorkspace();}else BindWorkspace();};
+   Unloaded+=(_,__)=>{connectionGeneration++;ResetBridge();ResetWorkspace();};
   }
   void DisconnectClick(object sender,RoutedEventArgs e)=>DisconnectPanel();
-  void DisconnectPanel(){connectionGeneration++;ResetBridge();Projects.ItemsSource=null;Results.ItemsSource=null;Chat.Source=null;}
+  void DisconnectPanel(){connectionGeneration++;ResetBridge();Projects.ItemsSource=null;ResetWorkspace();DisconnectButton.IsEnabled=false;ConnectionHint.Text="已断开；不会保留或重放上一工程的成果。";}
   void EndSession(){
    bridgeTimer.Stop();var s=live;live=null;
    if(s==null)return;

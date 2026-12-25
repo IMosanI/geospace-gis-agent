@@ -11,3 +11,57 @@
 
 .gs-reference-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 6px;border-bottom:1px solid var(--gs-line)}
 .gs-reference-toolbar span{font-size:11px;line-height:1.45;color:var(--gs-muted)}
+
+/* Shared between the DSH drawer, independent Web, compact desktop and field clients. */
+.gs-ai-studio{
+  --ai-surface:var(--gs-surface,var(--dsw-alias-bg-layer-1,#f4f7f6));--ai-raised:var(--gs-raised,var(--dsw-alias-bg-base,#fff));
+  --ai-ink:var(--gs-text,var(--dsw-alias-label-primary,#162c29));--ai-muted:var(--gs-secondary,var(--dsw-alias-label-secondary,#52635e));
+  --ai-line:var(--gs-line,var(--dsw-alias-border-l3,#d6e0dc));--ai-accent:var(--gs-accent,var(--dsw-alias-state-business-primary,#156854));
+  --ai-good:var(--gs-success,var(--dsw-alias-state-success-primary,#27694d));--ai-error:var(--gs-error,var(--dsw-alias-state-error-primary,#a53431));
+  color:var(--ai-ink);display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;line-height:1.45;
+}
+.gs-ai-studio [hidden]{display:none!important}
+.gs-ai-context{display:flex;align-items:center;gap:8px;padding:8px 1px 4px;min-width:0}
+.gs-ai-context>span,.gs-ai-glyph{display:grid;place-items:center;flex:0 0 31px;height:31px;border-radius:8px;color:var(--ai-accent);background:color-mix(in srgb,var(--ai-accent) 11%,var(--ai-surface))}
+.gs-ai-context>div{min-width:0;flex:1}.gs-ai-context small,.gs-ai-card-head small{display:block;font-size:10.5px;color:var(--ai-muted);letter-spacing:.035em}
+.gs-ai-context strong{display:block;font-size:13px;font-weight:650;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.gs-ai-context em{font-size:11px;font-style:normal;color:var(--ai-muted);white-space:nowrap}
+.gs-ai-active,.gs-ai-caption{color:var(--ai-muted);font-size:11px;margin:4px 0;overflow-wrap:anywhere}.gs-ai-active{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.gs-ai-tabs{display:flex;gap:3px;flex:none;margin:6px 0 8px;padding:3px;border-radius:8px;background:var(--ai-surface);border:1px solid var(--ai-line)}
+.gs-ai-studio .gs-ai-tabs button{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-width:0;min-height:29px;padding:3px 6px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--ai-muted);font:inherit;font-size:12px;cursor:pointer}
+.gs-ai-tabs svg{width:14px;height:14px}.gs-ai-studio .gs-ai-tabs [aria-selected=true]{background:var(--ai-raised);color:var(--ai-ink);border-color:var(--ai-line);font-weight:650}
+.gs-ai-panel{flex:1;min-height:0;min-width:0}.gs-ai-panel-chat{display:flex;flex-direction:column;overflow:hidden}.gs-ai-panel-results{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.gs-ai-shelf{padding:4px 1px 10px}.gs-ai-section-title,.gs-ai-tool>header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gs-ai-section-title h3,.gs-ai-welcome h3{margin:0 0 3px;font-size:16px;font-weight:650}.gs-ai-section-title p,.gs-ai-welcome p,.gs-ai-empty p{color:var(--ai-muted);font-size:12px;line-height:1.6;margin:4px 0 8px}
+.gs-ai-studio :is(.gs-ai-shelf,.gs-ai-tool,.gs-ai-prompts) :is(button,a){font:inherit;font-size:12px;line-height:1.4;border:1px solid var(--ai-line);background:var(--ai-raised);border-radius:6px;color:var(--ai-ink);padding:5px 8px;min-height:27px;cursor:pointer;text-decoration:none}
+.gs-ai-studio :is(button,a,summary,[tabindex]):focus-visible,.gs-task[data-task-id]:focus-visible{outline:2px solid var(--ai-accent,var(--gs-accent,Highlight));outline-offset:1px}
+.gs-ai-filters{display:flex;gap:4px;flex-wrap:wrap;margin:7px 0}.gs-ai-studio .gs-ai-filters button{padding:3px 7px;min-height:23px;font-size:11px}
+.gs-ai-studio .gs-ai-filters button[aria-pressed=true]{color:var(--ai-accent);border-color:var(--ai-accent);background:color-mix(in srgb,var(--ai-accent) 8%,var(--ai-raised))}
+.gs-ai-empty,.gs-ai-welcome{padding:15px 10px!important;margin:8px 0;border:1px dashed var(--ai-line);border-radius:8px}
+.gs-ai-welcome{background:linear-gradient(145deg,color-mix(in srgb,var(--ai-accent) 8%,var(--ai-raised)),var(--ai-raised) 82%);border-style:solid}
+.gs-ai-empty h4,.gs-ai-welcome small{margin:2px 0 6px}.gs-ai-welcome small{display:block;font-size:11px;color:var(--ai-accent)}
+.gs-ai-prompts{display:grid;gap:5px}.gs-ai-studio .gs-ai-prompts button{display:flex;justify-content:space-between;text-align:left;align-items:center}
+.gs-ai-result,.gs-ai-tool{margin:7px 0;padding:10px;border:1px solid var(--ai-line);border-radius:9px;background:var(--ai-raised);min-width:0;overflow-wrap:anywhere}
+.gs-ai-card-head{display:flex;align-items:flex-start;gap:7px;min-width:0}.gs-ai-card-head>div{flex:1;min-width:0}.gs-ai-card-head h4{font-size:13px;font-weight:650;margin:2px 0;line-height:1.35}
+.gs-ai-state{flex:none;white-space:nowrap;padding:2px 5px;font-size:10.5px;border-radius:4px;color:var(--ai-muted);background:var(--ai-surface)}
+.gs-ai-state[data-state=succeeded]{color:var(--ai-good);background:color-mix(in srgb,var(--ai-good) 11%,var(--ai-raised))}.gs-ai-state[data-state=failed]{color:var(--ai-error)}.gs-ai-state:is([data-state=running],[data-state=queued]){color:var(--ai-accent)}
+.gs-ai-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:1px;margin:8px 0;border-radius:5px;overflow:hidden;background:var(--ai-line)}
+.gs-ai-kpis>div{padding:5px 7px;background:var(--ai-surface);min-width:0}.gs-ai-kpis dt{color:var(--ai-muted);font-size:11px}.gs-ai-kpis dd{font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;margin:2px 0}.gs-ai-kpis dd small{font-size:10px;font-weight:500}
+.gs-ai-result>footer{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:7px}.gs-ai-studio .gs-ai-result>footer :is(button,a){font-size:11px;min-height:25px;padding:4px 6px}
+.gs-ai-studio .gs-ai-disclose{display:flex;justify-content:space-between;gap:6px;align-items:center;width:100%;text-align:left;color:var(--ai-accent);background:transparent;border:0;border-top:1px solid var(--ai-line);border-radius:0;padding:7px 0 3px;margin-top:6px}
+.gs-ai-map,.gs-ai-bars{margin:7px 0}.gs-ai-map img{display:block;width:100%;height:auto;max-height:230px;object-fit:contain;background:white;border:1px solid var(--ai-line);border-radius:4px}
+.gs-ai-map figcaption,.gs-ai-bars figcaption,.gs-ai-table-wrap caption,.gs-ai-source{font-size:11px;color:var(--ai-muted);text-align:left;margin:4px 0}
+.gs-ai-table-wrap{margin:5px 0;overflow-x:auto;border:1px solid var(--ai-line);border-radius:4px;max-width:100%}.gs-ai-table-wrap table{border-collapse:collapse;font-size:11px;width:100%;font-variant-numeric:tabular-nums}
+.gs-ai-table-wrap caption{padding:3px 5px}.gs-ai-table-wrap th,.gs-ai-table-wrap td{text-align:start;padding:4px 6px;border-top:1px solid var(--ai-line);overflow-wrap:anywhere;min-width:3.5em}.gs-ai-table-wrap th{background:var(--ai-surface)}
+.gs-ai-bars ul{list-style:none;padding:0;margin:5px 0}.gs-ai-bars li{display:grid;align-items:center;gap:6px;grid-template-columns:minmax(40px,.65fr) minmax(45px,1fr) auto;font-size:11px;margin:3px 0}.gs-ai-bars i{height:5px;background:var(--ai-surface);border-radius:4px;overflow:hidden}.gs-ai-bars b{display:block;height:100%;background:var(--ai-accent)}
+.gs-ai-tool>header strong{font-size:12px;flex:1}.gs-ai-tool>header small{font-size:11px;color:var(--ai-muted)}.gs-ai-toolmark{color:var(--ai-accent)}.gs-ai-tool p{font-size:12px}.gs-ai-tool .gs-ai-result{padding:7px;border:0;background:var(--ai-surface)}
+.gs-ai-source summary{cursor:pointer}.gs-ai-source pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;padding:5px;color:var(--ai-muted)}
+@media(max-height:570px){.gs-ai-context{padding:2px 1px}.gs-ai-context>span{height:25px;flex-basis:25px}.gs-ai-active{margin:0}.gs-ai-tabs{margin:3px 0}}
+
+.gs-ai-result{container:ai-card / inline-size}
+.gs-ai-kpis dd span{overflow-wrap:anywhere}
+.gs-ai-result>footer :is(a,button):first-child:not(:only-child){color:var(--ai-accent);border-color:color-mix(in srgb,var(--ai-accent) 50%,var(--ai-line));background:color-mix(in srgb,var(--ai-accent) 11%,var(--ai-raised));font-weight:600}
+@container ai-card (max-width:310px){.gs-ai-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container ai-card (max-width:172px){.gs-ai-kpis{grid-template-columns:minmax(0,1fr)}}
+
+@container ai-card (min-width:540px){.gs-ai-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.gs-report-overview dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 16px}.gs-report-overview dt{color:var(--gs-muted)}.gs-report-overview dd{margin:0;overflow-wrap:anywhere}

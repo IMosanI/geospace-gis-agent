@@ -1,4 +1,4 @@
-"""Pro 0.2.1: run the actual .pyt with a deliberately narrow ArcPy stand-in.
+"""Pro 0.2.2: run the actual .pyt with a deliberately narrow ArcPy stand-in.
 
 Optional GEOSPACE_PRO_TEST_DISPOSABLE_URL exercises the real Web proxy and GIS.
 The WPF checks below are source contracts, not a native Pro build or GUI test.
@@ -168,8 +168,8 @@ class ProPanelContract(unittest.TestCase):
         for forbidden in ('layer.Search(','layer.QueryExtent(','GetObjectIDs(','GetObjectID('):
             self.assertNotIn(forbidden,cs)
         daml=(root/'Config.daml').read_text()
-        self.assertIn('desktopVersion="3.0.0"',daml);self.assertIn('version="0.2.1"',daml)
-        self.assertIn('<Version>0.2.1</Version>',(root/'GeoSpace.Pro.csproj').read_text())
+        self.assertIn('desktopVersion="3.0.0"',daml);self.assertIn('version="0.2.2"',daml)
+        self.assertIn('<Version>0.2.2</Version>',(root/'GeoSpace.Pro.csproj').read_text())
 
 
 if __name__=='__main__':unittest.main()

@@ -146,7 +146,9 @@ class MapLink:
         # A single stable-height controls row avoids resizing the canvas every
         # time a source disappears or the operator switches between modes.
         self.pages = QStackedWidget()
-        self.pages.addWidget(QLabel('按需启用，仅联动二维地图范围。'))
+        note = QLabel('仅联动二维地图范围。')
+        note.setWordWrap(True)
+        self.pages.addWidget(note)
         drive_page = QWidget()
         row = QHBoxLayout(drive_page)
         row.setContentsMargins(0, 0, 0, 0)

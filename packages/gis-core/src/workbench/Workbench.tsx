@@ -1,3 +1,5 @@
+import {AssistantStudio} from './AssistantStudio';
+import {hasReport,normalizedCard,readTaskLink,validId} from './assistantPresentation.mjs';
 import {activeTerrain,demElevationStats,terrainLayers} from './globeTerrain.mjs';
 import {AnalysisReportDialog} from './AnalysisReportDialog';
 import {useFloatingWindow} from './useFloatingWindow';
@@ -107,6 +109,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     if(host==='web'){
       const url=new URL(window.location.href);
       url.searchParams.delete('panel');
+      if(next!=='tasks'&&url.searchParams.has('task')){for(const key of ['task','project','result'])url.searchParams.delete(key);if(current.current?.id)url.searchParams.set('project_id',current.current.id);}
       if(next==='map')url.searchParams.delete('workspace');else url.searchParams.set('workspace',next);
       window.history.replaceState(window.history.state,'',url);
     }
@@ -146,6 +149,8 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false),[connectionStatus,setConnectionStatus]=useState<any>(null);
   const [resultNotice,setResultNotice]=useState('');
   const [taskFocus,setTaskFocus]=useState<{id:string}>();
+  const [linkedTask,setLinkedTask]=useState<{projectId:string;taskId:string;action:string}|null>(null);
+  const openSerial=useRef(0);
   function viewSubmittedTask(id: string) {
     setTaskFocus({id});
     navigate('tasks');
@@ -228,11 +233,16 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
         try { await flushStyles(origin); }
         catch { setError('图层样式尚未保存，已留在当前工程。请在样式面板重试，或重新选择目标工程。'); return; }
       }
-      setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setMapRevision(null);setSelectionFit(0);resetWindows();setOtsuSource(null);setReplay(null);features.cancel();drawingHandler.current=null;
+      openSerial.current++;setLinkedTask(null);setResultNotice('');setTaskFocus(undefined);setAgentDraft(undefined);setStyleOpen(false);setRasterLegends({});setRenderTaskId(null);setMapRevision(null);setSelectionFit(0);resetWindows();setOtsuSource(null);setReplay(null);features.cancel();drawingHandler.current=null;
       clearTimeout(viewTimer.current);
       setStyleSaveError('');exportEpoch.current++;setExporting(false);latestView.current=null;
       setTutorialRun(null);setTutorialFeedback(null);
       beginProject(id);setError('');
+      if(origin&&id!==origin&&host==='web'){
+        const u=new URL(window.location.href);for(const k of ['project','task','result'])u.searchParams.delete(k);
+        if(id)u.searchParams.set('project_id',id);else u.searchParams.delete('project_id');
+        window.history.replaceState(window.history.state,'',u);
+      }
       if (id) await refresh(id);
     } finally { switchingProject.current = false; }
   }
@@ -247,6 +257,15 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
         const [p, t] = await Promise.all([api('GET', '/v1/projects',undefined,abort.signal,15000), api('GET', '/v1/tools',undefined,abort.signal,15000)]);
         if (!active) return; setReady(true); setProjects(p.projects); setTools(t.tools);
         const params=new URLSearchParams(window.location.search);
+        const link=readTaskLink(window.location.search);
+        if(link){
+          if(link.error||!p.projects.some((entry:Project)=>entry.id===link.projectId)){
+            setError(link.error||'链接所指的工程不可用，未打开其他工程。');return;
+          }
+          await choose(link.projectId!);
+          if(active&&requested.current===link.projectId)setLinkedTask({projectId:link.projectId!,taskId:link.taskId!,action:link.action!});
+          return;
+        }
         const saved = params.get('project_id') || localStorage.getItem('geospace-project');
         const chosen = p.projects.find((v: Project) => v.id === saved) || p.projects[0];
         if (chosen) await choose(chosen.id);
@@ -640,11 +659,11 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     }
     setReplay(null);setOtsuSource(layer); navigate('map');
   }
-  async function showResult(layerId:string){
+  async function showResult(layerId:string,expected?:{id:string;version:string}){
     const id=current.current?.id;if(!id)return;
     setResultNotice('');
     try{
-      const result=await revealResult(api,id,layerId,()=>requested.current===id);
+      const result=await revealResult(api,id,layerId,()=>requested.current===id,expected);
       if(result.empty){setResultNotice('查询已完成，结果为 0 个要素；没有可显示的几何。请检查筛选条件、研究范围与源坐标系。');return;}
       await refresh(id);if(requested.current!==id)return;
       setSelected(layerId);layoutValue('leftVisible',true);navigate('map');locate(layerId);setError('');
@@ -728,6 +747,41 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     setMapPreview(kind==='map'?id:null);
     setPythonTaskId(kind==='python'?id:undefined);setPythonOpen(kind==='python');
   }
+  async function openAssistantTarget(projectId:string,taskId:string,action:string){
+    if(!validId(taskId)||!validId(projectId)||requested.current!==projectId||current.current?.id!==projectId)return;
+    const serial=++openSerial.current, stillCurrent=()=>requested.current===projectId&&openSerial.current===serial;
+    try{
+      const task=await api('GET','/v1/projects/'+projectId+'/tasks/'+taskId);
+      if(!stillCurrent())return;
+      if(task?.project_id!==projectId||task.id!==taskId)throw new Error('此任务不属于当前工程。');
+      let card=null;
+      if(['layer','map','report'].includes(action)){
+        const descriptor=await api('GET','/v1/projects/'+projectId+'/assistant-results/'+taskId);
+        if(!stillCurrent())return;
+        if(descriptor.project_id===projectId&&descriptor.result?.task_id===taskId)card=normalizedCard(descriptor.result,projectId);
+      }
+      if(!stillCurrent())return;
+      await refresh(projectId,true);
+      if(!stillCurrent())return;
+      // Resolve the action against the current service record, never an ID or URL from prose.
+      const exact=card&&task.status==='succeeded'&&card.artifactId&&task.artifact_id===card.artifactId;
+      if(action==='layer'&&exact&&card!.layerId===task.output_layer_id&&current.current?.layers.some(l=>l.id===card!.layerId&&l.resource.kind==='artifact'&&l.resource.id===card!.artifactId&&l.resource.version===card!.resourceVersion)){
+        if((shell.current?.clientWidth||window.innerWidth)<780)closeAssistant();
+        setTaskFocus({id:taskId});navigate('tasks');await showResult(card!.layerId!,{id:card!.artifactId!,version:card!.resourceVersion!});return;
+      }
+      setResultNotice('');setTaskFocus({id:taskId});navigate('tasks');
+      if((shell.current?.clientWidth||window.innerWidth)<780)closeAssistant();
+      if(action==='diagnostic'&&task.status==='failed')selectTaskDetail('diagnostic',taskId);
+      else if(exact&&((action==='report'&&hasReport(card))||(action==='map'&&card!.kind==='map')))selectTaskDetail(action,card!.artifactId!);
+      else{selectTaskDetail('none','');if(!['task','diagnostic'].includes(action))setResultNotice('该成果已变化或不能在此视图打开，已定位原始任务。');}
+    }catch(e:any){
+      if(stillCurrent()){selectTaskDetail('none','');setTaskFocus(undefined);navigate('tasks');setResultNotice(e.status===404?'在本工程找不到链接所指的任务或成果。':e.message||'无法打开此成果。');}
+    }
+  }
+  useEffect(()=>{
+    if(!linkedTask||project?.id!==linkedTask.projectId)return;
+    setLinkedTask(null);void openAssistantTarget(linkedTask.projectId,linkedTask.taskId,linkedTask.action);
+  },[linkedTask,project?.id]);
   const canSnapshot=!!connectionStatus?.service?.features?.includes('selection_snapshots');
   const canCalculate=content?.kind==='vector'&&!!connectionStatus?.service?.features?.includes('field_calculator');
   const canPackage=enabled('workspace.packages')&&!!connectionStatus?.service?.features?.includes('project_packages');
@@ -993,7 +1047,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
       {rightVisible&&<PanelResize axis="horizontal" direction={-1} label="调整助手栏宽度" value={layout.rightWidth} min={PANEL_LIMITS.rightWidth.min} max={rightMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.rightWidth} onChange={value=>layoutValue('rightWidth',value)}/>}
       <aside className="gs-right gs-right-conversation gs-assistant-drawer" aria-label="GIS 助手" style={{width:layout.rightWidth}} hidden={!rightVisible}>
         <header className="gs-panel-header"><h2>GIS 助手</h2><button className="gs-panel-close" aria-label="隐藏GIS助手栏" onClick={closeAssistant}>×</button></header>
-        <div className="gs-assistant-content">{enabled('assistant.gis')?renderAssistant(project,{agentDraft}):<p className="gs-muted">{EXTENSION_DISABLED_MESSAGE}</p>}</div>
+        <div className="gs-assistant-content">{enabled('assistant.gis')?<AssistantStudio project={project} visible={rightVisible} activeLayer={project?.layers.find(l=>l.id===selected)?.name} selectionCount={features.selection.filter(hit=>hit.layerId===selected).length} onOpen={(pid,tid,action)=>void openAssistantTarget(pid,tid,action)}>{renderAssistant(project,{agentDraft})}</AssistantStudio>:<p className="gs-muted">{EXTENSION_DISABLED_MESSAGE}</p>}</div>
       </aside>
       {taskNotice&&<div className="gs-task-toast" role="status">
         <span>{taskNotice.request.output_name||'GIS 分析'}{taskNotice.status==='succeeded'?'已完成':'失败'}</span>

@@ -718,3 +718,8 @@ body{margin:0}#root{height:100dvh;display:flex;flex-direction:column;overflow:hi
 .desk-link-error{color:var(--dsw-alias-state-error,#c64e39)}
 .gs-map[data-map-link-follow=true] .ol-control{pointer-events:none}
 .gs-map[data-map-link-follow=true]::after{content:"跟随中 · 临时视图";position:absolute;bottom:10px;left:50%;transform:translateX(-50%);pointer-events:none;background:#123d43e6;color:white;padding:4px 9px;border-radius:8px;font-size:12px}
+
+.compact-assistant>.gs-ai-studio{padding:0 12px 8px}
+.mobile-assistant-wrap>.gs-ai-studio{min-height:0;width:100%;height:100%}
+.gs-ai-panel-chat>.standalone-chat{flex:1;min-height:0}
+@media(max-width:600px){.gs-ai-studio .gs-ai-tabs button,.gs-ai-studio .gs-ai-prompts button,.gs-ai-studio .gs-ai-result>footer :is(a,button){min-height:34px}}

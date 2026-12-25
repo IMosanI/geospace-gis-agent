@@ -1,7 +1,7 @@
 [general]
 name=GeoSpace GIS Assistant
-description=Link local map views on request, share read-only map context, import versioned results, and run reviewed GeoSpace models in QGIS Processing.
-version=0.2.1
+description=Inspect project tasks, preview thematic maps and metrics, load version-checked outputs, and control opt-in desktop GIS links.
+version=0.2.2
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 author=GeoSpace

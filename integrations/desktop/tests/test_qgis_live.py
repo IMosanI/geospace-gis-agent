@@ -2,7 +2,7 @@
 
 Start an isolated GeoSpace state directory, then use the Python belonging to QGIS:
   GEOSPACE_QGIS_E2E_ORIGIN=http://127.0.0.1:18780 \
-  GEOSPACE_QGIS_E2E_ZIP=/path/to/geospace-qgis-0.2.1.zip \
+  GEOSPACE_QGIS_E2E_ZIP=/path/to/geospace-qgis-0.2.2.zip \
   QT_QPA_PLATFORM=offscreen /usr/bin/python3 integrations/desktop/tests/test_qgis_live.py
 
 Creates a synthetic test project. Never run against a real user's data directory.

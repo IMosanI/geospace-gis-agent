@@ -5,7 +5,7 @@ From the repo root, with Playwright installed in the test Python:
 
     python integrations/desktop/tests/smoke_map_link_cross.py \
       --endpoint http://127.0.0.1:18780 --qgis-python /usr/bin/python3 \
-      --chromium /path/to/chromium --zip /path/to/geospace-qgis-0.2.1.zip \
+      --chromium /path/to/chromium --zip /path/to/geospace-qgis-0.2.2.zip \
       --output /new/test-output --create-synthetic-project
 
 No keys, original datasets or native ArcGIS Pro required. Uses a native QGIS
