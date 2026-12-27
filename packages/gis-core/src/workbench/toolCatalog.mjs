@@ -125,7 +125,8 @@ export const catalogKey = tool => tool.catalog?.key || tool.id;
 export const resolveCatalogTool = (entries,key,tools=[]) => entries.find(tool=>catalogKey(tool)===key)||tools.find(tool=>tool.id===key);
 export function createToolCatalog(tools,{splitQueries=true}={}) {
   return tools.flatMap(tool => {
-    const [boxId,set] = placement[tool.id] || ['extensions','其他工具'];
+    const [boxId,set] = placement[tool.id] || (tool.input_schema?.['x-geospace-panel']==='raster'
+      ? ['imagery','影像分割'] : ['extensions','其他工具']);
     const box = toolboxes.find(value => value.id === boxId);
     const localized = tool.localizations?.['zh-CN'];
     const choices=tool.id==='vector.query'&&!splitQueries?[{}]:variants[tool.id]||[{}];

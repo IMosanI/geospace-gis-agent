@@ -47,7 +47,7 @@ const patterns = {
     /^\/v1\/datasets$/, /^\/v1\/projects$/,
     new RegExp('^/v1/projects/' + id + '/models(/(validate|import-desktop|export-desktop))?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/cancel)?$'),
-    new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines)$'),
+    new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines|tool-panel)$'),
     new RegExp('^/v1/projects/' + id + '/tasks/preflight$'),
     new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}/cancel$'),
     new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),

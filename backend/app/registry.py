@@ -49,6 +49,7 @@ class Registration:
     eligibility_context: Callable | None = None
     reference_lists: tuple[str, ...] = ()
     provider: str = "python"
+    raster_panel: Callable | None = None
 
 
 def iter_references(registration,data):

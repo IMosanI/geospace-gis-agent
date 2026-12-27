@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Content, Project, Task, Tool } from './api';
 import { api, toolName, toolDescription } from './api';
 import { CartographyDialog } from './CartographyDialog';
+import { ExternalRasterPanel } from './ExternalRasterPanel';
 import { RasterAlgebraDialog } from './RasterAlgebraDialog';
 import {RasterEvaluationDialog} from './RasterEvaluationDialog';
 import { DensityCostDialog } from './DensityCostDialog.tsx';
@@ -296,6 +297,8 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
 }
 
 export function ToolDialog(props: React.ComponentProps<typeof StandardToolDialog>) {
+  if(props.tool.input_schema?.['x-geospace-panel']==='raster')
+    return <ExternalRasterPanel key={props.project.id+props.tool.id} {...props}/>;
   if(['raster.normalize','raster.weighted_mean'].includes(props.tool.id))return <RasterEvaluationDialog {...props}/>;
   if(['raster.kernel_density','raster.road_cost','raster.cost_distance'].includes(props.tool.id))return <DensityCostDialog {...props}/>;
   if(['raster.align','raster.calculator'].includes(props.tool.id))return <RasterAlgebraDialog {...props}/>;
