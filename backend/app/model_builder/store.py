@@ -2,7 +2,7 @@
 from uuid import uuid4
 from ..registry import ToolError
 from ..workspace_store import now, version
-from .models import ModelRecord, ModelRun, ModelStep
+from .models import ModelRecord, ModelRun, ModelStep, input_snapshot
 from .compiler import compile_model
 
 def reviewed_inputs_match(graph, reviewed, resolved):
@@ -25,6 +25,15 @@ def reviewed_inputs_match(graph, reviewed, resolved):
             if alias in resolved:
                 expected[alias] = ref
     return expected == resolved
+
+
+def input_review(graph, resolved):
+    """Bind validation to this graph and every concrete resource, including fixed ports."""
+    receipt = {'expected_input_digest': version({'graph': graph.model_dump(mode='json'), 'inputs': resolved})}
+    nodes = {n.id: resolved[n.id] for n in graph.nodes if n.kind == 'input'}
+    if reviewed_inputs_match(graph, nodes, resolved):
+        receipt['expected_inputs'] = nodes
+    return receipt
 
 
 class ModelRepository:
@@ -52,16 +61,19 @@ class ModelRepository:
 
     def save_model(self, project_id, request, model_id=None):
         with self.repo.store._connect() as c:
-            c.execute('BEGIN IMMEDIATE');self.repo._project(c,project_id)
+            c.execute('BEGIN IMMEDIATE')
+            project = self.repo._project(c,project_id)
+            snapshot = input_snapshot(project, request.graph)
             if model_id is None:
                 if request.revision is not None: raise ToolError('new model cannot have a revision')
                 if c.execute('SELECT COUNT(*) FROM gis_models WHERE project_id=?',(project_id,)).fetchone()[0]>=100: raise ToolError('project supports at most 100 saved models',413)
-                model = ModelRecord(id=str(uuid4()),project_id=project_id,graph=request.graph,created_at=now(),updated_at=now())
+                model = ModelRecord(id=str(uuid4()),project_id=project_id,graph=request.graph,created_at=now(),updated_at=now(),saved_inputs=snapshot)
                 c.execute('INSERT INTO gis_models VALUES (?,?,?)',(model.id,project_id,model.model_dump_json()))
             else:
                 model = self._model(c,project_id,model_id)
                 if request.revision != model.revision: raise ToolError('模型已被修改，请重新载入后保存',409)
                 model.graph=request.graph;model.revision+=1;model.updated_at=now()
+                model.saved_inputs = snapshot
                 c.execute('UPDATE gis_models SET record=? WHERE id=?',(model.model_dump_json(),model.id))
             return model
 
@@ -95,7 +107,11 @@ class ModelRepository:
             compiled=compile_model(self.repo,project_id,model.graph)
             if reviewed is not None and not reviewed_inputs_match(model.graph, reviewed, compiled['resolved_inputs']):
                 raise ToolError('模型包含未审核的固定输入，请重新检查模型连线', 409)
-            run=ModelRun(id=str(uuid4()),project_id=project_id,model_id=model.id,revision=model.revision,status='queued',created_at=now(),updated_at=now(),graph=model.graph,steps=[ModelStep(id=node.id,kind=node.kind) for node in model.graph.nodes],**compiled)
+            if request.expected_input_digest is not None:
+                current = input_review(model.graph, compiled['resolved_inputs'])
+                if current['expected_input_digest'] != request.expected_input_digest:
+                    raise ToolError('模型或输入版本已变化，请重新检查并确认', 409)
+            run=ModelRun(id=str(uuid4()),project_id=project_id,model_id=model.id,revision=model.revision,status='queued',created_at=now(),updated_at=now(),graph=model.graph,research_reference=model.research_reference,steps=[ModelStep(id=node.id,kind=node.kind) for node in model.graph.nodes],**compiled)
             c.execute('INSERT INTO gis_model_runs VALUES (?,?,?,?,?,?)',(run.id,project_id,request.request_key,fingerprint,run.status,run.model_dump_json()))
             return run
 

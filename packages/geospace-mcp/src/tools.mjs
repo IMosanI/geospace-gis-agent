@@ -1721,7 +1721,7 @@ export function createToolset(connection, options = {}) {
     // 15. gis_model
     {
       name: 'gis_model',
-      description: 'Complete headless Model Builder lifecycle: catalog, list, read, validate, save, delete, and execute (run / run_status / run_wait / run_cancel / list_runs) processing DAGs. Supports { layer: "<name>" } shorthand on input nodes during validate/save.',
+      description: 'Manage and execute Model Builder DAGs. Use validate with graph or model_id. Validate/save support { layer: "<name>" }. Pass the returned input_review to run after checking input versions and warnings. If run returns needs_review, no job was submitted. Review changed data and spectral warnings before resubmitting.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         type: 'object',
@@ -1731,11 +1731,22 @@ export function createToolset(connection, options = {}) {
           project_id: { type: 'string' },
           action: {
             type: 'string',
-            enum: ['catalog', 'list', 'read', 'validate', 'save', 'delete', 'run', 'run_status', 'run_wait', 'run_cancel', 'list_runs'],
+            enum: ['catalog', 'list', 'read', 'validate', 'save', 'delete', 'run', 'run_status', 'run_wait', 'run_cancel', 'run_verify', 'list_runs'],
           },
           model_id: { type: 'string' },
           revision: { type: 'integer' },
           graph: { type: 'object', additionalProperties: true },
+          input_review: {
+            type: 'object', additionalProperties: false, required: ['expected_input_digest'],
+            description: 'Copy input_review from validate, or validation.input_review from save, unchanged.',
+            properties: {
+              expected_input_digest: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+              expected_inputs: { type: 'object', additionalProperties: { type: 'object' } },
+            },
+          },
+          node_id: { type: 'string', description: 'Output node ID for run_verify.' },
+          reference_layer: { type: 'string', description: 'Optional project reference mask layer name or ID. Omit to check the research package.' },
+          difference_path: { type: 'string', description: 'Optional new GeoTIFF file for same-grid layer comparisons.' },
           run_id: { type: 'string' },
           request_key: { type: 'string' },
           wait_seconds: { type: 'number', minimum: 0, maximum: 300, default: 60 },
@@ -1788,7 +1799,9 @@ export function createToolset(connection, options = {}) {
           return { data: await api.data({ path: `${root}/models/${args.model_id}` }, signal) };
         }
         if (args.action === 'validate') {
-          const graph = await normalizeGraph(args.graph);
+          const graph = args.model_id && !args.graph
+            ? (await api.data({ path: `${root}/models/${args.model_id}` }, signal)).graph
+            : await normalizeGraph(args.graph);
           return { data: await api.data({ method: 'POST', path: `${root}/models/validate`, body: graph }, signal) };
         }
         if (args.action === 'save') {
@@ -1827,11 +1840,29 @@ export function createToolset(connection, options = {}) {
             }
           }
           const revision = args.revision ?? model.revision;
+          let review = args.input_review;
+          if (review === undefined) {
+            const validation = await api.data({ method: 'POST', path: `${root}/models/validate`, body: model.graph }, signal);
+            if (!validation.valid) return { data: { submitted: false, validation } };
+            const changed = model.graph.nodes.filter(n => n.kind === 'input').filter(n => {
+              const saved = model.saved_inputs?.[n.id], current = validation.resolved_inputs?.[n.id];
+              return !saved || !current || saved.kind !== current.kind || saved.id !== current.id || saved.version !== current.version;
+            }).map(n => ({ node_id: n.id, previous: model.saved_inputs?.[n.id] ?? null, current: validation.resolved_inputs?.[n.id] }));
+            if (changed.length || validation.warnings?.length) {
+              return { data: { submitted: false, needs_review: true, changed_inputs: changed, validation,
+                next_step: 'Check changed inputs, fixed resources and spectral warnings. To proceed, pass validation.input_review as input_review to run.' } };
+            }
+            review = validation.input_review;
+          }
+          if (!/^[a-f0-9]{64}$/.test(review?.expected_input_digest)) {
+            throw new ToolInputError('A valid input_review from models/validate is required. Check the GIS service version.');
+          }
           const runRecord = await api.data(
             {
               method: 'POST',
               path: `${root}/model-runs`,
-              body: { model_id: args.model_id, revision, request_key: args.request_key || randomUUID() },
+              body: { model_id: args.model_id, revision, request_key: args.request_key || randomUUID(),
+                expected_input_digest: review.expected_input_digest, expected_inputs: review.expected_inputs },
             },
             signal
           );
@@ -1841,6 +1872,33 @@ export function createToolset(connection, options = {}) {
         }
 
         if (!args.run_id) throw new Error('run_id is required');
+        if (args.action === 'run_verify') {
+          if (!args.node_id) throw new ToolInputError('run_verify requires an output node_id');
+          const body = { node_id: args.node_id };
+          if (args.reference_layer) {
+            const layer = resolveLayer(await api.data({ path: root }, signal), args.reference_layer);
+            body.reference_layer_id = layer.id;
+            body.expected_resource = layer.resource;
+          }
+          let out;
+          if (args.difference_path) {
+            if (!args.reference_layer || !/\.tiff?$/i.test(args.difference_path)) {
+              throw new ToolInputError('difference_path requires a reference_layer and a .tif or .tiff destination');
+            }
+            out = await resolveLocalPath(args.difference_path, { allowedRoots, mustExist: false });
+            body.include_difference_tiff = true;
+          }
+          const { difference_png, difference_tiff, ...data } = await api.data(
+            { method: 'POST', path: `${root}/model-runs/${args.run_id}/verify`, body }, signal);
+          if (out && difference_tiff) {
+            await mkdir(dirname(out), { recursive: true });
+            await writeFile(out, Buffer.from(difference_tiff, 'base64'), { flag: 'wx' });
+            data.difference_path = out;
+          } else if (out) {
+            data.export_skipped = true;
+          }
+          return { data, images: difference_png ? [{ data: difference_png, mimeType: 'image/png' }] : [] };
+        }
         if (args.action === 'run_status') return { data: await api.data({ path: `${root}/model-runs/${args.run_id}` }, signal) };
         if (args.action === 'run_cancel') return { data: await api.data({ method: 'POST', path: `${root}/model-runs/${args.run_id}/cancel` }, signal) };
         if (args.action === 'run_wait') {

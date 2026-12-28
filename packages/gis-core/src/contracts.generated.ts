@@ -130,6 +130,19 @@ export type MapWorkspace = {
   "groups": Array<LayerGroup>;
 };
 
+export type MaskSignature = {
+  "method": "binary-mask-v1";
+  "width": number;
+  "height": number;
+  "crs": string;
+  "transform": [number, number, number, number, number, number];
+  "pixel_interpretation": "Area" | "Point";
+  "valid_count": number;
+  "selected_count": number;
+  "validity_sha256": string;
+  "foreground_sha256": string;
+};
+
 export type ModelGraph = {
   "version": 1;
   "name": string;
@@ -173,6 +186,7 @@ export type ModelRun = {
   "tool_inputs": Record<string, Record<string, unknown>>;
   "steps": Array<ModelStep>;
   "outputs": Array<Record<string, unknown>>;
+  "research_reference": ResearchReference | null;
   "error": string | null;
 };
 
@@ -237,6 +251,24 @@ export type RasterDisplay = {
   "minimum": number | null;
   "maximum": number | null;
   "gamma": number;
+};
+
+export type ReferenceOutput = {
+  "node_id": string;
+  "kind": "vector" | "raster";
+  "feature_count": number | null;
+  "width": number | null;
+  "height": number | null;
+  "band1_valid_count": number | null;
+  "selected_count": number | null;
+  "otsu_threshold": number | null;
+  "area_km2": number | null;
+  "mask_signature": MaskSignature | null;
+};
+
+export type ResearchReference = {
+  "definition_digest": string;
+  "outputs": Array<ReferenceOutput>;
 };
 
 export type ResourceRef = {

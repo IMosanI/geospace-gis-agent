@@ -74,8 +74,18 @@ def invoke(action, algorithm_id=None, inputs=None, timeout=30, _path=None):
         # Vendor stdout/stderr may contain paths/credentials. Do not publish it.
         raise ToolError("QGIS Processing failed; inspect local worker diagnostics", 422)
     try:
-        result = json.loads(process.stdout)
-    except ValueError as error:
+        # QGIS 4.4 may concatenate a separate log_history document to
+        # --json output. Discard only that exact trailer, never arbitrary
+        # trailing output, diagnostic text or a second processing result.
+        payload = process.stdout.strip()
+        result, end = json.JSONDecoder().raw_decode(payload)
+        trailing = payload[end:].strip()
+        if trailing:
+            history = json.loads(trailing)
+            if not (isinstance(history, dict) and set(history) == {'log_history'}
+                    and isinstance(history['log_history'], list)):
+                raise ValueError('unexpected QGIS output')
+    except (ValueError, RecursionError) as error:
         raise ToolError("QGIS returned an invalid JSON response", 502) from error
     if not isinstance(result, dict):
         raise ToolError("QGIS returned an invalid response", 502)

@@ -19,7 +19,7 @@ import unittest
 import uuid
 import zipfile
 
-from test_qgis_interop import QgsApplication, stage_plugin
+from test_qgis_interop import qgis_test_app, QgsApplication, stage_plugin
 
 if QgsApplication:
     from qgis.PyQt.QtCore import QThread
@@ -75,9 +75,7 @@ class NativeMapLink(unittest.TestCase):
         else:
             stage_plugin(cls.temp.name)
         sys.path.insert(0, cls.temp.name)
-        QgsApplication.setPrefixPath(os.getenv('QGIS_PREFIX_PATH', '/usr'), True)
-        cls.app = QgsApplication.instance() or QgsApplication([], True)
-        cls.app.initQgis()
+        cls.app = qgis_test_app()
         cls.mod = importlib.import_module('geospace.plugin')
         cls.native = importlib.import_module('geospace.map_link')
 

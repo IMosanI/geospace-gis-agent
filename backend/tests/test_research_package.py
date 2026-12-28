@@ -1,16 +1,18 @@
 """Research export deliberately packages only the selected raster lineage."""
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.raster_core import opened
 from app.workspace_models import ProjectCreate
-from app.workspace_store import WorkspaceStore
+from app.workspace_store import WorkspaceStore, version
 from generate_browser_raster_goldens import attach, source_blob
 from test_project_packages import destination, import_package, pack, publish, unpack
 
 
-def test_water_research_rebinds_and_recomputes_without_history(isolated_store,tmp_path):
+@pytest.mark.parametrize('legacy', [False, True], ids=['spatial-2.2', 'summary-2.0'])
+def test_water_research_rebinds_and_recomputes_without_history(isolated_store,tmp_path,legacy):
     source=WorkspaceStore(isolated_store)
     pid=source.create_project(ProjectCreate(name='private-project')).id
     y,x=np.indices((32,32))
@@ -32,6 +34,8 @@ def test_water_research_rebinds_and_recomputes_without_history(isolated_store,tm
         package=response.content
         manifest,files=unpack(package)
         assert len(files)==1 and manifest['scope']=='water-research'
+        assert manifest['version']=='2.2.0'
+        assert manifest['recipe']['mask_signature']['selected_count']==int(shape.sum())
         assert b'private-project' not in package
         assert manifest['recipe']['expected_count']==int(shape.sum())
         manifest['recipe']['otsu_parameters']['bins']=64
@@ -39,6 +43,15 @@ def test_water_research_rebinds_and_recomputes_without_history(isolated_store,tm
         bad=import_package(api,pack(manifest,files),'tamper')
         assert bad.status_code==422,bad.text
         assert not target.list_projects()
+        if legacy:
+            manifest,files=unpack(package)
+            manifest['recipe'].pop('mask_signature')
+            manifest['recipe_sha256']=version(manifest['recipe'])
+            # Even a correctly rehashed 2.2 package may not silently lose its signature.
+            assert import_package(api,pack(manifest,files),'missing-mask').status_code==422
+            assert not target.list_projects()
+            manifest['version']='2.0.0'
+            package=pack(manifest,files)
         result=import_package(api,package)
         assert result.status_code==201,result.text
         saved=result.json()
@@ -52,6 +65,15 @@ def test_water_research_rebinds_and_recomputes_without_history(isolated_store,tm
         assert run.status_code==202,run.text
         done=api.get(base+'/'+run.json()['id']+'/wait?timeout=20').json()
         assert done['status']=='succeeded',done
+        verification=api.post(base+'/'+done['id']+'/verify',json={'node_id':'result'}).json()
+        assert verification['definition_matches']
+        if legacy:
+            assert verification['status']=='summary_only' and verification['exact_match'] is None
+            assert verification['summary']['selected_count']==int(shape.sum())
+            assert 'foreground_match' not in verification
+        else:
+            assert verification['exact_match']
+            assert verification['validity_match'] and verification['foreground_match']
         output=next(t for t in target.list_tasks(new) if t.request.tool_id=='raster.otsu')
         assert output.artifact_id!=task.artifact_id
         actual=target.store.get_artifact(output.artifact_id)[0]

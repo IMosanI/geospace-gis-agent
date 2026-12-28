@@ -227,3 +227,34 @@ def test_valid_project_dry_run_warns_before_running_swapped_named_bands(isolated
                 warning, = payload['warnings']
                 assert (warning['code'], warning['band_a_expected_role'], warning['band_a_actual_role']) == (
                     'spectral_band_role_mismatch', 'green', 'swir1')
+
+
+@pytest.mark.parametrize('names, a, b, codes', [
+    (('B03', 'B11'), 1, 2, []),
+    (('B03', 'B11'), 2, 1, ['spectral_band_role_mismatch']),
+    ((), 1, 2, ['spectral_band_role_unknown']),
+    (('B11', 'unspecified'), 1, 2, ['spectral_band_role_mismatch', 'spectral_band_role_unknown']),
+])
+def test_model_and_task_preflight_agree_on_named_missing_and_partial_roles(isolated_store, names, a, b, codes):
+    repo = WorkspaceStore(isolated_store)
+    project = repo.create_project(ProjectCreate(name='MNDWI role review'))
+    ref, binding = attach(repo, project.id, tiff([[[3, 4]], [[1, 2]]], names, sentinel=True))
+    root = f'/v1/projects/{project.id}'
+    params = {'index': 'MNDWI', 'band_a': a, 'band_b': b}
+    graph = {'name': 'MNDWI', 'nodes': [
+        {'id': 'image', 'kind': 'input', 'layer_id': binding['layer_id']},
+        {'id': 'index', 'kind': 'tool', 'tool_id': 'raster.index', 'parameters': params},
+        {'id': 'out', 'kind': 'output'}], 'edges': [
+        {'id': 'in', 'source': 'image', 'target': 'index', 'target_port': 'source'},
+        {'id': 'result', 'source': 'index', 'target': 'out', 'target_port': 'source'}]}
+    with TestClient(app) as client:
+        single = client.post(root+'/tasks/preflight', json={
+            'tool_id': 'raster.index', 'input': {**params, 'source': ref}}).json()
+        check = client.post(root+'/models/validate', json={'graph': graph}).json()
+        assert single['valid'] and check['valid'] and not check['issues']
+        assert [w['code'] for w in check['warnings']] == codes
+        assert check['warnings'] == [dict(w, node_id='index') for w in single.get('warnings', [])]
+        assert check['input_review']['expected_inputs'] == {'image': binding['resource']}
+        params['band_b'] = 99
+        invalid = client.post(root+'/models/validate', json=graph).json()
+        assert not invalid['valid'] and 'input_review' not in invalid

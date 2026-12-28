@@ -77,14 +77,14 @@ class PackageManifest(StrictModel):
 
 
 class ResearchManifest(PackageManifest):
-    version: Literal['2.0.0']
+    version: Literal['2.0.0','2.2.0']
     scope: Literal['water-research']
     recipe: WaterRecipe
     recipe_sha256: str = Field(pattern='^[0-9a-f]{64}$')
 
 
 class ModelResearchManifest(PackageManifest):
-    version: Literal['2.1.0']
+    version: Literal['2.1.0','2.2.0']
     scope: Literal['model-research']
     recipe: model_research.ModelRecipe
     recipe_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
@@ -243,11 +243,17 @@ def export_package(repo, project_id, research_task=None, research_model=None, in
                 if recipe:
                     recipe.source_sha256 = resources[0].sha256
                     validate_recipe(recipe, resources[0])
-                    payload.update(version='2.0.0',scope='water-research',recipe=recipe.model_dump(mode='json'))
+                    payload.update(version='2.2.0',scope='water-research',recipe=recipe.model_dump(mode='json'))
                     payload['recipe_sha256'] = version(payload['recipe'])
                 elif model_recipe:
                     model_research.validate_recipe(model_recipe, manifest, store=repo.store, populate=True)
-                    payload.update(version='2.1.0',scope='model-research',recipe=model_recipe.model_dump(mode='json'))
+                    spatial = any(o.mask_signature for o in model_recipe.reference_outputs)
+                    # Version 2.1 readers reject unknown keys, even when their value is null.
+                    content = model_recipe.model_dump(
+                        mode='json',
+                        exclude=None if spatial else {'reference_outputs': {'__all__': {'mask_signature'}}},
+                    )
+                    payload.update(version='2.2.0' if spatial else '2.1.0', scope='model-research', recipe=content)
                     payload['recipe_sha256'] = version(payload['recipe'])
                     model_research.check_portable_strings(payload)
                 encoded = canonical(payload).encode()
@@ -286,12 +292,16 @@ def _manifest(archive):
     validate_web_json_numbers(value)
     if isinstance(value, dict) and value.get('scope') == 'water-research':
         manifest = ResearchManifest.model_validate(value)
+        if (manifest.version == '2.2.0') != bool(manifest.recipe.mask_signature):
+            raise ToolError('研究包版本与掩膜核验信息不符。', 422)
         if (len(manifest.resources) != 1 or len(manifest.project.layers) != 1 or manifest.project.workspace
                 or version(value['recipe']) != manifest.recipe_sha256):
             raise ToolError('研究包的参数校验失败或输入数量不正确', 422)
         validate_recipe(manifest.recipe, manifest.resources[0])
     elif isinstance(value, dict) and value.get('scope') == 'model-research':
         manifest = ModelResearchManifest.model_validate(value)
+        if (manifest.version == '2.2.0') != any(o.mask_signature for o in manifest.recipe.reference_outputs):
+            raise ToolError('模型研究包版本与掩膜核验信息不符。', 422)
         if version(value['recipe']) != manifest.recipe_sha256:
             raise ToolError('研究模型及参数校验失败。', 422)
         model_research.check_portable_strings(value)
@@ -536,6 +546,9 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                 model = model_research.recovered_model(project, manifest.recipe, prepared, directory)
                 result['summary']['research_model_id'] = model.id
                 result['warnings'] = ['本地研究模型已绑定到新工程，尚未执行。请在地理建模中打开“'+model.graph.name+'”，核对输入与参数后手动运行。']
+            if model is not None:
+                from .model_builder.models import input_snapshot
+                model.saved_inputs = input_snapshot(project, model.graph)
             external = sum(resource.kind == 'wms' for resource, _, _ in prepared.values())
             if external:
                 result['summary']['external_resources'] = external

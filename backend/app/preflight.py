@@ -377,11 +377,8 @@ def preflight_task(
 
     warnings = []
     if tool_id == 'raster.index' and 'source' in sources:
-        from .spectral_tools import index_band_diagnostics
-        role_details = index_band_diagnostics(data, sources['source'].descriptor)
-        if role_details.get('band_role_warning'):
-            warnings.append({'code': 'spectral_band_role_mismatch', 'message': role_details.pop('band_role_warning'),
-                             **role_details})
+        from .spectral_tools import index_band_warnings
+        warnings.extend(index_band_warnings(data, sources['source'].descriptor))
 
     cache_hit = False
     cached_artifact_id = None

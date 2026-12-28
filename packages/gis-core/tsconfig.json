@@ -38,6 +38,8 @@
     "src/workbench/useFeatureWorkspace.tsx",
     "src/workbench/RasterEvaluationDialog.tsx",
     "src/workbench/ExternalRasterPanel.tsx",
+    "src/workbench/modelBuilder/inputReview.ts",
+    "src/workbench/modelBuilder/MaskVerification.tsx",
     "src/workbench/modelBuilder/ReferenceListField.tsx"
   ]
 }

@@ -113,7 +113,7 @@ JP2 科学栅格按无损方式编码。单文件用 GDAL 的 `NODATA_VALUES` �
 | `gis_preview` | 渲染栅格图层（默认预览或自定义样式/波段）为 PNG 并返回图例 JSON | 返回 **原生 MCP `image/png` 内容块**，无需截图 |
 | `gis_export` | 导出并按需转换坐标系/格式：原生 GeoTIFF/COG/ASC/IMG/JP2/PNG/JPEG 栅格、GeoJSON/GPKG/Shapefile/FGB/KML/GML/GPX/CSV 矢量、制图成果、报表 CSV、工程包 | 自动按扩展名识别或显式指定 `format` 与 `target_crs` |
 | `gis_convert` | **空间数据格式与坐标系一站式转换**：支持无状态本地文件直转（`input_path -> output_path`）、工程资源导出转换、以及 `action="formats"` 查询支持清单 | 覆盖矢量/栅格双向全部受支持格式与 EPSG 重投影 |
-| `gis_model` | 模型构建器全生命周期：`catalog` / `list` / `read` / `validate` / `save` / `delete` / `run` / `run_status` / `run_wait` / `run_cancel` / `list_runs` | `input` 节点支持 `layer` 名称自动解析；无头直接执行服务端 DAG |
+| `gis_model` | `catalog` / `list` / `read` / `validate` / `save` / `delete` / `run` / `run_status` / `run_wait` / `run_cancel` / `run_verify` / `list_runs` | 按名称解析图层，检查输入版本，运行服务端模型并核验二值掩膜 |
 
 ### MCP Resources & Prompts
 
@@ -147,10 +147,20 @@ node packages/geospace-mcp/bin/geospace.mjs preview <project_id> "Otsu_Water" --
 node packages/geospace-mcp/bin/geospace.mjs export <project_id> raster "Otsu_Water" --out ./water.tif
 node packages/geospace-mcp/bin/geospace.mjs export <project_id> package - --out ./project.geospace.zip
 
-# 验证、保存并无头运行 Model Builder DAG
+# 保存模型，检查保存后的定义和实际输入
 node packages/geospace-mcp/bin/geospace.mjs model <project_id> save --graph-file ./model.json
-node packages/geospace-mcp/bin/geospace.mjs model <project_id> run <model_id> --wait 120
+node packages/geospace-mcp/bin/geospace.mjs model <project_id> validate <model_id> > validation.json
+cat validation.json
+
+# 核对通过后提交，网络重试时复用同一个请求键
+node packages/geospace-mcp/bin/geospace.mjs model <project_id> run <model_id> --input-review @validation.json --request-key demo-001 --wait 120
+node packages/geospace-mcp/bin/geospace.mjs model <project_id> run-verify <run_id> --node-id result
+node packages/geospace-mcp/bin/geospace.mjs model <project_id> run-verify <run_id> --node-id result --reference-layer "参考掩膜" --out ./difference.tif
 ```
+
+使用 `gis_model` 时，先检查 `validate` 返回的 `warnings`、`input_names` 和 `resolved_inputs`，再把 `input_review` 原样传给 `run`。也可以使用 `save` 返回的 `validation.input_review`。如果没有显式传入，工具会先检查模型。发现输入版本变更、固定输入或波段警告时返回 `needs_review: true`，不提交任务。核对后再次换源会使旧记录失效。
+
+`run_verify` 要求 `run_id` 和栅格输出 `node_id`。默认与原研究包比较，指定 `reference_layer` 时可同时传 `difference_path` 写入新的 GeoTIFF。CLI 待确认或跳过所请求的导出时返回退出码 2。判断比较结论请读取 `status`、`exact_match` 和 `definition_matches`。详见[核验步骤与差异图图例](../../docs/model-verification.md)。
 
 ## 显式二值掩膜连续化导出
 

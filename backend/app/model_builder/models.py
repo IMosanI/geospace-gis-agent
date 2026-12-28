@@ -128,6 +128,78 @@ class ModelSave(StrictModel):
 class ModelValidate(ModelSave):
     probe_engines: bool = Field(default=False, strict=True)
 
+Digest = Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+Coordinate = Annotated[float, Field(allow_inf_nan=False, strict=True)]
+
+
+class MaskSignature(StrictModel):
+    """One bit per cell, row-major order, most significant bit first."""
+    method: Literal['binary-mask-v1']
+    width: int = Field(ge=1, strict=True)
+    height: int = Field(ge=1, strict=True)
+    crs: str = Field(pattern=r'^(EPSG:[1-9][0-9]{0,8}|WKT-SHA256:[0-9a-f]{64})$')
+    transform: tuple[Coordinate, Coordinate, Coordinate, Coordinate, Coordinate, Coordinate]
+    pixel_interpretation: Literal['Area', 'Point']
+    valid_count: int = Field(ge=1, strict=True)
+    selected_count: int = Field(ge=0, strict=True)
+    validity_sha256: Digest
+    foreground_sha256: Digest
+
+    @model_validator(mode='after')
+    def check_grid(self):
+        import math
+        from ..raster_core import MAX_PIXELS
+        a, b, _, d, e, _ = self.transform
+        determinant = a * e - b * d
+        if not math.isfinite(determinant) or not determinant:
+            raise ValueError('无效栅格仿射变换')
+        if not self.selected_count <= self.valid_count <= self.width * self.height <= MAX_PIXELS:
+            raise ValueError('掩膜像元计数与网格尺寸不符')
+        return self
+
+
+class ReferenceOutput(StrictModel):
+    node_id: NodeId
+    kind: Literal['vector','raster']
+    feature_count: int | None = Field(default=None, ge=0, strict=True)
+    width: int | None = Field(default=None, ge=1, strict=True)
+    height: int | None = Field(default=None, ge=1, strict=True)
+    band1_valid_count: int | None = Field(default=None, ge=0, strict=True)
+    selected_count: int | None = Field(default=None, ge=0, strict=True)
+    otsu_threshold: float | None = Field(default=None, allow_inf_nan=False)
+    area_km2: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    mask_signature: MaskSignature | None = None
+
+    @model_validator(mode='after')
+    def consistent_mask(self):
+        sig = self.mask_signature
+        if sig and (self.kind != 'raster' or self.feature_count is not None or
+                    (self.width, self.height, self.band1_valid_count, self.selected_count) !=
+                    (sig.width, sig.height, sig.valid_count, sig.selected_count)):
+            raise ValueError('掩膜指纹与参考摘要不符')
+        return self
+
+
+class ResearchReference(StrictModel):
+    definition_digest: Digest
+    outputs: list[ReferenceOutput] = Field(min_length=1, max_length=64)
+
+
+class MaskVerificationRequest(StrictModel):
+    node_id: NodeId
+    reference_layer_id: str | None = Field(default=None, min_length=1, max_length=128)
+    expected_resource: ResourceRef | None = None
+    include_difference_tiff: bool = Field(default=False, strict=True)
+
+    @model_validator(mode='after')
+    def paired_layer(self):
+        if (self.reference_layer_id is None) != (self.expected_resource is None):
+            raise ValueError('请选择参考图层并提供对应的数据版本')
+        if self.include_difference_tiff and self.reference_layer_id is None:
+            raise ValueError('导出差异栅格需要提供参考图层。')
+        return self
+
+
 class ModelRecord(StrictModel):
     id: str
     project_id: str
@@ -135,13 +207,23 @@ class ModelRecord(StrictModel):
     graph: ModelGraph
     created_at: datetime
     updated_at: datetime
+    research_reference: ResearchReference | None = None
+    saved_inputs: dict[NodeId, ResourceRef] | None = Field(default=None, max_length=64)
+
+
+def input_snapshot(project, graph):
+    """Capture only project-owned, wired layers. Incomplete drafts can still be saved."""
+    resources = {layer.id: layer.resource for layer in project.layers}
+    return {n.id: resources[n.layer_id] for n in graph.nodes
+            if n.kind == 'input' and n.layer_id in resources}
 
 class ModelRunCreate(StrictModel):
     model_id: str = Field(min_length=1, max_length=128)
     revision: int = Field(ge=1, strict=True)
     request_key: str = Field(min_length=1, max_length=128)
-    # Optional desktop review receipt; compares every input node atomically.
+    # Node-only receipts remain supported for existing desktop clients.
     expected_inputs: dict[NodeId, ResourceRef] | None = Field(default=None, max_length=64)
+    expected_input_digest: Digest | None = None
 
 class EnginePlan(StrictModel):
     tool_id: str
@@ -193,4 +275,5 @@ class ModelRun(StrictModel):
     tool_inputs: dict[str, dict[str, Any]]
     steps: list[ModelStep]
     outputs: list[dict[str, Any]] = Field(default_factory=list)
+    research_reference: ResearchReference | None = None
     error: str | None = None

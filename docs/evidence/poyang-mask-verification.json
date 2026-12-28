@@ -1,0 +1,363 @@
+{
+  "dataset": "Contains modified Copernicus Sentinel data 2025",
+  "scope": "Poyang Lake study window, candidate water masks only",
+  "grid": {
+    "crs": "EPSG:32650",
+    "transform": [
+      80,
+      0,
+      410360,
+      0,
+      -80,
+      3268240
+    ],
+    "pixel_interpretation": "Area",
+    "width": 467,
+    "height": 752
+  },
+  "preparation": {
+    "scl_20m": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "block": [
+      4,
+      4
+    ],
+    "minimum_valid": 12,
+    "bands": [
+      "B03 green",
+      "B11 SWIR1",
+      "B04 red",
+      "B02 blue",
+      "B08 NIR"
+    ]
+  },
+  "method": {
+    "MNDWI": [
+      1,
+      2
+    ],
+    "NDWI": [
+      1,
+      5
+    ],
+    "operator": "(A - B) / (A + B)",
+    "negative_reflectance": "mask",
+    "threshold": "Otsu",
+    "bins": 256,
+    "direction": ">="
+  },
+  "dates": {
+    "20250724": {
+      "source_id": "S2B_50RMT_20250724_0_L2A",
+      "input_file_sha256": "2d1127280cc6bba95e39faa0a8a3af57a3396ad16310a8c0f8d9c46ea9182e41",
+      "MNDWI": {
+        "valid": 335342,
+        "selected": 125239,
+        "area_km2": 801.5296,
+        "threshold": 0.16418234445154667,
+        "validity_sha256": "aa4c565c2c14931118b425019dec322a2f143ff7635cfb2bfb01ea5c98ff9481",
+        "foreground_sha256": "2003bc68ebddc03ac1d4201dec14ccc99310015e2a8f408058e016714b5d177a"
+      },
+      "NDWI": {
+        "valid": 335342,
+        "selected": 125145,
+        "area_km2": 800.928,
+        "threshold": -0.04657045751810074
+      },
+      "tool_versions": {
+        "index": "1.0.0",
+        "mask": "1.0.0"
+      },
+      "replay": {
+        "2.2.0": {
+          "status": "equal",
+          "selected": 125239,
+          "definition_matches": true,
+          "pre_tasks": 0,
+          "tasks_after_same_key_retry": 2
+        },
+        "2.1.0": {
+          "status": "summary_only",
+          "selected": 125239,
+          "definition_matches": true,
+          "pre_tasks": 0,
+          "tasks_after_same_key_retry": 2
+        }
+      },
+      "independent_MNDWI": {
+        "engine": "4.4.1-Auckland",
+        "gdal": "3.13.3",
+        "index_method": "QgsRasterCalculator",
+        "threshold_method": "NumPy global 256-bin exhaustive minimum within-class SSE using upper bin edge",
+        "grid_equal": true,
+        "valid": 335342,
+        "validity_diff": 0,
+        "index_max_abs_diff_vs_float32_numpy": 0.0,
+        "otsu_threshold": 0.16418234445154667,
+        "selected": 125239,
+        "label_diff_on_common_valid": 0,
+        "area_grid_km2": 801.5296
+      },
+      "independent_NDWI": {
+        "threshold": -0.04657045751810074,
+        "selected": 125145,
+        "valid": 335342,
+        "validity_diff": 0,
+        "label_diff_on_common_valid": 0
+      }
+    },
+    "20251121": {
+      "source_id": "S2B_50RMT_20251121_0_L2A",
+      "input_file_sha256": "2af237b504b24222f8ae44c93719c25aa0cb54bc8b4bcdc0b7fde8d0cb6070a1",
+      "MNDWI": {
+        "valid": 350203,
+        "selected": 42188,
+        "area_km2": 270.0032,
+        "threshold": 0.18912334670312703,
+        "validity_sha256": "303c92c6cdb137caa2b7b173da1f563a9989d41c03eee4179cdc7949d063ba85",
+        "foreground_sha256": "47aa8b6e6f9b4946e008bc54f1c8d96e820e6743dc923b56c227c5434c32a40b"
+      },
+      "NDWI": {
+        "valid": 350203,
+        "selected": 41530,
+        "area_km2": 265.792,
+        "threshold": -0.07325818995013833
+      },
+      "tool_versions": {
+        "index": "1.0.0",
+        "mask": "1.0.0"
+      },
+      "replay": {
+        "2.2.0": {
+          "status": "equal",
+          "selected": 42188,
+          "definition_matches": true,
+          "pre_tasks": 0,
+          "tasks_after_same_key_retry": 2
+        },
+        "2.1.0": {
+          "status": "summary_only",
+          "selected": 42188,
+          "definition_matches": true,
+          "pre_tasks": 0,
+          "tasks_after_same_key_retry": 2
+        }
+      },
+      "independent_MNDWI": {
+        "engine": "4.4.1-Auckland",
+        "gdal": "3.13.3",
+        "index_method": "QgsRasterCalculator",
+        "threshold_method": "NumPy global 256-bin exhaustive minimum within-class SSE using upper bin edge",
+        "grid_equal": true,
+        "valid": 350203,
+        "validity_diff": 0,
+        "index_max_abs_diff_vs_float32_numpy": 0.0,
+        "otsu_threshold": 0.18912334670312703,
+        "selected": 42188,
+        "label_diff_on_common_valid": 0,
+        "area_grid_km2": 270.0032
+      },
+      "independent_NDWI": {
+        "threshold": -0.07325818995013833,
+        "selected": 41530,
+        "valid": 350203,
+        "validity_diff": 0,
+        "label_diff_on_common_valid": 0
+      }
+    }
+  },
+  "comparisons": [
+    {
+      "name": "20251121-index",
+      "reference": "20251121-NDWI",
+      "candidate": "20251121-MNDWI",
+      "status": "mask_mismatch",
+      "exact_match": false,
+      "grid_checks": {
+        "crs": true,
+        "dimensions": true,
+        "affine": true,
+        "pixel_interpretation": true
+      },
+      "common_valid": 350203,
+      "validity_diff": 0,
+      "reference_only": 3384,
+      "candidate_only": 4042,
+      "foreground_intersection": 38146,
+      "foreground_union": 45572,
+      "label_diff_on_common_valid": 7426,
+      "foreground_iou_common_valid": 0.8370490652154832,
+      "class_counts_0_to_5": [
+        981,
+        304631,
+        38146,
+        3384,
+        4042,
+        0
+      ]
+    },
+    {
+      "name": "20250724-index",
+      "reference": "20250724-NDWI",
+      "candidate": "20250724-MNDWI",
+      "status": "mask_mismatch",
+      "exact_match": false,
+      "grid_checks": {
+        "crs": true,
+        "dimensions": true,
+        "affine": true,
+        "pixel_interpretation": true
+      },
+      "common_valid": 335342,
+      "validity_diff": 0,
+      "reference_only": 2355,
+      "candidate_only": 2449,
+      "foreground_intersection": 122790,
+      "foreground_union": 127594,
+      "label_diff_on_common_valid": 4804,
+      "foreground_iou_common_valid": 0.9623493267708513,
+      "class_counts_0_to_5": [
+        15842,
+        207748,
+        122790,
+        2355,
+        2449,
+        0
+      ]
+    },
+    {
+      "name": "20251121-to-20250724",
+      "reference": "20251121-MNDWI",
+      "candidate": "20250724-MNDWI",
+      "status": "mask_mismatch",
+      "exact_match": false,
+      "grid_checks": {
+        "crs": true,
+        "dimensions": true,
+        "affine": true,
+        "pixel_interpretation": true
+      },
+      "common_valid": 334418,
+      "validity_diff": 16709,
+      "reference_only": 2296,
+      "candidate_only": 85592,
+      "foreground_intersection": 39214,
+      "foreground_union": 127102,
+      "label_diff_on_common_valid": 87888,
+      "foreground_iou_common_valid": 0.30852386272442606,
+      "class_counts_0_to_5": [
+        57,
+        207316,
+        39214,
+        2296,
+        85592,
+        16709
+      ]
+    },
+    {
+      "name": "shift-east-80m",
+      "reference": "20251121-MNDWI-shift-east-80m",
+      "candidate": "20251121-MNDWI",
+      "status": "grid_mismatch",
+      "exact_match": false,
+      "grid_checks": {
+        "crs": true,
+        "dimensions": true,
+        "affine": false,
+        "pixel_interpretation": true
+      }
+    },
+    {
+      "name": "20251121-repeat",
+      "reference": "20251121-MNDWI",
+      "candidate": "20251121-MNDWI",
+      "status": "equal",
+      "exact_match": true,
+      "grid_checks": {
+        "crs": true,
+        "dimensions": true,
+        "affine": true,
+        "pixel_interpretation": true
+      },
+      "common_valid": 350203,
+      "validity_diff": 0,
+      "reference_only": 0,
+      "candidate_only": 0,
+      "foreground_intersection": 42188,
+      "foreground_union": 42188,
+      "label_diff_on_common_valid": 0,
+      "foreground_iou_common_valid": 1,
+      "class_counts_0_to_5": [
+        981,
+        308015,
+        42188,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "band_checks": {
+    "named": {
+      "direct": {
+        "cases": 80,
+        "unknown": 0,
+        "rejected": 0,
+        "known_wrong": 76,
+        "warned_wrong": 76,
+        "warned_correct": 0
+      },
+      "dag": {
+        "cases": 80,
+        "unknown": 0,
+        "rejected": 0,
+        "known_wrong": 76,
+        "warned_wrong": 76,
+        "warned_correct": 0
+      }
+    },
+    "anonymous": {
+      "direct": {
+        "cases": 80,
+        "unknown": 80,
+        "rejected": 0,
+        "known_wrong": 76,
+        "warned_wrong": 0,
+        "warned_correct": 0
+      },
+      "dag": {
+        "cases": 80,
+        "unknown": 80,
+        "rejected": 0,
+        "known_wrong": 76,
+        "warned_wrong": 0,
+        "warned_correct": 0
+      }
+    }
+  },
+  "binding_check": {
+    "layer_id_unchanged": true,
+    "model_revision_unchanged": true,
+    "old_snapshot_status": 409,
+    "race_status": 409,
+    "tasks_after_reject": 0,
+    "used_replacement": true,
+    "cancelled_without_tasks": true,
+    "web_passed_expected_inputs": true,
+    "reversed_bands_cancelled_before_queue": true,
+    "python": {
+      "exported_on": "2025-11-21",
+      "after_rebind": "2025-07-24",
+      "initial_run": "succeeded",
+      "missing_or_stale_confirmation": "held",
+      "added_models_while_held": 0,
+      "added_tasks_while_held": 0,
+      "confirmed_run": "succeeded",
+      "resolved_current_version": true
+    }
+  }
+}

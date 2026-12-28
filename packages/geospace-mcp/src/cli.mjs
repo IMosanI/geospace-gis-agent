@@ -40,6 +40,8 @@ Commands:
   export <project_id> raster|vector|map|report-csv|package <target> --out <path> [--format <fmt>] [--target-crs EPSG:xxxx] [--bands 1,2,3] [--dtype uint8|float32] [--compress deflate|lzw] [--stretch none|minmax|percentile] [--encoding UTF-8|GBK]
   convert formats | <input_path> <output_path> [--format <fmt>] [--source-crs EPSG:xxxx] [--target-crs EPSG:xxxx] [--bands 1,2,3] [--dtype ...] [--compress ...] [--stretch ...] | --project <pid> --layer <name_or_id> <output_path> [flags]
   model <project_id> catalog|list|read|validate|save|delete|run|run-status|run-wait|run-cancel|runs ...
+  model <project_id> run <model_id> [--input-review @validation.json] [--revision <n>] [--request-key <key>] [--wait <sec>]
+  model <project_id> run-verify <run_id> --node-id <output_id> [--reference-layer <name_or_id> [--out <difference.tif>]]
   call <tool_name> [<json_args> | -]
 
 Exit codes:
@@ -440,9 +442,11 @@ async function dispatchCliCommand(cmd, { positional, flags }, { byName }) {
       'run-status': 'run_status',
       'run-wait': 'run_wait',
       'run-cancel': 'run_cancel',
+      'run-verify': 'run_verify',
       runs: 'list_runs',
     };
     const action = actionMap[rawSub] || rawSub;
+    const review = flags['input-review'] ? await parseJsonInput(flags['input-review']) : undefined;
     const graph = flags['graph-file']
       ? JSON.parse(await readFile(flags['graph-file'], 'utf8'))
       : flags.graph
@@ -451,7 +455,7 @@ async function dispatchCliCommand(cmd, { positional, flags }, { byName }) {
     return runTool('gis_model', {
       project_id,
       action,
-      ...(action === 'run_status' || action === 'run_wait' || action === 'run_cancel'
+      ...(action === 'run_status' || action === 'run_wait' || action === 'run_cancel' || action === 'run_verify'
         ? { run_id: target }
         : target
           ? { model_id: target }
@@ -459,6 +463,11 @@ async function dispatchCliCommand(cmd, { positional, flags }, { byName }) {
       ...(flags.revision ? { revision: Number(flags.revision) } : {}),
       ...(flags.wait ? { wait_seconds: Number(flags.wait) } : {}),
       ...(graph ? { graph } : {}),
+      ...(flags['node-id'] ? { node_id: flags['node-id'] } : {}),
+      ...(flags['reference-layer'] ? { reference_layer: flags['reference-layer'] } : {}),
+      ...(flags.out ? { difference_path: flags.out } : {}),
+      ...(review !== undefined ? { input_review: review?.validation?.input_review ?? review?.input_review ?? review } : {}),
+      ...(flags['request-key'] ? { request_key: flags['request-key'] } : {}),
     });
   }
 

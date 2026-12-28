@@ -209,7 +209,7 @@ export class ToolInputError extends Error {}
 
 /** Shared CLI and MCP result semantics, including HTTP 200 validation failures. */
 export function toolExitCode(data, action) {
-  if (data?.valid === false || data?.validation?.valid === false || data?.headless_unsupported) return 2;
+  if (data?.valid === false || data?.validation?.valid === false || data?.headless_unsupported || data?.needs_review || data?.export_skipped) return 2;
   if (data?.status === 'failed') return 1;
   if (data?.status === 'cancelled' && !['cancel', 'run_cancel'].includes(action)) return 1;
   return 0;

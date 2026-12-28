@@ -16,7 +16,7 @@ def geometry_output(output_kind):
 
 
 
-def compile_workflow(graph: WorkflowRequest, store):
+def compile_workflow(graph: WorkflowRequest, store, *, warnings=None):
     from .extensions import require_tool
     nodes = {node.id: node for node in graph.nodes}
     if len(nodes) != len(graph.nodes):
@@ -111,6 +111,12 @@ def compile_workflow(graph: WorkflowRequest, store):
         if registration.preflight is not None:
             state = registration.preflight(data, sources)
             states[node_id] = state if isinstance(state, SourceState) else SourceState(*state)
+            if warnings is not None and node.tool_id == 'raster.index':
+                from .spectral_tools import index_band_warnings
+                # Upstream contracts can inherit names from an input even
+                # when the tool changes the band order or the pixel meaning.
+                descriptor = None if 'source' in references[node_id] else sources['source'].descriptor
+                warnings.extend({'node_id': node_id, **item} for item in index_band_warnings(data, descriptor))
         else:
             # Unknown geometry details are conservative; no mask/field promises.
             kinds = ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"] if geometry_output(registration.spec.output_kind) else []

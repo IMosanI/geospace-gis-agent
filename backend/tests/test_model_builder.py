@@ -493,3 +493,62 @@ def test_desktop_explicit_review_never_silently_accepts_fixed_resource(setup):
     with pytest.raises(ToolError) as fixed:
         models.create_run(project.id,ModelRunCreate(model_id=saved.id,revision=1,request_key="fixed",expected_inputs={"in":ref}))
     assert fixed.value.status_code==409 and models.list_runs(project.id)==[]
+
+
+def test_validation_receipt_pins_shared_ports_and_rejects_resource_changes_before_queue(setup):
+    from app.layer_resources import rebind
+    from app.layer_resource_api import LayerRebind
+    repo, models, project, graph = setup
+    raw = graph.model_dump(mode='json')
+    raw['nodes'].append({'id': 'copy', 'kind': 'tool', 'tool_id': 'vector.query'})
+    raw['edges'].append({'id': 'shared', 'source': 'in', 'target': 'copy', 'target_port': 'source'})
+    model = models.save_model(project.id, ModelSave(graph=ModelGraph.model_validate(raw)))
+    root = f'/v1/projects/{project.id}'
+    with TestClient(app) as client:
+        check = client.post(root+'/models/validate', json={'graph': raw, 'probe_engines': True}).json()
+    receipt = check['input_review']
+    old = project.layers[0].resource
+    assert receipt['expected_inputs'] == {'in': old.model_dump(mode='json')}
+    assert check['warnings'] == []
+    assert len(check['resolved_inputs']) == 3
+    request = ModelRunCreate(model_id=model.id, revision=1, request_key='first', **receipt)
+    run = models.create_run(project.id, request)
+    geo = {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [116, 29]}, 'properties': {}}]}
+    new = describe_collection('New layer', geo)
+    repo.store.save_dataset(new, geo)
+    current = ResourceRef(kind='dataset', id=new.id, version=new.version)
+    rebind(repo, project.id, project.layers[0].id,
+           LayerRebind(revision=project.revision, expected_resource=old, resource=current))
+    assert models.create_run(project.id, request).id == run.id
+    for inputs in (receipt['expected_inputs'], {'in': current}, None):
+        with pytest.raises(ToolError) as stale:
+            models.create_run(project.id, ModelRunCreate(model_id=model.id, revision=1, request_key='changed',
+                expected_inputs=inputs, expected_input_digest=receipt['expected_input_digest']))
+        assert stale.value.status_code == 409
+    assert len(models.list_runs(project.id)) == 1
+
+
+def test_fixed_input_review_cannot_be_reused_for_another_model_definition(setup):
+    repo, models, project, graph = setup
+    raw = graph.model_dump(mode='json')
+    raw['edges'] = raw['edges'][1:]
+    ref = project.layers[0].resource
+    raw['nodes'][1]['parameters']['source'] = {'kind': ref.kind, 'id': ref.id}
+    saved = models.save_model(project.id, ModelSave(graph=ModelGraph.model_validate(raw)))
+    with TestClient(app) as client:
+        path = f'/v1/projects/{project.id}/models/validate'
+        check = client.post(path, json=raw).json()
+        receipt = check['input_review']
+        [warning] = check['warnings']
+        assert (warning['code'], warning['node_id'], warning['port']) == ('fixed_resource_input', 'buffer', 'source')
+        assert check['input_names']['fixed:buffer:source'] in warning['message']
+        assert ref.version.removeprefix('sha256:')[:12] in warning['message']
+        assert set(receipt) == {'expected_input_digest'}
+        raw['nodes'][1]['parameters']['distance'] = 200
+        changed = client.post(path, json=raw).json()['input_review']
+    with pytest.raises(ToolError) as conflict:
+        models.create_run(project.id, ModelRunCreate(model_id=saved.id, revision=1, request_key='bad', **changed))
+    assert conflict.value.status_code == 409 and not models.list_runs(project.id)
+    run = models.create_run(project.id, ModelRunCreate(model_id=saved.id, revision=1, request_key='good', **receipt))
+    assert run.resolved_inputs['fixed:buffer:source:'+ref.id].version == ref.version

@@ -14,7 +14,8 @@ from pydantic import Field
 
 from .extensions import require_tool
 from .model_builder.compiler import compile_model
-from .model_builder.models import ModelGraph, ModelNote, ModelRecord, ModelRun, NodeId
+from .model_builder.models import ModelGraph, ModelNote, ModelRecord, ModelRun, ReferenceOutput
+from .model_builder.verification import output_signature, package_reference
 from .reference_paths import entries
 from .registry import ToolError, get_registration
 from .schemas import StrictModel
@@ -64,18 +65,6 @@ class InputBinding(StrictModel):
     resource_key: str = Field(pattern=r'^r[0-9]{3}$')
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     descriptor_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
-
-
-class ReferenceOutput(StrictModel):
-    node_id: NodeId
-    kind: Literal['vector','raster']
-    feature_count: int | None = Field(default=None, ge=0, strict=True)
-    width: int | None = Field(default=None, ge=1, strict=True)
-    height: int | None = Field(default=None, ge=1, strict=True)
-    band1_valid_count: int | None = Field(default=None, ge=0, strict=True)
-    selected_count: int | None = Field(default=None, ge=0, strict=True)
-    otsu_threshold: float | None = Field(default=None, allow_inf_nan=False)
-    area_km2: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
 class ModelRecipe(StrictModel):
@@ -177,6 +166,10 @@ def reference_outputs(repo, c, project_id, saved, compiled):
                         value=meta.get(key)
                         if type(value) in (int,float) and math.isfinite(value):
                             fields[key]=value
+                    if raster.get('role') == 'mask':
+                        sig = output_signature(repo.store, raster)
+                        fields.update(mask_signature=sig, selected_count=sig.selected_count,
+                                      band1_valid_count=sig.valid_count)
                 else:
                     raise ValueError('unsupported reference result')
                 summaries.append(ReferenceOutput.model_validate(fields))
@@ -335,13 +328,14 @@ def recovered_model(project, recipe, prepared, directory):
             else:
                 os.link(content, raster_root / (desc.id+'.tif'))
                 c.execute('INSERT INTO managed_rasters VALUES (?,?,?)', (desc.id, desc.model_dump_json(), desc.created_at.isoformat()))
-    compile_model(repo, project.id, graph)
+    compiled = compile_model(repo, project.id, graph)
+    reference = package_reference(graph, compiled, recipe.reference_outputs)
     lines = ['仅为原包记录的参考摘要；导入未执行分析。']
     if recipe.reference_outputs:
         names={'feature_count':'要素数','width':'列','height':'行','band1_valid_count':'第一波段有效像元',
                'selected_count':'目标像元','otsu_threshold':'Otsu 阈值','area_km2':'面积 km²'}
         for output in recipe.reference_outputs[:6]:
-            scalars=output.model_dump(exclude_none=True,exclude={'node_id','kind'})
+            scalars=output.model_dump(exclude_none=True,exclude={'node_id','kind','mask_signature'})
             lines.append(output.node_id+'：'+'，'.join(names[k]+' '+str(value) for k,value in scalars.items()))
         if len(recipe.reference_outputs)>6:
             lines.append('其余输出的摘要见原研究包清单。')
@@ -349,4 +343,5 @@ def recovered_model(project, recipe, prepared, directory):
         lines.append('没有与本模型版本、工具版本及输入资源版本完全相同的成功运行参考。')
     graph.notes.append(ModelNote(id='research-reference-summary',title='原研究包参考摘要',
                                  text='\n'.join(lines)[:2000]))
-    return ModelRecord(id=str(uuid4()), project_id=project.id, graph=graph, created_at=now(), updated_at=now())
+    return ModelRecord(id=str(uuid4()), project_id=project.id, graph=graph,
+                       research_reference=reference, created_at=now(), updated_at=now())

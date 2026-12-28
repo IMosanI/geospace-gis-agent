@@ -1,4 +1,6 @@
 """Real Qt/QGIS host objects. Portable suite skips when PyQGIS is not installed."""
+import atexit
+import gc
 import importlib
 import json
 import os
@@ -24,6 +26,35 @@ except ImportError:
     QgsApplication = None
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def flush_qt_deletes(app):
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+    deferred = QEvent.DeferredDelete if hasattr(QEvent, 'DeferredDelete') else QEvent.Type.DeferredDelete
+    app.processEvents()
+    QCoreApplication.sendPostedEvents(None, deferred)
+    app.processEvents()
+
+
+def qgis_test_app():
+    """Share one application across suites. Only stop a test-owned runtime."""
+    existing = QgsApplication.instance()
+    if existing is not None:
+        return existing
+    QgsApplication.setPrefixPath(os.getenv('QGIS_PREFIX_PATH', '/usr'), True)
+    app = QgsApplication([], True)
+    app.initQgis()
+
+    @atexit.register
+    def shutdown():
+        # Unittest has released per-test canvases and processing contexts.
+        # Delete remaining Qt children while the QGIS providers still exist.
+        flush_qt_deletes(app)
+        gc.collect()
+        flush_qt_deletes(app)
+        app.exitQgis()
+
+    return app
 
 
 def stage_plugin(folder):
@@ -92,9 +123,7 @@ class QGISInterop(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         stage_plugin(cls.folder.name)
         sys.path.insert(0, cls.folder.name)
-        QgsApplication.setPrefixPath(os.environ.get('QGIS_PREFIX_PATH','/usr'), True)
-        cls.app = QgsApplication.instance() or QgsApplication([], True)
-        cls.app.initQgis()
+        cls.app = qgis_test_app()
         cls.module = importlib.import_module('geospace.plugin')
         cls.processing = importlib.import_module('geospace.processing_provider')
 
