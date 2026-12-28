@@ -1,0 +1,283 @@
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#354659;--dim:#a8b9c7;--accent:#5ee7c5}
+body{margin:0;color:#e9f0f5;background:#111b28;font:13px/1.5 system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 222px;height:100vh}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}
+#stage{flex:1;min-height:0;display:grid;place-items:center;background-color:#0d1520;background-image:radial-gradient(#273445 1px,transparent 1px);background-size:16px 16px;overflow:hidden}
+canvas{display:block;cursor:crosshair;touch-action:none;box-shadow:0 1px 15px #0007}
+aside{padding:14px;overflow:auto;background:#192635;border-left:1px solid var(--line)}
+h2{font-size:13px;margin:0 0 10px;display:flex;align-items:center;justify-content:space-between}
+small{font-weight:400;color:var(--dim);font-size:11px}
+p{font-size:12px;margin:7px 0;color:var(--dim)}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:#223347;border-radius:5px;padding:5px 7px;min-width:0}
+button,select,summary,input[type=range]{cursor:pointer}
+button:hover:enabled,select:hover{border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#103e40}
+input{width:76px;accent-color:#37d9b4}
+input[type=checkbox]{width:auto;margin:0 7px 0 0}
+input[type=range]{padding:0;width:102px}
+.row{display:flex;gap:5px}
+.row button{flex:1;padding:6px 2px;font-size:12px}
+label{display:flex;align-items:center;margin:8px 0;font-size:12px}
+label:has(select),label:has(input:not([type=checkbox])){justify-content:space-between}
+hr{margin:13px 0;border:0;border-top:1px solid var(--line)}
+summary{font-size:12px;color:#d3dfeb}
+#options{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#options label{display:block;margin:2px 0}
+#options input{width:100%}
+#bands select{flex:1;padding-left:4px;padding-right:0}
+#apply,#revert{margin-top:8px;width:100%}
+#readout{color:var(--accent);font-variant-numeric:tabular-nums;font-size:13px}
+#status{font-size:12px;padding:8px 12px;background:#142334;color:#bcd0df;min-height:34px;border-top:1px solid var(--line)}
+#status.warn{color:#ffcb7b}
+#status.busy{color:var(--accent)}
+#status.busy:before{content:'◌ ';font-weight:700}
+@media(max-width:570px){
+  body{display:flex;flex-direction:column}
+  main{flex:none;height:62vh;min-height:225px}
+  aside{padding:10px 14px;border:0;flex:1}
+  h2{margin-bottom:5px}
+  .row button{padding:5px}
+}
+</style>
+<main>
+  <div id="stage"><canvas aria-label="分割影像" width="1" height="1"></canvas></div>
+  <div id="status" role="status">读取影像中…</div>
+</main>
+<aside>
+  <h2>标记目标 <small id="size"></small></h2>
+  <div class="row" id="modes">
+    <button data-mode="positive" aria-pressed="true">＋ 正点</button>
+    <button data-mode="negative" aria-pressed="false">− 负点</button>
+    <button data-mode="box" aria-pressed="false">⬚ 框选</button>
+  </div>
+  <p>点击目标，右键排除背景。也可用矩形框住目标，再补点修正。</p>
+  <div class="row"><button id="undo" disabled>撤销</button><button id="clear" disabled>清空标记</button></div>
+  <hr>
+  <h2>预览结果 <small>本机 CPU</small></h2>
+  <label>候选区域<select id="candidate"><option value="0">自动推荐</option>
+    <option value="1">候选 1</option><option value="2">候选 2</option><option value="3">候选 3</option></select></label>
+  <label>最小像素数<input type="number" id="minimum" value="16" min="1" max="1048576"></label>
+  <label><input type="checkbox" id="connected" checked>仅保留正点所在连通区</label>
+  <label><input type="checkbox" id="clip" checked>框选时裁掉框外区域</label>
+  <label>叠加透明度<input id="opacity" type="range" min="0" max="100" value="45"></label>
+  <div id="readout"></div>
+  <hr>
+  <details><summary>影像窗口与 RGB 波段</summary>
+    <p id="extent"></p>
+    <div id="options">
+      <label>起始列<input type="number" id="col" min="0"></label>
+      <label>起始行<input type="number" id="row" min="0"></label>
+      <label>宽度<input type="number" id="width" min="1" max="1024"></label>
+      <label>高度<input type="number" id="height" min="1" max="1024"></label>
+    </div>
+    <p>红 / 绿 / 蓝</p>
+    <div class="row" id="bands"><select aria-label="红波段"></select><select aria-label="绿波段"></select><select aria-label="蓝波段"></select></div>
+    <button id="apply">应用窗口并清空标记</button>
+    <button id="revert" hidden>撤销窗口修改</button>
+  </details>
+</aside>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const channels = [...document.querySelectorAll('#bands select')];
+const controls = ['col','row','width','height'].map($);
+let port, patch, picture, overlay, start, end, sequence = 0, mode = 'positive', marks = [];
+let extent, editing = false;
+function status(message, kind='') {
+  $('status').textContent = message;
+  $('status').className = kind;
+}
+function send(action, params) {
+  port.postMessage({id:++sequence, action, params});
+}
+function fit() {
+  const stage = $('stage');
+  const scale = Math.min(stage.clientWidth/canvas.width, stage.clientHeight/canvas.height);
+  canvas.style.width = canvas.width * scale + 'px';
+  canvas.style.height = canvas.height * scale + 'px';
+  draw();
+}
+new ResizeObserver(fit).observe($('stage'));
+function draw() {
+  if (!picture) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(picture, 0, 0);
+  if (overlay) {
+    ctx.globalAlpha = 1 - Number($('opacity').value)/100;
+    ctx.drawImage(overlay, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+  const unit = canvas.width / Math.max(1, canvas.getBoundingClientRect().width);
+  const box = start && end ? [...start,...end] : marks.findLast(m=>m.type==='box')?.coords;
+  if (box) {
+    const [x,y,r,b] = box;
+    ctx.strokeStyle = '#001623';
+    ctx.lineWidth = unit * 3;
+    ctx.strokeRect(x,y,r-x,b-y);
+    ctx.strokeStyle = '#ffe375';
+    ctx.lineWidth = unit * 1.6;
+    ctx.strokeRect(x,y,r-x,b-y);
+  }
+  for (const {type,coords:[x,y]} of marks) {
+    if (type==='box') continue;
+    const positive = type==='positive';
+    ctx.beginPath();
+    ctx.arc(x+.5,y+.5,unit*6,0,Math.PI*2);
+    ctx.fillStyle = positive ? '#007b63' : '#c7353a';
+    ctx.fill();
+    ctx.strokeStyle='#fff';
+    ctx.lineWidth=unit*1.5;
+    ctx.stroke();
+    const d=unit*3;
+    ctx.beginPath();
+    ctx.moveTo(x-d,y); ctx.lineTo(x+d,y);
+    if (positive) {ctx.moveTo(x,y-d);ctx.lineTo(x,y+d)}
+    ctx.stroke();
+  }
+}
+function update() {
+  if (!picture || editing) return;
+  overlay = null;
+  $('readout').textContent = '';
+  $('undo').disabled = $('clear').disabled = marks.length===0;
+  draw();
+  const points = type=>marks.filter(m=>m.type===type).map(m=>m.coords);
+  const positive = points('positive'), negative = points('negative'), box = points('box').at(-1);
+  if (!positive.length && !box) {
+    send('reset');
+    status('在目标内部点一下，或拖出矩形开始识别');
+    return;
+  }
+  if (!$('minimum').value || !$('minimum').checkValidity()) {
+    send('reset');
+    return status('最小像素数须为 1 到 1048576 的整数','warn');
+  }
+  status('正在分割，首次载入模型需要几秒…','busy');
+  send('preview',{...patch, positive, negative, box, candidate:Number($('candidate').value),
+    min_pixels:Number($('minimum').value), clicked_only:$('connected').checked, clip_box:$('clip').checked});
+}
+function editWindow() {
+  if (!port) return;
+  editing = true;
+  $('revert').hidden = !picture;
+  overlay = null;
+  $('readout').textContent = '';
+  $('clear').disabled = $('undo').disabled = true;
+  send('reset');
+  draw();
+  status('窗口或波段已更改，请先应用或撤销修改','warn');
+}
+function load() {
+  if (controls.some(input=>!input.value || !input.checkValidity())) {
+    return status('请检查起始位置和窗口尺寸','warn');
+  }
+  const window = controls.map(input=>Number(input.value));
+  const bands = channels.map(input=>Number(input.value));
+  const [left,top,w,h] = window;
+  if (left+w>extent.width || top+h>extent.height) {
+    return status('窗口超出原图，请调整起始位置或缩小窗口','warn');
+  }
+  editing = false;
+  $('revert').hidden = true;
+  patch = {window,bands};
+  marks = [];
+  picture = overlay = start = end = null;
+  $('readout').textContent = $('size').textContent = '';
+  $('undo').disabled = $('clear').disabled = true;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  status('读取影像中…','busy');
+  send('image',patch);
+}
+async function receive({data}) {
+  if (data.id !== sequence) return;
+  if (data.error) return status(data.error,'warn');
+  const img = new Image();
+  img.src = data.image || data.overlay;
+  try { await img.decode(); } catch {
+    if (data.id===sequence) {send('reset');status('无法显示预览，请重新加载窗口','warn')}
+    return;
+  }
+  if (data.id !== sequence) return;
+  if (data.image) {
+    picture = img;
+    canvas.width = img.width;
+    canvas.height = img.height;
+    $('size').textContent = img.width+' × '+img.height;
+    fit();
+    update();
+  } else {
+    overlay = img;
+    draw();
+    port.postMessage({action:'displayed',id:data.id});
+    const percent = (data.selected_pixels/data.valid_pixels*100).toFixed(2);
+    $('readout').textContent = '候选 '+data.candidate+' · 覆盖 '+percent+'%';
+    const result = data.selected_pixels.toLocaleString()+' 像素 · 模型评分 '+data.scores[data.candidate-1].toFixed(3);
+    status(data.warnings.length ? data.warnings.join(' · ') : result+' · 请核对边界', data.warnings.length?'warn':'');
+  }
+}
+window.addEventListener('message', event=>{
+  if (port || event.source!==parent || !event.ports[0]) return;
+  port = event.ports[0];
+  port.onmessage = receive;
+  const {width,height,count,style} = event.data;
+  extent = {width,height};
+  $('extent').textContent = '原图 '+width+' × '+height+'，从 0 起算，每边最多 1024 像素。';
+  const w = Math.min(width,1024), h = Math.min(height,1024);
+  if (w<width || h<height) document.querySelector('details').open = true;
+  [Math.floor((width-w)/2),Math.floor((height-h)/2),w,h].forEach((n,i)=>{controls[i].value=n});
+  const defaults = style?.mode==='rgb' ? [style.red,style.green,style.blue] : count>=3 ? [1,2,3] : [1,1,1];
+  channels.forEach((select,i)=>{
+    for (let n=1;n<=count;n++) select.add(new Option(n,n));
+    select.value = defaults[i];
+  });
+  load();
+});
+function position(event) {
+  const bounds = canvas.getBoundingClientRect();
+  const pixel = (f,n)=>Math.max(0,Math.min(n-1,Math.floor(f*n)));
+  return [pixel((event.clientX-bounds.left)/bounds.width,canvas.width),
+          pixel((event.clientY-bounds.top)/bounds.height,canvas.height)];
+}
+canvas.oncontextmenu = e=>e.preventDefault();
+canvas.onpointerdown = e=>{
+  if (!picture || editing || !e.isPrimary || ![0,2].includes(e.button)) return;
+  if (mode==='box' && e.button===0) {
+    canvas.setPointerCapture(e.pointerId);
+    start = end = position(e);
+    return;
+  }
+  marks.push({type:e.button===2?'negative':mode,coords:position(e)});
+  update();
+};
+canvas.onpointermove = e=>{if(start){end=position(e);draw()}};
+canvas.onpointercancel = ()=>{start=end=null;draw()};
+canvas.onpointerup = e=>{
+  if (!start) return;
+  const [x,y] = start, [r,b] = position(e);
+  start = end = null;
+  if (x===r || y===b) {draw();return status('按住并拖动鼠标以框选目标','warn')}
+  marks.push({type:'box',coords:[Math.min(x,r),Math.min(y,b),Math.max(x,r),Math.max(y,b)]});
+  update();
+};
+for (const button of $('modes').children) button.onclick=()=>{
+  mode=button.dataset.mode;
+  for (const other of $('modes').children) other.setAttribute('aria-pressed',String(other===button));
+};
+$('undo').onclick=()=>{marks.pop();update()};
+$('clear').onclick=()=>{marks=[];update()};
+$('opacity').oninput=draw;
+$('apply').onclick=load;
+for (const input of [...controls,...channels]) input.oninput=editWindow;
+$('revert').onclick=()=>{
+  patch.window.forEach((value,i)=>{controls[i].value=value});
+  patch.bands.forEach((value,i)=>{channels[i].value=value});
+  $('revert').hidden=true;
+  editing=false;
+  update();
+};
+for (const id of ['candidate','connected','clip']) $(id).onchange=update;
+$('minimum').oninput=update;
+</script>

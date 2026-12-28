@@ -28,6 +28,7 @@ class LayoutInput(StrictModel):
     north_arrow_position: POSITIONS = 'auto'
     graticule: bool = True
     source_label: str = Field(default='', max_length=240, description='Human readable source / author / date footer, in addition to automatic resource provenance')
+    layout_style: Literal['standard','publication'] = Field(default='standard', description='Publication: white paper, black neatline, readable cartographic labeling and strict layout checks')
     preset: Literal['web','print','a4_portrait','poster','slide','square','thumbnail'] = 'web'
     figsize: tuple[float,float] | None = None
     dpi: int | None = Field(default=None, ge=48, le=600, strict=True)
@@ -84,6 +85,7 @@ class ThematicInput(LayoutInput):
     scheme: Scheme = 'natural_breaks'
     classes: int = Field(default=5, ge=2, le=12, strict=True)
     breaks: list[float] | None = Field(default=None, max_length=12)
+    class_min: float | None = Field(default=None, description='Fixed first lower bound for manual classes; permits empty classes and comparable map series')
     cmap: str = Field(default='YlOrRd', max_length=60)
     normalize_by: str | None = Field(default=None, max_length=120, description='area means geodesic area in square kilometres; otherwise a denominator field')
     symbol: Literal['auto','choropleth','proportional','graduated'] = 'auto'
@@ -96,7 +98,7 @@ class ThematicInput(LayoutInput):
     label_field: str | None = Field(default=None, max_length=120)
     method: Scheme | None = Field(default=None, description='Deprecated CCB alias for scheme; when specified it selects the effective scheme')
 
-    @field_validator('size_min','size_max','edge_width',mode='before')
+    @field_validator('size_min','size_max','edge_width','class_min',mode='before')
     @classmethod
     def symbol_number(cls,value):return cls.number(value)
 
@@ -113,9 +115,15 @@ class ThematicInput(LayoutInput):
         if self.method is not None: self.scheme=self.method
         if self.size_min>self.size_max: raise ValueError('size_min must not exceed size_max')
         if self.scheme=='manual' and (not self.breaks or any(a>=b for a,b in zip(self.breaks,self.breaks[1:]))): raise ValueError('manual classification requires strictly increasing breaks')
+        if self.class_min is not None and (self.scheme!='manual' or self.field is None or self.class_min>self.breaks[0]): raise ValueError('class_min requires manual classification, a field and a lower bound <= first break')
         if self.normalize_by is not None and self.field is None: raise ValueError('normalization requires a field')
         if self.scheme=='categorical' and self.normalize_by is not None: raise ValueError('categorical values cannot be normalized')
         return self
+
+def category_key(value):
+    # Keep distinct float64 codes distinct, including near-equal decimal categories.
+    num=float(value)
+    return str(int(num)) if num.is_integer() else repr(num)
 
 class RasterMapInput(LayoutInput):
     source: RasterRef
@@ -123,6 +131,7 @@ class RasterMapInput(LayoutInput):
     rgb: tuple[int,int,int] | None = None
     cmap: str = Field(default='viridis', max_length=60)
     categorical: bool = False
+    category_colors: dict[str, str] | None = Field(default=None, description='Fixed category code to hex RGB color domain; absent classes remain in legend, unknown classes are rejected')
     category_labels: dict[str, str] | None = Field(default=None, description='Optional mapping from numeric category code to legend label when categorical is true')
     stretch: Literal['percent','minmax','stddev','none'] = 'percent'
     stretch_pct: tuple[float,float] = (2,98)
@@ -133,12 +142,13 @@ class RasterMapInput(LayoutInput):
     hillshade: RasterRef | None = Field(default=None, description='Optional single band hillshade resource; real reprojection aligns its cells to this map')
     hillshade_alpha: float = Field(default=0.45, ge=0, le=1)
 
-    @field_validator('category_labels',mode='before')
+    @field_validator('category_colors','category_labels',mode='before')
     @classmethod
-    def check_category_labels(cls,value):
+    def check_category_labels(cls,value,info):
         if value is None:return None
-        if not isinstance(value,dict) or len(value)>64:
-            raise ValueError('category_labels must be a mapping with at most 64 entries')
+        max_entries=32 if info.field_name=='category_colors' else 64
+        if not isinstance(value,dict) or len(value)>max_entries:
+            raise ValueError(f'{info.field_name} must be a mapping with at most {max_entries} entries')
         normalized={}
         for raw_key,raw_label in value.items():
             if isinstance(raw_key,bool):raise ValueError('category_labels keys must be finite numbers')
@@ -154,7 +164,10 @@ class RasterMapInput(LayoutInput):
             text=raw_label.strip()
             if not text or len(text)>80 or any(ord(c)<32 and c not in ('\t','\n') for c in text):
                 raise ValueError('category_labels values must be valid strings of 1..80 characters')
-            normalized[format(num,'.8g')]=text
+            if info.field_name=='category_colors' and not re.fullmatch('#[0-9a-fA-F]{6}',text):raise ValueError('category_colors values must be hex RGB colors')
+            key=category_key(num)
+            if key in normalized:raise ValueError('duplicate numeric category code')
+            normalized[key]=text
         return normalized
 
     @field_validator('gamma','vmin','vmax','nodata','hillshade_alpha',mode='before')
@@ -176,6 +189,7 @@ class RasterMapInput(LayoutInput):
         if not 0<=self.stretch_pct[0]<self.stretch_pct[1]<=100: raise ValueError('invalid stretch percentiles')
         if (self.vmin is None)!=(self.vmax is None) or self.vmin is not None and self.vmin>=self.vmax: raise ValueError('vmin and vmax must be supplied together and vmin < vmax')
         if self.rgb and (any(not 1<=band<=16 for band in self.rgb) or self.categorical): raise ValueError('invalid RGB bands / categorical RGB is unsupported')
+        if self.category_colors is not None and (not self.categorical or not self.category_colors): raise ValueError('category_colors requires a nonempty categorical raster color domain')
         if self.categorical and (self.gamma!=1 or self.vmin is not None): raise ValueError('categorical rendering does not accept gamma or continuous ranges')
         return self
 

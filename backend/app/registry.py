@@ -4,6 +4,8 @@ Only application code can register handlers. Python scripts use one explicit
 reviewed task capability; input cannot register handlers. All tools use dispatch().
 """
 
+import platform
+
 from dataclasses import dataclass, replace, field
 from typing import Any
 from datetime import datetime, timezone
@@ -47,6 +49,7 @@ class Registration:
     eligibility_context: Callable | None = None
     reference_lists: tuple[str, ...] = ()
     provider: str = "python"
+    raster_panel: Callable | None = None
 
 
 def iter_references(registration,data):
@@ -204,7 +207,7 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
                 preview_url += f'?band={selected_band}'
             artifact['preview'] = {'url': preview_url, 'bounds': list(saved[0].bounds)}
             artifact['download_url']='/v1/rasters/'+raster_id+'/download.tif'
-        allowed_assets={'map.svg':'image/svg+xml','map.png':'image/png','map.pdf':'application/pdf','map.jpg':'image/jpeg'}
+        allowed_assets={'map.svg':'image/svg+xml','map.png':'image/png','map.pdf':'application/pdf','map.jpg':'image/jpeg','recipe.json':'application/json'}
         if sum(len(blob) for blob,media in staged.assets.values())>32*1024*1024:raise ValueError('artifact assets exceed 32 MiB')
         for name,(blob,media) in staged.assets.items():
             if name not in allowed_assets or media!=allowed_assets[name] or len(blob)>20*1024*1024:raise ValueError('invalid or oversized artifact asset')
@@ -216,6 +219,8 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
             if 'map.png' in staged.assets:artifact['preview_url']=artifact['downloads']['map.png']
         metadata = artifact.setdefault("metadata", {})
         metadata.update(tool_id=tool_id, tool_version=registration.spec.version, sources=sources, implementation_id=selected_implementation)
+        if selected_implementation == 'python' and tool_id not in ('python.run', 'python.env'):
+            metadata['engine_version'] = platform.python_version()
         import json
         from .data import MAX_DATASET_BYTES
         from .json_values import validate_web_json_numbers

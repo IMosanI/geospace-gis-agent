@@ -2,13 +2,13 @@
 
 使用独立地图工作台和聊天界面，内部复用 DSH Agent 核心包 0.2.1-rc.3；无需安装 DSH 产品。现有 Python GIS 服务、统一工具、GeoAgent流程、图层/成果引用与模型构建器继续共用。
 
-从仓库运行请先看[开发指南](../../docs/development.md)。另见 [CLI 与 MCP](../../packages/geospace-mcp/README.md)。
+从仓库运行可执行 `python3 scripts/dev_web.py --setup`（Windows 见[开发指南](../../docs/development.md)），后续省略 `--setup`。另见 [CLI 与 MCP](../../packages/geospace-mcp/README.md)。
 
 ## 发布包启动
 
 1. 安装 Node.js 24 或更高版本（含 npm）。将 `geospace-web-<版本>.zip` 解压到应用目录，将同批、与服务所在系统匹配的 GIS 运行包中的 `runtimes` 解压到用户目录 `.geospace` 下。
 2. Windows 双击 start.cmd；Linux/macOS 运行 node scripts/start.mjs。第一次联网安装锁定的 Agent 依赖，后续启动复用。Python GIS 环境已经在运行包中，不需要 pip 或 QGIS 才能使用内置分析。
-3. 浏览器打开终端显示的 http://127.0.0.1:18780/。服务只监听本机。
+3. 浏览器打开终端显示的 http://127.0.0.1:18780/。默认只监听本机（手机 USB / 受信任的 LAN 模式见下文）。
 
 应用和 GIS 运行包独立更新。首次启动需要联网安装 Node 依赖。交付包支持的平台与校验值见对应交付目录。导入、选择、属性编辑和分析见仓库的[工作台使用指南](../../docs/README.md)。
 
@@ -75,3 +75,30 @@ QGIS 为可选外部引擎：GEOSPACE_QGIS_EXECUTABLE 指向本机 qgis_process 
 桌面适配器通过服务 API 交换图层快照与成果，助手和模型链接打开同一工程。安装与适配范围见源码仓库的[桌面适配器说明](../../integrations/desktop/README.md)或适配器包内 README。
 
 ArcPy为可选已许可本机环境。在启动进程设置 GEOSPACE_ARCPY_PYTHON 指向Pro原生Python，例如 C:/path/to/Pro/bin/Python/envs/arcgispro-py3/python.exe；在扩展管理启用ArcGIS Pro。用户可在工具/模型中选择注册的四项ArcPy实现，默认内置分析不依赖该环境。不附带或自动安装ArcPy，不自动读取用户Pro账户。
+
+## 匹配 x64 源码预览包试用
+
+仅在已经得到同一次源码构建的 Web ZIP、Windows x64 GIS ZIP、`windows-preview.json`、`verify_windows_preview.ps1` 时使用。下载前端和 GIS 运行时不等于正式发布；预览收据中的 `windows_native_verified` 指示是否已做 Windows 原生验证。第一次启动须联网安装锁定的 Agent 依赖。
+
+在 Windows PowerShell 中进入下载双包的目录：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\verify_windows_preview.ps1
+node -p "process.platform + '-' + process.arch"
+node -v
+```
+
+输出应为 `win32-x64` 且 Node.js 版本 24+。如果摘要不一致或者平台错误，停止，不要启动可疑/不匹配的文件。建议在新的试验目录下展开两个 ZIP（下面的 ZIP 文件名按实际收据填写），使 Web 为 `geospace\`，GIS 为 `runtimes\win32-x64\`，并显式使用独立预览数据目录：
+
+```powershell
+$root = Join-Path $env:USERPROFILE "GeoSpace-preview"
+New-Item -ItemType Directory -Path $root -ErrorAction Stop
+Expand-Archive .\geospace-web-0.4.0.zip -DestinationPath $root
+Expand-Archive .\geospace-gis-0.32.0-win32-x64.zip -DestinationPath $root
+$env:GEOSPACE_RUNTIME_ROOT = Join-Path $root "runtimes\win32-x64"
+$env:GEOSPACE_HOME = Join-Path $root "preview-data"
+Set-Location (Join-Path $root "geospace")
+node scripts/start.mjs
+```
+
+打开终端打印的本机地址，在「GIS 服务检查」确认服务就绪，新建点缓冲区或合成水体示例，核对实际图层与任务结果。Ctrl+C 停止后按同一数据目录重启，核实项目内容保留。不需要将旧工程迁入预览，也不需要覆盖既有运行包；试验失败时关闭预览服务即可，原有工程/程序不受影响。外部正式分发还需要作者确认许可、平台支持和发布入口。

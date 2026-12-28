@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicBoolean
@@ -20,7 +21,8 @@ data class NativeLocationResult(
     val lat: Double,
     val accuracyMeters: Float?,
     val altitudeMeters: Double?,
-    val provider: String
+    val provider: String,
+    val timestamp: Long
 )
 
 class NativeLocationHelper(private val context: Context) {
@@ -56,18 +58,19 @@ class NativeLocationHelper(private val context: Context) {
         val finished = AtomicBoolean(false)
         fun complete(loc: Location?, errMsg: String? = null) {
             if (!finished.compareAndSet(false, true)) return
-            if (loc != null) {
+            if (loc != null && recent(loc)) {
                 onSuccess(
                     NativeLocationResult(
                         lon = loc.longitude,
                         lat = loc.latitude,
                         accuracyMeters = if (loc.hasAccuracy()) loc.accuracy else null,
                         altitudeMeters = if (loc.hasAltitude()) loc.altitude else null,
-                        provider = loc.provider ?: providers.first()
+                        provider = loc.provider ?: providers.first(),
+                        timestamp = loc.time
                     )
                 )
             } else {
-                onError(errMsg ?: "定位超时，请确认设备处于信号良好区域或重试")
+                onError(errMsg ?: "未获得最近 60 秒内的有效定位，请在信号良好区域重试")
             }
         }
 
@@ -92,7 +95,10 @@ class NativeLocationHelper(private val context: Context) {
         }
         val provider = providers[index]
         val cancelSignal = CancellationSignal()
+        var settled = false // Timeout and the cancellation callback can both complete on main.
         val timeout = Runnable {
+            if (settled || finished.get()) return@Runnable
+            settled = true
             cancelSignal.cancel()
             fetchApi30(lm, providers, index + 1, finished, complete)
         }
@@ -104,14 +110,18 @@ class NativeLocationHelper(private val context: Context) {
                 cancelSignal,
                 context.mainExecutor
             ) { loc ->
+                if (settled || finished.get()) return@getCurrentLocation
+                settled = true
                 mainHandler.removeCallbacks(timeout)
-                if (loc != null) {
+                if (loc != null && recent(loc)) {
                     complete(loc, null)
                 } else {
                     fetchApi30(lm, providers, index + 1, finished, complete)
                 }
             }
         } catch (_: Exception) {
+            if (settled || finished.get()) return
+            settled = true
             mainHandler.removeCallbacks(timeout)
             fetchApi30(lm, providers, index + 1, finished, complete)
         }
@@ -173,12 +183,20 @@ class NativeLocationHelper(private val context: Context) {
         var best: Location? = null
         for (name in names) {
             val loc = try { lm.getLastKnownLocation(name) } catch (_: Exception) { null } ?: continue
-            if (best == null || loc.time > best.time) best = loc
+            if (recent(loc) && (best == null || loc.elapsedRealtimeNanos > best.elapsedRealtimeNanos)) best = loc
         }
         return best
     }
+
+    // Compare fix age against the monotonic clock; wall-clock changes shouldn't revive a stale fix.
+    private fun recent(loc: Location): Boolean =
+        isRecentFix(loc.time, loc.elapsedRealtimeNanos, SystemClock.elapsedRealtimeNanos())
 
     companion object {
         private const val PROVIDER_TIMEOUT_MS = 7000L
     }
 }
+
+
+internal fun isRecentFix(timestampMillis: Long, fixNanos: Long, nowNanos: Long): Boolean =
+    timestampMillis > 0 && fixNanos > 0 && nowNanos >= fixNanos && nowNanos - fixNanos <= 60_000_000_000L

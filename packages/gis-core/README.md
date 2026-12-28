@@ -5,6 +5,7 @@
 | 公共入口 | 接入契约 |
 |---|---|
 | `@geospace/gis-core/workbench` | `Workbench`、`WorkbenchProps` 和工程类型；宿主通过 `renderAssistant(project)` 提供对话界面 |
+| `@geospace/gis-core/assistant-ui` | 复用项目限域的成果视图或工具回执卡：`AssistantStudio`、`AssistantReceipt`、`useAssistantStudio`。工作台已自带视图，精简/移动宿主才需外包一层 |
 | `@geospace/gis-core/client` | GIS 请求/下载、领域类型、请求截止时间和扩展状态读取 |
 | `@geospace/gis-core/styles` | 工作台样式字符串；构建器须配置 CSS text loader |
 | `@geospace/gis-core/server` | `registerCore`、`clientFor`、`createManagedRuntime`、扩展管理及服务诊断 |

@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from pyproj import CRS
 from rasterio.warp import reproject, Resampling
 
+from .band_roles import categorical_band_role
 from .schemas import StrictModel
 from .raster_core import MAX_PIXELS, band_values
 
@@ -88,6 +89,34 @@ def target_grid(grid=None, reference=None, fallback=None):
 def same_grid(left, right):
     return (CRS.from_user_input(left.crs) == CRS.from_user_input(right.crs) and
             left.width == right.width and left.height == right.height and left.transform == right.transform)
+
+
+class CategoricalResamplingError(ValueError):
+    """Discrete source values cannot be interpolated into new class codes."""
+
+
+def class_preserving_resampling(descriptor, data):
+    """Choose a safe default and keep explicit incompatible requests visible."""
+    if not 1 <= data.band <= descriptor.count:
+        raise ValueError('波段编号超出来源范围')
+    role = categorical_band_role(descriptor, data.band)
+    if role and data.resampling != 'nearest':
+        coverage = getattr(data, 'minimum_valid_coverage', 0)
+        if 'resampling' in data.model_fields_set or coverage:
+            hint = ' 分类网格的有效源覆盖比例请设为 0。' if coverage else ''
+            raise CategoricalResamplingError('分类、掩膜或 QA 波段只支持最邻近（nearest）重采样。' + hint)
+        return 'nearest', role
+    return data.resampling, role
+
+
+def check_discrete_output(values, valid, role):
+    # These tools store Float32 results. Nearest selects a source class but
+    # an unsafe cast (e.g. a uint32 QA bit field) can still invent another.
+    if role:
+        selected = values[valid]
+        with np.errstate(over='ignore', invalid='ignore'):
+            if not np.array_equal(selected, selected.astype('float32').astype('float64')):
+                raise ValueError('类别编码不能无损表示为 Float32，请保留原始整型或使用无损 GeoTIFF 导出。')
 
 
 def aligned_band(ds, band, target, method, minimum_valid_coverage=0):

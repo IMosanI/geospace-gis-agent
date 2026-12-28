@@ -5,8 +5,8 @@ import {compileComponent,domHarness,React,act} from './helpers/react-dom.mjs';
 const mapAdapter={name:'map-surface',setup(build){build.onResolve({filter:/^ol\/Map.js$/},()=>({path:'map-surface',namespace:'map-surface'}));build.onLoad({filter:/.*/,namespace:'map-surface'},()=>({resolveDir:fileURLToPath(new URL('..',import.meta.url)),contents:`
 import Collection from 'ol/Collection.js';
 export default class MapSurface {
- constructor(options){this.layers=new Collection(options.layers);this.interactions=[];this.handlers={};this.view=options.view;this.viewport=document.createElement('div');options.target.append(this.viewport);globalThis.__featureMap=this;}
- getView(){return this.view} getViewport(){return this.viewport} getLayers(){return this.layers}
+ constructor(options){this.target=options.target;this.layers=new Collection(options.layers);this.interactions=[];this.handlers={};this.view=options.view;this.viewport=document.createElement('div');options.target.append(this.viewport);globalThis.__featureMap=this;}
+ getTargetElement(){return this.target} getView(){return this.view} getViewport(){return this.viewport} getLayers(){return this.layers}
  on(name,fn){this.handlers[name]=fn} addLayer(layer){this.layers.push(layer)} removeLayer(layer){this.layers.remove(layer)}
  addInteraction(value){this.interactions.push(value)} removeInteraction(value){this.interactions=this.interactions.filter(v=>v!==value)}
  getEventPixel(event){return [event.clientX,event.clientY]} forEachFeatureAtPixel(pixel,fn){for(const pair of this.hits||[]){const result=fn(...pair);if(result)return result;}}

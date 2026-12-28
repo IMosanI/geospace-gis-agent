@@ -1,9 +1,10 @@
+import {AssistantStudio,AssistantReceipt,useAssistantStudio} from '@geospace/gis-core/assistant-ui';
 import {applyChatUpdate} from './chat-state.mjs';
 import React, {useEffect, useRef, useState} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-const ChatMessage=React.memo(function ChatMessage({message:m}:{message:any}){return m.role === 'tool' ? <details key={m.id} className="chat-tool"><summary>{m.status === 'running' ? '◌' : m.status === 'failed' ? '!' : '✓'} {m.name}</summary><pre>{m.result || '正在调用工具…'}</pre></details> : <article key={m.id} className={'chat-message ' + m.role}><small>{m.role === 'user' ? '你' : m.role === 'assistant' ? 'GIS 助手' : '运行记录'}</small><div>{m.role === 'assistant' ? <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown> : m.text}</div></article>;});
+const ChatMessage=React.memo(function ChatMessage({message:m,latest}:{message:any;latest:boolean}){return m.role === 'tool' ? <AssistantReceipt message={m} latest={latest}/> : <article key={m.id} className={'chat-message ' + m.role}><small>{m.role === 'user' ? '你' : m.role === 'assistant' ? 'GIS 助手' : '运行记录'}</small><div>{m.role === 'assistant' ? <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown> : m.text}</div></article>;});
 
 function readDraft(projectId: string) {
   try { return JSON.parse(localStorage.getItem('geospace:chat:' + projectId) || '{}'); }
@@ -22,7 +23,13 @@ function initialAnswers(card: any) {
   return init;
 }
 
-export function StandaloneAssistant({project,agentDraft,unconfiguredFallback}: any) {
+export function StandaloneAssistant(props:any) {
+  const studio=useAssistantStudio();
+  const chat=<StandaloneConversation key={props.project?.id||'none'} {...props}/>;
+  return studio||!props.project ? chat : <AssistantStudio project={props.project} activeLayer={props.activeLayer}>{chat}</AssistantStudio>;
+}
+
+function StandaloneConversation({project,agentDraft,unconfiguredFallback}: any) {
   const saved = readDraft(project?.id);
   const [state, setState] = useState<any>(null);
   const [draft, setDraft] = useState(saved.text || '');
@@ -42,7 +49,7 @@ export function StandaloneAssistant({project,agentDraft,unconfiguredFallback}: a
       source=new EventSource('/api/agent/projects/'+project.id+'/events');
       source.onmessage=e=>{
         if(closed)return;
-        try{const value=applyChatUpdate(liveState.current,JSON.parse(e.data));if(!value){source.close();connect();return;}liveState.current=value;setState(value);setError('');}
+        try{const update=JSON.parse(e.data);if(update.project_id!==project.id)return;const value=applyChatUpdate(liveState.current,update);if(!value){source.close();connect();return;}liveState.current=value;setState(value);setError('');}
         catch{source.close();setError('助手消息同步失败，正在重新连接…');connect();}
       };
       source.onerror=()=>{if(!closed)setError('助手连接中断，正在重新连接…');};
@@ -118,6 +125,7 @@ export function StandaloneAssistant({project,agentDraft,unconfiguredFallback}: a
 
   if (!project) return <div className="chat-empty">新建或选择工程后，在这里描述分析任务。</div>;
   const running = state?.status === 'running';
+  const latestReceipt=state?.messages?.findLast((m:any)=>m.role==='tool'&&m.status==='done'&&['gis_run','gis_task','gis_result'].includes(m.name))?.id;
   return <section className="standalone-chat" aria-label="GIS 助手">
     <div className="chat-tools">
       <button disabled={!state || busy || running} onClick={listReferences}>引用图层 / 成果</button>
@@ -132,8 +140,11 @@ export function StandaloneAssistant({project,agentDraft,unconfiguredFallback}: a
       }}>{ref.name}</button>)}
     </div>}
     <div className="chat-messages" aria-live="polite">
-      {!state ? <p>正在连接助手…</p> : state.messages.length === 0 ? <div className="chat-empty"><strong>从一个地理问题开始</strong><p>例如：为学校生成100米缓冲区。助手会核对数据与单位，再调用分析工具。</p></div> : null}
-      {state?.messages?.map((message:any)=><ChatMessage key={message.id} message={message}/>)}
+      {!state ? <p>正在连接助手…</p> : state.messages.length === 0 ? <div className="chat-empty gs-ai-welcome"><small>GIS 分析助手</small><h3>想用这份数据回答什么问题？</h3><p>先选一个起点，补全目标后再发送。已经做过的分析可在“项目成果”中查看。</p>{!draft.trim()&&<div className="gs-ai-prompts">
+        <button type="button" onClick={()=>setDraft('请核对当前工程已登记图层的坐标系、单位和数据范围，列出可能影响叠加分析的问题。只做检查，不修改数据。')}>检查图层是否适合叠加 <span aria-hidden="true">↗</span></button>
+        <button type="button" onClick={()=>setDraft('我想用当前工程制作一张专题图。请先核对图层字段和地图投影，帮我选择合适的分级、配色和图例。制图主题是：')}>规划一张专题图 <span aria-hidden="true">↗</span></button>
+      </div>}</div> : null}
+      {state?.messages?.map((message:any)=><ChatMessage key={message.id} message={message} latest={message.id===latestReceipt}/>)}
       {state?.partial && <article className="chat-message assistant"><small>GIS 助手</small><div>{state.partial}</div></article>}
       {pendingQuestion && <section className="chat-question-card" aria-label="参数确认">
         <header>
@@ -209,7 +220,7 @@ export function StandaloneAssistant({project,agentDraft,unconfiguredFallback}: a
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
         }} placeholder="描述地理任务，或先引用工程数据…" rows={3}/>
-      <div className="chat-send"><small>{pendingQuestion ? '等待确认参数…' : running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '请配置主模型'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state?.configured || !draft.trim()}>发送</button>}</div>
+      <div className="chat-send"><small>{pendingQuestion ? '等待确认参数…' : running ? '正在分析…' : state?.configured ? '主模型 · ' + state.model : '未配置模型 · 可查看项目成果'}</small>{running ? <button type="button" disabled={busy} onClick={() => void action('stop')}>停止助手</button> : <button type="submit" disabled={busy || !state?.configured || !draft.trim()}>发送</button>}</div>
     </form>
   </section>;
 }

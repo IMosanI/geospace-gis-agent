@@ -1,17 +1,20 @@
 """Calibrated bands, mask aware reprojection, real RGB and categorical rendering."""
 import math
 import numpy as np
+import json
+import matplotlib,pyproj,rasterio
 from rasterio.warp import reproject,Resampling
 from rasterio.transform import from_bounds
 from matplotlib import colormaps
 from matplotlib.patches import Patch
-from matplotlib.colors import Normalize
+from matplotlib.colors import Normalize, to_rgba, to_hex
 from matplotlib.cm import ScalarMappable
 from ..raster_core import opened,band_values
 from ..registry import resolve_raster,StagedResult
 from .projection import frame,choose,RenderBudget
-from .layout import rc_context,LOCK,prepare,legend,decorate,export
+from .layout import rc_context,LOCK,prepare,legend,decorate,export,raster_occupancy,is_chinese_map
 from .vector import overlays
+from .models import category_key
 
 def limits(values,valid,data):
     v=values[valid]
@@ -58,15 +61,20 @@ def image(data,blob,target_crs,extent,wgs_bounds=None):
                 lo,hi=limits(arr,valid,data);ranges.append([lo,hi]);channels.append(np.power(np.clip((np.nan_to_num(arr,nan=lo)-lo)/(hi-lo),0,1),1/data.gamma))
             rgba=np.dstack([*channels,valid.astype(float)*data.opacity]);categories=[]
         elif data.categorical:
-            categories=np.unique(arrays[0][valid])
+            observed=np.unique(arrays[0][valid])
+            categories=np.array(sorted(map(float,data.category_colors))) if data.category_colors is not None else observed
+            if data.category_colors is not None and not np.all(np.isin(observed,categories)):raise ValueError('fixed category_colors domain does not cover all observed categories')
             if len(categories)>32:raise ValueError('categorical raster maps support at most 32 categories')
-            indices=np.searchsorted(categories,np.nan_to_num(arrays[0],nan=categories[0]));colors=colormaps[data.cmap](np.linspace(0,1,len(categories)))
-            rgba=colors[np.minimum(indices,len(categories)-1)];rgba[:,:,3]=valid.astype(float)*data.opacity
+            indices=np.searchsorted(categories,np.nan_to_num(arrays[0],nan=categories[0]));colors=np.array([to_rgba(data.category_colors[category_key(c)]) for c in categories]) if data.category_colors is not None else colormaps[data.cmap](np.linspace(0,1,len(categories)))
+            colors=np.array([to_rgba(to_hex(color)) for color in colors]);rgba=colors[np.minimum(indices,len(categories)-1)];rgba[:,:,3]=valid.astype(float)*data.opacity
+            category_counts=[int(np.sum(valid & (arrays[0]==c))) for c in categories]
+            category_palette={category_key(c):to_hex(color) for c,color in zip(categories,colors)}
             categories=categories.tolist()
         else:
             lo,hi=limits(arrays[0],valid,data);ranges.append([lo,hi]);scaled=np.power(np.clip((np.nan_to_num(arrays[0],nan=lo)-lo)/(hi-lo),0,1),1/data.gamma)
             rgba=colormaps[data.cmap](scaled);rgba[:,:,3]=valid.astype(float)*data.opacity;categories=[]
-        metadata={'bands':list(bands),'rgb':bool(data.rgb),'categorical':data.categorical,'categories':categories,'stretch':'categorical (no continuous stretch)' if data.categorical else data.stretch,'ranges':ranges,'gamma':data.gamma,'resampling':'nearest' if data.categorical else 'bilinear','valid_pixels':int(valid.sum()),'width':width,'height':height,'warped':True,'frame_clipped':frame_bounds is not None,'source_crs':ds.crs.to_string(),'target_crs':target_crs.to_string(),'calibration':'per-band scales and offsets applied once','opacity':data.opacity}
+        metadata={'bands':list(bands),'rgb':bool(data.rgb),'categorical':data.categorical,'categories':categories,'stretch':'categorical (no continuous stretch)' if data.categorical else data.stretch,'ranges':ranges,'gamma':data.gamma,'resampling':'nearest' if data.categorical else 'bilinear','valid_pixels':int(valid.sum()),'masked_or_outside_pixels':int(valid.size-valid.sum()),'width':width,'height':height,'warped':True,'frame_clipped':frame_bounds is not None,'source_crs':ds.crs.to_string(),'target_crs':target_crs.to_string(),'calibration':'per-band scales and offsets applied once','opacity':data.opacity}
+        if data.categorical:metadata.update(category_counts=category_counts,category_palette=category_palette,fixed_category_domain=data.category_colors is not None,category_count_basis='rendered valid pixels; not source counts or class areas')
         return rgba,affine,metadata
 
 def shade(rgba,affine,data,blob,target_crs):
@@ -93,7 +101,7 @@ def inferred_category_labels(descriptor):
         code=next((row[k] for k in ('code','category','class_value','class') if k in row and row[k] is not None),None)
         label=row.get('label')
         if isinstance(code,(int,float)) and not isinstance(code,bool) and math.isfinite(float(code)) and isinstance(label,str) and label.strip():
-            labels[format(float(code),'.8g')]=label.strip()
+            labels[category_key(code)]=label.strip()
     return labels
 
 def raster_map(data,store):
@@ -103,7 +111,7 @@ def raster_map(data,store):
     resolved_labels={}
     if data.categorical:
         merged={**inferred_category_labels(descriptor),**(data.category_labels or {})}
-        resolved_labels={format(category,'.8g'):merged.get(format(category,'.8g'),format(category,'.8g')) for category in display['categories']}
+        resolved_labels={category_key(category):merged.get(category_key(category),category_key(category)) for category in display['categories']}
         display['category_labels']=resolved_labels
     if data.hillshade:
         _,shade_blob,shade_source=resolve_raster(store,data.hillshade);sources.append(shade_source)
@@ -113,8 +121,11 @@ def raster_map(data,store):
         fig,ax,canvas=prepare(data,bounds,crs,transformer,projected,budget)
         ax.imshow(rgba,extent=(projected[0],projected[2],projected[1],projected[3]),origin='upper',interpolation='nearest',zorder=2)
         if data.legend and data.categorical:
-            colors=colormaps[data.cmap](np.linspace(0,1,len(display['categories'])))
-            legend(ax,data,[Patch(facecolor=color,label=resolved_labels[format(category,'.8g')]) for color,category in zip(colors,display['categories'])])
+            handles=[Patch(facecolor=display['category_palette'][category_key(category)], label=resolved_labels[category_key(category)]) for category in display['categories']]
+            if data.layout_style=='publication' and display['masked_or_outside_pixels']:
+                use_zh=is_chinese_map(data,resolved_labels.values())
+                handles.append(Patch(facecolor=ax.get_facecolor(),edgecolor='#999999',label='无数据 / 范围外' if use_zh else 'No data / outside'))
+            legend(ax,data,handles)
         elif data.legend and not data.rgb:
             lo,hi=display['ranges'][0];norm=Normalize(lo,hi)
             if data.legend_loc in ('lower right','lower left','upper right','upper left'):
@@ -129,8 +140,29 @@ def raster_map(data,store):
             # Gamma affects the image transfer function; show a matching nonlinear color ramp.
             from matplotlib.colors import ListedColormap
             bar.mappable.set_cmap(ListedColormap(colormaps[data.cmap](np.linspace(0,1,256)**(1/data.gamma))))
-        sources.extend(overlays(data,store,ax,transformer,bounds,budget))
-        decorations=decorate(fig,ax,data,bounds,crs,transformer,[],sources)
-        assets,font=export(fig,data);fig.clear()
-    artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'display':display,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'categorical' if data.categorical else 'RGB no scalar legend' if data.rgb else 'continuous matching gamma'}}
+        geometries=[];sources.extend(overlays(data,store,ax,transformer,bounds,budget,geometries))
+        occupied=raster_occupancy(rgba[:,:,3]>0)
+        if data.categorical:
+            # Valid pixels always have cost; less common thematic colors get
+            # extra weight so automatic decorations do not preferentially hide
+            # a small class (e.g. water) under a large background class.
+            weights=(rgba[:,:,3]>0).astype(float)
+            valid_count=max(1,display['valid_pixels'])
+            for code,count in zip(display['categories'],display['category_counts']):
+                if not count:continue
+                rgb=np.array(to_rgba(display['category_palette'][category_key(code)])[:3])
+                # Hillshade may modify colors, so in that case use validity only.
+                if not data.hillshade:
+                    same=np.all(rgba[:,:,:3]==rgb,axis=2)&(rgba[:,:,3]>0)
+                    weights[same]+=1-count/valid_count
+            occupied=raster_occupancy(weights)
+        decorations=decorate(fig,ax,data,bounds,crs,transformer,geometries,sources,occupied=occupied)
+        assets,font=export(fig,data);qa=list(fig._geospace_qa)
+        for element,detail in decorations.items():
+            if detail and detail.get('occupancy_score',0)>.05:qa.append({'code':'decoration_on_data','element':element})
+        if not data.rgb and not data.legend:qa.append({'code':'missing_thematic_legend','element':'legend'})
+        fig.clear()
+    artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'layout_style':data.layout_style,'layout_qa':qa,'display':display,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'categorical' if data.categorical else 'RGB no scalar legend' if data.rgb else 'continuous matching gamma'}}
+    recipe={'schema':'geospace.cartography.recipe/v1','tool_id':'map.raster','input':data.model_dump(mode='json'),'sources':sources,'renderer':{'matplotlib':matplotlib.__version__,'pyproj':pyproj.__version__,'rasterio':rasterio.__version__},'projection_wkt':crs.to_wkt(),'rendered_metadata':artifact['metadata']}
+    assets['recipe.json']=(json.dumps(recipe,ensure_ascii=False,allow_nan=False,sort_keys=True,indent=2).encode('utf-8'),'application/json')
     return StagedResult(artifact,sources,assets=assets)

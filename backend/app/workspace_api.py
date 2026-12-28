@@ -70,6 +70,46 @@ def context(project_id: str, repo: Repo, detail: Literal["full", "summary"] = Qu
     return call(repo.project_context, project_id, detail=detail)
 
 
+class RasterPanelRequest(StrictModel):
+    tool_id: Identifier
+    action: Literal["open", "image", "preview"]
+    layer_id: Identifier
+    version: Identifier
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/{project_id}/tool-panel")
+def raster_tool_panel(project_id: str, request: RasterPanelRequest, repo: Repo):
+    """Read-only interactive previews. Publication still uses the task API."""
+    from .extensions import require_tool
+    from .registry import get_registration
+    from .resource_models import RasterRef
+
+    call(require_tool, request.tool_id, repo.store)
+    panel = get_registration(request.tool_id).raster_panel
+    if panel is None:
+        raise HTTPException(404, "该工具未注册影像面板")
+    project = call(repo.get_project, project_id)
+    layer = next((item for item in project.layers if item.id == request.layer_id), None)
+    if layer is None:
+        raise HTTPException(404, "工程中找不到该图层")
+    if layer.resource.version != request.version:
+        raise HTTPException(409, "影像已更新，请刷新后重新预览")
+    if layer.resource.kind not in ("raster", "artifact") or "source" in request.params:
+        raise HTTPException(422, "请选择当前工程中的栅格图层")
+    if call(repo.resource_info, layer.resource, metadata_only=True)["kind"] != "raster":
+        raise HTTPException(422, "所选成果不是栅格")
+    source = RasterRef(kind=layer.resource.kind, id=layer.resource.id)
+    try:
+        return panel(request.action, request.params, source, repo.store)
+    except ToolError as error:
+        raise HTTPException(error.status_code, str(error)) from error
+    except ValidationError as error:
+        raise HTTPException(422, error.errors()[0]["msg"]) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
 @router.post("/{project_id}/layers", status_code=201)
 def add_layer(project_id: str, request: LayerCreate, repo: Repo):
     return call(repo.add_layer, project_id, request)

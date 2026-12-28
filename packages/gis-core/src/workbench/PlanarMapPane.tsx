@@ -1,4 +1,4 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import Collection from 'ol/Collection.js';
 import Modify from 'ol/interaction/Modify.js';
 import DragBox from 'ol/interaction/DragBox.js';
@@ -96,11 +96,18 @@ function createBasemapLayers(basemap:string,projection:any,geojsonFormat:GeoJSON
   return [layer];
 }
 
+import {planarMapLink} from './planarMapLink';
 import type {MapPaneProps as Props} from './MapPaneProps';
 export function PlanarMapPane(props:Props){
  const element=useRef<HTMLDivElement>(null),map=useRef<OlMap|null>(null),current=useRef(props);current.current=props;
  const scope=useRef<any>(null),stable=useRef<any>(null),scale=useRef<ScaleLine|null>(null),locator=useRef(createFitController()),locatorProject=useRef(props.project.id),draftLayer=useRef<VectorLayer<any>|null>(null);
  const format=useRef(new GeoJSON());
+ const linkHandle=useRef<ReturnType<typeof planarMapLink>|null>(null);
+ const [linkCanvas,setLinkCanvas]=useState<{handle:ReturnType<typeof planarMapLink>;id:string;crs:string;basemap:string}|null>(null);
+ useLayoutEffect(()=>{
+   if(!props.mapLink||!linkCanvas||linkCanvas.handle!==linkHandle.current||linkCanvas.id!==props.project.id||linkCanvas.crs!==props.project.view.crs||linkCanvas.basemap!==props.project.view.basemap)return;
+   return props.mapLink.bind(linkCanvas.handle.canvas);
+ },[props.mapLink,linkCanvas,props.project.id,props.project.view.crs,props.project.view.basemap]);
  const basemapLayerRef=useRef<VectorLayer<any>|null>(null);
  const selectedLayer=useRef<VectorLayer<any>|null>(null),modifier=useRef<Modify|null>(null);
  function syncSelection(){
@@ -117,8 +124,9 @@ export function PlanarMapPane(props:Props){
    modify.on('modifyend',event=>current.current.onGeometryEdit?.(event.features.getArray().map(feature=>({layerId:feature.get('__gsLayer'),index:feature.get('__gsIndex'),geometry:format.current.writeGeometryObject(feature.getGeometry()!,{dataProjection:'EPSG:4326',featureProjection:instance.getView().getProjection()})}))));
    instance.addInteraction(modify);
   }
+  linkHandle.current?.selectionChanged();
  }
- function fitCurrent(){const p=current.current;if(p.visible===false)return;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,Boolean(map.current),(value:number[])=>{const instance=map.current!;const fitBounds=p.contents[p.fit!]?.kind==='wms'?[value[0],Math.max(-85,value[1]),value[2],Math.min(85,value[3])]:value;const extent=transformExtent(fitBounds,'EPSG:4326',instance.getView().getProjection(),16);if(extent.every(Number.isFinite))instance.getView().fit(extent,{padding:Array(4).fill(p.controlled?Math.round(Math.min(...(instance.getSize()||[500,500]))*.08):45),maxZoom:16,duration:p.controlled?0:300});});}
+ function fitCurrent(){if(linkHandle.current?.canvas.following())return;const p=current.current;if(p.visible===false)return;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,Boolean(map.current),(value:number[])=>{const instance=map.current!;const fitBounds=p.contents[p.fit!]?.kind==='wms'?[value[0],Math.max(-85,value[1]),value[2],Math.min(85,value[3])]:value;const extent=transformExtent(fitBounds,'EPSG:4326',instance.getView().getProjection(),16);if(extent.every(Number.isFinite))instance.getView().fit(extent,{padding:Array(4).fill(p.controlled?Math.round(Math.min(...(instance.getSize()||[500,500]))*.08):45),maxZoom:16,duration:p.controlled?0:300});});}
  function features(geojson:any){return format.current.readFeatures(geojson,{dataProjection:'EPSG:4326',featureProjection:map.current!.getView().getProjection()});}
  function syncDraft(){if(!map.current||!draftLayer.current)return;const source=draftLayer.current.getSource();source?.clear();if(current.current.draft)source?.addFeatures(features(current.current.draft));}
  async function createLayer(item:any,content:Content,signal:AbortSignal){
@@ -176,13 +184,24 @@ export function PlanarMapPane(props:Props){
     instance=new OlMap({target:element.current!,maxTilesLoading:4,layers,controls:navigation,view:new View({projection,center,rotation:props.controlled?-props.project.view.bearing*Math.PI/180:0,resolution:meters/factor,minZoom:0,maxZoom:24,...(!projection.canWrapX()&&projection.getExtent()?{extent:projection.getExtent(),constrainOnlyCenter:true}:{})})});map.current=instance;
     const owned=instance;
     selectedLayer.current=new VectorLayer({source:new VectorSource({wrapX:true}),style:new Style({fill:new Fill({color:'rgba(0,210,255,0.18)'}),stroke:new Stroke({color:'#00bddd',width:3}),image:new CircleStyle({radius:8,fill:new Fill({color:'#00d2ff'}),stroke:new Stroke({color:'#fff',width:2})})})});selectedLayer.current.setZIndex(999999);owned.addLayer(selectedLayer.current);
+    const link=planarMapLink(owned,{live:()=>!abort.signal.aborted&&map.current===owned&&current.current.visible!==false,selection:()=>{
+      const source=selectedLayer.current?.getSource(),count=current.current.selection?.length||0;
+      if(!count||source?.getFeatures().length!==count)return null;
+      const bounds=source.getExtent();return bounds?.every(Number.isFinite)?{bounds:bounds.slice(),count}:null;
+    }});
+    linkHandle.current=link;setLinkCanvas({handle:link,id:props.project.id,crs:props.project.view.crs,basemap:props.project.view.basemap});
+    // Keep pointer-coordinate readout available for comparison; ignore any
+    // navigation/editing gestures on this temporary read-only camera.
+    for(const type of ['pointerdown','wheel','click','dblclick','contextmenu','keydown']){
+      element.current!.addEventListener(type,e=>{if(link.canvas.following()){e.preventDefault();e.stopImmediatePropagation();}},{capture:true,passive:false,signal:abort.signal});
+    }
     function hitsAt(pixel:number[]){const hits:any[]=[];owned.forEachFeatureAtPixel(pixel,(feature,layer)=>{const layerId=layer?.get('gisLayerId'),index=feature.get('__gsIndex');if(layerId&&Number.isInteger(index)&&!hits.some(h=>h.layerId===layerId&&h.index===index))hits.push({layerId,index});},{hitTolerance:6});return hits;}
     owned.getViewport().addEventListener('contextmenu',event=>{if(current.current.onDrawPoint||current.current.featureEdit)return;event.preventDefault();const hits=hitsAt(owned.getEventPixel(event));current.current.onMapContext?.({x:event.clientX,y:event.clientY,hits});},{signal:abort.signal});
     const box=new DragBox({condition:event=>Boolean(current.current.selectionMode==='box'&&!current.current.onDrawPoint&&!current.current.featureEdit&&event.originalEvent.button===0)});owned.addInteraction(box);
     box.on('boxend',event=>{const extent=box.getGeometry().getExtent(),hits:any[]=[];owned.getLayers().forEach(layer=>{if(!(layer instanceof VectorLayer)||!layer.getVisible()||!layer.get('gisLayerId')||current.current.activeLayerId&&layer.get('gisLayerId')!==current.current.activeLayerId)return;layer.getSource()?.forEachFeatureIntersectingExtent(extent,(feature:any)=>{hits.push({layerId:layer.get('gisLayerId'),index:feature.get('__gsIndex')});});});current.current.onSelectFeatures?.(hits,Boolean(event.mapBrowserEvent.originalEvent.shiftKey));});
     stable.current=new StableMapLayers({create:createLayer,update:updateLayer,attach:(value:any)=>{owned.addLayer(value.layer);if(value.legend)current.current.onRasterLegend?.(value.item.id,value.legendKey,value.legend);},detach:(value:any)=>owned.removeLayer(value.layer),dispose:(value:any)=>{value.layer.getSource()?.dispose();value.originalSource?.dispose();value.layer.dispose();if(value.url)URL.revokeObjectURL(value.url);},onError:(message:string)=>{if(map.current===owned&&!abort.signal.aborted)current.current.onError(message);}});
     current.current.onRegisterExport?.(async()=>{const epoch=await gate.wait({signal:abort.signal});if(map.current!==instance)throw new Error('地图已切换');const background=getComputedStyle(element.current!).backgroundColor;const blob=await openLayersPng(instance,{signal:abort.signal,background});if(gate.epoch!==epoch)throw new Error('地图图层正在更新，请重试');return blob;});
-    instance.on('moveend',()=>{if(abort.signal.aborted||resizing)return;try{const view=instance!.getView(),raw=view.getCenter();if(!raw)return;const canonical=normalizeProjectedCoordinate(raw,view.getProjection());if(Math.abs(canonical[0]-raw[0])>1e-7){view.setCenter(canonical);return;}const center=geographicCenter(canonical,view.getProjection());const meters=getPointResolution(view.getProjection(),view.getResolution()!,canonical,'m');const zoom=Math.log2(156543.03392804097*Math.cos(center[1]*Math.PI/180)/meters);if(Number.isFinite(zoom))current.current.onView(center,Math.max(0,Math.min(24,zoom)),...(current.current.controlled?[{bearing:((540-view.getRotation()*180/Math.PI)%360)-180,pitch:0}]:[]));}catch(error:any){current.current.onError(error.message);}});
+    instance.on('moveend',()=>{if(abort.signal.aborted||resizing||link.suppressMoveEnd())return;try{const view=instance!.getView(),raw=view.getCenter();if(!raw)return;const canonical=normalizeProjectedCoordinate(raw,view.getProjection());if(Math.abs(canonical[0]-raw[0])>1e-7){view.setCenter(canonical);return;}const center=geographicCenter(canonical,view.getProjection());const meters=getPointResolution(view.getProjection(),view.getResolution()!,canonical,'m');const zoom=Math.log2(156543.03392804097*Math.cos(center[1]*Math.PI/180)/meters);if(Number.isFinite(zoom))current.current.onView(center,Math.max(0,Math.min(24,zoom)),...(current.current.controlled?[{bearing:((540-view.getRotation()*180/Math.PI)%360)-180,pitch:0}]:[]));}catch(error:any){current.current.onError(error.message);}});
     instance.on('pointermove',event=>{
       if(event.dragging)return;
       const p=current.current;
@@ -214,11 +233,11 @@ export function PlanarMapPane(props:Props){
     resize.observe(element.current!);requestSync();gate.markReady();
    }catch(error:any){if(!abort.signal.aborted){gate.run(Promise.reject(error));gate.markReady();current.current.onError('地图初始化失败：'+error.message);}}
   })();
-  return()=>{abort.abort();gate.close();scope.current=null;stable.current?.close();stable.current=null;basemapLayerRef.current=null;resize?.disconnect();current.current.onRegisterExport?.(null);instance?.setTarget(undefined);instance?.dispose();map.current=null;draftLayer.current=null;scale.current=null;};
+  return()=>{abort.abort();linkHandle.current?.canvas.restore();linkHandle.current=null;gate.close();scope.current=null;stable.current?.close();stable.current=null;basemapLayerRef.current=null;resize?.disconnect();current.current.onRegisterExport?.(null);instance?.setTarget(undefined);instance?.dispose();map.current=null;draftLayer.current=null;scale.current=null;};
  },[props.project.id,props.project.view.basemap,props.project.view.crs]);
  useEffect(()=>{
   const instance=map.current;
-  if(!props.controlled||!instance)return;
+  if(!props.controlled||!instance||linkHandle.current?.canvas.following())return;
   const target=props.project.view,view=instance.getView(),projection=view.getProjection();
   const center=displayCenter(target.center,projection);
   const meters=156543.03392804097*Math.cos(target.center[1]*Math.PI/180)/2**target.zoom;
@@ -243,7 +262,7 @@ export function PlanarMapPane(props:Props){
  },[props.visible]);
  useEffect(()=>{
   const instance=map.current;
-  if(!props.selectionFit||!instance)return;
+  if(!props.selectionFit||!instance||linkHandle.current?.canvas.following())return;
   const extent=createEmpty();
   selectedLayer.current?.getSource()?.forEachFeature(feature=>{
     const bounds=feature.getGeometry()?.getExtent();

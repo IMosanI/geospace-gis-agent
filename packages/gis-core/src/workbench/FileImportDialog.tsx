@@ -6,7 +6,7 @@ import {SpectralPicker} from './SpectralPicker.tsx';
 import type {RasterDisplay} from '../contracts.generated.ts';
 export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,onTarget,targetCrs, file, files: selectedFiles, rebindName, onClose, onImported }: { choices?:Record<string,boolean>;remaining?:number;onNext?:()=>void;panes?:{id:string;name:string}[];activePane?:string;onTarget?:(id:string)=>void;targetCrs?:string; file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
-  const [replacement, setReplacement] = useState<File | null>(null);
+  const [replacement, setReplacement] = useState<File[] | null>(null);
   const customName = useRef(false);
   const chooser = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -16,7 +16,7 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
     };
   }, []);
-  const files = replacement ? [replacement] : selectedFiles || (file ? [file] : []);
+  const files = replacement ?? selectedFiles ?? (file ? [file] : []);
   const primary = files.find(f => /[.]shp$/i.test(f.name)) || files[0];
   const isCsv = /[.]csv$/i.test(primary?.name || '');
   const [encoding, setEncoding] = useState('utf-8-sig'), [delimiter, setDelimiter] = useState(',');
@@ -140,15 +140,19 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
       <p className="gs-muted">矢量数据会转换到WGS84并保留属性（支持 GeoJSON/GPKG/KML/GML/GPX/FGB、Shapefile 及 File Geodatabase 压缩包 .gdb.zip）。TIFF 分片上传支持 1 GiB，保留完整原始像元、坐标系、NoData与校准信息；显示使用有界预览，超预算分析需先裁剪或分块。Shapefile可直接同时选择同名SHP、SHX、DBF及已有PRJ、CPG，也支持ZIP。源坐标系是文件坐标的实际含义，与工程显示坐标系无关；仅在已确认声明错误时纠正。</p>
     </div>
     {error && <div className="gs-error" role="alert">{error}
-      {!busy && files.length === 1 && /[.](geojson|json)$/i.test(primary.name) && <>
-        <input hidden ref={chooser} type="file" accept=".geojson,.json" onChange={event => {
-          const next = event.currentTarget.files?.[0];
-          if (!next) return;
+      {!busy && batchOffset===0 && (!info || !payload || /[.](geojson|json)$/i.test(primary?.name||'')) && <>
+        <input hidden ref={chooser} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.qpj,.qix,.sbn,.sbx,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.csv,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" onChange={event => {
+          const next = Array.from(event.currentTarget.files||[]);
+          if (!next.length) return;
+          // Keep the user's label and general preferences. Source-dependent choices
+          // must be confirmed against the replacement, not inherited silently.
           setBatchOffset(0); setBatchNotice(''); setBatch(false); setFilter(false);
+          setCsvX(''); setCsvY(''); setCsvFilterField(''); setCsvFilterValues('');
+          setResolution(''); setResample(''); setDisplay(null); setBbox(['','','','']);
           setError(''); setPayload(null); setInfo(null); setReplacement(next);
           floatingRef.current?.querySelector<HTMLInputElement>('.gs-tool-fields input')?.focus();
         }} />
-        <button type="button" onClick={() => chooser.current?.click()}>重新选择 GeoJSON 文件</button>
+        <button type="button" onClick={() => chooser.current?.click()}>{/[.](geojson|json)$/i.test(primary?.name||'')?'重新选择 GeoJSON 文件':'重新选择文件（Shapefile 可多选配套文件）'}</button>
       </>}
     </div>}
     <footer><span>{rebindName?'确认替换前请核对文件与波段':'添加后即可作为分析输入'}</span><button className="gs-primary" disabled={!payload || !selected || !name.trim() || busy || Boolean(csvError) || ((!selected.crs || override) && !/^EPSG:[0-9]{4,6}$/.test(crs.trim()))} onClick={importData}>{busy ? '正在导入…' : rebindName?'确认替换数据源':batchOffset?'继续导入下一批':'添加到工程'}</button></footer>

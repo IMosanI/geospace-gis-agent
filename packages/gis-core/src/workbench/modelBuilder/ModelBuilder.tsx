@@ -1,3 +1,5 @@
+import type {EnginePlan} from '../../contracts.generated';
+import {EngineReview, EngineReceipt} from './ModelEngineReview';
 import {inputPorts,clearBinding,toolParameterFields,paramTypeCompatible,PARAM_TYPE_LABELS,DATA_KIND_LABELS} from './referencePorts.mjs';
 import {stepStatus} from './runState.mjs';
 import {useAdaptivePoll} from '../useAdaptivePoll';
@@ -107,6 +109,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   const [paletteOpen,setPaletteOpen]=useState(true);
   const [inspectorOpen,setInspectorOpen]=useState(false);
   const [logExpanded,setLogExpanded]=useState(false);
+  const [reviewed,setReviewed]=useState<{key:string;project:string;plan?:Record<string,EnginePlan>;order:string[]}|null>(null);
   const [importWarnings,setImportWarnings]=useState<string[]>([]);
   const [toolboxImport,setToolboxImport]=useState<{filename:string;content_base64:string;models:Array<{id:string;name:string;display_name:string}>;selected:string}|null>(null);
 
@@ -325,12 +328,14 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   async function validate(){
     setBusy(true);setError('');const current=graph;
     try{
-      const result=await api('POST',root+'/models/validate',current);
+      const result=await api('POST',root+'/models/validate',{graph:current,probe_engines:true});
       if(alive.current&&latestGraph.current===current){
         setServerIssues(result.issues);
+        setReviewed(result.valid?{key:snapshot(current),project:project.id,plan:result.engine_plan,order:result.order}:null);
+        setLogExpanded(true);
         setMessage(result.valid?'检查通过，可以运行':'检查未通过，请修正下面的问题');
         if(result.issues[0]?.node_id)setSelected(result.issues[0].node_id);
-        if(!result.valid)setLogExpanded(true);
+
       }
       return result.valid;
     }catch(e:any){if(alive.current)setError(e.message);return false;}finally{if(alive.current)setBusy(false);}
@@ -340,9 +345,10 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   async function startFor(targetSaved:any,current:any){
     setBusy(true);setError('');
     try{
-      const check=await api('POST',root+'/models/validate',current);
+      const check=await api('POST',root+'/models/validate',{graph:current,probe_engines:true});
       if(!alive.current)return;
       if(snapshot(latestGraph.current)!==snapshot(current)){setMessage('模型已修改，请保存后重新运行');return;}
+      setReviewed(check.valid?{key:snapshot(current),project:project.id,plan:check.engine_plan,order:check.order}:null);
       if(!check.valid){
         setServerIssues(check.issues);
         setMessage('参数检查未通过，请修正标出的节点');
@@ -738,7 +744,8 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
           </ul>}
           {run?.error&&<p role="alert" className="gs-model-error">{run.error}</p>}
           {issues.slice(0,12).map((i:any,index:number)=><button key={index} className="gs-model-issue" onClick={()=>i.node_id&&setSelected(i.node_id)}>{i.node_id?graph.nodes.find((n:any)=>n.id===i.node_id)?.label+'：':''}{i.message}</button>)}
-          {run&&<div className="gs-model-step-log">{run.steps.map((s:any)=><span key={s.id}>{run.graph.nodes.find((n:any)=>n.id===s.id)?.label||s.id} · {stepStatus(s)}</span>)}</div>}
+          {reviewed&&reviewed.project===project.id&&reviewed.key===snapshot(graph)&&<EngineReview graph={graph} plan={reviewed.plan} order={reviewed.order}/>}
+          {run&&<div className="gs-model-step-log">{run.steps.map((s:any)=><span key={s.id}>{run.graph.nodes.find((n:any)=>n.id===s.id)?.label||s.id} · {stepStatus(s)}<EngineReceipt step={s} plan={run.engine_plan?.[s.id]}/></span>)}</div>}
           {run?.outputs.map((o:any)=><div className="gs-model-output-result" key={o.node_id}><span>✓ {o.name} · {o.layer_id?'已加入地图':'文件成果'}</span>{o.layer_id&&onShowResult&&<button onClick={()=>onShowResult(o.layer_id)}>查看结果</button>}{o.artifact_id&&<button onClick={()=>download('/v1/artifacts/'+o.artifact_id,o.name+'.json').catch((e:any)=>setError(e.message))}>下载成果</button>}</div>)}
           {!run&&!issues.length&&!message&&<p>节点卡片内可直接调整参数与连线。点击「▶ 保存并运行」即可一键保存校验并提交 GIS 服务执行。</p>}
         </div>}

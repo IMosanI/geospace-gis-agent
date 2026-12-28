@@ -11,7 +11,7 @@ def numeric(values, name):
         else: result.append(float(value))
     return np.asarray(result,dtype='float64')
 
-def classify(values, scheme, classes=5, breaks=None):
+def classify(values, scheme, classes=5, breaks=None, class_min=None):
     if scheme not in SCHEMES: raise ValueError('unsupported classification scheme')
     if scheme=='categorical':
         keys=[]
@@ -35,7 +35,8 @@ def classify(values, scheme, classes=5, breaks=None):
     k=min(classes,len(np.unique(v)))
     if scheme=='manual':
         bins=np.asarray(breaks or [],dtype=float)
-        if not len(bins) or not np.all(np.isfinite(bins)) or np.any(np.diff(bins)<=0) or bins[-1]<v.max() or bins[0]<v.min(): raise ValueError('manual breaks must increase, start at or above the data minimum and cover its maximum')
+        lower_bound=float(v.min()) if class_min is None else float(class_min)
+        if not len(bins) or not np.all(np.isfinite(bins)) or np.any(np.diff(bins)<=0) or bins[-1]<v.max() or bins[0]<lower_bound or lower_bound>v.min(): raise ValueError('manual breaks and lower bound must be increasing and cover the data minimum and maximum')
     elif k==1: bins=np.array([v.max()])
     elif scheme=='natural_breaks':
         from sklearn.cluster import KMeans
@@ -55,11 +56,15 @@ def classify(values, scheme, classes=5, breaks=None):
         classifiers={'quantile':lambda:mc.Quantiles(v,k=k),'equal':lambda:mc.EqualInterval(v,k=k),'fisher_jenks':lambda:mc.FisherJenks(v,k=k),'std_mean':lambda:mc.StdMean(v),'percentiles':lambda:mc.Percentiles(v),'headtail':lambda:mc.HeadTailBreaks(v),'boxplot':lambda:mc.BoxPlot(v)}
         bins=classifiers[scheme]().bins
     bins=np.unique(np.asarray(bins,dtype=float))
-    bins=bins[bins>=v.min()]
+    if scheme!='manual' or class_min is None:bins=bins[bins>=v.min()]
     if len(bins)>32 or not np.all(np.isfinite(bins)): raise ValueError('classification produced invalid or too many breaks')
     indices=np.full(len(arr),-1,dtype=int);indices[valid]=np.searchsorted(bins,arr[valid],side='left')
     if np.any(indices>=len(bins)): raise ValueError('classification does not cover values')
-    labels=[];lower=float(v.min())
+    labels=[];lower=float(class_min) if scheme=='manual' and class_min is not None else float(v.min())
+    # Precision is increased when adjacent distinct bounds would otherwise print identically.
+    precision=6
+    limits=np.unique(np.concatenate(([lower],bins)))
+    while precision<17 and len({format(x,f'.{precision}g') for x in limits})<len(limits):precision+=1
     for i,upper in enumerate(bins):
-        labels.append(('[' if i==0 else '(')+format(lower,'.6g')+', '+format(upper,'.6g')+']');lower=float(upper)
-    return {'indices':indices,'bins':bins.tolist(),'labels':labels,'counts':[int(np.sum(indices==i)) for i in range(len(bins))],'actual_classes':len(bins),'minimum':float(v.min()),'maximum':float(v.max())}
+        labels.append(('[' if i==0 else '(')+format(lower,f'.{precision}g')+', '+format(upper,f'.{precision}g')+']');lower=float(upper)
+    return {'indices':indices,'bins':bins.tolist(),'labels':labels,'counts':[int(np.sum(indices==i)) for i in range(len(bins))],'actual_classes':len(bins),'minimum':float(v.min()),'maximum':float(v.max()),'class_min':float(class_min) if class_min is not None else float(v.min()),'fixed_domain':class_min is not None}

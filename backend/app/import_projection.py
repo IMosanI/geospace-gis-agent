@@ -7,7 +7,7 @@ import rasterio
 from rasterio.enums import ColorInterp, Resampling
 from rasterio.warp import calculate_default_transform, reproject
 
-from .band_roles import categorical_label, spectral_info
+from .band_roles import categorical_band_role, spectral_info
 from .projection_api import projection_info
 from .registry import ToolError
 
@@ -37,8 +37,9 @@ def categorical_bands(ds, descriptor):
     result = set(spectral.get('mask_indices', ()))
     result.update(i for i, color in enumerate(ds.colorinterp, 1)
                   if color in (ColorInterp.alpha, ColorInterp.palette))
-    if ds.count == 1 and categorical_label(descriptor.name):
-        result.add(1)
+    result.update(i for i in ds.indexes if categorical_band_role(
+        descriptor, i, count=ds.count, band_name=ds.descriptions[i - 1] or ''
+    ))
     return result
 
 
@@ -78,6 +79,9 @@ def warp(source, dest, original, request):
                         out.write_mask(vrt.read(vrt.count,window=window),window=window)
             out.scales, out.offsets = ds.scales, ds.offsets
             out.colorinterp = ds.colorinterp
+            if spectral_info(ds).get('continuous_semantics') == 'interpolated_binary_fraction':
+                out.update_tags(**{k:ds.tags()[k] for k in
+                    ('GEOSPACE_SEMANTICS', 'GEOSPACE_RESAMPLING', 'GEOSPACE_SOURCE_ROLE')})
             if palette:
                 out.write_colormap(1,ds.colormap(1))
     return [method.name for method in methods]

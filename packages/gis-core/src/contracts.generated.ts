@@ -7,6 +7,30 @@ export type Edge = {
   "target_port": string;
 };
 
+export type EngineExecution = {
+  "mode": "published" | "empty_shortcut";
+  "implementation_id": string;
+  "location": "browser" | "gis-service";
+  "tool_version": string;
+  "engine_version": string | null;
+  "version_source": "worker_interpreter" | "browser_contract" | "qgis_result" | "arcpy_result" | null;
+  "algorithm_id": string | null;
+  "run_id": string;
+  "artifact_id": string;
+};
+
+export type EnginePlan = {
+  "tool_id": string;
+  "tool_version": string;
+  "implementation_id": string;
+  "selection": "explicit" | "default";
+  "location": "browser" | "gis-service";
+  "availability": "registered" | "configured" | "workbench_required" | "runtime_checked";
+  "engine_version": string | null;
+  "version_source": "service_interpreter" | "browser_contract" | "qgis_catalog" | "arcpy_status" | null;
+  "algorithm_id": string | null;
+};
+
 export type GeoContext = {
   "client": "web" | "qgis" | "mobile";
   "crs": "EPSG:4326";
@@ -144,6 +168,7 @@ export type ModelRun = {
   "graph": ModelGraph;
   "order": Array<string>;
   "tool_versions": Record<string, string>;
+  "engine_plan": Record<string, EnginePlan>;
   "resolved_inputs": Record<string, ResourceRef>;
   "tool_inputs": Record<string, Record<string, unknown>>;
   "steps": Array<ModelStep>;
@@ -152,6 +177,7 @@ export type ModelRun = {
 };
 
 export type ModelStep = {
+  "execution": EngineExecution | null;
   "id": string;
   "kind": string;
   "status": string;

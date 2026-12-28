@@ -48,11 +48,18 @@ export function registerCore(ctx,api,{runtime,clientVersion=CORE_VERSION}={}){
   ctx.connection.fetch.register({path:'/api/geospace/download',methods:['GET'],requestBody:'buffered',async fetch(request){
     try{
       const query=new URL(request.url).searchParams;
-      if([...query.keys()].some(key=>!['project_id','layer_id','variant'].includes(key))||query.getAll('variant').length>1||(query.has('variant')&&query.get('variant')!=='original'))throw new Error('invalid GIS download query');
+      const expectedKeys=['expected_kind','expected_id','expected_version'];
+      if([...query.keys()].some(key=>!['project_id','layer_id','variant',...expectedKeys].includes(key))||query.getAll('variant').length>1||(query.has('variant')&&query.get('variant')!=='original'))throw new Error('invalid GIS download query');
       const original=query.get('variant')==='original';
       const projectId=query.get('project_id'),layerId=query.get('layer_id');
       if(query.getAll('project_id').length!==1||query.getAll('layer_id').length!==1||!projectId||!layerId||![projectId,layerId].every(id=>resourceId.test(id)))throw new Error('invalid GIS download reference');
+      const guarded=expectedKeys.some(key=>query.has(key));
+      const expected=guarded?{kind:query.get('expected_kind'),id:query.get('expected_id'),version:query.get('expected_version')}:null;
+      if(guarded&&(expectedKeys.some(key=>query.getAll(key).length!==1)||!['raster','artifact'].includes(expected.kind)||!resourceId.test(expected.id||'')||!/^(?:sha256:)?[0-9a-fA-F]{64}$/.test(expected.version||'')))throw new Error('invalid expected GIS raster resource');
       const content=await api.data({path:'/v1/projects/'+projectId+'/layers/'+layerId+'/content'},request.signal);
+      // Bind the stream to the same immutable resource that produced this
+      // content response, rather than resolving a newly rebound layer again.
+      if(expected&&(!content.resource||content.resource.kind!==expected.kind||content.resource.id!==expected.id||content.resource.version!==expected.version))return Response.json({error:'GIS layer resource changed; refresh the result'}, {status:409});
       if(content.kind!=='raster'||typeof content.download_url!=='string')throw new Error('layer has no raster original');
       const path=original?managedOriginalPath(content):content.download_url;
       if(!path)return Response.json({error:'GIS original unavailable'},{status:404});

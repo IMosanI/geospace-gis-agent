@@ -34,11 +34,18 @@ async def export_project(
     repo: Repo,
     format: Literal['geospace', 'qgis', 'arcgis', 'research'] = Query(default='geospace'),
     task_id: str | None = Query(default=None,pattern='^[A-Za-z0-9-]{1,128}$'),
+    model_id: str | None = Query(default=None,pattern='^[A-Za-z0-9-]{1,128}$'),
+    include_inputs: bool = Query(default=False),
+    model_revision: int | None = Query(default=None, ge=1, le=9007199254740991),
+    input_digest: str | None = Query(default=None, pattern=r'^[0-9a-f]{64}$'),
 ):
-    if (format == 'research') != (task_id is not None):
-        raise HTTPException(422, '研究包需要指定原始 Otsu 任务')
+    if ((format == 'research') != (bool(task_id) ^ bool(model_id))
+            or task_id and model_id or include_inputs and not model_id
+            or bool(model_id) != (model_revision is not None)
+            or bool(model_id) != (input_digest is not None)):
+        raise HTTPException(422, '研究包需要指定一个原始 Otsu 任务或已保存模型')
     if format == 'research':
-        package = await operation(project_packages.export_package, repo, project_id, task_id)
+        package = await operation(project_packages.export_package, repo, project_id, task_id, model_id, include_inputs, model_revision, input_digest)
         ext = '.research.geospace.zip'
         ascii_name = 'GIS.research.geospace.zip'
     elif format == 'qgis':

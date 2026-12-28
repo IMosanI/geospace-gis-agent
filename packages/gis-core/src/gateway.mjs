@@ -3,8 +3,11 @@ const id = '[A-Za-z0-9-]{1,128}';
 const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
 const terrainTilePath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/terrain/' + id + '/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png$');
 const pipelinePath = new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}$');
+const transientSession = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const mapLinkPublish = new RegExp('^/v1/projects/' + id + '/map-links/' + transientSession + '(?:/close)?$');
 const patterns = {
-  GET: [new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
+  GET: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'),
+    new RegExp('^/v1/projects/' + id + '/assistant-results(?:/' + id + '(?:/preview[.]png|/asset/(?:png|pdf|svg|jpg))?)?$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),
@@ -12,7 +15,7 @@ const patterns = {
     /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/formats$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
-    new RegExp('^/v1/artifacts/' + id + '(/assets/map[.](svg|png|pdf|jpg))?$'),
+    new RegExp('^/v1/artifacts/' + id + '(/assets/(?:map[.](?:svg|png|pdf|jpg)|recipe[.]json))?$'),
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
@@ -25,7 +28,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|attribute-history|preview[.]png)$'),
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/(events|diagnostics|wait))?)?$'),
   ],
-  POST: [/^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
+  POST: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|map-links)/' + transientSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/(reconnect|disconnect|workspaces|catalog|publish-shapefile|publish-postgis|remove-layer|map-layers|wms-info))?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
@@ -44,7 +47,7 @@ const patterns = {
     /^\/v1\/datasets$/, /^\/v1\/projects$/,
     new RegExp('^/v1/projects/' + id + '/models(/(validate|import-desktop|export-desktop))?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/cancel)?$'),
-    new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines)$'),
+    new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines|tool-panel)$'),
     new RegExp('^/v1/projects/' + id + '/tasks/preflight$'),
     new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}/cancel$'),
     new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/cancel$'),
@@ -92,6 +95,10 @@ export function validateCall(input) {
     throw new Error('GIS body must be an object');
   }
   const encoded = input.body === undefined ? undefined : JSON.stringify(input.body);
+  if (method === 'POST' && mapLinkPublish.test(url.pathname)) {
+    if (!encoded || Buffer.byteLength(encoded) > (url.pathname.endsWith('/close') ? 512 : 4096)) throw new Error('map-link body is missing or too large');
+    if (url.pathname.endsWith('/close') && Object.keys(input.body).length) throw new Error('map-link close accepts only an empty object');
+  }
   if (encoded && Buffer.byteLength(encoded) > 24 * 1024 * 1024) throw new Error('GIS request exceeds 24 MiB');
   return { method, path, encoded };
 }

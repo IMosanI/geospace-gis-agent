@@ -117,3 +117,34 @@ test('GeoJSON replacement re-inspects only the new file, keeps the name and rest
   await v.render(null);
   assert.equal(document.activeElement,trigger);
 });
+
+test('incomplete Shapefile and truncated TIFF allow a new selection without losing the user label', async t => {
+  const {compileComponent, domHarness, React} = await import('./helpers/react-dom.mjs');
+  const Dialog = await compileComponent(new URL('../src/workbench/FileImportDialog.tsx', import.meta.url), 'FileImportDialog');
+  const v = await domHarness(); t.after(() => v.cleanup());
+  const inspections=[];
+  globalThis.fetch=async (_,options)=>{
+    const {path,body}=JSON.parse(options.body);inspections.push({path,body});
+    return {ok:true,json:async()=>({status:200,data:{kind:'vector',layers:[{name:'new',crs:'EPSG:4326'}]}})};
+  };
+  for(const [broken,message,replacement] of [
+    [file('sites.shp'),/缺少同名配套文件：shx、dbf/,[file('sites.shp'),file('sites.shx'),file('sites.dbf')]],
+    [file('broken.tif','II*'),/TIFF 文件为空或不完整/,[file('replacement.geojson')]],
+  ]){
+    await v.render(React.createElement(Dialog,{file:broken,onClose(){}}));
+    const label=v.container.querySelector('.gs-tool-fields input');
+    await v.setInput(label,'保留名称');
+    assert.match(v.container.querySelector('[role=alert]').textContent,message);
+    assert.equal(v.container.querySelector('footer button').disabled,true);
+    const chooser=v.container.querySelector('input[type=file]');
+    assert.ok(chooser.multiple);
+    Object.defineProperty(chooser,'files',{value:replacement});
+    await v.event(chooser,new Event('change',{bubbles:true}));
+    assert.equal(v.container.querySelector('[role=alert]'),null);
+    assert.equal(label.value,'保留名称');
+    assert.equal(v.container.querySelector('footer button').disabled,false);
+    assert.equal(inspections.at(-1).path,'/v1/files/inspect');
+    if(broken.name.endsWith('.shp'))assert.equal(inspections.at(-1).body.components.length,3);
+    await v.render(null);
+  }
+});

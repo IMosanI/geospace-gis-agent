@@ -6,6 +6,7 @@
   "license": "MIT",
   "exports": {
     "./workbench": "./workbench.ts",
+    "./assistant-ui": "./assistant-ui.ts",
     "./client": "./client.ts",
     "./styles": "./styles.mjs",
     "./server": "./server.mjs",
@@ -21,6 +22,7 @@
     "README.md",
     "THIRD_PARTY_NOTICES.md",
     "workbench.ts",
+    "assistant-ui.ts",
     "client.ts",
     "server.mjs",
     "agent.mjs",

@@ -47,3 +47,18 @@ test('invalid package references, extra paths, unsupported media and oversized u
   assert.equal((await route.fetch(post({'content-length':String(2*1024**3+1)}))).status,413);
   assert.equal(requests,0);
 });
+
+test('only one research selector and explicit model input authorization are forwarded',async t=>{
+  const seen=[];
+  const server=createServer((req,res)=>{seen.push(req.url);res.writeHead(200,{'content-type':'application/zip'});res.end('zip');});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); t.after(()=>server.close());
+  const route=projectPackageRoute({origin:'http://127.0.0.1:'+server.address().port});
+  const get=q=>route.fetch(new Request('http://dsh.test/api/geospace/project-package?project_id=p&'+q));
+  for(const q of ['format=research','format=research&task_id=t&model_id=m&include_inputs=true','format=research&model_id=m','format=research&model_id=m&include_inputs=false','format=research&model_id=m&include_inputs=true&include_inputs=true','format=research&model_id=m/../bad&include_inputs=true','format=geospace&model_id=m&include_inputs=true']){
+    assert.equal((await get(q)).status,400,q);
+  }
+  assert.equal(seen.length,0);
+  assert.equal(await (await get('format=research&task_id=t')).text(),'zip');
+  assert.equal(await (await get('format=research&model_id=m&include_inputs=true&model_revision=3&input_digest='+'a'.repeat(64))).text(),'zip');
+  assert.deepEqual(seen,['/v1/projects/p/package?format=research&task_id=t','/v1/projects/p/package?format=research&model_id=m&include_inputs=true&model_revision=3&input_digest='+'a'.repeat(64)]);
+});

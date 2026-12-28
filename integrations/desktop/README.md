@@ -2,18 +2,24 @@
 
 先启动[独立 GeoSpace Web](../../apps/geospace-web/README.md)，默认地址为 `http://127.0.0.1:18780`。客户端连接本机服务，QGIS 或 ArcGIS Pro 使用本机安装。
 
+## 0.2.2 Intelligent UI 成果展示
+
+连接本轮 Web/GIS 源码服务后，两端原生面板采用「对话 / 成果 / 联动」。成果由工程任务驱动：真实状态、指标、地图 PNG 预览与原件下载，空间回载前须匹配当下发布资源版本。参考 [共享契约](../../docs/intelligent-ui.md)。
+
+Pro 工具箱 ZIP 同时附带 addin-source 源码用于审查/目标机编译，不包括任何 DLL 或可安装的 .esriAddinX。只有原生 Windows SDK 加载后才可验收 WPF。
+
 ## QGIS
 
-QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.1.0.zip → GeoSpace菜单。
+QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.2.2.zip → GeoSpace菜单。
 连接、选择/新建工程；发送活动图层或选择集快照；在侧栏提问/停止、生成模型草稿。点击“审查/运行模型”打开同一Web工程。选择工程图层后“回载选中成果”。
 矢量通过GeoPackage保留源CRS、当前编辑缓冲区；空选择集拒绝，不误传整层。大TIFF分片传输原始像元，不发送WMS/屏幕预览。快照不会自动跟随后续桌面编辑。
-插件声明最低3.34；本机实际验证QGIS4.0.3 / Qt6.11。QGIS3.x尚需实机回归，不能视作全部3.x已验收。
+插件声明最低3.34；本机实际验证QGIS4.0.3 / Qt6.11。QGIS 3.x / 4.x 不同小版本须分别验收，不能视作全部版本已通过。
 
 ## ArcGIS Pro
 
-解压 `geospace-arcgis-pro-<版本>.zip`，目录中保留GeoSpace.pyt和geospace_desktop。目录添加到Pro文件夹连接，打开Python工具箱，按1–5使用。工具箱支持工程列举、新建、图层快照、对话/模型生成、成果回载、Web模型审查。先明确保存编辑，再勾选核实；工具不会替用户保存/丢弃编辑。
+解压 `geospace-arcgis-pro-<版本>.zip`，目录中保留GeoSpace.pyt和geospace_desktop。目录添加到Pro文件夹连接，打开Python工具箱；基础操作按1–5，模型6–8，地图范围9，成果10–11。工具箱支持工程列举、新建、图层快照、对话/模型生成、成果回载、Web模型审查。先明确保存编辑，再勾选核实；工具不会替用户保存/丢弃编辑。
 
-可选 .NET 侧栏包 `geospace-pro-3.0-<版本>.esriAddinX` 面向 Pro 3.0 / .NET 6，使用宿主 WebView2。侧栏复用紧凑 Web 助手，模型在完整 Web 画板审查。其他版本的 Pro 应先核对 SDK 兼容性。已验证的操作见[Pro 3.0.1 实机记录](../../docs/archive/milestones/阶段H7-Pro侧栏实机验收.md)。
+可选 .NET 侧栏包 `geospace-pro-3.0-<版本>.esriAddinX` 面向 Pro 3.0 / .NET 6，使用宿主 WebView2。侧栏复用紧凑 Web 助手，模型在完整 Web 画板审查。其他版本的 Pro 应先核对 SDK 兼容性；新增侧栏代码未在已许可 Windows/Pro 环境编译或运行。新版工具箱和原生验收见 [Pro 专项说明](../arcgis-pro/README.md)（ZIP 内 PRO_README.md）。已验证的操作见[Pro 3.0.1 实机记录](../../docs/archive/milestones/阶段H7-Pro侧栏实机验收.md)。
 
 ## 可选计算引擎
 
@@ -29,4 +35,59 @@ ArcPy仅在本机已许可Pro解释器中执行固定操作，不接受模型任
 
 ### Pro成果显示
 
-对话计算完成只表示成果已登记在GeoSpace。连接时会读取成果列表并优先选中已有分析成果；新分析完成后点击“刷新成果”，确认下拉框名称，再点击“回载选中成果”。矢量转入私有FileGDB、栅格下载真实GeoTIFF，自动恢复图层可见、置顶并在当前二维地图中定位；再次回载同一版本复用现有图层。模型保存为草稿后，需要在“模型审查”页面运行，尚未运行的草稿没有地图成果。
+对话计算完成只表示成果已登记在 GeoSpace。打开「成果」后按实际任务显示状态、指标、专题图 PNG 和原件下载；选择已登记的空间成果，再明确回载核对版本的副本。折叠的其他工程图层与模型输出保留原有回载路径。Python 工具箱 10 为只读目录/任务详情，11 另存 PNG 或版式原件。模型保存为草稿后，仍须在「模型审查」运行，尚未运行的草稿不显示为地图成果。
+
+## 0.2.0 桌面联动开发预览
+
+这一轮新增跨端**会话、成果回载和原生模型工具箱**。不要求重新安装桌面 GIS，不更改已有工程源文件。需要同时更新 GeoSpace Web 与 GIS 服务源码；旧服务缺少版本校验时，新的安全回载不会悄悄降级。协议详见[桌面联动](../../protocols/desktop-interop.md)。
+
+### QGIS / Pro 连接工作流
+
+1. 启动新的独立 GeoSpace，在宿主中连接本机 URL、选择工程。默认不共享实时元数据、不自动回载。
+2. 明确启用「桌面上下文」后，可将活动图层名称、CRS、选择数量、字段名称与类型、视图范围等发送给同一工程。Web 的「桌面联动」显示活跃会话及绑定状态。即使显示匹配，当前选择集或尚未提交的编辑仍可能与旧快照不同。
+3. 需要分析桌面数据时，显式发送「活动图层」或「仅发送选择集」；模型确认后才运行。不得把选择数或图层名称当成已传入 GIS 数据。
+4. 开启自动回载选项时，先建立已存在成果的基线，此后只回载新成功的空间成果。原有手动回载仍可用；关闭监视、切换工程或断开时不会同步写回源图层。不要依赖自动回载保存本机工程。
+
+### QGIS Processing 与 ArcGIS Pro ModelBuilder
+
+- QGIS 的「GeoSpace GIS」Processing Provider 包含审查、运行已审查模型（矢量）、运行已审查模型（栅格）。可在工具箱或模型设计器调用；输入仍是已绑定的 GeoSpace 工程版本，不是任意本地路径。
+- ArcGIS Pro Python 工具箱新增审查回执及两个类型化模型运行入口。先审查工作台中的模型/参数/输入，固定工程 ID、模型 ID、版本、输出节点，显式确认后提交，通过已有地理处理工具接口返回原生输出副本。
+- 输入发生变化后，重新审查，不要修改回执来绕过冲突；默认仅支持特定、可审查的内置本地工具。不支持任意 Python、外部云资源或无损转换任意宿主模型。
+
+### 构建与试用
+
+在仓库根目录执行（选择全新的输出目录）：
+
+```sh
+python3 integrations/desktop/pack.py --output ./releases/desktop-preview
+```
+
+生成 QGIS 插件 ZIP、Pro Python 工具箱 ZIP 和各自的 JSON 版本、SHA-256 与大小清单。只有在兼容的 Windows + ArcGIS Pro SDK 中构建 .NET add-in 并审查实际二进制后，才通过 `--pro-addin-dll` 显式提供 `GeoSpace.Pro.dll`；打包器不会默默拾取旧二进制。原生 DLL 的编译与运行验证是不同门槛；这里不是公开 Release。
+
+在使用独立测试工程/数据目录的服务上，可以运行新增真实 HTTP 端到端烟雾测试（其创建的工程和数据均为合成）：
+
+```sh
+.venv/bin/python integrations/desktop/tests/smoke_interop.py --endpoint http://127.0.0.1:18780 --create-synthetic-projects
+```
+
+不要对已有工作工程直接运行测试。
+
+## 0.2.1 地图范围联动开发预览
+
+在对应宿主地图面板中主动选择广播或跟随。同一工程的联动来源可为 GeoSpace Web、QGIS 或 ArcGIS Pro。具体使用见[地图联动协议](../../protocols/map-link.md)。
+
+- 广播：共享当前二维视口；明确发布选区外接范围时，提供定位提示。
+- 跟随：选择一个活跃来源，接收范围，不回传相机，不改变原选择或源要素数据。
+- 关闭或切换工程，停止当前联动。范围联动与原有桌面上下文、成果监视、模型执行是分开的功能。
+- 0.2.1 预览包要求匹配本轮 Web/GIS 服务。0.2.0 桌面元数据协议仍可用；不要使用新版源码清单配旧侧栏 DLL。
+
+第二阶段完整跨端验收可在全新测试服务上运行（另需 Python Playwright 和可运行的 Chromium）：
+
+```sh
+python3 integrations/desktop/tests/smoke_map_link_cross.py \
+  --endpoint http://127.0.0.1:18780 --qgis-python /usr/bin/python3 \
+  --chromium /path/to/chromium --zip /path/to/geospace-qgis-0.2.1.zip \
+  --output /path/to/new/disposable-test-output --create-synthetic-project
+```
+
+该脚本建立真实 PyQGIS 测试画布与真实 Web 地图，通过网关双向跟随。它拒绝非空服务，不能代替完整原生 GUI 和许可 ArcGIS Pro 实机验收。实测记录见[第二阶段专项报告](../../docs/evidence/map-link-hybrid-2026-12-25.md)。

@@ -52,6 +52,13 @@ export function AnalysisReportDialog({artifactId,onClose,task,canPackage}:{canPa
   }
   useEffect(()=>{setScope('');setDate('');setExportError('');setExporting(false);setArtifact(null);setError('');setView('table');const abort=new AbortController();api('GET','/v1/artifacts/'+artifactId,undefined,abort.signal).then(setArtifact).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[artifactId]);
   const report=artifact?.metadata?.report || (artifact?.type==='RasterResult' ? rasterSummaryFallback(artifact) : null) || artifact;
+  const dataset=artifact?.type==='DatasetSummary'&&artifact?.dataset;
+  const overview=dataset&&typeof dataset==='object'?[
+    ['数据集',typeof dataset.name==='string'?dataset.name:null],['要素数',Number.isSafeInteger(dataset.feature_count)?dataset.feature_count:null],
+    ['几何类型',Array.isArray(dataset.geometry_types)?dataset.geometry_types.filter((v:any)=>typeof v==='string').join('、'):null],
+    ['字段数',Array.isArray(dataset.fields)?dataset.fields.length:null],['文件大小',Number.isSafeInteger(dataset.byte_size)?dataset.byte_size.toLocaleString('zh-CN')+' 字节':null],
+    ['数据范围',Array.isArray(dataset.bbox)&&dataset.bbox.length===4&&dataset.bbox.every(Number.isFinite)?dataset.bbox.join(', '):null],
+  ].filter(([,value])=>value!==null&&value!==''):null;
   const notes=report?.metadata?.notes || (artifact?.metadata?.operation==='frequency'?'空值单独计为一组。':artifact?.metadata?.operation==='summary'?'忽略统计字段中的空值，总体标准差采用除以 N 的定义。':'');
   const columnName=(column:string)=>column==='feature_count'&&artifact?.metadata?.operation!=='tabulate_intersection'?'要素数':
     column==='length_m'&&artifact?.metadata?.operation==='tabulate_intersection'?'相交长度（米）':names[column]||column;
@@ -78,10 +85,10 @@ export function AnalysisReportDialog({artifactId,onClose,task,canPackage}:{canPa
           {exportError && <p role="alert">{exportError}</p>}
         </details>}
       {Array.isArray(artifact.warnings) && artifact.warnings.map((warning:string)=><p role="alert" key={warning}>{warning}</p>)}
-      <p>{report.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-report-views" role="group" aria-label="报告视图">
+      {!Array.isArray(report?.rows)?<div className="gs-report-overview">{overview?.length?<><h3>数据集概况</h3><dl>{overview.map(([name,value])=><React.Fragment key={name}><dt>{name}</dt><dd>{value}</dd></React.Fragment>)}</dl><p className="gs-muted">这是已登记数据的描述，不是分组统计表。</p></>:<p className="gs-muted">这项成果不含统计表，可下载完整报告查看。</p>}</div>:<><p>{report.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-report-views" role="group" aria-label="报告视图">
       <button aria-pressed={view==='table'} onClick={()=>setView('table')}>数据表</button>
       <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>图表</button>
-    </div>{view==='chart'?<AnalysisReportChart columns={report.columns??[]} rows={report.rows??[]} columnName={chartColumnName} reportTitle={task?.request.output_name||undefined}/>:<><div className="gs-db-result"><table><thead><tr>{report.columns?.map((column:string)=><th key={column}>{columnName(column)}</th>)}</tr></thead><tbody>{report.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{report.columns.map((column:string)=><td key={column}>{formatCell(column,row[column])}</td>)}</tr>)}</tbody></table></div>{report.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</>}</div>}
+    </div>{view==='chart'?<AnalysisReportChart columns={report.columns??[]} rows={report.rows??[]} columnName={chartColumnName} reportTitle={task?.request.output_name||undefined}/>:<><div className="gs-db-result"><table><thead><tr>{report.columns?.map((column:string)=><th key={column}>{columnName(column)}</th>)}</tr></thead><tbody>{report.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{report.columns.map((column:string)=><td key={column}>{formatCell(column,row[column])}</td>)}</tr>)}</tbody></table></div>{report.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</>}</>}</div>}
     <footer><span>报告保存在当前工程的任务记录中</span><button disabled={!artifact} onClick={()=>download('/v1/artifacts/'+artifactId,'统计报告.json').catch(e=>setError(e.message))}>下载报告</button></footer>
   </section>;
 }

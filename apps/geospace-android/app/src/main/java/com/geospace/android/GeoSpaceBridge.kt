@@ -16,6 +16,7 @@ class GeoSpaceBridge(
     private val themeProvider: () -> String,
     private val onSetTheme: (theme: String) -> Unit,
     private val onRequestLocation: (callbackId: String) -> Unit,
+    private val onDownloadRaster: (String, String, String, String) -> Unit,
     private val onExportSaved: (SavedExport) -> Unit,
     private val onOpenServerSettings: () -> Unit,
     private val evaluateJs: (script: String) -> Unit
@@ -37,6 +38,14 @@ class GeoSpaceBridge(
         verifyOriginOnMainThread(
             onTrusted = { onRequestLocation(callbackId) },
             onRejected = { dispatchError(callbackId, "当前页面来源与已配置 GeoSpace 服务端不一致，已拒绝调用原生定位") }
+        )
+    }
+
+    @JavascriptInterface
+    fun downloadRasterFile(projectId: String, layerId: String, variant: String, name: String) {
+        verifyOriginOnMainThread(
+            onTrusted = { onDownloadRaster(projectId, layerId, variant, name) },
+            onRejected = {}
         )
     }
 

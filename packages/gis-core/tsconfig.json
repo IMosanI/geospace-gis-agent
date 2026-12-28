@@ -37,6 +37,7 @@
     "src/workbench/DensityCostDialog.tsx",
     "src/workbench/useFeatureWorkspace.tsx",
     "src/workbench/RasterEvaluationDialog.tsx",
+    "src/workbench/ExternalRasterPanel.tsx",
     "src/workbench/modelBuilder/ReferenceListField.tsx"
   ]
 }

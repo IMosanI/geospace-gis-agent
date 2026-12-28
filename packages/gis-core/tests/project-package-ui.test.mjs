@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, compileComponent, deferred, domHarness, React } from './helpers/react-dom.mjs';
-import { createProjectPackageUpload, MAX_PROJECT_PACKAGE_BYTES, projectPackageFilename } from '../src/workbench/projectPackage.mjs';
+import { createProjectPackageUpload, MAX_PROJECT_PACKAGE_BYTES, projectPackageFilename, researchInputDigest } from '../src/workbench/projectPackage.mjs';
 
 const Dialog = await compileComponent(new URL('../src/workbench/ProjectPackageDialog.tsx', import.meta.url), 'ProjectPackageDialog');
 const receipt = { project: { id: 'new', name: '恢复工程' }, summary: { layers: 3, resources: 2 }, reused: false };
@@ -225,4 +225,29 @@ test('ArcGIS .mapx and .aprx upload and export format switcher select .qgis.zip 
   await view.event(select, new view.window.Event('change', { bubbles: true }));
   assert.equal(anchor().getAttribute('href'), '/api/geospace/project-package?project_id=p&format=arcgis');
   assert.equal(anchor().download, '工程A.arcgis.zip');
+});
+
+test('local research model export requires selecting a saved model and approving actual input data',async t=>{
+  const view=await domHarness();t.after(()=>view.cleanup());
+  const savedFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=savedFetch;});
+  let requests=[];globalThis.fetch=async(_url,options)=>{
+    requests.push(JSON.parse(options.body));
+    return response({status:200,data:{models:[{id:'local-model',graph:{name:'Six point workflow',nodes:[{kind:'input',layer_id:'points'}]},revision:3}]}});
+  };
+  await view.render(React.createElement(Dialog,{mode:'export',project:{id:'proj',name:'Local project',layers:[{id:'points',name:'Six points',resource:{kind:'dataset',id:'dataset1',version:'test'}}]},onImported:()=>{},onClose:()=>{}}));
+  const select=async(label,value)=>{const el=view.container.querySelector('[aria-label="'+label+'"]');await act(async()=>{el.value=value;el.dispatchEvent(new view.window.Event('change',{bubbles:true}));});};
+  await select('工程包导出格式','research');
+  assert.equal(requests[0].path,'/v1/projects/proj/models');
+  assert.equal(view.container.querySelector('a[download]'),null);
+  await select('研究模型','local-model');
+  assert.match(view.container.textContent,/当前模型输入：Six points/);
+  assert.equal(view.container.querySelector('a[download]'),null);
+  for(let i=0;i<40&&view.container.querySelector('input[type=checkbox]').disabled;i++)await act(async()=>{await new Promise(r=>setTimeout(r,10));});
+  await view.click(view.container.querySelector('input[type=checkbox]'));
+  const link=view.container.querySelector('a[download]');
+  assert.ok(link);
+  assert.equal(link.getAttribute('href'),'/api/geospace/project-package?project_id=proj&format=research&model_id=local-model&include_inputs=true&model_revision=3&input_digest='+await researchInputDigest(JSON.stringify([['points','dataset','dataset1','test']])));
+  assert.equal(link.download,'Local project.research.geospace.zip');
+  await view.click(view.container.querySelector('input[type=checkbox]'));
+  assert.equal(view.container.querySelector('a[download]'),null);
 });

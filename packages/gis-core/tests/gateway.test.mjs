@@ -146,3 +146,46 @@ test('project pipeline receipts accept only bounded waits and explicit cancellat
   assert.equal(validateCall({ method: 'POST', path: cancel }).path, cancel);
   assert.throws(() => validateCall({ method: 'POST', path: cancel + '?wait_seconds=1' }));
 });
+
+test('desktop bridge only exposes project-scoped bounded session methods and completed outputs', () => {
+ const root='/v1/projects/p/desktop-sessions', sid='34864b9c-d3ba-47b0-9408-642f4d91d62e', session=root+'/'+sid;
+ for(const path of [root,'/v1/projects/p/desktop-completed-outputs'])assert.equal(validateCall({path}).method,'GET');
+ for(const path of [session,session+'/close'])assert.equal(validateCall({method:'POST',path,body:{}}).path,path);
+ for(const input of [
+  {path:session}, {method:'POST',path:root,body:{}}, {method:'PATCH',path:session,body:{}},
+  {method:'POST',path:root+'/bad',body:{}}, {method:'POST',path:session+'/open',body:{}},
+  {method:'POST',path:session+'?after=1',body:{}}, {path:root+'?q=1'},
+  {path:'/v1/projects/p/desktop-completed-outputs/foo'}, {method:'POST',path:'/v1/projects/p/desktop-completed-outputs'},
+ ])assert.throws(()=>validateCall(input));
+});
+
+test('map linkage exposes only list, publish and close under the project and a canonical v4 session', () => {
+  const root = '/v1/projects/p/map-links', session = root + '/34864b9c-d3ba-47b0-9408-642f4d91d62e';
+  assert.equal(validateCall({path: root}).method, 'GET');
+  for (const path of [session, session + '/close']) assert.equal(validateCall({method: 'POST', path, body: {}}).path, path);
+  for (const [path, body] of [[session, undefined], [session, {text: 'x'.repeat(4096)}], [session + '/close', {x: 1}]])
+    assert.throws(() => validateCall({method:'POST', path, body}));
+  for (const [method, path] of [
+    ['GET', session], ['POST', root], ['PUT', session], ['PATCH', session], ['DELETE', session], ['GET', session + '/close'],
+    ['POST', root + '/not-a-uuid'], ['POST', root + '/34864b9c-d3ba-17b0-9408-642f4d91d62e'],
+    ['POST', session + '/open'], ['POST', session + '/close/extra'], ['GET', root + '?project=x'],
+    ['POST', session + '?revision=1'], ['GET', '/v1/map-links'], ['POST', '/v1/projects/p/map-links/../desktop-sessions'],
+  ]) assert.throws(() => validateCall({method, path}));
+});
+
+test('map recipe route exposes only the declared immutable recipe asset',()=>{
+ assert.equal(validateCall({path:'/v1/artifacts/map-a/assets/recipe.json'}).path,'/v1/artifacts/map-a/assets/recipe.json');
+ for(const item of ['other.json','../recipe.json','recipe.json.bak','recipe%2ejson']) assert.throws(()=>validateCall({path:'/v1/artifacts/map-a/assets/'+item}));
+ assert.throws(()=>validateCall({method:'POST',path:'/v1/artifacts/map-a/assets/recipe.json',body:{}}));
+});
+
+test('assistant result gateway permits only bounded scoped GET catalog, exact task, preview and map assets',()=>{
+ for(const suffix of ['', '/task-a','/task-a/preview.png','/task-a/asset/pdf','/task-a/asset/svg','/task-a/asset/png','/task-a/asset/jpg']){
+  const path='/v1/projects/project-a/assistant-results'+suffix;
+  assert.equal(validateCall({path}).path,path);
+ }
+ for(const suffix of ['/task-a/asset/exe','/task-a/asset/../../pdf','/task-a/asset/recipe.json','/task-a/other.png','?limit=1000','/task-a?path=/tmp','/task-a/preview%2Epng']){
+  assert.throws(()=>validateCall({path:'/v1/projects/project-a/assistant-results'+suffix}));
+ }
+ assert.throws(()=>validateCall({method:'POST',path:'/v1/projects/project-a/assistant-results/task-a',body:{}}));
+});

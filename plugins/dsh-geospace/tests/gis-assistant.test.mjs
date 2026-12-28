@@ -69,3 +69,20 @@ test('model request creates a draft without sending or replacing existing input'
  state.draft='User draft';await v.render(React.createElement(Scoped,props));assert.equal(button().disabled,true);await act(async()=>button().click());assert.equal(written.length,1);
  state.draft='';session.running=true;await v.render(React.createElement(Scoped,props));assert.equal(button().disabled,true);
 });
+
+test('a scoped DSH conversation remains mounted and retains its session while its shared result shelf is in use',async t=>{
+ const v=await fixture(t);const Studio=await compileComponent(new URL('../../../packages/gis-core/src/workbench/AssistantStudio.tsx',import.meta.url),'AssistantStudio');
+ const original=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,opt)=>{
+   if(url!=='/api/geospace/request')return original(url,opt);
+   const path=JSON.parse(opt.body).path;calls.push(path);
+   return {ok:true,json:async()=>({status:200,data:{project_id:'p',results:[{task_id:'registered-task',tool_id:'vector.buffer',status:'succeeded',name:'100 米缓冲区',kind:'vector',artifact_id:'a',output_layer_id:'l',resource:{kind:'artifact',id:'a',version:'1'},metrics:[{label:'要素数',value:2}]}]}})};
+ };
+ const opens=[];let mounted=0,unmounted=0;function Native(){React.useEffect(()=>{mounted++;return()=>unmounted++;},[]);return React.createElement('textarea',{'aria-label':'native composer',defaultValue:'工程草稿'});}
+ await v.render(React.createElement(Studio,{project:v.props.project,onOpen:(...x)=>opens.push(x)},React.createElement(Assistant,{...v.props,renderSlot:()=>React.createElement(Native)})));
+ assert.equal(mounted,1);const reference=v.getReference();const tab=n=>[...v.container.querySelectorAll('[role=tab]')].find(x=>x.textContent===n);
+ await v.click(tab('项目成果'));assert.deepEqual(calls,['/v1/projects/p/assistant-results']);assert.match(v.container.querySelector('.gs-ai-result').textContent,/100 米缓冲区/);
+ await v.click([...v.container.querySelectorAll('.gs-ai-result button')].find(x=>x.textContent==='显示并定位图层'));assert.deepEqual(opens,[['p','registered-task','layer']]);
+ await v.click(tab('对话'));assert.equal(v.container.querySelector('[aria-label="native composer"]').value,'工程草稿');
+ assert.equal(v.getReference(),reference);assert.equal(mounted,1);assert.equal(unmounted,0);assert.equal(v.calls.filter(x=>x[0]==='release').length,0);
+});

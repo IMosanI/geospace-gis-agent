@@ -32,3 +32,6 @@ data/private/
 releases/
 apps/geospace-desktop/stage/
 apps/geospace-desktop/out/
+
+# Machine-specific local runtime files
+/work/run/

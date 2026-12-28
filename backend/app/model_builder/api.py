@@ -4,10 +4,11 @@ import binascii
 import json
 import time
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from ..workspace_api import Repo, call, _notify_runner
 from ..task_runtime import runner_for
-from .models import ModelGraph, ModelSave, ModelRunCreate
+from .models import ModelGraph, ModelSave, ModelValidate, ModelRunCreate
 from .compiler import compile_model, model_catalog, GraphError
 from .desktop_interop import (
     MAX_ATBX_BYTES,
@@ -51,11 +52,15 @@ def models(project_id:str,repo:Repo):return {'models':call(ModelRepository(repo)
 @router.post('/v1/projects/{project_id}/models/validate')
 async def validate(project_id:str,request:Request,repo:Repo):
     raw=await raw_body(request)
+    probe_engines=False
     if isinstance(raw,dict) and 'graph' in raw and 'nodes' not in raw:
-        graph=validate_payload(raw,ModelSave).graph
+        reviewed=validate_payload(raw, ModelValidate)
+        graph,probe_engines=reviewed.graph,reviewed.probe_engines
     else:
         graph=validate_payload(raw,ModelGraph)
-    try:return {'valid':True,'issues':[],**compile_model(repo,project_id,graph)}
+    try:
+        compiled = await run_in_threadpool(compile_model, repo, project_id, graph, probe_engines=probe_engines)
+        return {'valid':True,'issues':[],**compiled}
     except GraphError as error:return {'valid':False,'issues':[{'node_id':error.node_id,'message':str(error)}]}
     except (ValueError,ToolError) as error:return {'valid':False,'issues':[{'message':str(error)}]}
 

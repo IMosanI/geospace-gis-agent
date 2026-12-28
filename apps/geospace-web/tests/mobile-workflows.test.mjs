@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   emptyPoint, editCoordinate, mapPoint, devicePoint, readCoordinates, makeFieldPoint,
-  rasterLinks, saveViewChange,
+  rasterLinks, saveViewChange, recentDeviceFix,
 } from '../src/mobile-workflows.mjs';
 
 test('mobile collection distinguishes blank coordinates from explicit zeroes, validates both bounds and requires confirmation', () => {
@@ -49,6 +49,19 @@ test('GPS time and precision belong to the acquired location and never survive a
   assert.deepEqual(makeFieldPoint(changed, '', '', true).geometry.coordinates, [115.11, 29.22]);
   for (const lon of [null, false, '', '0', 181, Infinity, NaN]) {
     assert.throws(() => devicePoint({ lon, lat: 0 }), /定位/);
+  }
+});
+
+test('older native shells with no observation timestamp do not fabricate a fresh GPS fix', () => {
+  for (const timestamp of [undefined, null, 0, NaN, Infinity, 1e18]) {
+    const point = devicePoint({lon: 0, lat: 0, accuracy: 7, provider: 'network', timestamp});
+    assert.equal(point.capturedAt, null);
+    assert.throws(() => makeFieldPoint(point, '', '', false), /确认/);
+    const {properties} = makeFieldPoint(point, '', '', true);
+    assert.equal(properties.captured_at, null);
+    assert.equal(properties.location_provider, 'network');
+    assert.equal(properties.accuracy_m, 7);
+    assert.ok(properties.saved_at);
   }
 });
 
@@ -114,4 +127,31 @@ test('same-field conflicts never overwrite another user and a second 409 returns
   assert.equal(raced.conflict, true);
   assert.equal(raced.project, latest);
   await assert.rejects(() => saveViewChange(original, {mode:'3d'}, async () => { throw new Error('offline'); }, async () => assert.fail('no retry')), /offline/);
+});
+
+test('location receipt verifies known timestamps without fabricating missing ones', () => {
+  const now = 1700000000000;
+  const fix = (timestamp) => devicePoint({lon: -180, lat: 90, timestamp, accuracy: -1});
+  assert.equal(recentDeviceFix(fix(now-60000), now), true);
+  assert.equal(recentDeviceFix(fix(now-60001), now), false);
+  assert.equal(recentDeviceFix(fix(now+5000), now), true);
+  assert.equal(recentDeviceFix(fix(now+5001), now), false);
+  assert.equal(recentDeviceFix(fix(undefined), now), false);
+  assert.equal(fix(now).accuracy, null);
+});
+
+test('explicit overwrite is based on the reviewed conflicting snapshot, not an unknown newer revision', async () => {
+  const reviewed = {...newer, revision: 3, view: {...newer.view, basemap:'satellite'}};
+  const afterReview = {...reviewed, revision: 4, view:{...reviewed.view, basemap:'blank'}};
+  let patches = [];
+  const result = await saveViewChange(reviewed, {basemap:'osm'}, async p => {
+    patches.push(p); throw conflict();
+  }, async () => afterReview);
+  assert.equal(result.conflict, true);
+  assert.equal(result.project, afterReview);
+  assert.deepEqual(patches.map(p=>p.revision), [3]);
+  const retry = await saveViewChange(result.project, {basemap:'osm'}, async p => ({
+    ...afterReview, view:p.view, revision:5,
+  }), async () => assert.fail('not a conflict'));
+  assert.equal(retry.project.view.basemap, 'osm');
 });

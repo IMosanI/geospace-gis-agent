@@ -62,7 +62,7 @@ class ModuleManager:
             all_slots=(*item.reference_slots,*item.reference_lists)
             if len(all_slots)!=len(set(all_slots)) or any(slot not in item.model.model_fields for slot in item.reference_lists):raise ValueError('invalid reference lists')
             if any(get_origin(item.model.model_fields[slot].annotation) is not list or not data_reference(get_args(item.model.model_fields[slot].annotation)[0]) for slot in item.reference_lists):raise ValueError('reference lists must contain DataRef')
-            if any(callback is not None and not callable(callback) for callback in (item.preflight, item.eligibility, item.eligibility_context)):
+            if any(callback is not None and not callable(callback) for callback in (item.preflight, item.eligibility, item.eligibility_context, item.raster_panel)):
                 raise ValueError("invalid registration callback")
             if not item.spec.output_kind or len(item.spec.output_kind.split("|")) != len(set(item.spec.output_kind.split("|"))) or set(item.spec.output_kind.split("|")) - {"Feature", "FeatureCollection", "DatasetSummary", "RasterResult", "MapLayout", "PythonReport", "PythonEnvironment"}:
                 raise ValueError("unsupported output contract")
