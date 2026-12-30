@@ -442,7 +442,7 @@ def test_capabilities_are_executable_metadata_and_formats_are_registered(api):
     artifact = api.get("/v1/artifacts/" + response.json()["artifact_id"]).json()
     assert artifact["type"] == "DatasetSummary"
     assert len(artifact["classification_schemes"]) == 12
-    assert set(artifact["formats"]) == {"png", "svg", "pdf", "jpg"}
+    assert set(artifact["formats"]) == {"png", "svg", "pdf", "jpg", "tiff"}
     assert "viridis" in artifact["colormaps"]
     assert response.json()["sources"] == []
     modules = api.get("/v1/modules").json()["modules"]
@@ -955,3 +955,37 @@ def test_publication_graticule_ticks_are_actual_wgs84_intersections():
         _,lat=inverse.transform(limits[0],coord)
         number=float(label.get_text().split('°')[0])
         assert lat==pytest.approx(number,abs=1e-6)
+
+
+def test_publication_six_maps_clear_frame_and_share_only_matching_legends(api, isolated_store):
+    source, _, _ = save_tiff(isolated_store, [[0, 1], [1, 0]])
+    options = dict(layout_style='publication', preset='print', figsize=(85/25.4, 80/25.4),
+                   dpi=150, title='', legend_loc='upper right', categorical=True,
+                   scalebar=True, north_arrow=True, graticule=True, fmt='tiff')
+    record, art = run_map(api, 'map.raster', source, **options, category_labels={'0':'Dry','1':'Water'})
+    meta = art['metadata']
+    for name in ('scalebar', 'north_arrow'):
+        assert meta['decorations'][name]['position'] == 'header'
+    top, bottom = meta['canvas']['panel_legend']['band']
+    assert 0.5 < top < bottom <= 1
+    assert api.get(art['downloads']['map.tiff']).content[:2] in (b'II', b'MM')
+    panels = [dict(kind='map', asset=record['artifact_id']) for _ in range(6)]
+    spec = dict(width=180, height=235, shared=True, dpi=120, panels=panels)
+    assert api.post('/v1/figures', json=spec).status_code == 200
+    other, _ = run_map(api, 'map.raster', source, **options, category_labels={'0':'Land','1':'Water'})
+    panels[-1]['asset'] = other['artifact_id']
+    assert api.post('/v1/figures', json=spec).status_code == 422
+
+
+def test_continuous_publication_scale_sharing(api,isolated_store):
+    ref,_,_=save_tiff(isolated_store,[[.2,.5],[.7,.9]])
+    opts=dict(layout_style='publication',preset='print',dpi=150,figsize=(85/25.4,88/25.4),
+              legend_loc='outside bottom',legend_title='RSEI',vmin=0,graticule=True,cmap='YlGn')
+    first,art=run_map(api,'map.raster',ref,**opts,vmax=1)
+    assert art['metadata']['canvas']['panel_legend']['entries']['limits']==[0,1]
+    panels=[dict(kind='map',asset=first['artifact_id']) for _ in range(3)]
+    sheet=dict(panels=panels,width=180,height=85,columns=3,shared=True,dpi=120)
+    assert api.post('/v1/figures',json=sheet).status_code==200
+    second,_=run_map(api,'map.raster',ref,**opts,vmax=.95)
+    panels[-1]['asset']=second['artifact_id']
+    assert api.post('/v1/figures',json=sheet).status_code==422

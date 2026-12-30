@@ -1,6 +1,6 @@
 // JSON is encoded inside a quoted Python string. Model names and parameters
 // cannot terminate a code literal or become executable Python expressions.
-export function pythonModelScript(graph,projectId){
+export function pythonModelScript(graph,projectId,inputs={}){
  const needsBrowser=graph.nodes.some(node=>node.kind==='tool'&&typeof node.implementation_id==='string'&&node.implementation_id.startsWith('browser-'));
  return [
   '# GeoSpace processing model. Uses the same validated GIS service as DSH.',
@@ -11,6 +11,7 @@ export function pythonModelScript(graph,projectId){
   'BASE = os.environ.get("GEOSPACE_URL", "http://127.0.0.1:18768").rstrip("/")',
   'PROJECT = os.environ.get("GEOSPACE_PROJECT", '+JSON.stringify(projectId)+')',
   'GRAPH = json.loads('+JSON.stringify(JSON.stringify(graph))+')',
+  'EXPORTED_INPUTS = json.loads('+JSON.stringify(JSON.stringify(inputs))+')',
   'http = urllib.request.build_opener(urllib.request.ProxyHandler({}))',
   'def call(path, body=None):',
   '    raw = None if body is None else json.dumps(body).encode("utf-8")',
@@ -20,8 +21,20 @@ export function pythonModelScript(graph,projectId){
   'root = "/v1/projects/" + PROJECT',
   'check = call(root + "/models/validate", GRAPH)',
   'if not check["valid"]: raise ValueError(check["issues"])',
+  'review = check["input_review"]',
+  'warnings = list(check.get("warnings", []))',
+  'for node in GRAPH["nodes"]:',
+  '    if node["kind"] != "input": continue',
+  '    key = node["id"]',
+  '    original = EXPORTED_INPUTS.get(key)',
+  '    current = check["resolved_inputs"][key]',
+  '    if original != current:',
+  '        warnings.append({"node_id": key, "message": "输入已变化或缺少导出时的版本", "previous": original, "current": current})',
+  'if warnings and os.environ.get("GEOSPACE_CONFIRM_REVIEW") != review["expected_input_digest"]:',
+  '    print(json.dumps(warnings, ensure_ascii=False, indent=2))',
+  '    raise ValueError("核对波段与输入后，可设置 GEOSPACE_CONFIRM_REVIEW=" + review["expected_input_digest"] + " 再运行")',
   'model = call(root + "/models", {"graph": GRAPH})',
-  'run = call(root + "/model-runs", {"model_id": model["id"], "revision": model["revision"], "request_key": str(uuid.uuid4())})',
+  'run = call(root + "/model-runs", {"model_id": model["id"], "revision": model["revision"], "request_key": str(uuid.uuid4()), "expected_input_digest": review["expected_input_digest"], "expected_inputs": review.get("expected_inputs")})',
   ...(needsBrowser?['print("模型已提交；请打开 GeoSpace 工作台，确认浏览器节点执行。Run ID: " + run["id"], flush=True)']:[]),
   'deadline = time.monotonic() + 3600',
   'while run["status"] in ("queued", "running", "cancelling"):',

@@ -1,8 +1,9 @@
+import {outputKind} from './processing.mjs';
 import React from 'react';
 export function ReferenceListField({slot,node,tool,graph,project,contents,catalog,onChange,onConnect,onDisconnect}:any){
  const rows=Array.isArray(node.parameters?.[slot])?node.parameters[slot]:[],kind=tool.reference_list_types?.[slot]||(slot==='rasters'?'raster':'vector'),weighted=tool.id==='raster.weighted_mean',named=['raster.calculator','raster.weighted_mean'].includes(tool.id);
  function update(values:any[]){const parameters={...node.parameters,[slot]:values};if(tool.id==='raster.calculator'&&slot==='rasters'&&values.length){delete parameters.source;onDisconnect(node.id,'source');}onChange({...node,parameters});}
- const outputType=(n:any)=>n.kind==='input'?contents[n.layer_id]?.kind:catalog.find((t:any)=>t.id===n.tool_id)?.output_type;
+ const outputType=(n:any)=>n.kind==='input'?contents[n.layer_id]?.kind:outputKind(catalog.find((t:any)=>t.id===n.tool_id),n);
  return <fieldset><legend>{slot==='rasters'?'指标栅格（可连接上游结果）':'附加图层（可连接上游结果）'}</legend>{rows.map((row:any,index:number)=>{
   const path=slot+':'+index,edge=graph.edges.find((e:any)=>e.target===node.id&&e.target_port===path),layer=project.layers.find((l:any)=>l.resource.kind===row.kind&&l.resource.id===row.id);
   return <fieldset key={index}><legend>输入 {index+1}</legend><label>来源<select aria-label={'模型列表来源 '+(index+1)} value={edge?'node:'+edge.source:layer?'layer:'+layer.id:''} onChange={e=>{

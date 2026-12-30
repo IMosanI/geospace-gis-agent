@@ -23,7 +23,7 @@ class RasterSizeError(ValueError):
         super().__init__(f'TIFF directory exceeds decoded pixel limits ({width}x{height}, {samples} bands)')
 
 
-def checked_tiff_blocks(blob, *, limit_pixels=True):
+def checked_tiff_blocks(blob, *, limit_pixels=True, working_layout=None):
     """Bound every TIFF directory and block table before any native GDAL open."""
     endian='<' if blob[:2]==b'II' else '>'
     big=blob[2:4] in (b'+\x00',b'\x00+')
@@ -48,7 +48,7 @@ def checked_tiff_blocks(blob, *, limit_pixels=True):
         tags={};arrays={}
         for i in range(count):
             at=start+i*entry_size;tag=unpack('H',at);kind=unpack('H',at+2);length=unpack('Q' if big else 'I',at+4)
-            if tag not in (256,257,258,277,278,284,322,323,330) and tag not in array_tags:continue
+            if tag not in (256,257,258,259,277,278,284,317,322,323,330) and tag not in array_tags:continue
             if kind not in sizes or tag in tags or tag in arrays:raise ValueError('invalid or duplicate TIFF block metadata')
             if tag in array_tags:
                 if kind not in (3,4,16,18) or not 1<=length<=1_000_000:raise ValueError('TIFF block table exceeds metadata limit')
@@ -68,7 +68,10 @@ def checked_tiff_blocks(blob, *, limit_pixels=True):
         if limit_pixels and (width*height>MAX_PIXELS or width*height*samples>MAX_CELLS):
             raise RasterSizeError(width, height, samples)
         block_width=tags.get(322,[width])[0];block_height=tags.get(323,[min(tags.get(278,[height])[0],height)])[0]
-        if not block_width or not block_height or block_width*block_height>MAX_PIXELS or block_width*block_height*samples*((bits+7)//8)>16*1024*1024:
+        pixels = block_width*block_height
+        decoded = pixels*samples*((bits+7)//8)
+        oversized = pixels>MAX_PIXELS or decoded>16*1024*1024
+        if not pixels or oversized and (limit_pixels or working_layout is None or len(seen)!=1):
             raise ValueError('TIFF decoded block exceeds memory limit')
         planar=tags.get(284,[1])[0]
         if planar not in (1,2):raise ValueError('unsupported TIFF planar layout')
@@ -80,6 +83,16 @@ def checked_tiff_blocks(blob, *, limit_pixels=True):
         offset_tag,count_tag=(324,325) if tiled else (273,279)
         if set(arrays)!={offset_tag,count_tag} or any(arrays[tag][1]!=blocks for tag in (offset_tag,count_tag)):
             raise ValueError('TIFF block offset/count tables must match the bounded image layout')
+        if oversized:
+            compression=tags.get(259,[1])[0]
+            predictor=tags.get(317,[1])[0]
+            working_layout.update(bytes=decoded)
+            if (not tiled and samples==1 and bits>=8 and compression in (1,8,32946)
+                    and predictor in (1,2) and blocks<=4096):
+                working_layout.update(strips=[],endian=endian,compressed=compression!=1,
+                                      bits=bits,predictor=predictor,height=block_height)
+            elif decoded>256*1024*1024:
+                raise ValueError('TIFF decoded block exceeds native decoder memory limit')
         # Copy only small table slices. A whole million-entry Python list would
         # make the safety check itself allocate tens of MiB.
         for first in range(0,blocks,16384):
@@ -91,6 +104,13 @@ def checked_tiff_blocks(blob, *, limit_pixels=True):
             offsets,counts=values
             if np.any(counts>len(blob)) or np.any(offsets>len(blob)) or np.any(offsets>len(blob)-counts) or np.any((offsets==0)!=(counts==0)) or np.any((offsets>0)&(offsets<(16 if big else 8))):
                 raise ValueError('TIFF compressed block offset/count exceeds file bounds')
+            if oversized and 'strips' in working_layout:
+                if np.any(counts==0):
+                    del working_layout['strips']
+                    if decoded>256*1024*1024:
+                        raise ValueError('TIFF sparse block exceeds native decoder memory limit')
+                else:
+                    working_layout['strips'].extend(zip(offsets.tolist(),counts.tolist()))
         pending.extend(tags.get(330,[]))
         pending.append(unpack('Q' if big else 'I',start+count*entry_size))
 
@@ -121,7 +141,7 @@ def opened(blob, *, allow_large=False):
     from .large_rasters import ManagedRasterFile, checked_managed_tiff
     managed = isinstance(blob, ManagedRasterFile)
     if managed:
-        checked_managed_tiff(blob.path)
+        read_path=checked_managed_tiff(blob.path)
     else:
         if len(blob)>MAX_RASTER_BYTES or blob[:4] not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
             raise ValueError('only bounded GeoTIFF bytes are accepted')
@@ -129,7 +149,7 @@ def opened(blob, *, allow_large=False):
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
         with ExitStack() as stack:
             if managed:
-                ds = stack.enter_context(rasterio.open(blob.path, driver='GTiff'))
+                ds = stack.enter_context(rasterio.open(read_path, driver='GTiff'))
             else:
                 mem = stack.enter_context(MemoryFile(blob))
                 ds = stack.enter_context(mem.open(driver='GTiff'))

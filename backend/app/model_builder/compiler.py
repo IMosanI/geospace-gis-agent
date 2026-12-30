@@ -60,8 +60,8 @@ def model_catalog(store=None):
     tools, excluded = [], []
     for spec in list_tools(store):
         registration = get_registration(spec.id)
-        if registration.provider == 'postgis' or spec.id in ('qgis.run','python.run','python.env'):
-            excluded.append({'id': spec.id, 'reason': 'Import a database snapshot first; dynamic QGIS ports use the dedicated tool window.'})
+        if registration.provider == 'postgis' or spec.id in ('python.run','python.env'):
+            excluded.append({'id': spec.id, 'reason': 'Database and script tools require dedicated execution.'})
             continue
         schema = spec.input_schema
         tools.append({**spec.model_dump(mode='json'), 'output_type': output_type(spec.output_kind),
@@ -72,7 +72,7 @@ def model_catalog(store=None):
     return {'tools': tools, 'excluded': excluded, 'graph_version': 1}
 
 
-def compile_model(repo, project_id, graph, *, probe_engines=False):
+def compile_model(repo, project_id, graph, *, probe_engines=False, warnings=None, input_names=None):
     from .engine_plan import review, probe_native
     engine_plan, probes = {}, {}
     from ..extensions import require_tool
@@ -88,7 +88,10 @@ def compile_model(repo, project_id, graph, *, probe_engines=False):
         if node.kind == 'input':
             layer = next((layer for layer in project.layers if layer.id == node.layer_id), None)
             if layer is None: raise GraphError('请选择本工程中的有效输入图层', node.id)
-            types[node.id] = repo.resource_info(layer.resource)['kind']
+            info = repo.resource_info(layer.resource)
+            types[node.id] = info['kind']
+            if input_names is not None:
+                input_names[node.id] = info.get('descriptor', {}).get('name') or layer.name
             if types[node.id] not in ('vector', 'raster'):
                 raise GraphError('WMS是在线地图图层，不能作为模型分析输入', node.id)
             inputs[node.id] = layer.resource.model_dump(mode='json')
@@ -98,13 +101,20 @@ def compile_model(repo, project_id, graph, *, probe_engines=False):
             types[node.id] = 'param:' + node.value_type
         elif node.kind == 'tool':
             reg = get_registration(node.tool_id)
-            if reg is None or reg.provider == 'postgis' or node.tool_id in ('qgis.run','python.run','python.env'):
+            if reg is None or reg.provider == 'postgis' or node.tool_id in ('python.run','python.env'):
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
             try:
                 require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             except ToolError as error:
                 raise GraphError(str(error), node.id) from error
-            types[node.id] = output_type(reg.spec.output_kind)
+            kind = reg.spec.output_kind
+            if node.tool_id == 'qgis.run':
+                from .processing import describe
+                try:
+                    _, kind = describe(node.parameters)
+                except ToolError as error:
+                    raise GraphError(str(error), node.id) from error
+            types[node.id] = output_type(kind)
             versions[node.id] = reg.spec.version
             for _, slot, value in entries(reg, node.parameters):
                 if isinstance(value,dict) and 'node_id' in value:
@@ -156,6 +166,23 @@ def compile_model(repo, project_id, graph, *, probe_engines=False):
     allowed = {(layer.resource.kind, layer.resource.id): layer.resource for layer in project.layers}
     from ..earthengine.storage import bindings
     allowed.update({key:ResourceRef.model_validate(value) for key,value in bindings(repo,project_id,[v.get('id') for n in graph.nodes if n.kind=='tool' for v in n.parameters.values() if isinstance(v,dict) and v.get('kind')=='gee-scene']).items()})
+
+    def freeze_port(node_id, path, ref, *, dataset=False):
+        info = repo.resource_info(ref)
+        key = f'fixed:{node_id}:{path}'
+        inputs[key if dataset else f'{key}:{ref.id}'] = ref.model_dump(mode='json')
+        # A wired port is already visible as its own input node. An independent
+        # parameter may point to that same resource and still needs review.
+        if (node_id, path) in incoming or warnings is None:
+            return
+        name = (info.get('descriptor') or {}).get('name') or next(
+            (layer.name for layer in project.layers if layer.resource == ref), ref.id)
+        if input_names is not None:
+            input_names[key] = name
+        short = ref.version.removeprefix('sha256:')[:12]
+        warnings.append({'node_id': node_id, 'code': 'fixed_resource_input', 'port': path,
+                         'message': f'固定输入 {path} 使用「{name}」 · 版本 {short}，请核对参数中的数据源。'})
+
     for node in graph.nodes:
         if node.kind != 'tool': continue
         reg = get_registration(node.tool_id)
@@ -192,16 +219,14 @@ def compile_model(repo, project_id, graph, *, probe_engines=False):
                 if path in node_refs: continue
                 actual = allowed.get((value['kind'], value['id']))
                 if actual is None: raise GraphError('固定输入资源不属于本工程', node.id)
-                repo.resource_info(actual)
-                inputs['fixed:'+node.id+':'+path+':'+value['id']] = actual.model_dump(mode='json')
+                freeze_port(node.id, path, actual)
                 # DataRef versions are optional in standalone APIs; models freeze them.
                 write(raw_inputs[node.id], path, value)
             dataset_id = getattr(data,'dataset_id',None)
             if dataset_id is not None:
                 actual = allowed.get(('dataset', dataset_id))
                 if actual is None: raise GraphError('输入数据不属于本工程',node.id)
-                repo.resource_info(actual)
-                inputs['fixed:'+node.id+':dataset'] = actual.model_dump(mode='json')
+                freeze_port(node.id, 'dataset', actual, dataset=True)
         except ValidationError as error:
             first = error.errors(include_context=False,include_input=False)[0]
             raise GraphError('参数 '+'.'.join(map(str,first['loc']))+'：'+first['msg'],node.id) from error
@@ -211,7 +236,7 @@ def compile_model(repo, project_id, graph, *, probe_engines=False):
     if tool_nodes:
         try:
             workflow = SimpleNamespace(output_node_id=None, nodes=[WorkflowNode.model_validate({'id':node.id,'tool_id':node.tool_id,'input':raw_inputs[node.id]}) for node in tool_nodes])
-            compile_workflow(workflow, repo.store)
+            compile_workflow(workflow, repo.store, warnings=warnings)
         except (ValueError, ValidationError) as error:
             raise GraphError('模型工具预检查失败：'+str(error)[:500]) from error
     return {'order':order,'resolved_inputs':inputs,'tool_inputs':raw_inputs,'tool_versions':versions,'engine_plan':engine_plan}

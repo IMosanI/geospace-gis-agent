@@ -1,10 +1,17 @@
+import {CrsName} from './crsNames';
+import {PublicationStudio} from './PublicationStudio';
+import {MapHistory,useMapHistory} from './MapHistory';
+import {AgentFrame,type Channel} from './AgentFrame';
 import {AssistantStudio} from './AssistantStudio';
 import {hasReport,normalizedCard,readTaskLink,validId} from './assistantPresentation.mjs';
 import {activeTerrain,demElevationStats,terrainLayers} from './globeTerrain.mjs';
+import {FigureStudio} from './FigureStudio';
+import type {Table} from './figureSpec.ts';
 import {AnalysisReportDialog} from './AnalysisReportDialog';
 import {useFloatingWindow} from './useFloatingWindow';
 import {catalogKey,createToolCatalog,resolveCatalogTool} from './toolCatalog.mjs';
 import {TaskPanel} from './TaskPanel';
+import {rasterDisplayDefaults} from './rasterStyle.mjs';
 import {LayerList} from './LayerList';
 import {layerContentKey} from './layerResources.mjs';
 import {TaskDiagnostics} from './TaskDiagnostics';
@@ -38,6 +45,7 @@ import {useAdaptivePoll} from './useAdaptivePoll';
 import { ToolDialog } from './ToolDialog';
 import { QgisCatalog } from './QgisCatalog';
 import { FileImportDialog } from './FileImportDialog';
+import { folderGroups, groupImports } from './shapefile';
 import { ProjectPackageDialog } from './ProjectPackageDialog';
 import { DrawingPanel } from './DrawingPanel';
 import { MapPreview } from './MapPreview';
@@ -78,12 +86,32 @@ function DatabaseArtifactWindow({error,artifact,onClose}:any){
 }
 export type AssistantDraft={id:string;text?:string;references?:{project_id:string;type:'selection';id:string;version:string;name:string;indices:number[]}[]};
 export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSettings, headerActions, theme}:{
-  renderAssistant:(project:Project|null,context?:{agentDraft?:AssistantDraft})=>React.ReactNode;
+  renderAssistant:(project:Project|null,context?:{agentDraft?:AssistantDraft;channel?:Channel})=>React.ReactNode;
   host?:'web'|'dsh'; extensionsPanel?:(onChanged:()=>void)=>React.ReactNode; modelSettings?:React.ReactNode; headerActions?:React.ReactNode|((project:Project|null,mapLink:MapLinkPort|null)=>React.ReactNode); theme?:'dark'|'light';
 }) {
+  const [agent,setAgent]=useState(()=>host==='web'&&new URLSearchParams(window.location.search).get('view')==='agent');
+  const [split,setSplit]=useState(false);
+  function agentMode(open:boolean){
+    setAgent(open);setSplit(false);
+    const url=new URL(window.location.href);
+    if(open)url.searchParams.set('view','agent');else url.searchParams.delete('view');
+    window.history.replaceState(window.history.state,'',url);
+  }
   const [workspace,setWorkspace]=useState<WorkspaceId>(()=>workspaceFromSearch(window.location.search,!!modelSettings));
   const [visited,setVisited]=useState(()=>new Set<WorkspaceId>([workspace]));
   const [dataSource,setDataSource]=useState('layers');
+  const [studio,setStudio]=useState<boolean|'plate'>(new URLSearchParams(window.location.search).get('panel')==='plate'?'plate':false);
+  const [incoming,receive]=useState<any>();
+  useEffect(()=>{
+    function open(e:Event){
+      const record=(e as CustomEvent).detail;
+      if(record?.project_id!==current.current?.id)return;
+      receive({...record,stamp:Date.now()});agentMode(false);navigate('cartography');setStudio('plate')
+    }
+    window.addEventListener('geospace-plate',open);
+    return ()=>window.removeEventListener('geospace-plate',open)
+  },[]);
+  const [studioSource,setStudioSource]=useState<{table:Table;title:string;id:string;project:string}>();
   const [mapToolId,setMapToolId]=useState('map.thematic');
   const [showMobileHint,setShowMobileHint]=useState(() => {
     if(host!=='web' || new URLSearchParams(window.location.search).get('view')==='desktop')return false;
@@ -123,13 +151,13 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   const globeEnabled=enabled('map.globe');
   const {project,setProject,contents,tasks,selected,setSelected,fit,setFit,unavailable,current,cache,versions,requested,refresh,beginProject,invalidate}=useProjectWorkspace(failure);
   const panes=useMapWorkspace(project,current,setProject,failure);
-  const [importQueue,setImportQueue]=useState<File[]>([]);
+  const [importQueue,setImportQueue]=useState<File[][]>([]);
   const batchChoice=useRef<Record<string,boolean>>({});
   function queueImports(files:File[]){
     batchChoice.current={};
-    const composite=files.some(f=>/\.(shp|shx|dbf|prj|cpg|qix|sbn|sbx|qpj)$/i.test(f.name));
-    setImportQueue(composite?[]:files.slice(1));
-    setUploadFiles(composite?files:files.slice(0,1));
+    const [first,...remaining]=groupImports(files);
+    setImportQueue(remaining);
+    setUploadFiles(first||[]);
   }
   const [allLayers,setAllLayers]=useState(false),[focusIds,setFocusIds]=useState<string[]>();
   const activeView=panes.active?.view||project?.view;
@@ -157,6 +185,8 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     if (project) void refresh(project.id);
   }
   const [agentDraft,setAgentDraft]=useState<AssistantDraft>();
+  // Drafts from a map selection are delivered once, never replayed into a new thread.
+  useEffect(()=>{if(host==='web'&&agentDraft)setAgentDraft(undefined)},[host,agentDraft]);
   const features=useFeatureWorkspace({project,contents,activeLayerId:selected,onActive:setSelected,onRefresh:refresh,onStartEdit:()=>{setDrawingOpen(false);setDrawingDraft(null);drawingHandler.current=null;},onAgent:(draft:any)=>{setAgentDraft(draft);openAssistant();}});
   const [error, setError] = useState(''), [ready, setReady] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
@@ -181,12 +211,13 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   }
   function openAssistant(){layoutValue('rightVisible',true);}
   function closeAssistant(){layoutValue('rightVisible',false);}
-  function toggleAssistant(){layoutValue('rightVisible',!layout.rightVisible);}
+  function toggleAssistant(){if(agent){agentMode(false);return}layoutValue('rightVisible',!layout.rightVisible);}
   useEffect(()=>{
     const shortcut=(event:KeyboardEvent)=>{
       if(!shell.current?.contains(document.activeElement)||event.defaultPrevented)return;
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='j'){event.preventDefault();toggleAssistant();}
       if(event.key==='Escape'&&!(event.target instanceof HTMLElement&&event.target.closest('dialog,[role=dialog],details[open]'))){
+        if(agent){if(split)setSplit(false);else agentMode(false);return;}
         if(layout.rightVisible){closeAssistant();return;}
         if(onMap&&styleOpen){setStyleOpen(false);return;}
         if(onMap&&features.panel&&!features.busy){features.setPanel(false);return;}
@@ -195,8 +226,10 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     };
     document.addEventListener('keydown',shortcut);
     return()=>document.removeEventListener('keydown',shortcut);
-  },[layout.rightVisible,styleOpen,onMap,features.mode,features.panel,features.busy]);
+  },[agent,split,layout.rightVisible,styleOpen,onMap,features.mode,features.panel,features.busy]);
   function addData(){setRebindTarget(null);upload.current?.click();}
+  const shapeFolder=useRef<HTMLInputElement>(null);
+  function addShapeFolder(){setRebindTarget(null);shapeFolder.current?.click();}
 
   const [exporting,setExporting]=useState(false),mapExport=useRef<(()=>Promise<Blob>)|null>(null),exportEpoch=useRef(0),latestView=useRef<any>(null);
   const registerMapExport=useCallback((handler:(()=>Promise<Blob>)|null)=>{mapExport.current=handler;},[]);
@@ -220,6 +253,23 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   },[panes.workspace?.layout]);
   const MapSurface=panes.workspace?MapGrid:MapPane;
   const paneLocked=!!features.edit||drawingOpen;
+  const historyTools=useMapHistory({project,current,refresh,failure,blocked:paneLocked||modeChanging,
+    flush:async()=>{
+      if(!project)return;
+      await flushStyles(project.id);
+      await panes.flush();
+      if(viewTimer.current&&latestView.current?.projectId===project.id&&!panes.workspace){
+        clearTimeout(viewTimer.current);viewTimer.current=null;
+        const {projectId,...camera}=latestView.current;
+        const p=current.current;
+        if(p?.id===projectId){
+          const saved=await api('PATCH','/v1/projects/'+p.id,{revision:p.revision,view:{...p.view,...camera}});
+          if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);}
+        }
+      }
+    },
+    reset:()=>{clearTimeout(viewTimer.current??undefined);latestView.current=null;setFit(null);setFocusIds(undefined);setIdentify(null);panes.resetCamera();}
+  });
   if(project&&(!current.current||current.current.id!==project.id||current.current.revision<=project.revision))current.current=project;
   function failure(e:any){setError(e?.message||'GIS 服务暂时不可用');}
   async function choose(id: string) {
@@ -414,7 +464,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   }
   async function patchLayer(layer: Layer, patch: any) {
     if(panes.active&&patch.visible!==undefined){
-      panes.patch(p=>({...p,layers:p.layers.some(e=>e.layer_id===layer.id)?p.layers.map(e=>e.layer_id===layer.id?{...e,visible:patch.visible}:e):[...p.layers,{layer_id:layer.id,visible:patch.visible,style_override:null}]}));return;
+      panes.visibility({[layer.id]:patch.visible});return;
     }
     const p = current.current; if (!p) return;
     try {
@@ -481,7 +531,9 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             saved = await api('PATCH', '/v1/projects/' + origin + '/layers/' + layerId, {revision:snapshot.revision, style}, undefined, 15_000);
           } catch (error: any) {
             if (attempt || error.status !== 409) throw error;
-            snapshot = await api('GET', '/v1/projects/' + origin, undefined, undefined, 15_000);
+            const latest = await api('GET', '/v1/projects/' + origin, undefined, undefined, 15_000);
+            if(JSON.stringify(latest.layers.find((v:Layer)=>v.id===layerId)?.style)!==JSON.stringify(layer.style))throw error;
+            snapshot=latest;
             continue;
           }
           if (requested.current !== origin) return;
@@ -558,6 +610,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   function editStyle(layer: Layer, patch: Partial<Layer['style']>) {
     const origin = current.current?.id;
     if (!origin || switchingProject.current) return;
+    if(historyTools.state?.flags[layer.id]?.locked){setError('请先解除图层锁定');return;}
     if(panes.active){
       panes.patch(q=>({...q,layers:q.layers.map(row=>row.layer_id===layer.id?
         {...row,style_override:{...(row.style_override||layer.style),...patch}}:row)}));return;
@@ -594,6 +647,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     latestView.current={projectId:origin,center,zoom,...camera};
     clearTimeout(viewTimer.current);
     viewTimer.current = setTimeout(async () => {
+      viewTimer.current=null;
       const p = current.current; if (!p || p.id !== origin || requested.current !== origin) return;
       try { const saved = await api('PATCH', '/v1/projects/' + p.id, { revision: p.revision, view: { ...p.view, center, zoom, ...camera } }); if (mayApplyProject(saved,requested.current,current.current)) { current.current = saved; setProject(saved); } }
       catch (e) { await refresh(p.id); }
@@ -607,7 +661,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     const {projectId:_,...camera}=latestView.current?.projectId===p.id?latestView.current:{};
     try{
       const saved=await api('PATCH','/v1/projects/'+p.id,{revision:p.revision,view:{...p.view,...camera,...settings}});
-      if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);}
+      if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;panes.rememberView(saved.view);setProject(saved);}
     }catch(e){if(requested.current===p.id){failure(e);await refresh(p.id);}}
     finally{switchingView.current=false;setModeChanging(false);}
   }
@@ -623,12 +677,12 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
       if(mode==='2d'){
         const definition=await api('GET','/v1/crs/'+view.crs),area=definition.area,center=view.center;
         if(area&&(center[1]<area[1]||center[1]>area[3]||(area[0]<=area[2]?(center[0]<area[0]||center[0]>area[2]):(center[0]<area[0]&&center[0]>area[2])))){
-          notice='当前位置超出 '+view.crs+' 的适用区域，已使用 WGS84 二维地图。可以定位数据后重新选择投影。';view.crs='EPSG:4326';
+          notice='当前位置超出所选坐标系的适用区域，已使用 WGS84 二维地图。可以定位数据后重新选择投影。';view.crs='EPSG:4326';
         }
       }
       if(requested.current!==p.id)return;
       const saved=await api('PATCH','/v1/projects/'+p.id,{revision:current.current?.revision??p.revision,view});
-      if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;setProject(saved);latestView.current={projectId:p.id,center:saved.view.center,zoom:saved.view.zoom,bearing:saved.view.bearing,pitch:saved.view.pitch};setError(notice);}
+      if(mayApplyProject(saved,requested.current,current.current)){current.current=saved;panes.rememberView(saved.view);setProject(saved);latestView.current={projectId:p.id,center:saved.view.center,zoom:saved.view.zoom,bearing:saved.view.bearing,pitch:saved.view.pitch};setError(notice);}
     }catch(e){if(requested.current===p.id){failure(e);await refresh(p.id);}}finally{switchingView.current=false;setModeChanging(false);}
   }
   async function exportCurrentMap() {
@@ -723,7 +777,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     if(compactLayers)setLayersOverlay(!layersVisible);
     else layoutValue('leftVisible',!layersVisible);
   }
-  const rightVisible=layout.rightVisible;
+  const rightVisible=agent||layout.rightVisible;
   const leftMaximum=Math.max(PANEL_LIMITS.leftWidth.min,Math.min(PANEL_LIMITS.leftWidth.max,viewportSize.width-248));
   const rightMaximum=PANEL_LIMITS.rightWidth.max;
   const [pendingRemoval,setPendingRemoval]=useState<Layer|null>(null);
@@ -795,12 +849,12 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
   const dockedToolEntries=openToolEntries.filter(item=>!floatingTools.includes(item.id));
   const floatingToolEntries=openToolEntries.filter(item=>floatingTools.includes(item.id));
   const currentDockedToolId=dockedToolEntries.some(item=>item.id===activeDockedTool)?activeDockedTool:dockedToolEntries.at(-1)?.id||null;
-  const currentTerrainLayer=renderProject?.view.mode==='3d'?activeTerrain(project?.layers||[],contents,activeView?.terrain_source):undefined;
+  const currentTerrainLayer=renderProject?.view.mode==='3d'?activeTerrain(renderedLayers,contents,activeView?.terrain_source):undefined;
   const terrainStats=currentTerrainLayer?demElevationStats(contents[currentTerrainLayer.id]):null;
   const currentExaggeration=activeView?.vertical_exaggeration??1;
   const currentElevationBase=activeView?.elevation_base??0;
   const clampElevationBase=Boolean(activeView?.elevation_clamp_base);
-  return <main className="gs-workbench gs-workspace-shell" ref={shell} data-host={host}>
+  return <main className="gs-workbench gs-workspace-shell" ref={shell} data-host={host} data-agent={agent?(split?'split':'full'):undefined}>
     <WorkbenchSidebar host={host} workspace={workspace} onNavigate={navigate} projects={projects} project={project} onChoose={id=>void choose(id)} onCreate={create} onStatus={()=>setDiagnosticsOpen(true)}
       hasModelSettings={!!modelSettings} ready={ready} connecting={connecting} activeTasks={activeTaskCount}
       disabled={{modeling:!enabled('workflow.models')?EXTENSION_DISABLED_MESSAGE:undefined,cartography:!enabled('map.cartography')?EXTENSION_DISABLED_MESSAGE:undefined}}/>
@@ -818,10 +872,12 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
           <button onClick={()=>setDrawingOpen(true)} disabled={!project||!!features.edit||!enabled('workspace.drawing')}>绘制</button>
           <span className="gs-toolbar-sep" aria-hidden="true"/>
           {project&&<LayoutMenu manager={panes} locked={paneLocked}/>}
+          {globeEnabled&&project&&<button className="gs-dimension" aria-label="切换二维与三维" title="切换二维与三维" disabled={modeChanging||!!features.edit||drawingOpen} aria-pressed={renderProject?.view.mode==='3d'} onClick={()=>void changeMode(renderProject?.view.mode==='3d'?'2d':'3d')}>{renderProject?.view.mode==='3d'?'返回 2D':'进入 3D'}</button>}
+          {project&&<MapHistory tools={historyTools}/>}
           <WorkbenchMenu label="地图设置">
             <label>底图 <select aria-label="选择底图" value={activeView?.basemap||'blank'} disabled={!project||modeChanging} onChange={e=>void changeMapSettings({basemap:e.target.value as 'osm'|'blank'|'satellite'})}><option value="blank">空白底图（离线国境线）</option><option value="satellite">卫星影像</option><option value="osm">OpenStreetMap</option></select></label>
             <label>视图 <select aria-label="地图视图" value={renderProject?.view.mode||'2d'} disabled={!project||modeChanging} onChange={e=>void changeMode(e.target.value as '2d'|'3d')}><option value="2d">二维地图</option><option value="3d" disabled={!globeEnabled}>三维地球</option></select></label>
-            {renderProject?.view.mode==='3d'&&<label>地形高程 <select aria-label="地形高程" disabled={modeChanging} value={activeView?.terrain_source||'auto'} onChange={e=>void changeMapSettings({terrain_source:e.target.value})}><option value="auto">自动识别 DEM</option><option value="none">平坦地球</option>{terrainLayers(project?.layers||[],contents).map((layer:any)=><option key={layer.id} value={layer.id}>{layer.name}</option>)}</select></label>}
+            {renderProject?.view.mode==='3d'&&<label>地形高程 <select aria-label="地形高程" disabled={modeChanging} value={activeView?.terrain_source||'auto'} onChange={e=>void changeMapSettings({terrain_source:e.target.value})}><option value="auto">自动识别 DEM</option><option value="none">平坦地球</option>{terrainLayers(renderedLayers,contents).map((layer:any)=><option key={layer.id} value={layer.id}>{layer.name}</option>)}</select></label>}
             {renderProject?.view.mode==='3d'&&<>
               <div className="gs-elevation-control">
                 <label>高程夸张倍率
@@ -849,7 +905,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
                 <input type="checkbox" aria-label="裁剪基准面以下高程" disabled={modeChanging} checked={clampElevationBase} onChange={e=>void changeMapSettings({elevation_clamp_base:e.target.checked})}/>
               </label>
             </>}
-            <button onClick={()=>setCrsOpen(true)} disabled={!project||renderProject?.view.mode==='3d'} aria-label="地图显示坐标系">{renderProject?.view.crs||'EPSG:3857'}</button>
+            <button onClick={()=>setCrsOpen(true)} disabled={!project||renderProject?.view.mode==='3d'} aria-label="地图显示坐标系"><CrsName code={renderProject?.view.crs||'EPSG:3857'}/></button>
             <button onClick={()=>void exportCurrentMap()} disabled={!project||exporting}>{exporting?'正在导出…':'导出当前视图 PNG'}</button>
             <button disabled={!active||!content||content.kind==='wms'} onClick={()=>active&&void download('/v1/projects/'+project!.id+'/layers/'+active.id+'/content',active.name+'.json').catch(failure)}>导出当前图层</button>
             <button onClick={()=>setQgisOpen(true)} disabled={!project||!enabled('qgis.processing')}>QGIS 工具库</button>
@@ -859,7 +915,8 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
           <button aria-pressed={visibleLayout.tableVisible} disabled={!active||!content||content.kind==='wms'} onClick={()=>setTable(!table)}>属性表</button>
         </div></>:<strong className="gs-workspace-title">{workspaceTitle(workspace)}</strong>}
         <div className="gs-workspace-header-end">
-          <button className="gs-assistant-toggle" aria-label="切换GIS助手栏" aria-pressed={rightVisible} onClick={toggleAssistant}>GIS 助手</button>
+          {host==='web'&&enabled('assistant.gis')&&<button className="ga-enter" onClick={()=>agentMode(true)}>GeoSpace Agent</button>}
+          <button className="gs-assistant-toggle"  aria-label="切换GIS助手栏" aria-pressed={rightVisible} onClick={toggleAssistant}>GIS 助手</button>
           {!modelingEmbedded&&scopedHeaderActions}
         </div>
       </header>
@@ -892,7 +949,9 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             {toolbox&&project?<Dock className="gs-docked-toolbox"><ToolboxWindow hideHeader tools={availableTools} search={search} onSearch={setSearch} onClose={()=>setToolbox(false)} onRun={tool=>{if(tool.id.startsWith('python.'))setPythonOpen(true);else if(tool.id==='qgis.run')setQgisOpen(true);else if(tool.id.startsWith('db.')){setDatabaseTaskId(undefined);setDatabaseMode(tool.id==='db.query'?'query':'tables');openData('postgis');}else openTool(catalogKey(tool));}}/></Dock>:<>
               <div className="gs-layers-body">
                 {!project?.layers.length && <p className="gs-empty">添加矢量或栅格数据，选择工具开始分析。</p>}
-                {project&&<LayerList key={project.id+(panes.active?.id||'')} layers={allLayers&&panes.active?project.layers.map(l=>paneLayers.find(v=>v.id===l.id)||{...l,visible:false}):paneLayers}
+                {project&&<LayerList historyTools={historyTools} key={project.id+(panes.active?.id||'')} layers={allLayers&&panes.active?project.layers.map(l=>paneLayers.find(v=>v.id===l.id)||{...l,visible:false}):renderedLayers}
+                  onPalette={(layer,palette)=>editStyle(layer,{raster:{...(layer.style.raster||rasterDisplayDefaults(contents[layer.id].descriptor)),mode:'single',palette}})}
+                  terrainId={currentTerrainLayer?.id} onOpacity={(layer,opacity)=>editStyle(layer,{opacity})}
                   paneTools={{manager:panes,project,all:allLayers,setAll:setAllLayers,focus:ids=>{setFocusIds(ids);panes.patch(q=>({...q,fit_mode:'manual'}));},globe:globeEnabled,refresh,failure}} contents={contents} selected={selected} canRebind={!!connectionStatus?.service?.features?.includes("layer_resource_rebind")} styleOpen={styleOpen} tableOpen={visibleLayout.tableVisible} onSelect={setSelected}
                   onChange={(layer,patch)=>void patchLayer(layer,patch)} onBatchVisibility={visibility=>void batchVisibility(visibility)} onMove={(layer,index)=>void reorder(layer,index)}
                   onLocate={locate} onTable={()=>setTable(true)} onStyle={()=>{setStyleOpen(true);if(compactLayers)setLayersOverlay(false);}} onRebind={startRebind}
@@ -903,9 +962,9 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             </>}
           </aside>{!compactLayers&&<PanelResize axis="horizontal" label="调整图层栏宽度" value={visibleLayout.leftWidth} min={PANEL_LIMITS.leftWidth.min} max={leftMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.leftWidth} onChange={value=>layoutValue('leftWidth',value)}/>}</>}
           <div className="gs-map-stage">
-            <section className="gs-center" onPointerDownCapture={panes.interact} onWheelCapture={panes.interact} onKeyDownCapture={panes.interact}>{project ? <MapSurface mapLink={mapLink} manager={panes} globe={globeEnabled} activate={activatePane} locked={paneLocked} focusIds={focusIds} theme={theme} onRasterLegend={reportRasterLegend} visible={onMap} onCoordinates={reportCoordinates} selectionFit={selectionFit} selection={features.selection} onSelectFeatures={features.select} onMapContext={features.openContext} selectionMode={features.mode} activeLayerId={selected} featureEdit={!!features.edit} editedFeatures={features.changes} onGeometryEdit={features.geometry} project={panes.workspace?project:renderProject!} contents={contents} fit={fit} onView={saveView} onIdentify={value=>{setIdentify(value?.__gsFeatureSelection?null:value);if(value?.__gsFeatureSelection)features.setPanel(true);else features.setPanel(false);}} onError={setError} onRegisterExport={registerMapExport} scaleTarget={scaleTarget} draft={drawingDraft} onDrawPoint={drawingOpen && enabled('workspace.drawing') ? receiveDrawingPoint : undefined} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>把数据、分析过程和成果保存在同一个工程中。</p><ol className="gs-start-steps"><li><strong>创建工程</strong><span>为这次地理分析起个名字</span></li><li><strong>添加数据</strong><span>导入矢量、栅格文件，或连接在线服务</span></li><li><strong>分析与查看成果</strong><span>选择工具或向助手描述目标，在“任务与成果”查看结果</span></li></ol><button className="gs-primary" onClick={create} disabled={!ready}>{connecting?'正在连接 GIS 服务…':'新建工程'}</button>{!ready&&!connecting&&<button onClick={()=>setDiagnosticsOpen(true)}>检查服务连接</button>}</div>}
+            <section className="gs-center" onPointerDownCapture={panes.interact} onWheelCapture={panes.interact} onKeyDownCapture={panes.interact}>{project ? <MapSurface key={historyTools.epoch} flags={historyTools.state?.flags} mapLink={mapLink} manager={panes} globe={globeEnabled} activate={activatePane} locked={paneLocked} focusIds={focusIds} theme={theme} onRasterLegend={reportRasterLegend} visible={onMap} onCoordinates={reportCoordinates} selectionFit={selectionFit} selection={features.selection} onSelectFeatures={features.select} onMapContext={features.openContext} selectionMode={features.mode} activeLayerId={selected} featureEdit={!!features.edit} editedFeatures={features.changes} onGeometryEdit={features.geometry} project={panes.workspace?project:renderProject!} contents={contents} fit={fit} onView={saveView} onIdentify={value=>{setIdentify(value?.__gsFeatureSelection?null:value);if(value?.__gsFeatureSelection)features.setPanel(true);else features.setPanel(false);}} onError={setError} onRegisterExport={registerMapExport} scaleTarget={scaleTarget} draft={drawingDraft} onDrawPoint={drawingOpen && enabled('workspace.drawing') ? receiveDrawingPoint : undefined} /> : <div className="gs-start"><span>GEOSPACE / GIS</span><h1>从一个地图工程开始</h1><p>把数据、分析过程和成果保存在同一个工程中。</p><ol className="gs-start-steps"><li><strong>创建工程</strong><span>为这次地理分析起个名字</span></li><li><strong>添加数据</strong><span>导入矢量、栅格文件，或连接在线服务</span></li><li><strong>分析与查看成果</strong><span>选择工具或向助手描述目标，在“任务与成果”查看结果</span></li></ol><button className="gs-primary" onClick={create} disabled={!ready}>{connecting?'正在连接 GIS 服务…':'新建工程'}</button>{!ready&&!connecting&&<button onClick={()=>setDiagnosticsOpen(true)}>检查服务连接</button>}</div>}
               <FeatureWorkspace canCalculate={content?.kind==="vector"&&!!connectionStatus?.service?.features?.includes("field_calculator")} canSnapshot={!!connectionStatus?.service?.features?.includes('selection_snapshots')} canEdit={!!connectionStatus?.service?.features?.includes('feature_edits')} state={features} project={project} contents={contents} activeLayerId={selected} onTable={()=>setTable(true)}/>
-              {project&&!project.layers.length&&!drawingOpen&&<section className="gs-map-onboarding" aria-label="空工程引导"><small>下一步 · 添加空间数据</small><h2>让地图有内容</h2><p>导入 GeoJSON、Shapefile 或 GeoTIFF。添加后即可定位、调整样式和开始分析。</p><div><button className="gs-primary" onClick={addData}>选择本地文件</button>{enabled('data.online')&&<button onClick={()=>openData('online')}>连接在线数据</button>}</div><small>Shapefile 可多选配套文件，或直接选择 ZIP。</small></section>}
+              {project&&!project.layers.length&&!drawingOpen&&<section className="gs-map-onboarding" aria-label="空工程引导"><small>下一步 · 添加空间数据</small><h2>让地图有内容</h2><p>导入 GeoJSON、Shapefile 或 GeoTIFF。添加后即可定位、调整样式和开始分析。</p><div><button className="gs-primary" onClick={addData}>选择本地文件</button><button onClick={addShapeFolder}>导入 SHP 文件夹</button>{enabled('data.online')&&<button onClick={()=>openData('online')}>连接在线数据</button>}</div><small>选择文件夹可自动匹配 SHP 配套文件，也可多选文件或导入 ZIP。</small></section>}
               {identify?.__gsProperties&&!features.panel&&<FeatureInfo value={identify} onClose={()=>setIdentify(null)}/>}
               {features.edit&&!features.panel&&<div className="gs-edit-capsule"><span>几何编辑 · {Object.keys(features.changes).length} 处未保存</span><button onClick={()=>features.setPanel(true)}>编辑面板</button><button disabled={features.busy||!Object.keys(features.changes).length} onClick={features.save}>保存</button><button disabled={features.busy||!features.history.length} onClick={features.undo}>撤销</button><button disabled={features.busy} onClick={features.cancel}>取消</button></div>}
             </section>
@@ -967,7 +1026,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             <div className="gs-map-view-status">
               <span className="gs-coordinate-readout" ref={coordinateTarget} aria-label="鼠标坐标"/>
               <span className="gs-map-scale" ref={setScaleTarget} aria-label="地图比例尺"/>
-              <button className="gs-task-status" disabled={!project||renderProject?.view.mode==='3d'} onClick={()=>setCrsOpen(true)}>{renderProject?.view.mode==='3d'?'EPSG:4326':renderProject?.view.crs||'EPSG:3857'}</button>
+              <button className="gs-task-status" disabled={!project||renderProject?.view.mode==='3d'} onClick={()=>setCrsOpen(true)}><CrsName code={renderProject?.view.mode==='3d'?'EPSG:4326':renderProject?.view.crs||'EPSG:3857'}/></button>
             </div>
           </footer>
         </section>
@@ -979,7 +1038,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             {dataSource==='geoserver'&&enabled('publish.geoserver')&&project&&<GeoServerDialog key={'GeoServerDialog:'+project.id} projectId={project.id} onClose={()=>setDataSource('layers')} onConnectionChanged={()=>refresh(project.id)} onImported={async receipt=>{if(requested.current!==receipt.project_id)return;await refresh(receipt.project_id);if(requested.current===receipt.project_id){setSelected(receipt.layer_id);setResultNotice('已导入当前工程。可切回地图查看。');locate(receipt.layer_id);}}}/>}
             {dataSource==='stac'&&enabled('data.stac')&&project&&<StacDialog key={'StacDialog:'+project.id} projectId={project.id} onClose={()=>setDataSource('layers')} onImported={async receipt=>{if(requested.current!==receipt.project_id)return;await refresh(receipt.project_id);if(requested.current===receipt.project_id){setSelected(receipt.layer_id);setResultNotice('已导入当前工程。可切回地图查看。');locate(receipt.layer_id);}}}/>}
             {dataSource==='gee'&&!sources.find(source=>source.id==='gee')?.disabled&&project&&<EarthEngineWorkspace key={project.id} projectId={project.id} onAccepted={()=>void refresh(project.id)}/>}
-            {dataSource==='layers'&&<div className="gs-workspace-scroll gs-data-layers-view"><div className="gs-page-container"><header className="gs-page-head"><div><h2>工程图层与数据</h2><p className="gs-muted">当前工程共 {project.layers.length} 个图层，可直接定位到地图或重新绑定本地数据源。</p></div><button className="gs-primary" onClick={addData}>＋ 导入数据</button></header>{!project.layers.length?<WorkspaceMessage title="当前工程暂无图层" hint="导入 GeoJSON、Shapefile、GeoPackage 或 GeoTIFF 后，将显示在此列表中。"><button className="gs-primary" onClick={addData}>＋ 导入数据</button></WorkspaceMessage>:<div className="gs-source-list">{project.layers.map(layer=>{const kind=layer.resource.kind==='wms'?'wms':contents[layer.id]?.kind||(layer.resource.kind==='raster'?'raster':'vector');const kindLabel=kind==='wms'?'WMS':kind==='raster'?'栅格':'矢量';const desc=contents[layer.id]?.descriptor;const meta=[desc?.source_crs||desc?.crs,desc?.feature_count!==undefined?desc.feature_count+' 要素':desc?.count?desc.count+' 波段':null].filter(Boolean).join(' · ')||'已载入';return <article className="gs-source-row" key={layer.id}><div className="gs-source-info"><strong>{layer.name}</strong><div className="gs-source-meta"><span className={'gs-kind-badge gs-kind-'+kind}>{kindLabel}</span><small>{meta}</small></div></div><div className="gs-source-actions"><button onClick={()=>{navigate('map');setSelected(layer.id);locate(layer.id);}}>在地图查看</button><button disabled={!connectionStatus?.service?.features?.includes('layer_resource_rebind')} onClick={()=>startRebind(layer)}>重新绑定</button></div></article>;})}</div>}</div></div>}
+            {dataSource==='layers'&&<div className="gs-workspace-scroll gs-data-layers-view"><div className="gs-page-container"><header className="gs-page-head"><div><h2>工程图层与数据</h2><p className="gs-muted">当前工程共 {project.layers.length} 个图层，可直接定位到地图或重新绑定本地数据源。</p></div><div><button onClick={addShapeFolder}>导入 SHP 文件夹</button> <button className="gs-primary" onClick={addData}>＋ 导入数据</button></div></header>{!project.layers.length?<WorkspaceMessage title="当前工程暂无图层" hint="导入 GeoJSON、Shapefile、GeoPackage 或 GeoTIFF 后，将显示在此列表中。"><button className="gs-primary" onClick={addData}>＋ 导入数据</button></WorkspaceMessage>:<div className="gs-source-list">{project.layers.map(layer=>{const kind=layer.resource.kind==='wms'?'wms':contents[layer.id]?.kind||(layer.resource.kind==='raster'?'raster':'vector');const kindLabel=kind==='wms'?'WMS':kind==='raster'?'栅格':'矢量';const desc=contents[layer.id]?.descriptor;const meta=[desc?.source_crs||desc?.crs,desc?.feature_count!==undefined?desc.feature_count+' 要素':desc?.count?desc.count+' 波段':null].filter(Boolean).join(' · ')||'已载入';return <article className="gs-source-row" key={layer.id}><div className="gs-source-info"><strong>{layer.name}</strong><div className="gs-source-meta"><span className={'gs-kind-badge gs-kind-'+kind}>{kindLabel}</span><small>{meta}</small></div></div><div className="gs-source-actions"><button onClick={()=>{navigate('map');setSelected(layer.id);locate(layer.id);}}>在地图查看</button><button disabled={!connectionStatus?.service?.features?.includes('layer_resource_rebind')} onClick={()=>startRebind(layer)}>重新绑定</button></div></article>;})}</div>}</div></div>}
             {sources.find(source=>source.id===dataSource)?.disabled&&<WorkspaceMessage title="该数据源当前不可用"/>}
           </DataHubWorkspace>:<WorkspaceMessage title="先选择一个工程"/>)}
         </section>
@@ -991,7 +1050,21 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
             onAccepted={()=>void refresh(project.id)} onViewTask={viewSubmittedTask}/> : <WorkspaceMessage title="先选择一个工程"/>)}
         </section>
         <section aria-label="专题图制作工作区" className="gs-workspace-page" hidden={workspace!=='cartography'}>
-      {visited.has('cartography')&&project&&<div className="gs-split-workspace gs-cartography-workspace">
+      <div className="gs-studio-head">
+        <strong>学术制图工作室</strong>
+        <button aria-pressed={!studio} onClick={()=>setStudio(false)}>专题地图</button>
+        <button aria-pressed={studio===true} onClick={()=>setStudio(true)}>统计图与组合排版</button>
+        <button aria-pressed={studio==='plate'} onClick={()=>setStudio('plate')}>论文图版</button>
+      </div>
+      {visited.has('cartography')&&project&&<>
+        <div hidden={studio!=='plate'} className="gs-studio-host">
+          {enabled('map.cartography')&&visited.has('cartography')&&<PublicationStudio project={project} contents={contents} active={workspace==='cartography'&&studio==='plate'} incoming={incoming} key={project.id+':'+incoming?.stamp}/>}
+        </div>
+        <div hidden={studio!==true} className="gs-studio-host">
+          {enabled('map.cartography')&&<FigureStudio key={project.id+':'+(studioSource?.id||'')} tasks={tasks} active={workspace==='cartography'&&studio===true}
+             source={studioSource?.project===project.id?studioSource:undefined}/>}
+        </div>
+        <div hidden={!!studio} className="gs-split-workspace gs-cartography-workspace">
         <div className="gs-cartography-controls">
           <div className="gs-source-navigation gs-horizontal"><button aria-pressed={mapToolId==='map.thematic'} onClick={()=>{setMapRevision(null);setMapToolId('map.thematic');}}>矢量专题图</button><button aria-pressed={mapToolId==='map.raster'} onClick={()=>{setMapRevision(null);setMapToolId('map.raster');}}>栅格专题图</button></div>
           <Dock>{mapTool?<CartographyDialog key={project.id+':'+mapTool.id+':'+(mapRevision?.nonce||0)} revisionTask={mapRevision?.task} tool={mapTool} project={project} contents={contents} offset={0} initialLayerId={selected} onClose={()=>navigate('map')} onViewTask={viewSubmittedTask} onAccepted={task=>{setRenderTaskId(task.id);void refresh(project.id);}}/>:<WorkspaceMessage title="没有可用的制图工具"/>}</Dock>
@@ -1000,12 +1073,15 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
           <Dock>{renderArtifact?<MapPreview artifactId={renderArtifact} onClose={()=>{setRenderTaskId(null);setMapPreview(null);}}/>:<WorkspaceMessage title={renderTaskId?'正在生成专题图':'专题图预览'} hint={renderTaskId?'正在渲染地图版式与图例，完成后将自动在此展示。':'在左侧选择数据图层与配色方案，点击“生成地图”后可在此预览并下载高清成果。'}>{renderTask?.error&&<p className="gs-error" role="alert">{renderTask.error}</p>}</WorkspaceMessage>}</Dock>
           {renderTask?.status==='succeeded'&&<div className="gs-cartography-history"><button onClick={()=>{setMapToolId(renderTask.request.tool_id);setMapRevision({task:renderTask,nonce:Date.now()});}}>复制历史参数并修订</button></div>}{mapTasks.length>0&&<div className="gs-cartography-history" role="group" aria-label="历史成图">{mapTasks.map(task=><button key={task.id} aria-pressed={task.id===renderTaskId} onClick={()=>setRenderTaskId(task.id)}><strong>{task.request.output_name||'专题图'}</strong><small>{task.status==='succeeded'?'已生成':task.status==='failed'?'失败':'等待成图'}</small></button>)}</div>}
         </div>
-      </div>}
+      </div></>}
+      {!project&&<WorkspaceMessage title="请先选择或新建工程"/>}
     </section>
         <section className="gs-workspace-page" aria-label="任务与成果工作区" hidden={workspace!=='tasks'}>
           {visited.has('tasks')&&<div className="gs-split-workspace gs-tasks-workspace">
             <div className="gs-tasks-content">{project?<TaskPanel key={'TaskPanel:'+project.id} tasks={tasks} tools={tools} contents={contents} notice={resultNotice} focusTask={taskFocus} pythonEnabled={enabled('python.gis')} onReplay={replayTask} onOtsu={otsuTool?analyzeIndex:undefined} onResult={id=>void showResult(id)} onDiagnostics={id=>selectTaskDetail('diagnostic',id)} onReport={id=>selectTaskDetail('report',id)} onPython={id=>selectTaskDetail('python',id)} onTable={id=>selectTaskDetail('database',id)} onMap={id=>selectTaskDetail('map',id)} onDownload={task=>void download('/v1/artifacts/'+task.artifact_id,(task.request.output_name||'GIS成果')+'.json').catch(failure)} onCancel={async id=>{const origin=project.id;await api('POST','/v1/projects/'+origin+'/tasks/'+id+'/cancel');if(requested.current===origin)await refresh(origin);}}/>:<p className="gs-empty">新建或选择工程后，在这里查看任务与成果。</p>}</div>
-            <Dock>{analysisReport&&<AnalysisReportDialog artifactId={analysisReport} task={reportTask} canPackage={canPackage && canResearch} onClose={()=>setAnalysisReport(null)}/>}{diagnosticTaskId&&project&&<TaskDiagnostics projectId={project.id} taskId={diagnosticTaskId} onClose={()=>setDiagnosticTaskId(null)}/>}
+            <Dock>{analysisReport&&<AnalysisReportDialog onStudio={project&&enabled('map.cartography')?(table,title)=>{
+              setStudioSource({table,title,id:analysisReport,project:project.id});setStudio(true);navigate('cartography');
+            }:undefined} artifactId={analysisReport} task={reportTask} canPackage={canPackage && canResearch} onClose={()=>setAnalysisReport(null)}/>}{diagnosticTaskId&&project&&<TaskDiagnostics projectId={project.id} taskId={diagnosticTaskId} onClose={()=>setDiagnosticTaskId(null)}/>}
               {databaseOpen&&databaseTaskId&&<DatabaseArtifactWindow error={databaseResultError} artifact={databaseArtifact} onClose={()=>setDatabaseOpen(false)}/>}
               {mapPreview&&<MapPreview artifactId={mapPreview} onClose={()=>setMapPreview(null)}/>}
               {pythonTaskId&&pythonOpen&&project&&enabled('python.gis')&&<PythonGisDialog key={'python:'+project.id} project={project} contents={contents} tasks={tasks} initialTaskId={pythonTaskId} onClose={()=>setPythonOpen(false)} onChanged={()=>refresh(project.id)}/>}
@@ -1032,7 +1108,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
               </article>
               <article className="gs-settings-card">
                 <h3>界面与地图</h3>
-                <p className="gs-settings-summary">{renderProject ? `${renderProject.view.mode === '3d' ? '三维地球' : '二维地图'} · ${renderProject.view.mode === '3d' ? 'EPSG:4326' : renderProject.view.crs || 'EPSG:3857'}` : '默认工作台视图'}</p>
+                <p className="gs-settings-summary">{renderProject ? <>{renderProject.view.mode === '3d' ? '三维地球' : '二维地图'} · <CrsName code={renderProject.view.mode === '3d' ? 'EPSG:4326' : renderProject.view.crs || 'EPSG:3857'}/></> : '默认工作台视图'}</p>
                 <div className="gs-settings-actions">
                   <button onClick={()=>setCrsOpen(true)} disabled={!project||renderProject?.view.mode==='3d'}>二维地图坐标系</button>
                   <button onClick={()=>setLayout({...DEFAULT_PANEL_LAYOUT})}>恢复默认布局</button>
@@ -1043,11 +1119,19 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
           </div>
         </section>
       </div>
-      {rightVisible&&<button className="gs-assistant-scrim" tabIndex={-1} onClick={closeAssistant} aria-label="关闭助手抽屉"/>}
-      {rightVisible&&<PanelResize axis="horizontal" direction={-1} label="调整助手栏宽度" value={layout.rightWidth} min={PANEL_LIMITS.rightWidth.min} max={rightMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.rightWidth} onChange={value=>layoutValue('rightWidth',value)}/>}
+      {!agent&&rightVisible&&<button className="gs-assistant-scrim" tabIndex={-1} onClick={closeAssistant} aria-label="关闭助手抽屉"/>}
+      {!agent&&rightVisible&&<PanelResize axis="horizontal" direction={-1} label="调整助手栏宽度" value={layout.rightWidth} min={PANEL_LIMITS.rightWidth.min} max={rightMaximum} defaultValue={DEFAULT_PANEL_LAYOUT.rightWidth} onChange={value=>layoutValue('rightWidth',value)}/>}
       <aside className="gs-right gs-right-conversation gs-assistant-drawer" aria-label="GIS 助手" style={{width:layout.rightWidth}} hidden={!rightVisible}>
         <header className="gs-panel-header"><h2>GIS 助手</h2><button className="gs-panel-close" aria-label="隐藏GIS助手栏" onClick={closeAssistant}>×</button></header>
-        <div className="gs-assistant-content">{enabled('assistant.gis')?<AssistantStudio project={project} visible={rightVisible} activeLayer={project?.layers.find(l=>l.id===selected)?.name} selectionCount={features.selection.filter(hit=>hit.layerId===selected).length} onOpen={(pid,tid,action)=>void openAssistantTarget(pid,tid,action)}>{renderAssistant(project,{agentDraft})}</AssistantStudio>:<p className="gs-muted">{EXTENSION_DISABLED_MESSAGE}</p>}</div>
+        <div className="gs-assistant-content">{enabled('assistant.gis')?
+          <AgentFrame onVectorAdded={async receipt=>{
+            if(requested.current!==receipt.project_id)return;
+            await refresh(receipt.project_id);
+            if(requested.current===receipt.project_id){setSelected(receipt.layer_id);locate(receipt.layer_id)}
+          }} dimension={globeEnabled&&project&&<button disabled={modeChanging||!!features.edit||drawingOpen} onClick={()=>void changeMode(renderProject?.view.mode==='3d'?'2d':'3d')}>{renderProject?.view.mode==='3d'?'返回二维':'进入三维'}</button>} port={mapLink} key={host==='web'?project?.id||'none':'host'} project={project} projects={projects} full={agent} split={split} contents={contents}
+            choose={id=>void choose(id)} create={create} upload={addData} drop={files=>{setRebindTarget(null);queueImports(files)}}
+            leave={next=>{agentMode(false);navigate(next)}} toggleMap={()=>{navigate('map');setSplit(!split)}}>
+           {channel=><AssistantStudio key={channel.id} project={project} visible={rightVisible} activeLayer={project?.layers.find(l=>l.id===selected)?.name} selectionCount={features.selection.filter(hit=>hit.layerId===selected).length} onOpen={(pid,tid,action)=>{if(agent)agentMode(false);void openAssistantTarget(pid,tid,action)}}>{renderAssistant(project,{agentDraft,channel})}</AssistantStudio>}</AgentFrame>:<><p className="gs-muted">{EXTENSION_DISABLED_MESSAGE}</p>{agent&&<button onClick={()=>agentMode(false)}>返回工作台</button>}</>}</div>
       </aside>
       {taskNotice&&<div className="gs-task-toast" role="status">
         <span>{taskNotice.request.output_name||'GIS 分析'}{taskNotice.status==='succeeded'?'已完成':'失败'}</span>
@@ -1059,6 +1143,12 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     </div>
     {pendingRemoval&&<ModelConfirmation title="移除图层" message={'移除图层「'+pendingRemoval.name+'」？源数据仍会保留。'+(panes.workspace?'影响图面：'+panes.workspace.panes.filter(p=>p.layers.some(l=>l.layer_id===pendingRemoval.id)).map(p=>p.name).join('、'):'')} onConfirm={()=>{void remove(pendingRemoval);setPendingRemoval(null);}} onCancel={()=>setPendingRemoval(null)}/>}
     <input ref={upload} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.qpj,.qix,.sbn,.sbx,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.csv,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" hidden onChange={e => { queueImports(Array.from(e.target.files||[])); e.target.value = ''; }} />
+    <input ref={shapeFolder} type="file" aria-label="导入 SHP 文件夹" hidden multiple {...{webkitdirectory:''}} onChange={e=>{
+      const groups=folderGroups(Array.from(e.currentTarget.files||[]));
+      e.currentTarget.value='';
+      if(!groups.length){setError('所选文件夹没有 SHP 文件，请检查数据目录。');return;}
+      queueImports(groups.flat());
+    }}/>
     <input ref={rebindUpload} aria-label="选择重新绑定的源文件" type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.csv,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" hidden onChange={e=>{setUploadFiles(Array.from(e.target.files||[]));e.target.value='';}}/>
     <input ref={styleFileInput} aria-label="选择桌面样式文件" type="file" accept=".qml,.lyrx" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importStyleFile(f);}}/>
   <div className="gs-window-layer" aria-label="工作台浮动窗口">
@@ -1084,7 +1174,7 @@ export function Workbench({renderAssistant, host='dsh', extensionsPanel, modelSe
     {onMap && drawingOpen && enabled('workspace.drawing') && project && <DrawingPanel projectId={project.id} onClose={() => { setDrawingOpen(false); setDrawingDraft(null); drawingHandler.current=null; }} onRegisterHandler={registerDrawing} onPreview={setDrawingDraft} onSaved={async receipt => { await refresh(receipt.project_id); if (requested.current === receipt.project_id) { setSelected(receipt.layer_id); locate(receipt.layer_id); } }} />}
     {uploadFiles.length > 0 && project && <FileImportDialog targetCrs={activeView?.crs} key={project.id + ':'+importQueue.length+uploadFiles.map(file=>file.name).join(',')} files={uploadFiles} rebindName={rebindTarget?.name} onClose={() => {setUploadFiles([]);setImportQueue([]);setRebindTarget(null);}}
         panes={panes.workspace?.panes.slice(0,paneCounts[panes.workspace.layout])} activePane={panes.active?.id} onTarget={activatePane}
-        choices={batchChoice.current} remaining={importQueue.length} onNext={importQueue.length?()=>{setUploadFiles(importQueue.slice(0,1));setImportQueue(importQueue.slice(1));}:undefined} onImported={rebindTarget?rebindImported:addImported} />}
+        choices={batchChoice.current} remaining={importQueue.length} onNext={importQueue.length?()=>{setUploadFiles(importQueue[0]);setImportQueue(importQueue.slice(1));}:undefined} onImported={rebindTarget?rebindImported:addImported} />}
     {onMap && qgisOpen && enabled('qgis.processing') && <QgisCatalog onRun={setQgisAlgorithm} onClose={() => setQgisOpen(false)} onBuffer={() => { setPreferred(v => ({ ...v, 'vector.buffer': 'qgis' })); openTool('vector.buffer'); setQgisOpen(false); }} />}
     {diagnosticsOpen&&<ServiceDiagnostics status={connectionStatus} connecting={connecting} onCheck={()=>setConnectionRetry(value=>value+1)} onClose={()=>setDiagnosticsOpen(false)}/>}
   {onMap&&!pythonTaskId&&pythonOpen&&project&&enabled('python.gis')&&<PythonGisDialog key={'python:'+project.id} project={project} contents={contents} tasks={tasks} initialTaskId={pythonTaskId} onClose={()=>setPythonOpen(false)} onChanged={()=>refresh(project.id)}/>}

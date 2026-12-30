@@ -15,3 +15,11 @@
 .gs-pane-actions>div,.gs-spectral>div{display:flex;flex-wrap:wrap;gap:4px;margin-block:4px}
 .gs-pane-actions button,.gs-pane-actions select,.gs-spectral button{font-size:12px;max-width:100%}
 .gs-pane-actions small{display:block;color:var(--gs-muted);overflow-wrap:anywhere}
+.gs-workspace-actions button.gs-return-single,.gs-frame>header button.gs-return-single{
+ flex:none;color:var(--gs-accent,#2684cd);border:1px solid currentColor;font-weight:600;
+ background:color-mix(in srgb,currentColor 10%,transparent)
+}
+.gs-frame>header button.gs-return-single{font-size:12px;padding:3px 7px}
+.gs-frame{container-type:inline-size}
+@container (max-width:410px){.gs-frame>header small{display:none}}
+@container (max-width:300px){.gs-frame>header .gs-map-scale{visibility:hidden;width:0;overflow:hidden}}

@@ -208,7 +208,7 @@ export function ToolNodeBody({
   onOpenInspector,
   onKeep,
 }:any){
-  const dataPorts=tool?.ports||[];
+  const dataPorts=tool?.id==='qgis.run'?inputPorts(tool,node):tool?.ports||[];
   const {referenceLists,inlineFields,overflowFields}=partitionToolFields(tool,node,graph.edges);
   const nodeIssues=issues.filter((issue:any)=>issue.node_id===node.id);
   const hasOutgoing=graph.edges.some((edge:any)=>edge.source===node.id);
@@ -216,7 +216,10 @@ export function ToolNodeBody({
 
   function setParam(key:string,value:any,coalesce?:string){
     const next={...(node.parameters||{})};
-    if(value===undefined)delete next[key];
+    if(tool?.id==='qgis.run'&&key.includes(':')){
+      const [slot,index]=key.split(':');
+      next[slot]=next[slot].map((r:any,i:number)=>i===Number(index)?value||{}:r);
+    }else if(value===undefined)delete next[key];
     else next[key]=value;
     onChangeNode({...node,parameters:next},coalesce?{coalesce}:undefined);
   }
@@ -231,7 +234,7 @@ export function ToolNodeBody({
   }
 
   const engineLabel=node.implementation_id&&node.implementation_id!=='python'
-    ?(node.implementation_id==='qgis'?'QGIS':node.implementation_id==='arcpy'?'ArcPy':node.implementation_id==='earthengine'?'GEE 云端':'浏览器执行')
+    ?(node.implementation_id==='qgis'?(node.tool_id==='qgis.run'?'QGIS · '+(node.parameters.output_parameter||'OUTPUT'):'QGIS'):node.implementation_id==='arcpy'?'ArcPy':node.implementation_id==='earthengine'?'GEE 云端':'浏览器执行')
     :(browserEngine?'支持浏览器':null);
 
   if(!tool){
@@ -244,7 +247,8 @@ export function ToolNodeBody({
     {dataPorts.map((port:any)=>{
       const edge=graph.edges.find((e:any)=>e.target===node.id&&e.target_port===port.name);
       const upstream=edge?byId.get(edge.source):null;
-      const fixed=node.parameters?.[port.name];
+      const [slot,index]=port.name.split(':');
+      const fixed=index===undefined?node.parameters?.[slot]:node.parameters?.[slot]?.[Number(index)];
       const fixedLayer=layers.find((l:any)=>l.resource.id===fixed?.id&&l.resource.kind===fixed?.kind);
       const pLabel=portDisplayLabel(tool,port);
       if(port.kind==='cloud'){

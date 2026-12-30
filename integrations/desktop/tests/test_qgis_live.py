@@ -30,11 +30,11 @@ class PackagedQGISLive(unittest.TestCase):
     def test_opt_in_selection_and_native_vector_raster(self):
         from osgeo import gdal, osr
         import numpy as np
-        from qgis.PyQt.QtCore import QCoreApplication, QEvent, QVariant
+        from qgis.PyQt.QtCore import QVariant
         from qgis.core import (QgsApplication, QgsFeature, QgsField, QgsGeometry, QgsPointXY, QgsProcessingContext,
                                QgsProcessingFeedback, QgsProcessingUtils, QgsProject, QgsRectangle, QgsVectorLayer,
                                QgsWkbTypes)
-        from test_qgis_interop import Iface
+        from test_qgis_interop import Iface, flush_qt_deletes, qgis_test_app
 
         with tempfile.TemporaryDirectory(prefix='geospace-qgis-test-') as directory, patch.object(Path,'home',return_value=Path(directory)):
             root=Path(directory)
@@ -53,9 +53,7 @@ class PackagedQGISLive(unittest.TestCase):
             try:
                 from geospace import classFactory
                 from geospace.geospace_desktop import Client
-                QgsApplication.setPrefixPath(os.environ.get('QGIS_PREFIX_PATH','/usr'),True)
-                type(self).app=app=QgsApplication.instance() or QgsApplication([],True)
-                app.initQgis()
+                app = qgis_test_app()
                 iface=Iface();plugin=classFactory(iface);plugin.initGui();plugin.show()
                 client=Client(ORIGIN,timeout=15)
                 def until(query):
@@ -144,8 +142,7 @@ class PackagedQGISLive(unittest.TestCase):
                     # alive until the test frame releases its native datasets and contexts.
                     plugin.unload();iface.set_layer(None);iface.canvas.stopRendering()
                     QgsProject.instance().clear();iface.window.close();iface.window.deleteLater()
-                    app.processEvents();QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
-                    app.processEvents()
+                    flush_qt_deletes(app)
                     self.assertIsNone(QgsApplication.processingRegistry().providerById('geospace'))
             finally:
                 sys.path.remove(str(root))

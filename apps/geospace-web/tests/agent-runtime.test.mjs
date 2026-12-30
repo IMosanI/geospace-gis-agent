@@ -119,31 +119,31 @@ test('standalone profile enables summary context, {layer} resolution, gis_pipeli
   const prevTool = registered.get('gis_preview');
   assert.ok(runTool && pipeTool && prevTool);
 
-  const runOut = await runTool.execute({ project_id: 'one', tool_id: 'raster.otsu', input: { source: { layer: 'Water' } }, publish_layer: false }, { signal });
+  const runOut = await runTool.execute({ project_id: 'one', tool_id: 'raster.otsu', input: { source: { layer: 'Water' } }, publish_layer: false }, { signal, agent: rec.agent });
   assert.equal(runOut.status, 'succeeded');
   const postTask = calls.find(c => c.method === 'POST' && c.path === '/v1/projects/one/tasks');
   assert.deepEqual(postTask.body.input.source, { kind: 'raster', id: 'ras-1' });
   assert.equal(postTask.body.publish_layer, false);
 
-  const dryOut = await runTool.execute({ project_id: 'one', tool_id: 'raster.otsu', input: {}, dry_run: true }, { signal });
+  const dryOut = await runTool.execute({ project_id: 'one', tool_id: 'raster.otsu', input: {}, dry_run: true }, { signal, agent: rec.agent });
   assert.equal(dryOut.valid, true);
 
-  const pipeOut = await pipeTool.execute({ project_id: 'one', steps: [{ id: 's1', tool_id: 'raster.otsu', input: { source: { layer: 'Water' } } }] }, { signal });
+  const pipeOut = await pipeTool.execute({ project_id: 'one', steps: [{ id: 's1', tool_id: 'raster.otsu', input: { source: { layer: 'Water' } } }] }, { signal, agent: rec.agent });
   assert.equal(pipeOut.status, 'succeeded');
   const receipt = {project_id:'one', pipeline_id:'pipe-a'};
-  assert.deepEqual((await pipeTool.execute({project_id:'one', action:'list'}, {signal})).pipelines, []);
-  assert.equal((await pipeTool.execute({...receipt, action:'status'}, {signal})).status, 'running');
-  assert.equal((await pipeTool.execute({...receipt, action:'cancel'}, {signal})).status, 'cancelled');
+  assert.deepEqual((await pipeTool.execute({project_id:'one', action:'list'}, {signal,agent:rec.agent})).pipelines, []);
+  assert.equal((await pipeTool.execute({...receipt, action:'status'}, {signal,agent:rec.agent})).status, 'running');
+  assert.equal((await pipeTool.execute({...receipt, action:'cancel'}, {signal,agent:rec.agent})).status, 'cancelled');
 
-  const prevOut = await prevTool.execute({ project_id: 'one', layer: 'Water' }, { signal });
+  const prevOut = await prevTool.execute({ project_id: 'one', layer: 'Water' }, { signal, agent: rec.agent });
   assert.equal(prevOut.layer_id, 'lyr-1');
   assert.ok(prevOut.file_path.endsWith('preview-lyr-1.png'));
 
   const expTool = registered.get('gis_export');
   assert.ok(expTool);
-  const fmtsOut = await expTool.execute({ project_id: 'one', action: 'formats' }, { signal });
+  const fmtsOut = await expTool.execute({ project_id: 'one', action: 'formats' }, { signal, agent: rec.agent });
   assert.ok(fmtsOut.export.raster.cog);
-  const cogOut = await expTool.execute({ project_id: 'one', layer: 'Water', format: 'cog', target_crs: 'EPSG:3857' }, { signal });
+  const cogOut = await expTool.execute({ project_id: 'one', layer: 'Water', format: 'cog', target_crs: 'EPSG:3857' }, { signal, agent: rec.agent });
   assert.equal(cogOut.exported, true);
   assert.ok(cogOut.file_path.endsWith('.tif'));
  } finally {
@@ -225,4 +225,59 @@ test('gis_ask_user pauses turn with structured pending_question, resumes on user
   await runtime.close();
   await rm(home, { recursive: true, force: true });
  }
+});
+
+test('agent threads isolate messages, questions and project permissions, preserve the default session',async()=>{
+ const home=await mkdtemp(join(tmpdir(),'geospace-threads-'));
+ const runtime=await createAgentRuntime({home,routes:new Map(),api:fixture(),modelConfig:{provider:'test',model:'echo'}});
+ try {
+  runtime.root.llm.registerAdapter(['test'],new Echo());
+  const main=await runtime.open('one'), alt=await runtime.open('one','a'.repeat(32));
+  assert.equal(main.agent.id,'gis-one');
+  await assert.rejects(runtime.open('one','bad/thread'));
+  await runtime.send(alt,'计划',[],true);await alt.agent.whenIdle();
+  assert.equal(runtime.snapshot(main).messages.length,0);
+  assert.equal(runtime.snapshot(alt).messages.length,2);
+  const exec={signal:new AbortController().signal,agent:alt.agent};
+  const tools=runtime.root.tools;
+  await assert.rejects(async()=>tools.get('gis_context').execute({project_id:'two'},exec),/对应工程/);
+  await assert.rejects(async()=>tools.get('gis_run').execute({project_id:'one',tool_id:'test',input:{}},exec),/计划模式/);
+  const pending=tools.get('gis_ask_user').execute({project_id:'one',questions:[{id:'height',type:'number',label:'高程'}]},exec);
+  await new Promise(done=>setTimeout(done,20));
+  const q=runtime.snapshot(alt).pending_question;
+  assert.ok(!runtime.snapshot(main).pending_question);
+  assert.equal(q.project_id,'one');
+  await runtime.answer(alt,{question_id:q.id,answers:{height:100}});
+  assert.equal((await pending).answers.height,100);
+ }finally{await runtime.close();await rm(home,{recursive:true,force:true})}
+});
+
+test('map batches require matching preview and explicit consent in the same conversation',async()=>{
+ const home=await mkdtemp(join(tmpdir(),'geospace-plans-'));
+ const api=fixture(),read=api.data;
+ let applied=0;
+ api.data=async req=>{
+  if(!req.path.endsWith('/map-plan'))return read(req);
+  if(req.body.mode==='apply')applied++;
+  return req.body;
+ };
+ const runtime=await createAgentRuntime({home,routes:new Map(),api,modelConfig:{provider:'test',model:'echo'}});
+ try {
+  const rec=await runtime.open('one');
+  const args={project_id:'one',revision:1,steps:[{action:'camera',view:{zoom:9}}]};
+  const call=(mode)=>runtime.root.tools.get('gis_map_plan').execute({...args,mode},{agent:rec.agent,signal:new AbortController().signal});
+  await assert.rejects(call('apply'),/先预览/);
+  await call('preview');
+  for(const apply of [false,true]){
+   const pending=call('apply');
+   await new Promise(resolve=>setImmediate(resolve));
+   const q=runtime.snapshot(rec).pending_question;
+   assert.equal(applied,0);
+   await assert.rejects(runtime.answer(rec,{question_id:q.id,answers:{apply:'false'}}),/是或否/);
+   await runtime.answer(rec,{question_id:q.id,answers:{apply}});
+   await pending;
+  }
+  assert.equal(applied,1);
+  await assert.rejects(call('apply'),/先预览/);
+ }finally{await runtime.close();await rm(home,{recursive:true,force:true})}
 });

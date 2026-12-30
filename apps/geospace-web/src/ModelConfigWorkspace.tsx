@@ -1,12 +1,14 @@
+import {EffortSelect} from './ModelControls';
 import React,{useEffect,useState} from 'react';
 
-type Model={id:string;contextWindow?:number};
+type Model={id:string;contextWindow?:number;nativeWindow?:number;reasoningEffort?:string};
 type KeySource='stored'|'env'|'none';
 type Provider={displayName?:string;api?:string;baseURL?:string;apiKeyEnv?:string;apiKeyPresent?:boolean;apiKeySource?:KeySource;apiKeyHint?:string;models?:Model[]};
 type Settings={provider:string;model:string;maxTokens:number|null;providers:Record<string,Provider>;protocols:string[];pending?:boolean};
 const endpoint='/api/app/model-config';
 const apiProfiles=[
   {id:'custom',label:'自定义 OpenAI 兼容 API',baseURL:'',suggestedEnv:'GEOSPACE_MODEL_API_KEY',models:[{id:''}]},
+  {id:'magpie',label:'Magpie · DeepSeek V4.1 Flash',baseURL:'http://127.0.0.1:3425/v1',suggestedEnv:'GEOSPACE_MAGPIE_TOKEN',models:[{id:'workbuddy-ai/deepseek-v4.1-flash'}]},
   {id:'openai',label:'OpenAI',baseURL:'https://api.openai.com/v1',suggestedEnv:'OPENAI_API_KEY',models:[{id:''}]},
   {id:'deepseek',label:'DeepSeek',baseURL:'https://api.deepseek.com/v1',suggestedEnv:'DEEPSEEK_API_KEY',models:[{id:''}]},
   {id:'openrouter',label:'OpenRouter',baseURL:'https://openrouter.ai/api/v1',suggestedEnv:'OPENROUTER_API_KEY',models:[{id:''}]},
@@ -101,6 +103,7 @@ export function ModelConfigWorkspace(){
       displayName:template.id==='custom'?providerId:template.label,
       api:'openai-completions',baseURL:template.baseURL,apiKeyEnv:'',models:template.models,
     }}});
+    if(template.id==='magpie')setKeyDrafts(prev=>({...prev,[providerId]:'magpie'}));
     setSelected(providerId);setNewId('');setDiscovered(null);setShowDraftKey(false);setShowAdvanced(false);
   }
   async function discover(){
@@ -249,7 +252,8 @@ export function ModelConfigWorkspace(){
         </div>
         {profile.models?.map((model,index)=><div className="app-config-actions" key={index}>
           <label>模型 ID<input value={model.id} onChange={event=>editModels(profile.models!.map((item,i)=>i===index?{...item,id:event.target.value}:item))}/></label>
-          <label>上下文窗口<input type="number" min={1} placeholder="默认" value={model.contextWindow??''} onChange={event=>editModels(profile.models!.map((item,i)=>i===index?{...item,contextWindow:event.target.value?Number(event.target.value):undefined}:item))}/></label>
+          <label>思考强度<EffortSelect value={model.reasoningEffort} onChange={v=>editModels(profile.models!.map((item,i)=>i===index?{...item,reasoningEffort:v||undefined}:item))}/></label>
+          <label>上下文窗口（token）<input type="number" min={1} placeholder={model.nativeWindow?'原生 · '+model.nativeWindow.toLocaleString('zh-CN'):'自动获取原生窗口'} value={model.contextWindow??''} onChange={event=>editModels(profile.models!.map((item,i)=>i===index?{...item,contextWindow:event.target.value?Number(event.target.value):undefined}:item))}/></label>
           <button type="button" onClick={()=>profile.models!.length===1?editProvider({models:undefined}):editModels(profile.models!.filter((_,i)=>i!==index))}>移除模型</button>
         </div>)}
         {!profile.models&&<p className="gs-muted">使用供应商目录。添加模型后将改用自定义目录。</p>}
@@ -258,6 +262,7 @@ export function ModelConfigWorkspace(){
     </fieldset>
     <fieldset className="app-config-card" disabled={busy}>
       <legend>默认路由</legend>
+      <p className="gs-muted">思考强度和上下文窗口按模型保存，所有工程共用。窗口留空时自动读取供应商报告的原生容量。</p>
       <div className="app-config-fields">
         <label>默认供应商<select value={settings.provider} onChange={event=>{const provider=event.target.value;setSettings({...settings,provider,model:settings.providers[provider]?.models?.[0]?.id||''});}}><option value="">暂不配置</option>{Object.keys(settings.providers).map(id=><option key={id} value={id}>{settings.providers[id].displayName||id}</option>)}</select></label>
         <label>默认模型{route?.models

@@ -27,7 +27,8 @@ try{
   await apply(ctx,{serviceMode:'external',backendUrl:'http://127.0.0.1:'+backend.address().port,workspaceRoot:join(directory,'workspaces')});
   const assistant=await import(pathToFileURL(join(directory,'dist/components/assistant.js')));
   assistant.apply({...ctx,...services,on(){},tools:{register:tool=>tools.push(tool)},systemPrompt:{context(){},section(){}},sessionController:{}});
-  assert.equal(tools.length,12);
+  assert.equal(tools.length,13);
+  assert.ok(tools.some(tool=>tool.name==='gis_vector'));
   const response=await routes.get('/api/geospace/engine').fetch(new Request('http://localhost/api/geospace/engine'));
   assert.equal(response.status,200);assert.ok((await response.arrayBuffer()).byteLength>100000);
   console.log('Relocated DSH host and assistant load and serve pinned WASM without core source.');

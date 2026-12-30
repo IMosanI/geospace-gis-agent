@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from ..workspace_api import Repo, call, _notify_runner
 from ..task_runtime import runner_for
-from .models import ModelGraph, ModelSave, ModelValidate, ModelRunCreate
+from .models import ModelGraph, ModelSave, ModelValidate, ModelRunCreate, MaskVerificationRequest
 from .compiler import compile_model, model_catalog, GraphError
 from .desktop_interop import (
     MAX_ATBX_BYTES,
@@ -21,7 +21,7 @@ from .desktop_interop import (
     parse_arcgis_atbx,
     parse_qgis_model3,
 )
-from .store import ModelRepository
+from .store import ModelRepository, input_review
 from ..store import Store, get_store
 
 router=APIRouter(tags=['Processing models'])
@@ -59,8 +59,11 @@ async def validate(project_id:str,request:Request,repo:Repo):
     else:
         graph=validate_payload(raw,ModelGraph)
     try:
-        compiled = await run_in_threadpool(compile_model, repo, project_id, graph, probe_engines=probe_engines)
-        return {'valid':True,'issues':[],**compiled}
+        warnings, input_names = [], {}
+        compiled = await run_in_threadpool(compile_model, repo, project_id, graph,
+                                           probe_engines=probe_engines, warnings=warnings, input_names=input_names)
+        return {'valid': True, 'issues': [], 'warnings': warnings, 'input_names': input_names,
+                'input_review': input_review(graph, compiled['resolved_inputs']), **compiled}
     except GraphError as error:return {'valid':False,'issues':[{'node_id':error.node_id,'message':str(error)}]}
     except (ValueError,ToolError) as error:return {'valid':False,'issues':[{'message':str(error)}]}
 
@@ -102,7 +105,9 @@ async def export_desktop_model(project_id:str,request:Request,repo:Repo):
     payload=await body(request,DesktopModelExportRequest,max_bytes=512*1024)
     call(repo.get_project,project_id)
     if payload.format=='qgis_model3':
-        return call(export_qgis_model3,payload.graph)
+        from ..extensions import tool_enabled
+        return await run_in_threadpool(call, lambda: export_qgis_model3(
+            payload.graph, resolve_processing=tool_enabled('qgis.run',repo.store)))
     if payload.format=='arcgis_atbx':
         return call(export_arcgis_atbx,payload.graph)
     return call(export_arcpy_script,payload.graph)
@@ -129,7 +134,7 @@ def delete(project_id:str,model_id:str,repo:Repo,revision:int=Query(ge=1)):retur
 
 @router.post('/v1/projects/{project_id}/model-runs',status_code=202)
 async def run(project_id:str,request:Request,repo:Repo):
-    created = call(ModelRepository(repo).create_run,project_id,await body(request,ModelRunCreate))
+    created = await run_in_threadpool(call,ModelRepository(repo).create_run,project_id,await body(request,ModelRunCreate))
     _notify_runner(repo.store)
     return created
 
@@ -138,6 +143,13 @@ def runs(project_id:str,repo:Repo):return {'runs':call(ModelRepository(repo).lis
 
 @router.get('/v1/projects/{project_id}/model-runs/{run_id}')
 def get_run(project_id:str,run_id:str,repo:Repo):return call(ModelRepository(repo).get_run,project_id,run_id)
+
+@router.post('/v1/projects/{project_id}/model-runs/{run_id}/verify')
+async def verify(project_id: str, run_id: str, request: Request, repo: Repo):
+    from .verification import verify_output
+    options = await body(request, MaskVerificationRequest, max_bytes=8 * 1024)
+    return await run_in_threadpool(call, verify_output, ModelRepository(repo), project_id, run_id, options)
+
 
 @router.get('/v1/projects/{project_id}/model-runs/{run_id}/wait')
 def wait_run(project_id:str,run_id:str,repo:Repo,timeout:int=Query(default=30,ge=1,le=60)):

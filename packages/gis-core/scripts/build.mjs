@@ -33,7 +33,7 @@ export async function copyHostAssets(directory) {
 export async function workbenchStyles() {
   const paths = [join(dirname(require.resolve('ol/package.json')),'ol.css'),
     join(dirname(require.resolve('maplibre-gl/package.json')),'dist/maplibre-gl.css'),
-    ...['styles.css','layout.css','floatingWindow.css','modelBuilder/modelBuilder.css','assistant.css','stac.css','python-gis.css'].map(path=>join(source,'workbench',path))];
+    ...['styles.css','layout.css','scene.css','floatingWindow.css','modelBuilder/modelBuilder.css','assistant.css','stac.css','python-gis.css'].map(path=>join(source,'workbench',path))];
   return (await Promise.all(paths.map(path=>readFile(path,'utf8')))).join('\n');
 }
 

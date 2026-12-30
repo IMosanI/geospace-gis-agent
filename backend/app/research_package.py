@@ -4,7 +4,8 @@ from uuid import uuid4
 
 from pydantic import Field
 
-from .model_builder.models import ModelGraph, ModelRecord
+from .model_builder.models import MaskSignature, ModelGraph, ModelRecord, ReferenceOutput
+from .model_builder.verification import output_signature, package_reference
 from .raster_classification import Otsu
 from .registry import ToolError, get_registration
 from .schemas import StrictModel
@@ -24,9 +25,12 @@ class WaterRecipe(StrictModel):
     otsu_parameters: dict
     expected_mask_version: str = Field(pattern='^sha256:[0-9a-f]{64}$')
     expected_count: int = Field(ge=0, strict=True)
+    mask_signature: MaskSignature | None = None
 
 
 def validate_recipe(recipe, resource):
+    if recipe.mask_signature and recipe.mask_signature.selected_count != recipe.expected_count:
+        raise ToolError('参考掩膜的目标像元数量与研究包不符。', 422)
     if resource.kind != 'raster' or resource.key != recipe.source_key or resource.sha256 != recipe.source_sha256:
         raise ToolError('研究包输入影像和模型绑定不一致', 422)
     for tool, expected in [('raster.index', recipe.index_version), ('raster.otsu', recipe.otsu_version)]:
@@ -70,7 +74,8 @@ def water_source(repo, connection, project, task_id):
         index_engine=index.request.implementation_id or 'python',
         index_parameters=IndexInput.model_validate(index.request.input).model_dump(exclude={'source'}),
         otsu_parameters=Otsu.model_validate(task.request.input).model_dump(exclude={'source'},exclude_none=True),
-        expected_mask_version=output['raster']['version'], expected_count=output['metadata']['selected_count'])
+        expected_mask_version=output['raster']['version'], expected_count=output['metadata']['selected_count'],
+        mask_signature=output_signature(repo.store, output['raster']))
     return layer, recipe
 
 
@@ -90,4 +95,11 @@ def recovered_model(project, recipe):
         'notes':[{'id':'check','title':'原结果核对','position':{'x':330,'y':420},
                   'text':f'原指数引擎 {recipe.index_engine}。复算使用 GIS 服务。目标像元 {recipe.expected_count}，'
                          f'原掩膜版本 {recipe.expected_mask_version}。输入 SHA-256 {recipe.source_sha256}。'}]})
-    return ModelRecord(id=str(uuid4()),project_id=project.id,graph=graph,created_at=now(),updated_at=now())
+    sig = recipe.mask_signature
+    output = ReferenceOutput(node_id='result', kind='raster', selected_count=recipe.expected_count,
+                             width=sig.width if sig else None, height=sig.height if sig else None,
+                             band1_valid_count=sig.valid_count if sig else None, mask_signature=sig)
+    compiled = {'resolved_inputs': {'image': project.layers[0].resource.model_dump(mode='json')},
+                'tool_versions': {'index': recipe.index_version, 'mask': recipe.otsu_version}}
+    return ModelRecord(id=str(uuid4()),project_id=project.id,graph=graph,created_at=now(),updated_at=now(),
+                       research_reference=package_reference(graph, compiled, [output]))

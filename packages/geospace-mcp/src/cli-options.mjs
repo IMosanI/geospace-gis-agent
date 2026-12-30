@@ -58,7 +58,8 @@ function flagsFor(command, [first, second], flags) {
       if (second === 'validate') return 'graph graph-file';
       if (second === 'save') return 'graph graph-file revision';
       if (second === 'delete') return 'revision';
-      if (second === 'run') return 'wait revision';
+      if (second === 'run') return 'wait revision input-review request-key';
+      if (second === 'run-verify' || second === 'run_verify') return 'node-id reference-layer out';
       return second === 'run-wait' || second === 'run_wait' ? 'wait' : '';
     default: throw new ToolInputError(`Unknown command "${command}". Run "geospace --help" for usage.`);
   }

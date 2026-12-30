@@ -1,4 +1,7 @@
-import type {EnginePlan} from '../../contracts.generated';
+import {ProcessingLibrary,useProcessing} from './Processing';
+import {studyGraph,processingInput,outputKind} from './processing.mjs';
+import {algorithmNames} from '../QgisCatalog';
+import {bindingsUpdated, inputBaseline, reviewInputs, type Review} from './inputReview.ts';
 import {EngineReview, EngineReceipt} from './ModelEngineReview';
 import {inputPorts,clearBinding,toolParameterFields,paramTypeCompatible,PARAM_TYPE_LABELS,DATA_KIND_LABELS} from './referencePorts.mjs';
 import {stepStatus} from './runState.mjs';
@@ -31,6 +34,7 @@ import {
   importGraph,
   displayGraph,
 } from './graph.mjs';
+import {MaskVerification} from './MaskVerification';
 import {ModelConfirmation} from './ModelConfirmation';
 import {useGraphHistory} from './useGraphHistory';
 import {ModelCanvas} from './ModelCanvas';
@@ -78,6 +82,13 @@ async function readFileBase64(file:File):Promise<string>{
 }
 
 function initToolNodeDefaults(node:any,tool:any){
+  if(tool.id==='qgis.run'){
+    const id=tool.processing;
+    node.implementation_id='qgis';
+    node.parameters=processingInput(id,tool.contracts[id]);
+    node.label=algorithmNames[id]||id;
+    return;
+  }
   for(const [key,raw] of Object.entries(tool.input_schema.properties||{})){
     if((tool.ports||[]).some((p:any)=>p.name===key))continue;
     const value=initialScalarValue(key,raw,resolveInput(tool.input_schema,raw),(tool.input_schema.required||[]).includes(key));
@@ -93,7 +104,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   const {graph,setGraph,replaceGraph,undo,redo,canUndo,canRedo}=useGraphHistory(()=>{try{const value=sessionStorage.getItem(key);return value?displayGraph(importGraph(JSON.stringify(JSON.parse(value).graph))):emptyGraph();}catch{return emptyGraph();}});
   const [saved,setSaved]=useState<any>(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')?.saved||null;}catch{return null;}});
   const draftEpoch=useRef(0);
-  const [confirmation,setConfirmation]=useState<{message:string;action:()=>any}|null>(null);
+  const [confirmation,setConfirmation]=useState<{message:string;title?:string;confirmLabel?:string;action:()=>any}|null>(null);
   function requestAction(message:string,action:()=>any,confirm=true){
     if(confirm){setConfirmation({message,action});return;}
     void Promise.resolve().then(action).catch(e=>{if(alive.current)setError(e.message);});
@@ -109,7 +120,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   const [paletteOpen,setPaletteOpen]=useState(true);
   const [inspectorOpen,setInspectorOpen]=useState(false);
   const [logExpanded,setLogExpanded]=useState(false);
-  const [reviewed,setReviewed]=useState<{key:string;project:string;plan?:Record<string,EnginePlan>;order:string[]}|null>(null);
+  const [reviewed,setReviewed]=useState<Review|null>(null);
   const [importWarnings,setImportWarnings]=useState<string[]>([]);
   const [toolboxImport,setToolboxImport]=useState<{filename:string;content_base64:string;models:Array<{id:string;name:string;display_name:string}>;selected:string}|null>(null);
 
@@ -132,8 +143,23 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   },[]);
 
   const dirty=!saved||snapshot(saved.graph)!==snapshot(graph),latestGraph=useRef(graph);latestGraph.current=graph;
+  const lastReview=reviewed&&reviewed.epoch===draftEpoch.current&&reviewed.project===project.id?reviewed:null;
+  const graphReview=lastReview&&!serverIssues.length&&!error&&lastReview.key===snapshot(graph)?lastReview:null;
+  const inputsUpdated=graphReview&&bindingsUpdated(graphReview,project);
+  const currentReview=inputsUpdated?null:graphReview;
+  const projectId=useRef(project.id);projectId.current=project.id;
   const activeRun=run&&['queued','running','cancelling'].includes(run.status),sameRun=run&&snapshot(run.graph)===snapshot(graph);
   const layerKinds=useMemo(()=>Object.fromEntries(project.layers.map((l:any)=>[l.id,contents[l.id]?.kind])),[project.layers,contents]);
+  const processing=useProcessing(graph,catalog,setCatalog);
+  function template(single:boolean){
+    requestAction('载入研究模板将替换当前画板，是否继续？',()=>{
+      draftEpoch.current++;
+      const next=studyGraph(project.layers,single?['delta']:undefined);
+      replaceGraph(displayGraph(next,catalog),true);
+      setSaved(null);setSelected(null);setArmed(null);setError('');setImportWarnings([]);setToolboxImport(null);
+      setMessage('已按唯一图层名匹配。请核对县界与波段，赣州矢量计算使用 EPSG:32650。');
+    },dirty&&graph.nodes.length>0);
+  }
   const localIssues=useMemo(()=>graphIssues(graph,catalog,layerKinds),[graph,catalog,layerKinds]);
   const issues=useMemo(()=>[...localIssues,...serverIssues],[localIssues,serverIssues]);
   const usableLayers=useMemo(()=>project.layers.filter((l:any)=>['vector','raster'].includes(contents[l.id]?.kind)),[project.layers,contents]);
@@ -180,7 +206,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
       return next;
     }
     const expected=to?.kind==='output'?null:inputPorts(catalog.find((t:any)=>t.id===to?.tool_id),to).find((p:any)=>p.name===port)?.kind;
-    const kind=from?.kind==='input'?contents[from.layer_id]?.kind:catalog.find((t:any)=>t.id===from?.tool_id)?.output_type;
+    const kind=from?.kind==='input'?contents[from.layer_id]?.kind:outputKind(catalog.find((t:any)=>t.id===from?.tool_id),from);
     if(expected&&kind!==expected){
       throw new Error('端口类型不匹配，请连接 '+(DATA_KIND_LABELS[expected]||expected)+' 数据');
     }
@@ -219,6 +245,19 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     if(kind==='tool'&&toolOrOptions)initToolNodeDefaults(created,toolOrOptions);
     setGraph(next);
     setSelected(created.id);
+    if(created.tool_id==="qgis.run")setInspectorOpen(true);
+  }
+
+  function branch(node:any,output:string){
+    const incoming=graph.edges.filter((e:any)=>e.target===node.id);
+    if(graph.nodes.length>=64||incoming.length+graph.edges.length>128){setError('分支超出模型容量');return;}
+    const copy=structuredClone(node);
+    copy.id=crypto.randomUUID();copy.label=(node.label+' · '+output).slice(0,200);
+    copy.parameters.output_parameter=output;
+    copy.position=nextPlacement({width:286,height:220});
+    const edges=incoming.map((e:any)=>({...e,id:crypto.randomUUID(),target:copy.id}));
+    setGraph({...graph,nodes:[...graph.nodes,copy],edges:[...graph.edges,...edges]});
+    setSelected(copy.id);
   }
 
   function spawnFromMenu(payload:any){
@@ -236,6 +275,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
       }
       setGraph(next);
       setSelected(created.id);
+      if(created.tool_id==="qgis.run")setInspectorOpen(true);
       setArmed(null);setError('');
     }catch(e:any){setError(e.message);}
   }
@@ -315,7 +355,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     const current=graph,epoch=draftEpoch.current;setBusy(true);setError('');
     try{
       const value=await api(saved?'PATCH':'POST',root+'/models'+(saved?'/'+saved.id:''),{graph:current,...(saved?{revision:saved.revision}:{})});
-      if(alive.current&&epoch===draftEpoch.current){
+      if(alive.current&&projectId.current===project.id&&epoch===draftEpoch.current){
         setSaved(value);
         if(latestGraph.current===current)replaceGraph(displayGraph(value.graph,catalog));
         setModels((old:any[])=>[value,...old.filter(m=>m.id!==value.id)]);
@@ -325,46 +365,78 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     }catch(e:any){if(alive.current)setError(e.message);return null;}finally{if(alive.current)setBusy(false);}
   }
 
-  async function validate(){
-    setBusy(true);setError('');const current=graph;
-    try{
-      const result=await api('POST',root+'/models/validate',{graph:current,probe_engines:true});
-      if(alive.current&&latestGraph.current===current){
-        setServerIssues(result.issues);
-        setReviewed(result.valid?{key:snapshot(current),project:project.id,plan:result.engine_plan,order:result.order}:null);
-        setLogExpanded(true);
-        setMessage(result.valid?'检查通过，可以运行':'检查未通过，请修正下面的问题');
-        if(result.issues[0]?.node_id)setSelected(result.issues[0].node_id);
+  function stillCurrent(key:string,epoch:number){
+    return alive.current&&projectId.current===project.id&&draftEpoch.current===epoch&&snapshot(latestGraph.current)===key;
+  }
 
-      }
-      return result.valid;
-    }catch(e:any){if(alive.current)setError(e.message);return false;}finally{if(alive.current)setBusy(false);}
+  function noticeText(item:{node_id:string;message:string}){
+    const label=graph.nodes.find((n:any)=>n.id===item.node_id)?.label||item.node_id;
+    return item.message.startsWith(label+' ')?item.message:label+' · '+item.message;
+  }
+
+  async function inspect(current:any,definition=current){
+    const key=snapshot(current),epoch=draftEpoch.current;
+    const check=await api('POST',root+'/models/validate',{graph:definition,probe_engines:true});
+    if(!stillCurrent(key,epoch))return null;
+    setMessage('');
+    setServerIssues(check.issues);
+    setLogExpanded(true);
+    if(!check.valid){
+      if(check.issues[0]?.node_id)setSelected(check.issues[0].node_id);
+      return null;
+    }
+    const review=reviewInputs(current,project,check,key,epoch,lastReview,saved);
+    setReviewed(review);
+    const notices=[...review.changes,...(check.warnings||[])];
+    if(notices.length)setSelected(notices[0].node_id);
+    return review;
+  }
+
+  async function validate(){
+    setBusy(true);setError('');
+    try{await inspect(graph);}
+    catch(e:any){if(alive.current)setError(e.message);}
+    finally{if(alive.current)setBusy(false);}
   }
 
   const retry=useRef<any>(null);
+  async function submitReviewed(targetSaved:any,review:Review){
+    if(!stillCurrent(review.key,review.epoch))return;
+    setBusy(true);setError('');
+    try{
+      const {expected_inputs,expected_input_digest}=review.check.input_review;
+      const fingerprint=[project.id,targetSaved.id,targetSaved.revision,expected_input_digest].join(':');
+      if(retry.current?.fingerprint!==fingerprint)retry.current={fingerprint,key:crypto.randomUUID()};
+      const r=await api('POST',root+'/model-runs',{model_id:targetSaved.id,revision:targetSaved.revision,
+        request_key:retry.current.key,expected_inputs,expected_input_digest});
+      retry.current=null;
+      if(alive.current&&projectId.current===project.id){
+        setRun(r);
+        if(stillCurrent(review.key,review.epoch)){
+          setReviewed({...review,baseline:review.current,changes:[]});
+          setMessage('模型已提交，浏览器节点需工作台确认');
+        }
+        onAuthorizeBrowserRun?.(r.id);
+      }
+    }catch(e:any){if(alive.current)setError(e.message);}finally{if(alive.current)setBusy(false);}
+  }
+
   async function startFor(targetSaved:any,current:any){
     setBusy(true);setError('');
     try{
-      const check=await api('POST',root+'/models/validate',{graph:current,probe_engines:true});
-      if(!alive.current)return;
-      if(snapshot(latestGraph.current)!==snapshot(current)){setMessage('模型已修改，请保存后重新运行');return;}
-      setReviewed(check.valid?{key:snapshot(current),project:project.id,plan:check.engine_plan,order:check.order}:null);
-      if(!check.valid){
-        setServerIssues(check.issues);
-        setMessage('参数检查未通过，请修正标出的节点');
-        if(check.issues[0]?.node_id)setSelected(check.issues[0].node_id);
-        setLogExpanded(true);
+      // A displayed graph may have auto-arranged positions. Bind the digest
+      // to the exact persisted definition used by the runner.
+      const review=await inspect(current,targetSaved.graph);
+      if(!review)return;
+      const notices=[...review.changes,...(review.check.warnings||[])];
+      if(notices.length){
+        const hasFixed=notices.some(item=>item.code==='fixed_resource_input');
+        setConfirmation({title:review.changes.length?'输入已变化，请确认数据源':hasFixed?'请核对模型输入':'请核对光谱波段',
+          message:notices.map(noticeText).join('\n\n'),confirmLabel:'确认并运行',
+          action:()=>submitReviewed(targetSaved,review)});
         return;
       }
-      const fingerprint=targetSaved.id+':'+targetSaved.revision;
-      if(retry.current?.fingerprint!==fingerprint)retry.current={fingerprint,key:crypto.randomUUID()};
-      const r=await api('POST',root+'/model-runs',{model_id:targetSaved.id,revision:targetSaved.revision,request_key:retry.current.key});
-      if(alive.current){
-        setRun(r);
-        setMessage('模型已提交，按节点配置执行；浏览器节点需工作台确认');
-        onAuthorizeBrowserRun?.(r.id);
-        retry.current=null;
-      }
+      await submitReviewed(targetSaved,review);
     }catch(e:any){if(alive.current)setError(e.message);}finally{if(alive.current)setBusy(false);}
   }
 
@@ -375,11 +447,11 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
 
   async function saveAndStart(){
     if(busy||activeRun||!catalog.length||!graph.name.trim()||localIssues.length)return;
-    const current=graph;
+    const current=graph,epoch=draftEpoch.current;
     let targetSaved=saved;
     if(!targetSaved||dirty){
       targetSaved=await save();
-      if(!targetSaved||!alive.current||snapshot(latestGraph.current)!==snapshot(current))return;
+      if(!targetSaved||!stillCurrent(snapshot(current),epoch))return;
     }
     await startFor(targetSaved,displayGraph(targetSaved.graph,catalog));
   }
@@ -528,6 +600,9 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   const statuses=useMemo(()=>sameRun?Object.fromEntries(run.steps.map((s:any)=>[s.id,stepStatus(s)])):{},[sameRun,run]);
   const rawStepStatuses=useMemo(()=>sameRun?Object.fromEntries(run.steps.map((s:any)=>[s.id,s.status])):{},[sameRun,run]);
   const outputsByNode=useMemo(()=>sameRun?Object.fromEntries((run.outputs||[]).map((o:any)=>[o.node_id,o])):{},[sameRun,run]);
+  const notices=currentReview?[...currentReview.changes,...(currentReview.check.warnings||[])]:[];
+  const logMessage=inputsUpdated?'输入图层已更新，请重新检查':message||(serverIssues.length?'检查未通过，请修正下面的问题':!currentReview?''
+    :notices.length?'有 '+notices.length+' 项需要核对，运行前请确认':'检查通过，可以运行');
   const showLogBody=logExpanded||Boolean(error||run?.error||issues.length||importWarnings.length||toolboxImport||activeRun||run?.outputs?.length);
 
   return <section
@@ -550,7 +625,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     style={minimized?{height:52}:undefined}
   >
     {!embedded&&<header {...header}>
-      <h2>模型构建器</h2>
+      <h2>多引擎空间建模工作室</h2>
       <span>{dirty?'未保存':'已保存'} · {graph.nodes.length} 节点{(graph.groups?.length||0)>0?` · ${graph.groups.length} 分组`:''}</span>
       {onToggleAssistant&&<button className="gs-model-assistant" aria-pressed={assistantOpen} onClick={onToggleAssistant}>GIS 助手</button>}
       <div className="gs-model-title-actions">
@@ -563,6 +638,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     {!minimized&&<>
       <div className="gs-model-toolbar">
         <div className="gs-model-toolbar-group">
+          {embedded&&<strong style={{fontSize:12}}>多引擎空间建模工作室</strong>}
           <button aria-expanded={paletteOpen} onClick={()=>{setPaletteOpen(v=>!v);if(compact)setInspectorOpen(false);}}>节点栏</button>
           <input aria-label="模型名称" value={graph.name} maxLength={200} onChange={e=>setGraph((g:any)=>({...g,name:e.target.value}),{coalesce:'model-name'})}/>
           {embedded&&<span className="gs-model-status-pill" title={(dirty?'未保存':'已保存')+' · '+graph.nodes.length+' 节点'}><i className={'gs-model-status-dot'+(dirty?' dirty':'')} aria-hidden="true"/>{dirty?'未保存':'已保存'}<span className="gs-model-status-count"> · {graph.nodes.length} 节点</span></span>}
@@ -583,7 +659,10 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
               <button onClick={newModel} disabled={busy}>新建</button>
               <button onClick={()=>upload.current?.click()} disabled={busy}>导入</button>
               <button onClick={()=>fileDownload(JSON.stringify(graph,null,2),graph.name+'.geospace.model.json')}>导出</button>
-              <button onClick={()=>fileDownload(pythonModelScript(graph,project.id),graph.name+'.py','text/x-python')}>Python 脚本</button>
+              <button onClick={()=>{
+                const inputs=inputBaseline(graph,project,lastReview,saved).baseline.refs;
+                fileDownload(pythonModelScript(graph,project.id,inputs),graph.name+'.py','text/x-python');
+              }}>Python 脚本</button>
               <hr/>
               <button onClick={()=>void exportDesktop('qgis_model3')} disabled={busy||!graph.nodes.length}>导出 QGIS (.model3)</button>
               <button onClick={()=>void exportDesktop('arcgis_atbx')} disabled={busy||!graph.nodes.length}>导出 ArcGIS (.atbx)</button>
@@ -637,12 +716,14 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
             </div>
           </details>}
 
+          {processing.qgis&&<ProcessingLibrary {...processing} add={add} template={template}/>}
+          {processing.error&&<p role="alert">{processing.error}</p>}
           <input aria-label="搜索模型工具" placeholder="搜索工具…" value={search} onChange={e=>setSearch(e.target.value)}/>
           {!catalog.length&&<p>正在读取工具协议…</p>}
           <ToolCatalogTree
             compact
             draggableTools
-            entries={filterToolCatalog(createToolCatalog(catalog,{splitQueries:false}),search)}
+            entries={filterToolCatalog(createToolCatalog(catalog.filter(t=>t.id!=="qgis.run"),{splitQueries:false}),search)}
             searching={Boolean(search.trim())}
             onRun={tool=>add('tool',tool)}
           />
@@ -711,6 +792,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
             onChange={changeNode}
             onConnect={connect}
             onDisconnect={disconnect}
+            onBranch={branch}
             onDelete={(id:string)=>deleteNodes([id])}
             onKeep={keep}
             onCloseInspector={()=>setInspectorOpen(false)}
@@ -722,16 +804,17 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
       <footer className={'gs-model-log'+(showLogBody?' expanded':' collapsed')}>
         <div className="gs-model-log-heading">
           <strong>{run?run.graph.name+' · '+statusNames[run.status]:'检查与执行记录'}</strong>
-          {!showLogBody&&message&&<span className="gs-model-log-summary">{message}</span>}
+          {!showLogBody&&logMessage&&<span className="gs-model-log-summary">{logMessage}</span>}
           <select aria-label="选择模型执行记录" value={run?.id||''} onChange={e=>{setRun(runs.find(r=>r.id===e.target.value)||null);if(e.target.value)setLogExpanded(true);}}>
             <option value="">选择执行记录…</option>
             {runs.map(r=><option value={r.id} key={r.id}>{r.graph.name} · {statusNames[r.status]} · {new Date(r.created_at).toLocaleTimeString()}</option>)}
           </select>
+          {run&&<MaskVerification key={run.id} project={project} run={run} contents={contents}/>}
           <button type="button" className="gs-model-log-toggle" onClick={()=>setLogExpanded(v=>!v)}>{showLogBody?'收起':'展开'}</button>
         </div>
         {showLogBody&&<div className="gs-model-log-content" aria-live="polite">
           {error&&<p role="alert" className="gs-model-error">{error}</p>}
-          {message&&<p>{message}</p>}
+          {logMessage&&<p>{logMessage}</p>}
           {toolboxImport&&toolboxImport.models.length>1&&<div className="gs-model-toolbox-picker">
             <label>工具箱模型：
               <select aria-label="选择工具箱中的模型" disabled={busy} value={toolboxImport.selected} onChange={e=>void switchToolboxModel(e.target.value)}>
@@ -744,14 +827,18 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
           </ul>}
           {run?.error&&<p role="alert" className="gs-model-error">{run.error}</p>}
           {issues.slice(0,12).map((i:any,index:number)=><button key={index} className="gs-model-issue" onClick={()=>i.node_id&&setSelected(i.node_id)}>{i.node_id?graph.nodes.find((n:any)=>n.id===i.node_id)?.label+'：':''}{i.message}</button>)}
-          {reviewed&&reviewed.project===project.id&&reviewed.key===snapshot(graph)&&<EngineReview graph={graph} plan={reviewed.plan} order={reviewed.order}/>}
+          {notices.length>0&&<ul className="gs-model-warnings" aria-label="运行前核对">
+            {notices.map((item,i)=><li key={i}><button type="button" className="gs-model-notice"
+              onClick={()=>{setSelected(item.node_id);setInspectorOpen(true);}}>{noticeText(item)}</button></li>)}
+          </ul>}
+          {currentReview&&<EngineReview graph={graph} plan={currentReview.check.engine_plan} order={currentReview.check.order}/>}
           {run&&<div className="gs-model-step-log">{run.steps.map((s:any)=><span key={s.id}>{run.graph.nodes.find((n:any)=>n.id===s.id)?.label||s.id} · {stepStatus(s)}<EngineReceipt step={s} plan={run.engine_plan?.[s.id]}/></span>)}</div>}
           {run?.outputs.map((o:any)=><div className="gs-model-output-result" key={o.node_id}><span>✓ {o.name} · {o.layer_id?'已加入地图':'文件成果'}</span>{o.layer_id&&onShowResult&&<button onClick={()=>onShowResult(o.layer_id)}>查看结果</button>}{o.artifact_id&&<button onClick={()=>download('/v1/artifacts/'+o.artifact_id,o.name+'.json').catch((e:any)=>setError(e.message))}>下载成果</button>}</div>)}
-          {!run&&!issues.length&&!message&&<p>节点卡片内可直接调整参数与连线。点击「▶ 保存并运行」即可一键保存校验并提交 GIS 服务执行。</p>}
+          {!run&&!issues.length&&!logMessage&&<p>可在节点卡片内调整参数与连线。点击「▶ 保存并运行」会先检查模型和输入。</p>}
         </div>}
       </footer>
     </>}
-    {confirmation&&<ModelConfirmation message={confirmation.message} onConfirm={confirmAction} onCancel={()=>setConfirmation(null)}/>}
+    {confirmation&&<ModelConfirmation message={confirmation.message} title={confirmation.title} confirmLabel={confirmation.confirmLabel} onConfirm={confirmAction} onCancel={()=>setConfirmation(null)}/>}
     <input ref={upload} type="file" accept=".json,.model3,.atbx" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value='';}}/>
   </section>;
 }

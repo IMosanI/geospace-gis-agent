@@ -1,21 +1,22 @@
 // Shared validation for the authenticated Host proxy and model-facing tools.
 const id = '[A-Za-z0-9-]{1,128}';
 const layerPreviewPath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/preview[.]png$');
+const imageryPath=new RegExp('^/v1/projects/'+id+'/layers/'+id+'/imagery(?:/[a-f0-9]{64}/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png)?$');
 const terrainTilePath = new RegExp('^/v1/projects/' + id + '/layers/' + id + '/terrain/' + id + '/[0-9]{1,2}/[0-9]{1,7}/[0-9]{1,7}[.]png$');
 const pipelinePath = new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}$');
 const transientSession = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const mapLinkPublish = new RegExp('^/v1/projects/' + id + '/map-links/' + transientSession + '(?:/close)?$');
 const patterns = {
-  GET: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'),
+  GET: [new RegExp("^/v1/projects/"+id+"/map-state$"),new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'),
     new RegExp('^/v1/projects/' + id + '/assistant-results(?:/' + id + '(?:/preview[.]png|/asset/(?:png|pdf|svg|jpg))?)?$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
     new RegExp('^/v1/projects/' + id + '/stac/items$'),
     /^\/v1\/source-adapters$/,
     /^\/v1\/system\/status$/, /^\/health$/, /^\/v1\/formats$/, /^\/v1\/crs\/(EPSG:[0-9]{4,6}|catalog)$/, /^\/v1\/(tools|model-tools|modules|datasets|rasters|resources|providers|implementations)$/,
-    /^\/v1\/providers\/qgis\/algorithms(\/[a-z][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
+    /^\/v1\/providers\/qgis\/algorithms(\/[a-z0-9][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
-    new RegExp('^/v1/artifacts/' + id + '(/assets/(?:map[.](?:svg|png|pdf|jpg)|recipe[.]json))?$'),
+    new RegExp('^/v1/artifacts/' + id + '(/assets/(?:map[.](?:svg|png|pdf|jpg|tiff)|recipe[.]json))?$'),
     new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
@@ -24,17 +25,18 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/models(?:/(?!validate$|import-desktop$|export-desktop$)' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '(/wait)?)?$'),
     new RegExp('^/v1/projects/' + id + '/connections(/' + id + '/tables)?$'),
-    terrainTilePath,
+    terrainTilePath,imageryPath,
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|attribute-history|preview[.]png)$'),
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/(events|diagnostics|wait))?)?$'),
   ],
-  POST: [new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|map-links)/' + transientSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
+  POST: [new RegExp("^/v1/projects/"+id+"/(map-command|map-plan|spatial-study|publication)$"),/^\/v1\/figures$/,new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|map-links)/' + transientSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/(reconnect|disconnect|workspaces|catalog|publish-shapefile|publish-postgis|remove-layer|map-layers|wms-info))?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
-    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(rebind|features|selection|calculate-field|attributes|style-file/(import|export))$'),
+    new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(scene-analysis|profile|rebind|features|selection|calculate-field|attributes|style-file/(import|export))$'),
     new RegExp('^/v1/projects/' + id + '/browser-raster-(input|results)$'), new RegExp('^/v1/projects/' + id + '/tasks/' + id + '/browser/(claim|input|heartbeat|release|fallback|result)$'),
     new RegExp('^/v1/projects/' + id + '/browser-results$'),
+    new RegExp('^/v1/projects/' + id + '/vectors/(search|preview|import)$'),
     new RegExp('^/v1/projects/' + id + '/sources(/' + id + '/import)?$'),
     new RegExp('^/v1/projects/' + id + '/references/resolve$'),
     /^\/v1\/tools\/search$/,
@@ -46,7 +48,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/export$'),
     /^\/v1\/datasets$/, /^\/v1\/projects$/,
     new RegExp('^/v1/projects/' + id + '/models(/(validate|import-desktop|export-desktop))?$'),
-    new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/cancel)?$'),
+    new RegExp('^/v1/projects/' + id + '/model-runs(/' + id + '/(cancel|verify))?$'),
     new RegExp('^/v1/projects/' + id + '/(layers|tasks|drawings|pipelines|tool-panel)$'),
     new RegExp('^/v1/projects/' + id + '/tasks/preflight$'),
     new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z0-9-]{1,123}/cancel$'),
@@ -70,11 +72,12 @@ export function validateCall(input) {
   const contextPath=method==='GET'&&new RegExp('^/v1/projects/'+id+'/context$').test(url.pathname);
   const waitPath=method==='GET'&&new RegExp('^/v1/projects/'+id+'/(?:tasks|model-runs)/'+id+'/wait$').test(url.pathname);
   for (const [key, value] of url.searchParams) {
+    if(method==='GET'&&url.pathname==='/v1/providers/qgis/algorithms'&&key==='refresh'&&value==='true'&&url.searchParams.getAll(key).length===1)continue;
     if (method === 'GET' && terrainTilePath.test(url.pathname)) {
       if (key === 'base' && /^-?\d{1,5}(?:\.\d{1,3})?$/.test(value) && Math.abs(Number(value)) <= 12000 && url.searchParams.getAll(key).length === 1) continue;
       if (key === 'clamp' && /^[01]$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
     }
-    if (method === 'GET' && layerPreviewPath.test(url.pathname) && key==='pane' && /^p[1-4]$/.test(value) && url.searchParams.getAll(key).length===1) continue;
+    if (method === 'GET' && (layerPreviewPath.test(url.pathname)||imageryPath.test(url.pathname)) && key==='pane' && /^p[1-4]$/.test(value) && url.searchParams.getAll(key).length===1) continue;
     if (method === 'GET' && layerPreviewPath.test(url.pathname) && key === 'style' &&
       /^[0-9a-f]{64}$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
     if (contextPath && key === 'detail' && ['full', 'summary'].includes(value) && url.searchParams.getAll(key).length === 1) continue;

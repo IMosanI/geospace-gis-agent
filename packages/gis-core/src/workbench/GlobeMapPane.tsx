@@ -1,3 +1,4 @@
+import {SceneLab} from './SceneLab';
 import React,{useEffect,useRef,useState} from 'react';
 import {Map as GlobeMap,ScaleControl} from 'maplibre-gl';
 import type {Content} from './api';
@@ -8,10 +9,11 @@ import {StableMapLayers,mapLayerKey} from './stableMapLayers.mjs';
 import {mapPng} from './mapExport.mjs';
 import {blankGlobeColors,globeSky,globeStyle,globeCamera,projectCamera,rasterCorners,vectorSpecs,canonicalLongitude} from './globeLayers.mjs';
 import {acquireGlobeWorker} from './globeWorker.mjs';
+import {SceneControls} from './SceneControls';
 import {GlobeNavigationControl} from './globeNavigation.mjs';
 import {graduatedModel} from './vectorClassification.mjs';
-import {wmsTileTemplate,wmsAttribution} from './wmsTiles.mjs';
-import {activeTerrain,tileSource} from './globeTerrain.mjs';
+import {wmsTileTemplate,vectorAttribution,wmsAttribution} from './wmsTiles.mjs';
+import {activeTerrain,tileSource,solarLight} from './globeTerrain.mjs';
 import {splitElevated} from './elevatedGeometry.mjs';
 import {elevationLayer} from './elevatedLayer.mjs';
 const draftStyle={color:'#3b82f6',outline:'#3b82f6',width:2,opacity:0.55};
@@ -20,6 +22,13 @@ export function GlobeMapPane(props:MapPaneProps){
  const element=useRef<HTMLDivElement>(null),map=useRef<GlobeMap|null>(null),current=useRef(props);current.current=props;
  const stable=useRef<any>(null),scope=useRef<any>(null),counter=useRef(0),scale=useRef<{control:ScaleControl;element:HTMLElement}|null>(null);
  const locator=useRef(createFitController()),locatorProject=useRef(props.project.id),[ready,setReady]=useState(false);
+ const [lab,setLab]=useState(false);
+ const [shade,setShade]=useState(false);
+ const [sun,setSun]=useState({day:172,hour:9,enabled:false});
+ const [measuring,setMeasuring]=useState(false),[points,setPoints]=useState<[number,number][]>([]);
+ const [profile,setProfile]=useState<import('./Profile').ProfileData>();
+ const measuringRef=useRef(false);measuringRef.current=measuring;
+ const terrain=activeTerrain(props.project.layers,props.contents,props.project.view.terrain_source);
  function fitCurrent(){const p=current.current;if(p.visible===false)return;const bounds=p.fit?p.contents[p.fit]?.descriptor?.bbox||p.contents[p.fit]?.bounds:null;locator.current.fit(p.fit,bounds,ready||Boolean(scope.current?.ready),value=>{map.current!.fitBounds([[value[0],Math.max(-85,value[1])],[value[2],Math.min(85,value[3])]],{padding:p.controlled?Math.round(Math.min(element.current!.clientWidth,element.current!.clientHeight)*.08):45,maxZoom:15,duration:p.controlled?0:300});});}
  function syncSelection(){
   const instance=map.current;
@@ -52,11 +61,23 @@ export function GlobeMapPane(props:MapPaneProps){
   const id='gs-layer-'+(++counter.current),specs=content.kind==='vector'?vectorSpecs(id,item.style,null,view):[{id:id+'-image',type:'raster',source:id,paint:{'raster-opacity':item.style.opacity,'raster-fade-duration':0}}];
   if(content.kind==='vector'){
     const mesh=splitElevated(content.geojson,{factor:view.vertical_exaggeration??1,base:view.elevation_base??0,clampBase:Boolean(view.elevation_clamp_base),extrusion:item.style.extrusion||null});
-    return {id,specs,source:{type:'geojson',data:mesh.ground,generateId:true},geojson:content.geojson,extrusionKey:JSON.stringify(item.style.extrusion||null),selectedState:new Set<number>(),item,order:0,
+    return {id,specs,source:{type:'geojson',data:mesh.ground,generateId:true,attribution:vectorAttribution(content.descriptor)},geojson:content.geojson,extrusionKey:JSON.stringify(item.style.extrusion||null),selectedState:new Set<number>(),item,order:0,
       elevated:mesh.runs.length?elevationLayer(id+'-z',mesh,content.geojson.features):null};
   }
   if(content.kind==='wms'){const url=wmsTileTemplate(current.current.project.id,item.id,item.resource.version,item.style.wms?.style||'',content.connection_revision||1);return {id,specs,source:{type:'raster',tiles:[url],tileSize:256,maxzoom:22,attribution:wmsAttribution(content.descriptor)},tileUrl:url,connectionRevision:content.connection_revision||1,item,order:0};}
   if(!content.preview_url||!content.bounds)throw new Error('栅格缺少预览地址或范围');
+  if(Math.max(content.descriptor?.width,content.descriptor?.height)>512){
+    const path='/v1/projects/'+current.current.project.id+'/layers/'+item.id+'/imagery';
+    const pane=new URLSearchParams(content.preview_url.split('?')[1]||'').get('pane');
+    const query=pane?'?pane='+pane:'';
+    try{
+      const info=await api('GET',path+query,undefined,signal);
+      const {bounds,maxzoom}=tileSource(current.current.project.id,item,content);
+      const tiles=['gsdem://tiles'+path+'/'+info.key+'/{z}/{x}/{y}.png'+query];
+      return {id,specs,source:{type:'raster',tiles,tileSize:256,bounds,maxzoom},item,order:0,
+        legend:info.raster_legend,legendKey:mapLayerKey(item,content,'globe-WGS84')};
+    }catch(error){if(signal.aborted)throw error;} // Older hosts provide only a preview.
+  }
   let url:string|undefined;
   try{const result=await (current.current.loadPreview?.(content,signal)??api('GET',content.preview_url,undefined,signal));if(signal.aborted)throw new Error('预览已取消');const bytes=Uint8Array.from(atob(result.data),(c:string)=>c.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:result.media_type}));
    const image=new Image();image.src=url;await image.decode();if(signal.aborted)throw new Error('预览已取消');
@@ -64,6 +85,10 @@ export function GlobeMapPane(props:MapPaneProps){
   }catch(error){if(url)URL.revokeObjectURL(url);throw error;}
  }
  function updateLayer(value:any,item:any,order:number){value.item=item;value.order=order;const instance=map.current;if(!instance)return;
+  // Pane camera changes may produce fresh layer objects with identical paint.
+  const paintKey=JSON.stringify([item.visible,item.style]);
+  if(value.paintKey===paintKey)return;
+  value.paintKey=paintKey;
   const view=current.current.project.view;
   if(value.source.type==='geojson'){const key=JSON.stringify(item.style.classification||null);if(value.classificationKey!==key){value.classificationKey=key;value.classification=graduatedModel(value.source.data,item.style.classification);}}
   if(value.elevated){
@@ -79,7 +104,7 @@ export function GlobeMapPane(props:MapPaneProps){
     value.elevated.elevationBase=view.elevation_base??0;
     value.elevated.clampBase=Boolean(view.elevation_clamp_base);
   }
-  if(value.source.type==='raster'){const url=wmsTileTemplate(current.current.project.id,item.id,item.resource.version,item.style.wms?.style||'',value.connectionRevision);if(url!==value.tileUrl){value.tileUrl=url;value.source.tiles=[url];(instance.getSource(value.id) as any)?.setTiles([url]);}}
+  if(value.source.type==='raster'&&value.tileUrl){const url=wmsTileTemplate(current.current.project.id,item.id,item.resource.version,item.style.wms?.style||'',value.connectionRevision);if(url!==value.tileUrl){value.tileUrl=url;value.source.tiles=[url];(instance.getSource(value.id) as any)?.setTiles([url]);}}
   const specs=value.source.type==='geojson'?vectorSpecs(value.id,item.style,value.classification,view):[{id:value.id+'-image',paint:{'raster-opacity':item.style.opacity,'raster-fade-duration':0}}];
   value.specs=specs.map((spec:any,index:number)=>({...value.specs[index],...spec}));
   for(const spec of value.specs)if(instance.getLayer(spec.id)){
@@ -89,7 +114,10 @@ export function GlobeMapPane(props:MapPaneProps){
     for(const [key,val] of Object.entries(spec.paint))instance.setPaintProperty(spec.id,key,val);
   }
  }
- function reorder(){const instance=map.current;if(!instance||!stable.current)return;const values=Array.from(stable.current.records.values() as Iterable<any>).map(record=>record.value).sort((a,b)=>a.order-b.order);for(const value of values){for(const spec of [...value.specs,...(value.elevated?[value.elevated]:[])])if(instance.getLayer(spec.id))instance.moveLayer(spec.id,'gs-selection-fill');}}
+ function reorder(){const instance=map.current;if(!instance||!stable.current)return;const values=Array.from(stable.current.records.values() as Iterable<any>).map(record=>record.value).sort((a,b)=>a.order-b.order);const key=values.map(v=>v.id).join(',');
+ if(scope.current.orderKey===key)return;
+ scope.current.orderKey=key;
+ for(const value of values){for(const spec of [...value.specs,...(value.elevated?[value.elevated]:[])])if(instance.getLayer(spec.id))instance.moveLayer(spec.id,instance.getLayer('gs-shade')?'gs-shade':'gs-selection-fill');}}
  function syncTerrain(){
   const instance=map.current,state=scope.current,p=current.current;
   if(!instance||!state?.ready)return;
@@ -165,6 +193,10 @@ export function GlobeMapPane(props:MapPaneProps){
    instance.on('click',event=>{
     const props=current.current;
     if(props.onDrawPoint){props.onDrawPoint([canonicalLongitude(event.lngLat.lng),event.lngLat.lat]);return;}
+    if(measuringRef.current){
+      const xy:[number,number]=[canonicalLongitude(event.lngLat.lng),event.lngLat.lat];
+      setPoints(old=>old.length===1?[old[0],xy]:[xy]);return;
+    }
     const hit=identify(event.point);
     props.onSelectFeatures?.(hit?[hit]:[],Boolean(event.originalEvent?.shiftKey));
     props.onIdentify(hit?{__gsFeatureSelection:true}:null);
@@ -204,6 +236,48 @@ export function GlobeMapPane(props:MapPaneProps){
   }
  },[props.theme,props.project.view.basemap,ready]);
  useEffect(()=>{syncTerrain();},[props.project.view.terrain_source,props.project.view.vertical_exaggeration,props.project.view.elevation_base,props.project.view.elevation_clamp_base,props.project.layers,props.contents,ready]);
+ // A separate DEM source keeps hillshade tile lifetime independent of terrain.
+ useEffect(()=>{
+  const instance=map.current;
+  if(!instance||!ready||!scope.current?.ready||!shade||!terrain)return;
+  const source=tileSource(props.project.id,terrain,props.contents[terrain.id]);
+  instance.addSource('gs-shade-source',source as any);
+  instance.addLayer({id:'gs-shade',type:'hillshade',source:'gs-shade-source',paint:{
+   'hillshade-exaggeration':.38,'hillshade-shadow-color':'#172e48','hillshade-highlight-color':'#fff9e4',
+   'hillshade-illumination-anchor':'map','hillshade-illumination-direction':315
+  }},'gs-selection-fill');
+  return ()=>{
+   if(map.current!==instance)return;
+   if(instance.getLayer('gs-shade'))instance.removeLayer('gs-shade');
+   if(instance.getSource('gs-shade-source'))instance.removeSource('gs-shade-source');
+  };
+ },[ready,shade,terrain?.id,terrain?.resource.version,props.project.view.basemap,props.project.id]);
+ useEffect(()=>{
+   const instance=map.current;
+   if(!ready||!shade||!instance?.getLayer('gs-shade'))return;
+   const light=solarLight(props.project.view.center[1],sun.day,sun.hour);
+   instance.setPaintProperty('gs-shade','hillshade-illumination-direction',sun.enabled?light.azimuth:315);
+   instance.setPaintProperty('gs-shade','hillshade-exaggeration',sun.enabled?light.strength:.38);
+ },[sun,shade,ready,terrain?.id,terrain?.resource.version,props.project.view.center[1]]);
+ useEffect(()=>{setPoints([]);setMeasuring(false);},[terrain?.id,props.project.id,props.onDrawPoint,props.featureEdit]);
+ useEffect(()=>{
+   setProfile(undefined);
+   if(!measuring||!terrain||points.length!==2)return;
+   const abort=new AbortController();
+   api('POST','/v1/projects/'+props.project.id+'/layers/'+terrain.id+'/profile',{start:points[0],end:points[1]},abort.signal)
+     .then(data=>{if(!abort.signal.aborted)setProfile(data);})
+     .catch(e=>{if(!abort.signal.aborted)current.current.onError(e.message);});
+   return ()=>abort.abort();
+ },[measuring,points,terrain?.id,props.project.id]);
+ useEffect(()=>{
+   const instance=map.current;
+   if(!ready||!instance||!measuring||!points.length)return;
+   const geometry=points.length===1?{type:'Point',coordinates:points[0]}:{type:'LineString',coordinates:profile?.points||points};
+   instance.addSource('gs-profile',{type:'geojson',data:geometry as any});
+   instance.addLayer(points.length===1?{id:'gs-profile',type:'circle',source:'gs-profile',paint:{'circle-radius':5,'circle-color':'#ff5e34'}}:
+    {id:'gs-profile',type:'line',source:'gs-profile',paint:{'line-width':3,'line-color':'#ff5e34'}});
+   return ()=>{if(map.current===instance&&instance.getLayer('gs-profile')){instance.removeLayer('gs-profile');instance.removeSource('gs-profile');}};
+ },[points,profile,ready,measuring]);
  const featureHeightFactor=props.project.view.vertical_exaggeration??1;
  const featureElevationBase=props.project.view.elevation_base??0;
  const featureClampBase=Boolean(props.project.view.elevation_clamp_base);
@@ -277,5 +351,11 @@ export function GlobeMapPane(props:MapPaneProps){
   for(const hit of current.current.selection||[])visitGeometry(current.current.contents[hit.layerId]?.geojson?.features?.[hit.index]?.geometry);
   if(bounds.every(Number.isFinite))map.current.fitBounds([[bounds[0],Math.max(-85,Math.min(85,bounds[1]))],[bounds[2],Math.max(-85,Math.min(85,bounds[3]))]],{padding:30,maxZoom:16,duration:250});
  },[props.selectionFit,ready]);
- return <div className="gs-map gs-globe" ref={element} aria-label="三维 GIS 地球"/>;
+ return <><div className="gs-map gs-globe" ref={element} aria-label="三维 GIS 地球"/>
+  {ready&&map.current&&<SceneControls openLab={()=>setLab(true)} map={map.current} points={points} path={terrain?'/v1/projects/'+props.project.id+'/layers/'+terrain.id+'/scene-analysis':''} terrain={terrain?.name} exaggeration={featureHeightFactor}
+   unavailable={!!props.project.view.terrain_source&&!['none','auto'].includes(props.project.view.terrain_source)}
+   sun={sun} onSun={setSun} shade={shade} onShade={setShade}
+   measure={measuring} disabled={!!props.onDrawPoint||!!props.featureEdit} count={points.length} profile={profile}
+   onMeasure={value=>{setMeasuring(value);setPoints([]);}}/>}
+  {lab&&<SceneLab project={props.project} contents={props.contents} close={()=>setLab(false)}/> } </>;
 }

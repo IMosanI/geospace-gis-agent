@@ -48,14 +48,15 @@ def create_source(repo, spectral):
     return p.id, model
 
 
-def run(api, pid, model_id, key):
+def run(api, pid, model_id, key, revision=1):
     path=f'/v1/projects/{pid}/model-runs'
-    r=api.post(path,json={'model_id':model_id,'revision':1,'request_key':key})
+    r=api.post(path,json={'model_id':model_id,'revision':revision,'request_key':key})
     assert r.status_code==202,r.text
     for _ in range(3):
         done=api.get(path+'/'+r.json()['id']+'/wait?timeout=60').json()
         if done['status'] not in ('queued','running'):break
     assert done['status']=='succeeded',done
+    return done
 
 
 @pytest.mark.parametrize('spectral',[False,True])
@@ -95,8 +96,12 @@ def test_hashed_model_roundtrip_and_independent_output_equality(isolated_store,t
         assert len(summary)==1 and summary[0]['node_id']=='out'
         if spectral:
             assert summary[0]['selected_count']==511 and summary[0]['band1_valid_count']==1023
+            assert manifest['version']=='2.2.0' and len(files)==1
+            assert summary[0]['mask_signature']['crs']=='EPSG:32650'
+            assert len(summary[0]['mask_signature']['foreground_sha256'])==64
         else:
             assert summary[0]['feature_count']==6
+            assert manifest['version']=='2.1.0' and 'mask_signature' not in summary[0]
         target=WorkspaceStore(destination(tmp_path))
         for mutation in ('param','blob','binding','descriptor','external','version','path','fixed'):
             m=copy.deepcopy(manifest)
@@ -133,14 +138,50 @@ def test_hashed_model_roundtrip_and_independent_output_equality(isolated_store,t
         assert graph2.notes and '参考摘要' in graph2.notes[0].title
         assert graph2.nodes[0].layer_id!=model.graph.nodes[0].layer_id
         assert graph2.nodes[0].layer_id==target.get_project(new).layers[0].id
-        run(api,new,new_model,'recalculate')
+        replay=run(api,new,new_model,'recalculate')
         fresh=target.store.get_artifact(next(t for t in target.list_tasks(new) if t.request.tool_id==('raster.otsu' if spectral else 'vector.buffer')).artifact_id)[0]
         if spectral:
+            route=f"/v1/projects/{new}/model-runs/{replay['id']}/verify"
+            verified=api.post(route,json={'node_id':'out'}).json()
+            assert verified['status']=='equal' and verified['exact_match'] and verified['definition_matches']
+            assert verified['reference']==verified['candidate'] and 'difference_png' not in verified
             with opened(source.store.get_raster(old['raster']['id'])[1]) as a,opened(target.store.get_raster(fresh['raster']['id'])[1]) as b:
                 assert (a.crs,a.transform,a.shape)==(b.crs,b.transform,b.shape)
                 np.testing.assert_array_equal(a.read_masks(),b.read_masks())
                 np.testing.assert_array_equal(a.read(),b.read())
             assert fresh['metadata']['selected_count']==old['metadata']['selected_count']==511  # the first water pixel is explicitly NoData
+            # A presentation edit must not change the scientific definition.
+            graph2.notes[0].text='Changing the human note cannot change the comparison'
+            graph2.nodes[1].position.x=123
+            models=ModelRepository(target)
+            models.save_model(new,ModelSave(graph=graph2,revision=1),new_model)
+            cosmetic=run(api,new,new_model,'moved',2)
+            moved=api.post(route.replace(replay['id'],cosmetic['id']),json={'node_id':'out'}).json()
+            assert moved['exact_match'] and moved['definition_matches']
+            graph2.nodes[2].parameters['direction']='below'
+            models.save_model(new,ModelSave(graph=graph2,revision=2),new_model)
+            inverted=run(api,new,new_model,'inverted',3)
+            changed=api.post(route.replace(replay['id'],inverted['id']),json={'node_id':'out'}).json()
+            assert not changed['exact_match'] and not changed['definition_matches'] and changed['validity_match']
+            # A historical verification uses the run snapshot, including after a model edit.
+            assert api.post(route,json={'node_id':'out'}).json()==verified
+            for key,value in [('selected_count', 0), ('crs', '/local/private.tif'),
+                              ('transform',[0,0,0,0,0,0]), ('validity_sha256','invalid')]:
+                bad=copy.deepcopy(manifest)
+                bad['recipe']['reference_outputs'][0]['mask_signature'][key]=value
+                bad['recipe_sha256']=version(bad['recipe'])
+                assert import_package(api,pack(bad,files),'signature-'+key).status_code==422
+            legacy=copy.deepcopy(manifest)
+            legacy['recipe']['reference_outputs'][0].pop('mask_signature')
+            legacy['recipe_sha256']=version(legacy['recipe'])
+            assert import_package(api,pack(legacy,files),'missing').status_code==422
+            legacy['version']='2.1.0'
+            older=import_package(api,pack(legacy,files),'legacy').json()
+            old_pid=older['project']['id']
+            old_run=run(api,old_pid,older['summary']['research_model_id'],'legacy-rerun')
+            result=api.post(f"/v1/projects/{old_pid}/model-runs/{old_run['id']}/verify",json={'node_id':'out'}).json()
+            assert result['status']=='summary_only' and result['exact_match'] is None
+            assert result['summary']['selected_count']==511
         else:
             assert len(fresh['features'])==len(old['features'])==6
             for before,after in zip(old['features'],fresh['features']):

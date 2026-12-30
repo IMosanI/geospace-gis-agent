@@ -24,7 +24,7 @@ function rasterSummaryFallback(artifact:any){
   if(!rows.length)return null;
   return {columns:['metric','value'],rows,metadata:{notes:meta.statistics||'栅格全分辨率统计摘要。'}};
 }
-export function AnalysisReportDialog({artifactId,onClose,task,canPackage}:{canPackage?:boolean;artifactId:string;onClose:()=>void;task?:Task}){
+export function AnalysisReportDialog({artifactId,onClose,task,canPackage,onStudio}:{onStudio?:(table:import('./figureSpec.ts').Table,title:string)=>void;canPackage?:boolean;artifactId:string;onClose:()=>void;task?:Task}){
  const docked=useDockedPanel();
   const element=useRef<HTMLElement>(null),header=useFloatingWindow(element);
   const [scope,setScope]=useState(''),[date,setDate]=useState('');
@@ -87,6 +87,7 @@ export function AnalysisReportDialog({artifactId,onClose,task,canPackage}:{canPa
       {Array.isArray(artifact.warnings) && artifact.warnings.map((warning:string)=><p role="alert" key={warning}>{warning}</p>)}
       {!Array.isArray(report?.rows)?<div className="gs-report-overview">{overview?.length?<><h3>数据集概况</h3><dl>{overview.map(([name,value])=><React.Fragment key={name}><dt>{name}</dt><dd>{value}</dd></React.Fragment>)}</dl><p className="gs-muted">这是已登记数据的描述，不是分组统计表。</p></>:<p className="gs-muted">这项成果不含统计表，可下载完整报告查看。</p>}</div>:<><p>{report.rows?.length??0} 行结果{notes?' · '+notes:''}</p><div className="gs-report-views" role="group" aria-label="报告视图">
       <button aria-pressed={view==='table'} onClick={()=>setView('table')}>数据表</button>
+       {onStudio&&Array.isArray(report.columns)&&report.rows.length>0&&<button onClick={()=>onStudio(report,task?.request.output_name||'')}>学术制图工作室</button>}
       <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>图表</button>
     </div>{view==='chart'?<AnalysisReportChart columns={report.columns??[]} rows={report.rows??[]} columnName={chartColumnName} reportTitle={task?.request.output_name||undefined}/>:<><div className="gs-db-result"><table><thead><tr>{report.columns?.map((column:string)=><th key={column}>{columnName(column)}</th>)}</tr></thead><tbody>{report.rows?.slice(0,200).map((row:any,index:number)=><tr key={index}>{report.columns.map((column:string)=><td key={column}>{formatCell(column,row[column])}</td>)}</tr>)}</tbody></table></div>{report.rows?.length>200&&<p className="gs-muted">窗口显示前 200 行，下载报告包含全部结果。</p>}</>}</>}</div>}
     <footer><span>报告保存在当前工程的任务记录中</span><button disabled={!artifact} onClick={()=>download('/v1/artifacts/'+artifactId,'统计报告.json').catch(e=>setError(e.message))}>下载报告</button></footer>

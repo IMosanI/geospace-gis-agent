@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -40,7 +41,9 @@ threading.Thread(target=lifetime,daemon=True).start();s.serve_forever()
 test('managed runtime starts once, stops its owned child, and can restart on the same data directory',{skip:process.platform==='win32'},async t=>{
  const root=await mkdtemp(join(tmpdir(),'gis-runtime-'));t.after(()=>rm(root,{recursive:true,force:true}));
  await mkdir(join(root,'backend/app'),{recursive:true});await writeFile(join(root,'backend/app/managed_service.py'),fixture);
- await symlink('/usr/bin/python3',join(root,'python'));
+ // macOS /usr/bin/python3 may be a developer-tools launcher that cannot be symlinked.
+ const python = execFileSync('python3',['-c','import sys; print(sys.executable)'],{encoding:'utf8'}).trim();
+ await symlink(python,join(root,'python'));
  await writeFile(join(root,'manifest.json'),JSON.stringify({format:1,platform:process.platform+'-'+process.arch,python:'python',backend:'backend'}));
  const runtime=await createManagedRuntime({runtimeRoot:root,dataDirectory:join(root,'data'),qgisExecutable:'/test/QGIS with spaces/bin/qgis_process',startupTimeout:5000});t.after(()=>runtime.stop());
  await Promise.all([runtime.start(),runtime.start(),runtime.ready()]);assert.equal(runtime.info().state,'ready');

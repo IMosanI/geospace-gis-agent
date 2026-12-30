@@ -35,7 +35,7 @@ test('pointer coordinates update inside a shrinkable track with scale and CRS al
     v.container.querySelector('[data-map-instance]').reportCoordinates(value);
     assert.equal(readout.textContent,value);
     assert.equal(scale.nextElementSibling,crs);
-    assert.equal(crs.textContent,'EPSG:4326');
+    assert.equal(crs.textContent,'WGS84');
   }
 });
 

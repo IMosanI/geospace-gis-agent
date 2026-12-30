@@ -32,7 +32,8 @@ def terrain_tile(handle, z, x, y, *, base_elevation=0.0, clamp_below_base=False)
         if unit not in UNIT_NAMES:
             raise ValueError("DEM 波段需要长度单位")
         # opened() can expose a managed raster with an explicitly assigned source CRS.
-        source = ds if isinstance(ds, rasterio.io.DatasetReaderBase) else stack.enter_context(rasterio.open(ds.name))
+        from .scene_cache import source_for_tile
+        source=source_for_tile(ds,stack,span/TILE_SIZE)
         with WarpedVRT(source, src_crs=ds.crs, crs='EPSG:3857', transform=grid,
                        width=TILE_SIZE, height=TILE_SIZE, dtype='float64',
                        src_nodata=ds.nodata, nodata=np.nan,
@@ -66,6 +67,45 @@ def project_tile(repo, project_id, layer_id, raster_id, z, x, y, *, base_elevati
         item = repo.store.get_raster(raster_id)
         if not item:
             raise ToolError("DEM 资源不存在", 404)
-        return terrain_tile(item[1], z, x, y, base_elevation=base_elevation, clamp_below_base=clamp_below_base)
+        from .scene_cache import display_handle
+        return terrain_tile(display_handle(item[1],item[0]), z, x, y, base_elevation=base_elevation, clamp_below_base=clamp_below_base)
     except ValueError as error:
         raise ToolError(str(error)) from error
+
+
+def terrain_profile(repo, project_id, layer_id, start, end):
+    """Sample original calibrated elevations, independent of rendering exaggeration."""
+    from pyproj import Geod, Transformer
+    layer=next((l for l in repo.get_project(project_id).layers if l.id==layer_id),None)
+    if not layer:
+        raise ToolError('图层不存在',404)
+    info=repo.resource_info(layer.resource,metadata_only=True)
+    if info['kind']!='raster':
+        raise ToolError('需要 DEM',422)
+    item=repo.store.get_raster(info['descriptor']['id'])
+    if not item:
+        raise ToolError('高程数据不存在',404)
+    geod=Geod(ellps='WGS84')
+    distance=geod.inv(*start,*end)[2]
+    if distance<.01:
+        raise ToolError('请选择不同的起点和终点',422)
+    points=[start,*geod.npts(*start,*end,95),end]
+    with opened(item[1],allow_large=True) as ds, ExitStack() as stack:
+        unit=(ds.units[0] or 'm').strip().lower()
+        if ds.count!=1 or unit not in UNIT_NAMES:
+            raise ToolError('请选择带有长度单位的单波段 DEM',422)
+        transform=Transformer.from_crs('EPSG:4326',ds.crs,always_xy=True)
+        source=ds if isinstance(ds,rasterio.io.DatasetReaderBase) else stack.enter_context(rasterio.open(ds.name))
+        values=[]
+        for pt in points:
+            xy=transform.transform(*pt)
+            value=None
+            if np.all(np.isfinite(xy)):
+                row,col=ds.index(*xy)
+                if 0<=row<ds.height and 0<=col<ds.width:
+                    raw=next(source.sample([xy],indexes=1,masked=True))[0]
+                    if not np.ma.is_masked(raw) and np.isfinite(raw):
+                        value=float((raw*ds.scales[0]+ds.offsets[0])*UNIT_METERS[UNIT_NAMES[unit]])
+            values.append(value)
+    length=None if None in values else float(np.hypot(distance/(len(values)-1),np.diff(values)).sum())
+    return dict(horizontal=distance,length=length,elevations=values,points=points)

@@ -264,7 +264,7 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     assert.ok(previewStyled.data.legend);
 
     // 5. Thematic raster cartography & native MCP image block inspection
-    const mapTask = (
+    let mapTask = (
       await call('gis_run', {
         project_id: pid,
         tool_id: 'map.raster',
@@ -280,6 +280,10 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
         },
       })
     ).data;
+    // The first render may be building a font cache in the isolated state directory.
+    if (['queued', 'running'].includes(mapTask.status)) {
+      mapTask = (await call('gis_task', {project_id:pid, action:'wait', task_id:mapTask.id, wait_seconds:90})).data;
+    }
     assert.equal(mapTask.status, 'succeeded');
 
     const mapResult = await call('gis_result', {
@@ -289,6 +293,24 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     });
     assert.equal(mapResult.images.length, 1);
     assert.equal(mapResult.images[0].mimeType, 'image/png');
+
+    const publication = (await call('gis_run', {
+      project_id: pid, tool_id: 'map.raster', publish_layer: false,
+      input: {source: {layer:'Water_Mask'}, layout_style:'publication', categorical:true,
+        category_labels:{'0':'Land','1':'Water'}, legend_loc:'outside bottom',
+        preset:'print', figsize:[85/25.4,80/25.4], dpi:150, title:'', fmt:'pdf'},
+    })).data;
+    assert.equal(publication.status, 'succeeded');
+    const sheet = {preset:'six',shared:true,panels:Array.from({length:6},(_,i)=>({
+      kind:'map',asset:publication.artifact_id,title:'Test '+(i+1),
+    }))};
+    assert.equal((await call('gis_figure_preview',sheet)).images[0].mimeType,'image/png');
+    assert.equal((await call('gis_figure_check',sheet)).data.layout_ok,true);
+    const output_path = join(exportDir,'six.pdf');
+    await call('gis_figure_export',{...sheet,output_path});
+    assert.equal((await readFile(output_path)).subarray(0,4).toString(),'%PDF');
+    await assert.rejects(call('gis_figure_export',{...sheet,output_path}),{code:'EEXIST'});
+    await assert.rejects(call('gis_figure_export',{...sheet,output_path:join(workDir,'..','outside.pdf')}),/outside allowed/);
 
     // 6. Build, save, and execute a 3-node Model Builder DAG headlessly
     const savedModel = (
@@ -311,6 +333,7 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
       })
     ).data;
     assert.equal(savedModel.saved, true);
+    assert.deepEqual(savedModel.validation.input_review.expected_inputs, savedModel.model.saved_inputs);
 
     const modelRun = (
       await call('gis_model', {
@@ -322,6 +345,23 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     ).data;
     assert.equal(modelRun.status, 'succeeded');
     assert.equal(modelRun.outputs.length, 1);
+    const verify = { project_id: pid, action: 'run_verify', run_id: modelRun.id, node_id: 'out-1' };
+    const noPackage = (await call('gis_model', verify)).data;
+    assert.equal(noPackage.status, 'no_reference');
+    assert.equal(noPackage.exact_match, null);
+    const comparison = await call('gis_model', { ...verify, reference_layer: 'Water_Mask' });
+    assert.equal(comparison.images[0].mimeType, 'image/png');
+    assert.ok(comparison.data.common_valid > 0);
+    assert.equal(comparison.data.difference_png, undefined);
+    const difference = join(workDir, 'review-diff.tif');
+    const verifyCli = [fileURLToPath(new URL('../bin/geospace.mjs', import.meta.url)),
+      '--backend-url', connection.origin, '--workspace', workDir, 'model', pid, 'run-verify', modelRun.id,
+      '--node-id', 'out-1', '--reference-layer', 'Water_Mask', '--out', difference];
+    const report = JSON.parse((await execFileAsync(process.execPath, verifyCli)).stdout);
+    assert.equal(report.difference_path, difference);
+    assert.equal(report.label_diff_on_common_valid, comparison.data.label_diff_on_common_valid);
+    assert.ok((await readFile(difference)).length > 100);
+    await assert.rejects(execFileAsync(process.execPath, verifyCli), /EEXIST/);
 
     // 7. Export all 5 formats + re-import project package
     const exRas = (await call('gis_export', { kind: 'raster', project_id: pid, layer: 'Water_Mask', output_path: join(exportDir, 'mask.tif') })).data;
@@ -431,6 +471,48 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     ).data;
     assert.equal(rastTask.status, 'succeeded');
     assert.equal(rastTask.artifact_summary.metadata.burned_feature_count, 1);
+
+    // A rebind keeps both the layer ID and the saved model revision. Exercise
+    // the real CLI and MCP against this same project, including a stale receipt.
+    const path = '/v1/projects/'+pid;
+    const projectNow = await connection.api.data({ path });
+    const source = projectNow.layers.find(l => l.id === rasImport.layer.id);
+    const replacement = projectNow.layers.find(l => l.name === 'Water_Mask');
+    const fixedGraph = structuredClone(savedModel.model.graph);
+    fixedGraph.nodes = fixedGraph.nodes.filter(n => n.id !== 'in-1');
+    fixedGraph.edges = fixedGraph.edges.filter(e => e.source !== 'in-1');
+    fixedGraph.nodes.find(n => n.id === 'op-1').parameters.source = source.resource;
+    const fixed = (await call('gis_model', { project_id: pid, action: 'save', graph: fixedGraph })).data;
+    const fixedArgs = { project_id: pid, model_id: fixed.model.id, action: 'run', wait_seconds: 30 };
+    const pending = (await call('gis_model', fixedArgs)).data;
+    assert.equal(pending.submitted, false);
+    assert.equal(pending.needs_review, true);
+    assert.equal(pending.validation.warnings[0].code, 'fixed_resource_input');
+    assert.equal(pending.validation.input_review.expected_inputs, undefined);
+    assert.equal((await call('gis_model', { ...fixedArgs,
+      input_review: pending.validation.input_review })).data.status, 'succeeded');
+    const revisionAfterRun = (await connection.api.data({ path })).revision;
+    await connection.api.data({ method: 'POST', path: path+'/layers/'+source.id+'/rebind',
+      body: { revision: revisionAfterRun, expected_resource: source.resource, resource: replacement.resource } });
+    const args = { project_id: pid, model_id: savedModel.model.id, action: 'run', wait_seconds: 0 };
+    const held = (await call('gis_model', args)).data;
+    assert.equal(held.needs_review, true);
+    assert.equal(held.submitted, false);
+    assert.equal(held.changed_inputs[0].node_id, 'in-1');
+    await assert.rejects(call('gis_model', { ...args, input_review: savedModel.validation.input_review }), /409/);
+    const refreshed = (await call('gis_model', { ...args, action: 'validate' })).data;
+    assert.deepEqual(refreshed.input_review, held.validation.input_review);
+    const receiptPath = join(workDir, 'review.json');
+    await writeFile(receiptPath, JSON.stringify(refreshed));
+    const cli = fileURLToPath(new URL('../bin/geospace.mjs', import.meta.url));
+    const cmd = [cli, '--backend-url', connection.origin, 'model', pid, 'run', args.model_id, '--wait', '30'];
+    await assert.rejects(execFileAsync(process.execPath, cmd), err => err.code === 2 && JSON.parse(err.stdout).needs_review);
+    const approved = JSON.parse((await execFileAsync(process.execPath, [...cmd, '--input-review', '@'+receiptPath,
+      '--request-key', 'reviewed-model'])).stdout);
+    assert.equal(approved.status, 'succeeded');
+    assert.deepEqual(approved.resolved_inputs['in-1'], replacement.resource);
+    const retried = await call('gis_model', { ...args, input_review: refreshed.input_review, request_key: 'reviewed-model' });
+    assert.equal(retried.data.id, approved.id);
   } finally {
     await connection.close();
     await rm(workDir, { recursive: true, force: true });

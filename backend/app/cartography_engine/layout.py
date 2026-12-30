@@ -127,9 +127,31 @@ def prepare(data,bounds,crs,transformer,projected,budget=None):
     fig=Figure(figsize=(w,h),dpi=dpi,facecolor=background);FigureCanvasAgg(fig)
     fig._geospace_page_text=[];fig._geospace_qa=[];fig._geospace_decoration_artists=[]
     loc=data.legend_loc
+    if paper and loc in ('upper left','upper right','lower left','lower right'):
+        loc='auto'
     if loc=='auto' and w<6:loc='outside bottom'
     rect=[.10,.17,.69,.65] if data.legend and loc in ('auto','outside right') else [.25,.17,.65,.65] if data.legend and loc=='outside left' else [.10,.34,.83,.48] if data.legend and loc=='outside bottom' else [.10,.17,.83,.65]
     if data.legend_loc=='auto' and w<6 and data.legend:rect=[.10,.50,.83,.32]
+    if paper:
+        # Reserve physical space for type, independent of the raster DPI.
+        small=w<5
+        unit=data.font_scale
+        left=(40 if small else 48)*unit/(72*w)
+        right=.055
+        top=1-(8+(15 if data.title else 0)+(12 if data.subtitle else 0))*unit/(72*h)
+        if data.scalebar or data.north_arrow:
+            top=min(top,1-27*unit/(72*h))
+        bottom=(23+(13 if data.source_label or data.basemap else 0))*unit/(72*h)
+        if data.legend:
+            if loc=='outside bottom':
+                bottom+=62*unit/(72*h)
+            elif loc=='outside left':
+                left+=84*unit/(72*w)
+            elif loc in ('auto','outside right'):
+                right=max(.19,90*unit/(72*w))
+        if top-bottom<.2 or left+right>.78:
+            raise ValueError('Publication layout has insufficient space. Increase the figure size.')
+        rect=[left,bottom,1-left-right,top-bottom]
     ax=fig.add_axes(rect);ax.set_facecolor('#d9e9f2' if 'ocean' in data.basemap else background);ax.set_aspect('equal',adjustable='box');ax._geospace_legend_loc=loc
     colors={'land':'#ecebe0','coastline':'#82857d','borders':'#818181','lakes':'#bbdce9','rivers':'#81b5cb'}
     for name in data.basemap:
@@ -155,6 +177,15 @@ def prepare(data,bounds,crs,transformer,projected,budget=None):
     ax.set_xlabel(('经纬度（WGS84）' if labelled_grid else '经纬度坐标' if crs.is_geographic else '投影坐标') if use_zh else ('Longitude / latitude (WGS84)' if labelled_grid else 'Longitude / latitude' if crs.is_geographic else 'Projected coordinates'),fontsize=7*data.font_scale)
     title=fig.text(.10,.92,data.title,fontsize=16*data.font_scale,weight='bold',parse_math=False)
     subtitle=fig.text(.10,.867,data.subtitle,fontsize=9*data.font_scale,parse_math=False)
+    if paper:
+        for item,offset,size in [(title,6,10 if small else 12),(subtitle,20 if data.title else 6,7.5 if small else 8.5)]:
+            item.set_position((.045,1-offset*unit/(72*h)))
+            item.set_verticalalignment('top')
+            item.set_fontsize(size*unit)
+            item.set_color('#182938')
+        ax.set_xlabel('')
+        if not labelled_grid:
+            ax.locator_params(axis='both',nbins=4 if small else 6)
     fig._geospace_page_text.extend([('title',title),('subtitle',subtitle)])
     return fig,ax,{'width_inches':w,'height_inches':h,'dpi':dpi,'width_pixels':round(w*dpi),'height_pixels':round(h*dpi)}
 
@@ -172,7 +203,32 @@ def legend(ax,data,handles):
         if data.legend_loc=='auto' and ax.figure.get_figwidth()<6 and len(handles)>=5:columns=max(2,columns)
         kw.update(loc='upper center',bbox_to_anchor=(.5,-.06),ncol=columns)
     else:kw['loc']=loc
+    if data.layout_style=='publication':
+        kw.update(frameon=False,handlelength=1.35,handleheight=.85,handletextpad=.5,
+                  borderpad=.25,columnspacing=1.25,labelspacing=.42,fontsize=7.5*data.font_scale,
+                  title_fontsize=8*data.font_scale)
+        if loc=='outside bottom':
+            # Fit the real glyphs, including bilingual category labels.
+            candidates=sorted(range(1,min(len(handles),5)+1),
+                              key=lambda n:(math.ceil(len(handles)/n),n))
+            for columns in candidates:
+                artist=ax.legend(**{**kw,'ncol':columns})
+                apply_font(ax.figure)
+                bb=artist.get_window_extent(ax.figure.canvas.get_renderer())
+                if bb.width<ax.figure.bbox.width*.94:break
+            w,h=ax.figure.get_size_inches()
+            pos=ax.get_position(original=True)
+            base=(7+(13 if data.source_label or data.basemap else 0))*data.font_scale/(72*h)
+            bottom=base+bb.height/ax.figure.bbox.height+20*data.font_scale/(72*h)
+            if pos.y1-bottom<.20:raise ValueError('Legend does not fit the selected layout.')
+            ax.set_position([pos.x0,bottom,pos.width,pos.y1-bottom])
+            kw.update(loc='lower center',bbox_to_anchor=(.5,base),bbox_transform=ax.figure.transFigure,
+                      borderaxespad=0,ncol=columns)
     artist=ax.legend(**kw);artist._geospace_layout_loc=loc
+    if data.layout_style=='publication' and loc=='outside bottom' and all(isinstance(h,Patch) for h in handles):
+        from matplotlib.colors import to_hex
+        ax.figure._panel_legend={'title':data.legend_title,
+            'entries':[[h.get_label(),to_hex(h.get_facecolor()),to_hex(h.get_edgecolor(),keep_alpha=True)] for h in handles]}
 
 
 def footprint(kind,position):
@@ -263,7 +319,7 @@ def decorate(fig,ax,data,bounds,crs,transformer,geometries,sources,occupied=None
     leg=ax.get_legend()
     legend_texts=[t.get_text() for t in leg.get_texts()] if leg else []
     use_zh=is_chinese_map(data,legend_texts)
-    if use_zh:
+    if use_zh and data.layout_style!="publication":
         ax.set_xlabel('经纬度（WGS84）' if getattr(ax,'_geospace_labelled_grid',False) else '经纬度坐标' if crs.is_geographic else '投影坐标',fontsize=7*data.font_scale)
     # Materialize true legend/label boxes before choosing positions, including inset colourbars.
     apply_font(fig);fig.canvas.draw();renderer=fig.canvas.get_renderer()
@@ -271,32 +327,73 @@ def decorate(fig,ax,data,bounds,crs,transformer,geometries,sources,occupied=None
         bb=artist.get_window_extent(renderer).transformed(ax.transAxes.inverted())
         if bb.width>0 and bb.height>0:avoid.append((bb.x0,bb.y0,bb.x1,bb.y1))
     background=fig.get_facecolor()
+    margin=data.layout_style=='publication'
+    if margin:
+        # A physical header strip outside the data frame. The scale segment is
+        # translated without changing its displayed length or reference latitude.
+        from matplotlib.lines import Line2D
+        from matplotlib.patches import FancyArrowPatch
+        width,height=fig.get_size_inches()*72
+        unit=data.font_scale
+        y_header=1-13*unit/height
+        x_header=1-16*unit/width
     if data.scalebar:
         name,pos=corner(data.scalebar_position,geometries,ax,valid_position=valid_position,kind='scale',occupied=occupied,avoid=avoid);used.append(name)
         cx,cy,ex,distance,start,end=scale_segment(pos,ax,inverse,bounds);x0,x1=ax.get_xlim();y0,y1=ax.get_ylim()
         left,right=sorted((cx,ex));mid=(left+right)/2
-        line,=ax.plot([left,right],[cy,cy],color='#1f2328',lw=2.2,zorder=8)
-        line.set_path_effects([pe.withStroke(linewidth=4.4,foreground='#ffffff',alpha=.9)])
-        for coord in (left,mid,right):ax.plot([coord,coord],[cy-.008*(y1-y0),cy+.008*(y1-y0)],color='#1f2328',lw=1,zorder=8)
         units={'km':1000,'m':1,'mi':1609.344};label=format(distance/units[data.scalebar_units],'.3g')+' '+data.scalebar_units
-        scale_text=ax.text(mid,cy-.018*(y1-y0),label,fontsize=7*data.font_scale,ha='center',va='top',zorder=8,parse_math=False,bbox={'facecolor':background,'alpha':.88,'edgecolor':'none','pad':1.0})
-        fig._geospace_decoration_artists.append(('scalebar',ax,[line,scale_text]))
+        if margin:
+            end_x=x_header-(25 if data.north_arrow else 0)*unit/width
+            length=(right-left)/(x1-x0)*ax.get_position().width
+            start_x=end_x-length
+            artists=[]
+            def stroke(xs,ys,lw):
+                artist=Line2D(xs,ys,color='#172937',lw=lw,transform=fig.transFigure,solid_capstyle='butt')
+                fig.add_artist(artist)
+                artists.append(artist)
+            stroke([start_x,end_x],[y_header,y_header],1.3)
+            for x in [start_x,end_x-length/2,end_x]:
+                stroke([x,x],[y_header-1.8*unit/height,y_header+1.8*unit/height],.75)
+            artists.append(fig.text(start_x-4*unit/width,y_header,label,va='center',ha='right',
+                                    fontsize=7*unit,color='#172937',parse_math=False))
+            fig._geospace_decoration_artists.append(('scalebar',ax,artists))
+        else:
+            line,=ax.plot([left,right],[cy,cy],color='#1f2328',lw=2.2,zorder=8)
+            line.set_path_effects([pe.withStroke(linewidth=4.4,foreground='#ffffff',alpha=.9)])
+            for coord in (left,mid,right):ax.plot([coord,coord],[cy-.008*(y1-y0),cy+.008*(y1-y0)],color='#1f2328',lw=1,zorder=8)
+            scale_text=ax.text(mid,cy-.018*(y1-y0),label,fontsize=7*data.font_scale,ha='center',va='top',zorder=8,parse_math=False,bbox={'facecolor':background,'alpha':.88,'edgecolor':'none','pad':1.0})
+            fig._geospace_decoration_artists.append(('scalebar',ax,[line,scale_text]))
         metadata['scalebar']={'position':name,'distance_m':distance,'label':label,'method':'WGS84 geodesic endpoint distance of horizontal map segment; local scale only','anchor_wgs84':list(start),'endpoint_wgs84':list(end),'halo':True}
         rect=footprint('scale',pos);avoid.append(rect)
-        if occupied is not None:metadata['scalebar']['occupancy_score']=occupied(rect)
+        if margin:
+            metadata['scalebar'].update(reference_position=name,position='header',halo=False)
+        elif occupied is not None:metadata['scalebar']['occupancy_score']=occupied(rect)
     if data.north_arrow:
         name,(fx,fy)=corner(data.north_arrow_position,geometries,ax,used,valid_position,kind='north',occupied=occupied,avoid=avoid)
         x0,x1=ax.get_xlim();y0,y1=ax.get_ylim();cx=x0+fx*(x1-x0);cy=y0+fy*(y1-y0)
         lon,lat=inverse.transform(cx,cy);nlon,nlat,_=GEOD.fwd(lon,lat,0,1000)
         nx,ny=transformer.transform(nlon,nlat);dx=(nx-cx)/(x1-x0);dy=(ny-cy)/(y1-y0);length=math.hypot(dx,dy)
         if not math.isfinite(length) or length<=0:raise ValueError('cannot calculate true north in this projection')
-        tip=(fx+.065*dx/length,fy+.065*dy/length)
-        ann=ax.annotate('N',xy=tip,xytext=(fx,fy),xycoords='axes fraction',textcoords='axes fraction',fontsize=9*data.font_scale,fontweight='bold',color='#1f2328',ha='center',va='center',bbox={'facecolor':background,'alpha':.78,'edgecolor':'none','pad':1.2},arrowprops={'arrowstyle':'-|>','color':'#1f2328','lw':1.6},zorder=9)
-        ann.set_path_effects([pe.withStroke(linewidth=3.0,foreground='#ffffff',alpha=.92)])
-        if ann.arrow_patch is not None:ann.arrow_patch.set_path_effects([pe.withStroke(linewidth=3.6,foreground='#ffffff',alpha=.92)])
-        fig._geospace_decoration_artists.append(('north_arrow',ax,[ann]))
+        if margin:
+            # Preserve true-north direction in physical page coordinates.
+            angle=math.atan2(ny-cy,nx-cx)
+            dx,dy=math.cos(angle)*6*unit/width,math.sin(angle)*6*unit/height
+            arrow=FancyArrowPatch((x_header-dx,y_header-dy),(x_header+dx,y_header+dy),
+                                  transform=fig.transFigure,arrowstyle='-|>',mutation_scale=9*unit,
+                                  shrinkA=0,shrinkB=0,lw=1,color='#172937')
+            fig.add_artist(arrow)
+            mark=fig.text(x_header-10*unit/width,y_header,'N',fontsize=7.5*unit,va='center',ha='right')
+            fig._geospace_decoration_artists.append(('north_arrow',ax,[arrow,mark]))
+        else:
+            tip=(fx+.065*dx/length,fy+.065*dy/length)
+            ann=ax.annotate('N',xy=tip,xytext=(fx,fy),xycoords='axes fraction',textcoords='axes fraction',fontsize=9*data.font_scale,fontweight='bold',color='#1f2328',ha='center',va='center',bbox={'facecolor':background,'alpha':.78,'edgecolor':'none','pad':1.2},arrowprops={'arrowstyle':'-|>','color':'#1f2328','lw':1.6},zorder=9)
+            ann.set_path_effects([pe.withStroke(linewidth=3.0,foreground='#ffffff',alpha=.92)])
+            if ann.arrow_patch is not None:ann.arrow_patch.set_path_effects([pe.withStroke(linewidth=3.6,foreground='#ffffff',alpha=.92)])
+            fig._geospace_decoration_artists.append(('north_arrow',ax,[ann]))
         metadata['north_arrow']={'position':name,'method':'local geodesic true north','anchor_wgs84':[lon,lat],'halo':True}
-        if occupied is not None:metadata['north_arrow']['occupancy_score']=occupied(footprint('north',(fx,fy)))
+        if margin:
+            metadata['north_arrow'].update(reference_position=name,position='header',halo=False)
+        elif occupied is not None:metadata['north_arrow']['occupancy_score']=occupied(footprint('north',(fx,fy)))
     footer=data.source_label
     basemap_note='Natural Earth 1:110m 离线底图' if use_zh else 'Natural Earth 1:110m context'
     if data.basemap:footer+=((' | ' if footer else '')+basemap_note)
@@ -304,6 +401,11 @@ def decorate(fig,ax,data,bounds,crs,transformer,geometries,sources,occupied=None
     crs_label=localized_crs_name(crs,use_zh)
     source_line=(f'来源：{len(sources)} 个版本化资源 | {crs_label}') if use_zh else ('Sources: '+str(len(sources))+' versioned resources | '+crs_label)
     second=fig.text(.10,.045,source_line,fontsize=6*data.font_scale,parse_math=False)
+    if data.layout_style=='publication':
+        # Keep machine provenance in recipe.json, outside the artwork.
+        second.set_text('')
+        first.set_position((.045,6*data.font_scale/(72*fig.get_figheight())))
+        first.set_color('#405263')
     fig._geospace_page_text.extend([('source',first),('provenance',second)])
     return metadata
 
@@ -328,7 +430,7 @@ def apply_font(fig):
     from matplotlib.text import Text
     texts=fig.findobj(match=Text)
     chars={ord(c) for text in texts for c in text.get_text() if not c.isspace()}
-    candidates=[os.environ.get('GEOSPACE_MAP_FONT'),'/mnt/c/Windows/Fonts/msyh.ttc','C:/Windows/Fonts/msyh.ttc','/mnt/c/Windows/Fonts/simhei.ttf','C:/Windows/Fonts/simhei.ttf','/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',findfont(FontProperties(family='DejaVu Sans'))]
+    candidates=[os.environ.get('GEOSPACE_MAP_FONT'),'/System/Library/Fonts/STHeiti Light.ttc','/System/Library/Fonts/Hiragino Sans GB.ttc','/mnt/c/Windows/Fonts/msyh.ttc','C:/Windows/Fonts/msyh.ttc','/mnt/c/Windows/Fonts/simhei.ttf','C:/Windows/Fonts/simhei.ttf','/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',findfont(FontProperties(family='DejaVu Sans'))]
     candidates.extend(entry.fname for entry in fontManager.ttflist if any(part in entry.name.lower() for part in ('noto','source han','yahei','wenquanyi')))
     for filename in dict.fromkeys(name for name in candidates if name):
         if not Path(filename).is_file():continue
@@ -345,11 +447,49 @@ def export(fig,data):
     font=apply_font(fig);fig.canvas.draw();font=apply_font(fig);fig.canvas.draw()
     from matplotlib.legend import Legend
     renderer=fig.canvas.get_renderer();canvas_width,canvas_height=fig.canvas.get_width_height()
+    if data.layout_style=='publication':
+        # Keep the coordinates anchored to the true grid intersections. Thin
+        # labels only, never change the extent or shift geographic positions.
+        for axis in fig.axes:
+            if not getattr(axis,'_geospace_labelled_grid',False):continue
+            for labels in (axis.get_xticklabels(),axis.get_yticklabels()):
+                kept=[]
+                for tick in labels:
+                    bb=tick.get_window_extent(renderer).expanded(1.12,1.22)
+                    if any(bb.overlaps(other) for other in kept):
+                        tick.set_visible(False)
+                        fig._geospace_qa.append({'code':'tick_thinned','element':'graticule'})
+                    else:kept.append(bb)
+        fig.canvas.draw()
     for item in fig.findobj(match=Legend):
         bbox=item.get_window_extent(renderer)
-        if bbox.x0<1 or bbox.x1>canvas_width-1 or bbox.y1>canvas_height-1 or bbox.y0<1 or getattr(item,'_geospace_layout_loc',data.legend_loc)=='outside bottom' and bbox.y0<.12*canvas_height:
+        if bbox.x0<1 or bbox.x1>canvas_width-1 or bbox.y1>canvas_height-1 or bbox.y0<1 or data.layout_style!='publication' and getattr(item,'_geospace_layout_loc',data.legend_loc)=='outside bottom' and bbox.y0<.12*canvas_height:
             raise ValueError('Legend does not fit the selected layout. Use outside right, a larger canvas or smaller font_scale.')
     qa=list(getattr(fig,'_geospace_qa',[]));hard=[]
+    if data.layout_style=='publication':
+        for axis in fig.axes:
+            leg=axis.get_legend()
+            if leg and leg.get_window_extent(renderer).overlaps(axis.get_window_extent(renderer)):
+                hard.append({'code':'legend_overlap','element':'legend / data'})
+            for labels in (axis.get_xticklabels(),axis.get_yticklabels()):
+                boxes=[]
+                for tick in labels:
+                    if not tick.get_visible() or not tick.get_text():continue
+                    bb=tick.get_window_extent(renderer)
+                    if bb.x0<1 or bb.y0<1 or bb.x1>canvas_width-1 or bb.y1>canvas_height-1:
+                        hard.append({'code':'tick_clipped','element':'coordinate ticks'})
+                    if any(bb.overlaps(other) for other in boxes):
+                        hard.append({'code':'tick_overlap','element':'coordinate ticks'})
+                    if leg and bb.overlaps(leg.get_window_extent(renderer)):
+                        hard.append({'code':'legend_tick_overlap','element':'legend / ticks'})
+                    boxes.append(bb)
+    if hasattr(fig,'_geospace_colorbar'):
+        axis,cax=fig._geospace_colorbar
+        scale=cax.get_tightbbox(renderer)
+        if scale.overlaps(axis.get_tightbbox(renderer)):
+            hard.append({'code':'colorbar_overlap','element':'colorbar / map ticks'})
+        if scale.x0<1 or scale.y0<1 or scale.x1>canvas_width-1 or scale.y1>canvas_height-1:
+            hard.append({'code':'colorbar_clipped','element':'colorbar'})
     page=[(name,item.get_window_extent(renderer)) for name,item in getattr(fig,'_geospace_page_text',[]) if item.get_text().strip()]
     for name,bbox in page:
         if bbox.x0<1 or bbox.y0<1 or bbox.x1>canvas_width-1 or bbox.y1>canvas_height-1:hard.append({'code':'page_text_clipped','element':name})
@@ -364,7 +504,12 @@ def export(fig,data):
     occupied=[]
     for name,axis,artists in getattr(fig,'_geospace_decoration_artists',[]):
         bb=Bbox.union([artist.get_window_extent(renderer) for artist in artists]);frame=axis.get_window_extent(renderer)
-        if not (frame.contains(bb.x0,bb.y0) and frame.contains(bb.x1,bb.y1)):hard.append({'code':'decoration_outside_frame','element':name})
+        if data.layout_style=='publication':
+            if bb.x0<1 or bb.x1>canvas_width-1 or bb.y0<1 or bb.y1>canvas_height-1 or bb.overlaps(frame):
+                hard.append({'code':'decoration_overlap','element':name})
+            if any(bb.expanded(1.06,1.1).overlaps(box) for _,box in page):
+                hard.append({'code':'page_text_overlap','element':name+' / title'})
+        elif not (frame.contains(bb.x0,bb.y0) and frame.contains(bb.x1,bb.y1)):hard.append({'code':'decoration_outside_frame','element':name})
         leg=axis.get_legend();other_boxes=[leg.get_window_extent(renderer)] if leg else []
         other_boxes.extend(child.get_tightbbox(renderer) for child in axis.child_axes)
         if any(bb.overlaps(other) for other in [*occupied,*other_boxes] if other is not None):hard.append({'code':'decoration_overlap','element':name})
@@ -375,10 +520,20 @@ def export(fig,data):
     if not data.source_label.strip():qa.append({'code':'missing_human_source','element':'source'})
     if data.preset in ('print','a4_portrait','poster') and fig.dpi<300:qa.append({'code':'print_dpi_below_300','element':'dpi'})
     if data.layout_style=='publication' and data.font_scale<.875:qa.append({'code':'small_print_text','element':'font_scale'})
+    if hasattr(fig,'_panel_legend'):
+        # Relative trim coordinates belong to this exact render, not a guessed
+        # screenshot rectangle. Keep all ticks above and any credit below.
+        artist=fig.axes[0].get_legend()
+        bb=artist.get_window_extent(renderer)
+        plot_bottom=min([fig.axes[0].bbox.y0]+[t.get_window_extent(renderer).y0 for t in fig.axes[0].get_xticklabels()])
+        if bb.y1<plot_bottom:
+            fig._panel_legend['band']=[1-(bb.y1+plot_bottom)/2/fig.bbox.height,1-(bb.y0-fig.dpi/72*2)/fig.bbox.height]
     fig._geospace_qa=qa
-    primary=io.BytesIO();fig.savefig(primary,format=data.fmt,dpi=fig.dpi,facecolor=fig.get_facecolor())
-    assets={'map.'+data.fmt:(primary.getvalue(),{'png':'image/png','svg':'image/svg+xml','pdf':'application/pdf','jpg':'image/jpeg'}[data.fmt])}
+    primary=io.BytesIO()
+    options={'pil_kwargs':{'compression':'tiff_lzw'}} if data.fmt=='tiff' else {}
+    fig.savefig(primary,format=data.fmt,dpi=fig.dpi,facecolor=fig.get_facecolor(),**options)
+    assets={'map.'+data.fmt:(primary.getvalue(),{'png':'image/png','svg':'image/svg+xml','pdf':'application/pdf','jpg':'image/jpeg','tiff':'image/tiff'}[data.fmt])}
     if data.fmt!='png':
-        preview=io.BytesIO();fig.savefig(preview,format='png',dpi=min(120,fig.dpi),facecolor=fig.get_facecolor())
+        preview=io.BytesIO();fig.savefig(preview,format='png',dpi=min(300 if data.layout_style=='publication' else 120,fig.dpi),facecolor=fig.get_facecolor())
         assets['map.png']=(preview.getvalue(),'image/png')
     return assets,font

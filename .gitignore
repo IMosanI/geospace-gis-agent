@@ -1,3 +1,4 @@
+.DS_Store
 .venv/
 .deps/
 __pycache__/
@@ -27,6 +28,8 @@ data/private/
 
 # Local deployment tooling
 .deploy-tools/
+/启动GeoSpace.command
+/停止GeoSpace.command
 
 # Local release archives and Electron packaging outputs
 releases/

@@ -69,6 +69,7 @@ class WorkspaceStore:
                 CREATE TABLE IF NOT EXISTS gis_gee_scenes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_wms_resources(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,connection_id TEXT NOT NULL,record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_source_imports(project_id TEXT NOT NULL,request_key TEXT NOT NULL,request_hash TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(project_id,request_key));
+                CREATE TABLE IF NOT EXISTS gis_map_history(id TEXT PRIMARY KEY,record BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_package_imports(request_key TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,receipt TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_tasks (
@@ -112,10 +113,12 @@ class WorkspaceStore:
             raise ToolError("project not found", 404)
         return ProjectRecord.model_validate_json(row[0])
 
-    def _save_project(self, c, project):
+    def _save_project(self, c, project, command=()):
+        from .map_commands import record
+        original = self._project(c,project.id)
         if project.workspace:
             from .workspace_models import PaneLayer
-            previous = {layer.id:layer for layer in self._project(c,project.id).layers}
+            previous = {layer.id:layer for layer in original.layers}
             known = {layer.id:layer for layer in project.layers}
             for pane in project.workspace.panes:
                 pane.layers = [row for row in pane.layers if row.layer_id in known]
@@ -128,6 +131,7 @@ class WorkspaceStore:
                     pane.layers.extend(PaneLayer(layer_id=k,visible=v.visible) for k,v in known.items() if k not in previous)
             for group in project.workspace.groups:
                 group.members = [k for k in group.members if k in known]
+        record(c,original,project,*command)
         project.revision += 1
         project.updated_at = now()
         c.execute("UPDATE gis_projects SET record=? WHERE id=?", (project.model_dump_json(), project.id))
@@ -564,12 +568,20 @@ class WorkspaceStore:
         if (
             registration is None
             or registration.provider == "postgis"
-            or registration.spec.id in ("python.run", "python.env", "qgis.run")
+            or registration.spec.id in ("python.run", "python.env")
             or (selected_impl and selected_impl.startswith("browser"))
         ):
             return None
         from .registry import iter_references
 
+        if registration.spec.id == 'qgis.run':
+            from .providers.qgis import executable
+            if data.algorithm_id not in ('native:fixgeometries','native:dissolve','native:zonalstatisticsfb'):
+                return None
+            path = executable()
+            if not path or not path.is_file():
+                return None
+            raw_input = [raw_input, str(path), path.stat().st_mtime_ns, path.stat().st_size]
         source_versions = []
         for slot, ref in iter_references(registration, data):
             if ref.kind == "connection":

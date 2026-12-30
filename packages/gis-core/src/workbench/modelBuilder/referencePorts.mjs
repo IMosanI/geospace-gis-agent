@@ -1,3 +1,4 @@
+import {socketName} from './processing.mjs';
 import {resolveInput} from '../toolForm.mjs';
 
 export const FIELD_LABELS = {
@@ -220,7 +221,7 @@ export function inputPorts(tool, node) {
         name: slot + ':' + index,
         kind: tool.reference_list_types?.[slot] || (slot === 'rasters' ? 'raster' : 'vector'),
         required: true,
-        label: row?.alias || (FIELD_LABELS[slot] || slot) + ' ' + (index + 1),
+        label: socketName(node?.parameters,slot,index) || row?.alias || (FIELD_LABELS[slot] || slot) + ' ' + (index + 1),
       })),
     ),
   ];
@@ -259,7 +260,7 @@ export function paramTypeCompatible(paramValueType, targetParamKind) {
 }
 
 export function toolParameterFields(tool) {
-  if (!tool) return [];
+  if (!tool || tool.id==='qgis.run') return [];
   const schema = tool.input_schema || {};
   const ports = tool.ports || [];
   const requiredSet = new Set(schema.required || []);

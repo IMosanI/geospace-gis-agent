@@ -10,10 +10,40 @@ Pro 工具箱 ZIP 同时附带 addin-source 源码用于审查/目标机编译�
 
 ## QGIS
 
-QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.2.2.zip → GeoSpace菜单。
+QGIS插件管理器 → 从ZIP安装 geospace-qgis-0.3.0.zip → GeoSpace菜单。
 连接、选择/新建工程；发送活动图层或选择集快照；在侧栏提问/停止、生成模型草稿。点击“审查/运行模型”打开同一Web工程。选择工程图层后“回载选中成果”。
 矢量通过GeoPackage保留源CRS、当前编辑缓冲区；空选择集拒绝，不误传整层。大TIFF分片传输原始像元，不发送WMS/屏幕预览。快照不会自动跟随后续桌面编辑。
 插件声明最低3.34；本机实际验证QGIS4.0.3 / Qt6.11。QGIS 3.x / 4.x 不同小版本须分别验收，不能视作全部版本已通过。
+
+## Codex 与 QGIS 桌面联动（QGIS 插件 0.3.0）
+
+本机 macOS QGIS 4.4.0 已实测。此功能使用同一用户的 Unix 本地套接字，Windows 暂未接入，原有 Web 和 Processing 功能独立使用。
+
+1. 启动 GeoSpace Web，在 QGIS 的 GeoSpace GIS 助手中连接同一 Web 地址并选择工程。
+2. 在「联动」页勾选「允许本机 MCP 控制当前 QGIS 工程」。本机同一系统账户的程序均可访问此会话，包括读取图层、上传数据、改变选择和样式、共享地图范围、创建布局。仅在可信的本机会话中开启。隐藏面板、断开或切换工程会撤销授权，已提交的计算、上传或回载不一定会中止。
+3. 在 Codex 中调用 `qgis_status`，匹配 `web_url`、`project_id`，再用 `session` 和 `project_id` 调用 `qgis_layers`。每次重连重新发现会话，不使用失效的图层 ID。多窗口需先核对目标。
+4. 使用 `qgis_selection` 查看当前选择，`qgis_select` 显式替换选择。用 `qgis_snapshot` 发布矢量选区快照，空选区会拒绝。仅在明确要求整层时使用 `selected=false`，也支持本机 GeoTIFF。上传文件通过桌面插件已有的工程接口传输，独立于 MCP 本地文件导出目录。
+5. `gis_run` 运行分析，例如 `tool_id=vector.buffer`、`implementation_id=qgis`，传入快照返回的 GeoSpace 图层 ID。用 `gis_context` 获取输出图层 ID 与资源版本，通过 `qgis_results` 请求回载，使用 `qgis_layers` 的 `result_id` 核对。也可用 `qgis_follow` 监视新发布成果。
+6. `qgis_link` 支持 off、drive、follow。跟随模式先查询来源，再指定 source_id。此功能只同步地图范围。`qgis_zoom` 和 `qgis_visibility` 控制本机视图。`qgis_style` 设置矢量单色、字段分类或复制匹配的分类样式，`qgis_label` 设置字段标注，`qgis_render` 返回当前地图 PNG。
+
+### 原生期刊布局
+
+使用 `qgis_layout`，所有操作均传 session、project_id、name。下面示例中的 ID 来自 `qgis_layers`，需替换成当前窗口返回的真实值。
+
+```json
+{
+  "operation": "create", "name": "湿地对照", "width": 180, "height": 100,
+  "columns": 2, "legend": true, "grid": true, "north": true, "scale": true,
+  "panels": [
+    {"layer_id": "native_layer_id_a", "title": "2000 年"},
+    {"layer_id": "native_layer_id_b", "title": "2005 年"}
+  ]
+}
+```
+
+1–6 张地图各使用一个原生图层。图幅单位为毫米。默认使用首图坐标系与各图范围的并集。可自定义 extent、title、source，或通过 inset 指定区位图的 layer_id 和 title。不同图层共用图例需具备匹配的分类符号，否则先对齐样式或关闭图例。使用 `check` 检查对象边界和碰撞，再用 `preview` 检查文字、图例、比例和颜色。边界检查不能验证研究口径、单位或所有渲染后的字形。
+
+`open` 打开原生设计器。`export` 传入工作目录内的新文件绝对路径 output_path，可导出 PDF、PNG、SVG 或 QPT，dpi 取 300 或 600，最多 3200 万像素、32 MiB。MCP 仅操作本次授权期间创建的布局，不覆盖已有布局或文件。布局保存在当前 QGIS 工程的内存中，需在 QGIS 保存工程才能长期保留。QPT 模板不包含数据，跨工程使用需重新绑定图层。
 
 ## ArcGIS Pro
 
@@ -91,3 +121,7 @@ python3 integrations/desktop/tests/smoke_map_link_cross.py \
 ```
 
 该脚本建立真实 PyQGIS 测试画布与真实 Web 地图，通过网关双向跟随。它拒绝非空服务，不能代替完整原生 GUI 和许可 ArcGIS Pro 实机验收。实测记录见[第二阶段专项报告](../../docs/evidence/map-link-hybrid-2026-12-25.md)。
+
+### Scene transfer (QGIS plugin 0.4.0)
+
+Enable the bridge in the current desktop session. Check `qgis_status` and `qgis_layers` against the web URL and project ID. Preview with `qgis_scene` and review matched layers before sending the revision with `apply: true`. This one-way operation updates matched layer groups and visibility, creates project bookmarks from approximate 2D extents and stores camera metadata and history summaries in project properties. It does not save the QGIS project or populate its native undo stack.

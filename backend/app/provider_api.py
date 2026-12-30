@@ -19,10 +19,10 @@ def providers():
         "catalog_path": "/v1/providers/qgis/algorithms", "catalog_is_execution_proof": False}]}
 
 @router.get("/providers/qgis/algorithms")
-def algorithms(store: Store = Depends(get_store)):
+def algorithms(store: Store = Depends(get_store), refresh: bool = False):
     try:
         require_tool('qgis.run', store)
-        return qgis.catalog()
+        return qgis.catalog(refresh=True) if refresh else qgis.catalog()
     except ToolError as error:
         raise HTTPException(error.status_code, str(error)) from error
 
@@ -37,6 +37,9 @@ def algorithm(identifier: str, store: Store = Depends(get_store)):
         if get_registration('qgis.run') is None:
             help['geospace_execution'].update(supported=False,status='catalog_only')
             help['geospace_execution']['reasons'].append('QGIS execution module is disabled')
+        if help['geospace_execution']['supported']:
+            from .model_builder.processing import model_node
+            help['geospace_execution']['model_node'] = model_node(identifier, help['geospace_execution'])
         return help
     except ToolError as error:
         raise HTTPException(error.status_code, str(error)) from error

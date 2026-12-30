@@ -2,7 +2,7 @@ import {QgisEnvironment} from './QgisEnvironment';
 import { useFloatingWindow } from "./useFloatingWindow";
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
-const algorithmNames:Record<string,string>={'native:buffer':'缓冲区','native:centroids':'要素质心','native:pointonsurface':'面内代表点','native:dissolve':'溶解融合','native:clip':'区域裁剪','native:intersection':'相交分析','native:difference':'擦除分析','native:union':'联合分析','native:mergevectorlayers':'合并图层','native:multiparttosingleparts':'多部件拆分','native:convexhull':'凸包','native:boundingboxes':'外包矩形','native:voronoipolygons':'泰森多边形','native:reprojectlayer':'矢量重投影','native:extractbyattribute':'按属性筛选','native:fixgeometries':'几何修复','native:slope':'DEM坡度','native:aspect':'DEM坡向','native:hillshade':'山体阴影'};
+export const algorithmNames:Record<string,string>={'native:zonalstatisticsfb':'分区统计','native:buffer':'缓冲区','native:centroids':'要素质心','native:pointonsurface':'面内代表点','native:dissolve':'溶解融合','native:clip':'区域裁剪','native:intersection':'相交分析','native:difference':'擦除分析','native:union':'联合分析','native:mergevectorlayers':'合并图层','native:multiparttosingleparts':'多部件拆分','native:convexhull':'凸包','native:boundingboxes':'外包矩形','native:voronoipolygons':'泰森多边形','native:reprojectlayer':'矢量重投影','native:extractbyattribute':'按属性筛选','native:fixgeometries':'几何修复','native:slope':'DEM坡度','native:aspect':'DEM坡向','native:hillshade':'山体阴影'};
 export function QgisCatalog({ onClose, onBuffer, onRun }: { onClose: () => void; onBuffer: () => void; onRun: (id:string) => void }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const [revision,setRevision]=useState(0);

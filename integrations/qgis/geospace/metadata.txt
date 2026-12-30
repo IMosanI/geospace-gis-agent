@@ -1,7 +1,7 @@
 [general]
 name=GeoSpace GIS Assistant
 description=Inspect project tasks, preview thematic maps and metrics, load version-checked outputs, and control opt-in desktop GIS links.
-version=0.2.2
+version=0.4.0
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 author=GeoSpace

@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">GeoSpace GIS Agent</h1>
-<p align="center"><strong>面向可复现空间分析的 AI 辅助地理信息系统</strong><br>Local-first GIS workbench · Human-reviewed AI workflows · Reproducible spatial analysis</p>
+<p align="center"><strong>跨平台 GIS 工作台与空间分析智能助手</strong><br>Local-first GIS workbench · Human-reviewed AI workflows · Reproducible spatial analysis</p>
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="#核心能力">核心能力</a> ·
@@ -16,15 +16,18 @@
 
 ## 项目定位
 
-GeoSpace 将传统 GIS 数据管理、地图表达、空间分析与自然语言交互连接起来。它既是一套可以**完全不依赖大语言模型**运行的本地 GIS 工作台，也是一个面向 AI 助手、脚本和研究流程的统一分析入口。
+**GeoSpace 是一套本地优先的跨平台 GIS 工作台。** 你可以在浏览器里看图、在手机上采集、在桌面 GIS 中处理数据，也可以让 GeoSpace Agent 或 Codex 通过 MCP 调用同一工程中的工具。每一步都能回到图层、参数和任务记录中核对。
 
-与只输出地图截图或自然语言结论不同，GeoSpace 以真实图层、工具参数、任务状态和成果文件为依据：助手可生成可审查的分析模型，用户核对输入与参数后执行；模型与授权数据可作为研究复算包迁移，便于再次运行并比较成果。
+例如，输入「帮我获取赣州市的区县边界，先核对行政层级，再加入工程」。Agent 会按地名检索候选区域，预览要素和来源。加入工程后，可以把边界连接到 QGIS Processing 分区统计，比较不同年份的遥感指标，再用学术制图工作室排版。
 
 <p align="center">
-  <img src="docs/evidence/h3-real-model.png" alt="历史实测：真实数据模型构建及执行" width="49%">
-  <img src="docs/evidence/h3-rgb-style.png" alt="历史实测：遥感影像样式" width="49%">
+  <a href="docs/assets/geo-agent/README.md"><img src="docs/assets/geo-agent/vector-roads.png" alt="在 GeoSpace Agent 预览并导入赣州城区道路" width="49%"></a>
+  <a href="docs/evidence/ganzhou-processing/README.md"><img src="docs/evidence/ganzhou-processing/studio.png" alt="已运行的赣州区县分区统计模型" width="49%"></a>
 </p>
-<p align="center"><sub>仓库历史真实运行截图：模型构建、遥感影像浏览。界面可能随版本更新，非当前版本宣传效果图。</sub></p>
+
+左图为赣州城区样区的公开道路数据，来源为 [© OpenStreetMap contributors · ODbL](https://www.openstreetmap.org/copyright)。右图为独立的赣州 RSEI 研究工程，使用该工程原有的县界和遥感数据。
+
+[对话工作台演示](docs/assets/geo-agent/README.md) · [三维场景与地形分析](docs/assets/scene-3d/README.md) · [赣州区县统计与复算](docs/evidence/ganzhou-processing/README.md) · [学术图版示例](docs/evidence/ganzhou-rsei/plates/README.md)
 
 ## 核心能力
 
@@ -32,13 +35,15 @@ GeoSpace 将传统 GIS 数据管理、地图表达、空间分析与自然语言
 |---|---|
 | **GIS 数据与地图工作台** | 矢量/栅格/CSV 导入、坐标系转换、属性与几何编辑、专题表达、二维/三维、多图面对比 |
 | **空间与遥感分析** | 邻近、叠加、空间统计、地形分析、光谱指数、栅格对齐、阈值分类等；真实工具输出可回读 |
-| **AI 辅助工作流** | 获取工程上下文和工具 Schema、生成模型、参数预检、人工审查、任务执行与结果诊断 |
+| **对话与数据获取** | 用 `/vector` 获取行政区、道路、水系、建筑或 POI，按地名或地图范围预览。支持在计划模式下核对参数和数据来源 |
+| **多引擎空间模型** | 在可编辑的工作流中连接本地工具与已适配的 QGIS Processing 算法，检查输入、版本与运行结果 |
+| **学术制图** | 制作研究区定位图、跨期专题图和统计图表，统一图例、色阶与版面，导出 PNG、PDF 或 SVG |
 | **可视化模型与无头调用** | 模型构建器的 DAG，可编辑、保存、重跑；提供原生 MCP Server 与 CLI，连接同一 GIS 服务 |
 | **可复现与可追溯** | 区分普通图层/视图快照和授权输入的研究复算包；记录输入、模型/工具版本及参考统计 |
 | **数据语义保护** | 保留原件、处理 CRS/NoData/波段标定，分类掩膜与连续栅格采取不同重采样策略 |
 | **多宿主与扩展** | 独立 Web、DSH 插件、Electron 外壳、移动工作台；QGIS / ArcGIS Pro 桌面接入、只读活动上下文、成果监测与原生工具箱调用已审查模型（[联动预览](protocols/desktop-interop.md) · [地图范围联动](protocols/map-link.md) · [混合引擎](docs/hybrid-engine.md)）；可选云和数据库扩展 |
 
-跨宿主实现与真机验证不是同义词。可选外部引擎需要用户自行安装和授权，核心教学分析无需模型 API 密钥。
+核心 GIS 工作台和教学示例可独立运行。自然语言对话需要配置模型，公开数据检索需要联网，QGIS 和 ArcGIS Pro 联动需要相应的桌面环境。
 
 ## 快速开始
 
@@ -56,6 +61,7 @@ py -3.12 scripts/dev_web.py --setup
 
 打开终端显示的本机地址（默认 `http://127.0.0.1:18780/`）。新建工程，选择**水体提取**或**点缓冲区**教学示例；系统准备合成数据并执行分析，结果可在任务与成果中查看。无需密钥、外部数据或 QGIS。后续启动省略 `--setup`；首次安装需要网络。
 
+- [获取公开矢量数据](docs/README.md#获取公开矢量数据) · [连接 Codex 与 MCP](packages/geospace-mcp/README.md) · [桌面 GIS 联动](integrations/desktop/README.md)
 - [详细开发与自检](docs/development.md)
 - [已取得匹配预览包的 Windows 试用流程](apps/geospace-web/README.md#匹配-x64-源码预览包试用)
 
@@ -87,6 +93,8 @@ flowchart LR
 | Web / CLI / MCP 输出及研究包复算 | 同输入网格、有效掩膜及像元值一致 |
 
 这些数据是指定样区、日期与算法口径的**软件一致性验收**，并非鄱阳湖全湖面积、遥感分类精度或独立地面真值。详见[案例方法及验证限制](docs/showcase.md#案例二真实鄱阳湖局部样区)。
+
+可以用[模型输入检查与二值掩膜复算指南](docs/model-verification.md)重做这项实验。指南还给出了 7 月和 11 月两期样区的独立复算结果，说明如何发现图层换源、波段颠倒及网格错位，并导出带地理参考的差异栅格。
 
 ## 系统架构
 

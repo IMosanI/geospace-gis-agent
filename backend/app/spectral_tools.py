@@ -67,6 +67,29 @@ def index_band_diagnostics(data, descriptor):
     return details
 
 
+def index_band_warnings(data, descriptor):
+    """Keep unknown metadata distinct from evidence of a wrong band order."""
+    details = index_band_diagnostics(data, descriptor) if descriptor is not None else {}
+    expected = ROLES[data.index]
+    warnings = []
+    mismatch = details.pop('band_role_warning', None)
+    if mismatch:
+        warnings.append({'code': 'spectral_band_role_mismatch', 'message': mismatch, **details})
+    unknown = [
+        f'{number} 号波段（需要 {role}）'
+        for slot, number, role in zip(('a', 'b'), (data.band_a, data.band_b), expected)
+        if not details.get(f'band_{slot}_actual_role')
+    ]
+    if unknown:
+        warnings.append({
+            'code': 'spectral_band_role_unknown',
+            'message': f'{data.index} 无法确认' + '、'.join(unknown) + '的光谱角色，请对照影像说明核对。',
+            'band_a_expected_role': expected[0], 'band_b_expected_role': expected[1],
+            'band_a_actual_role': None, 'band_b_actual_role': None, **details,
+        })
+    return warnings
+
+
 def handler(data,store):
     descriptor,blob,source = get(data,store)
     with opened(blob) as ds:

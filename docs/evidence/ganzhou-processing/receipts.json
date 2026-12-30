@@ -1,0 +1,557 @@
+{
+  "sha256": {
+    "Ganzhou.geospace.zip": "eeb72608e116364eaaa29b55b825abcb64618a13647bc25d3b0afc817293fc58",
+    "county.geojson": "08a65686e7bd1b63306d978538762d75e905a8d5501385a1bf63a158b8371580",
+    "2001.tif": "6c546a4a105b1955d6f38eb28301f6b280afbceae23938f5fc7d4f6030fea4da",
+    "2011.tif": "c4f91be5b2bd4bccd4917d587a17af6d1a72d0be8bac30530f9198a0c03bb111",
+    "2021.tif": "359261667839be9a099ca1afbfa2343ec7e6a3f3472615ac056425102dc1b2bd",
+    "delta.tif": "80f4d2842b81f19d9ce00eaabf93bdfa06bd948aaaf2c2c5d77b1d45370c47ee"
+  },
+  "runs": [
+    {
+      "id": "a67ddc46-9bea-4c11-b983-69e8238c16ad",
+      "created_at": "2026-12-29T22:36:57.896022Z",
+      "updated_at": "2026-12-29T22:37:53.444157Z",
+      "status": "succeeded",
+      "steps": [
+        {
+          "execution": null,
+          "id": "zones",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "qgis",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "4.4.0-Auckland",
+            "version_source": "qgis_result",
+            "algorithm_id": "native:fixgeometries",
+            "run_id": "7e137a80-5753-417b-a186-f5bbc168a908",
+            "artifact_id": "db056131-cfa8-4d2e-880b-b95f6e511a59"
+          },
+          "id": "repair",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "d305624d-ce6e-45b2-bc3f-75cc8f353b2a",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "qgis",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "4.4.0-Auckland",
+            "version_source": "qgis_result",
+            "algorithm_id": "native:dissolve",
+            "run_id": "31877129-c46d-40d2-9675-2e25c7a2a01c",
+            "artifact_id": "4d13b509-51ba-46a0-8086-e18d08b476e4"
+          },
+          "id": "merge",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "01ac9f1c-d681-4dfc-aadb-cdae77366088",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "r2001",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "python",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "3.14.8",
+            "version_source": "worker_interpreter",
+            "algorithm_id": null,
+            "run_id": "ff82b423-a1fd-454b-b2db-de7207ce30b2",
+            "artifact_id": "97f4bbd1-03b7-4857-a346-1523e9b8f9af"
+          },
+          "id": "clip2001",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "704948f7-8756-443d-b48c-de589bcdaa02",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "qgis",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "4.4.0-Auckland",
+            "version_source": "qgis_result",
+            "algorithm_id": "native:zonalstatisticsfb",
+            "run_id": "3c589aef-137f-4b95-9324-b26ca68b94a6",
+            "artifact_id": "04256a77-737d-4f5f-8210-c02b78c8e45e"
+          },
+          "id": "stats2001",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "e87696d7-e752-40b1-a0c8-150e9f1cbe14",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "out2001",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "r2011",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "python",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "3.14.8",
+            "version_source": "worker_interpreter",
+            "algorithm_id": null,
+            "run_id": "50ec8d54-4725-4112-9201-1f22f4d473e7",
+            "artifact_id": "effd84d4-9d46-48b6-b290-6f4b6b42a92f"
+          },
+          "id": "clip2011",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "e0720652-d03e-41c8-9b5b-8256dc016634",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "qgis",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "4.4.0-Auckland",
+            "version_source": "qgis_result",
+            "algorithm_id": "native:zonalstatisticsfb",
+            "run_id": "f4b6b13e-eb31-445f-addd-2c9cea7620f2",
+            "artifact_id": "e0186eee-6b61-4e0d-b0ef-97326383d4d9"
+          },
+          "id": "stats2011",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "44e3df84-964e-4eb5-9a4d-2584fc1e9265",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "out2011",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "r2021",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "python",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "3.14.8",
+            "version_source": "worker_interpreter",
+            "algorithm_id": null,
+            "run_id": "938909ce-03da-4cc7-925c-46d698bb474e",
+            "artifact_id": "e7bd44f4-28a0-413d-9fb9-1b5f45533b2b"
+          },
+          "id": "clip2021",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "413e6916-31fd-4503-b694-43e543ba14b7",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "qgis",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "4.4.0-Auckland",
+            "version_source": "qgis_result",
+            "algorithm_id": "native:zonalstatisticsfb",
+            "run_id": "5373c538-13c9-45ff-8de7-0592784568f9",
+            "artifact_id": "2149d7f1-7026-49b7-9627-79920d8e6e94"
+          },
+          "id": "stats2021",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "cb1f58b1-88ae-4259-8df5-6a3e84683cb4",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "out2021",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "rdelta",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "python",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "3.14.8",
+            "version_source": "worker_interpreter",
+            "algorithm_id": null,
+            "run_id": "2a12b7f6-f1a1-4a97-abbc-08bbd861634c",
+            "artifact_id": "b1b625f4-0e73-48d9-b152-5d96a386ef14"
+          },
+          "id": "clipdelta",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "6129c1ab-ef73-4db2-9590-edf2a7d31b00",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": {
+            "mode": "published",
+            "implementation_id": "qgis",
+            "location": "gis-service",
+            "tool_version": "1.0.0",
+            "engine_version": "4.4.0-Auckland",
+            "version_source": "qgis_result",
+            "algorithm_id": "native:zonalstatisticsfb",
+            "run_id": "ce02763e-8a35-4c0d-be42-1142983084da",
+            "artifact_id": "3d1d8766-5fb7-4ea1-b554-6c93d4369c25"
+          },
+          "id": "statsdelta",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "b7ea7838-f2f9-4811-ab99-4c89eee065ff",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "id": "outdelta",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": "out2001",
+          "name": "县域 RSEI · 2001",
+          "task_id": "e87696d7-e752-40b1-a0c8-150e9f1cbe14",
+          "artifact_id": "04256a77-737d-4f5f-8210-c02b78c8e45e",
+          "kind": "vector",
+          "layer_id": "d9928277-dfc5-450d-a0d6-02bf6b216a71"
+        },
+        {
+          "node_id": "out2011",
+          "name": "县域 RSEI · 2011",
+          "task_id": "44e3df84-964e-4eb5-9a4d-2584fc1e9265",
+          "artifact_id": "e0186eee-6b61-4e0d-b0ef-97326383d4d9",
+          "kind": "vector",
+          "layer_id": "36200a63-f27e-4561-a355-1899c084783d"
+        },
+        {
+          "node_id": "out2021",
+          "name": "县域 RSEI · 2021",
+          "task_id": "cb1f58b1-88ae-4259-8df5-6a3e84683cb4",
+          "artifact_id": "2149d7f1-7026-49b7-9627-79920d8e6e94",
+          "kind": "vector",
+          "layer_id": "9a522298-4d14-4c5a-b006-b0ffd5774616"
+        },
+        {
+          "node_id": "outdelta",
+          "name": "县域 RSEI · delta",
+          "task_id": "b7ea7838-f2f9-4811-ab99-4c89eee065ff",
+          "artifact_id": "3d1d8766-5fb7-4ea1-b554-6c93d4369c25",
+          "kind": "vector",
+          "layer_id": "49761e6c-e679-4503-964b-2cafaee529df"
+        }
+      ]
+    },
+    {
+      "id": "b1fded5e-f5aa-46ac-a305-e44cce6504e7",
+      "created_at": "2026-12-29T22:42:21.796424Z",
+      "updated_at": "2026-12-29T22:42:21.958151Z",
+      "status": "succeeded",
+      "steps": [
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "zones",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "db056131-cfa8-4d2e-880b-b95f6e511a59",
+          "id": "repair",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "90b8e7b0-5b4d-4687-8ad2-8bff35f456c9",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "4d13b509-51ba-46a0-8086-e18d08b476e4",
+          "id": "merge",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "95a56e74-6136-4a13-9a14-3f5f4c5379cd",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "r2001",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "97f4bbd1-03b7-4857-a346-1523e9b8f9af",
+          "id": "clip2001",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "730eafcb-35fb-4327-ba29-54c023342505",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "04256a77-737d-4f5f-8210-c02b78c8e45e",
+          "id": "stats2001",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "28f4bbe4-8224-490f-ab03-27e000f412a0",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "out2001",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "r2011",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "effd84d4-9d46-48b6-b290-6f4b6b42a92f",
+          "id": "clip2011",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "3e02e1b1-271a-4de7-9aef-665447daa525",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "e0186eee-6b61-4e0d-b0ef-97326383d4d9",
+          "id": "stats2011",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "c39c78e8-0ab1-42bf-a967-6c50dd86debf",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "out2011",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "r2021",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "e7bd44f4-28a0-413d-9fb9-1b5f45533b2b",
+          "id": "clip2021",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "b80b463e-c6bc-448e-a0d2-1cf206cb916b",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "2149d7f1-7026-49b7-9627-79920d8e6e94",
+          "id": "stats2021",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "da16d2c9-9482-4ee7-840e-d336e43bc768",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "out2021",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "rdelta",
+          "kind": "input",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "b1b625f4-0e73-48d9-b152-5d96a386ef14",
+          "id": "clipdelta",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "53fd61b1-6809-4f8a-8e50-9d8288336b42",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": "3d1d8766-5fb7-4ea1-b554-6c93d4369c25",
+          "id": "statsdelta",
+          "kind": "tool",
+          "status": "succeeded",
+          "task_id": "c22a84da-aec7-4e7f-9675-a4864025b3d8",
+          "error": null,
+          "waiting_reason": null
+        },
+        {
+          "execution": null,
+          "cached_artifact_id": null,
+          "id": "outdelta",
+          "kind": "output",
+          "status": "succeeded",
+          "task_id": null,
+          "error": null,
+          "waiting_reason": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": "out2001",
+          "name": "县域 RSEI · 2001",
+          "task_id": "28f4bbe4-8224-490f-ab03-27e000f412a0",
+          "artifact_id": "04256a77-737d-4f5f-8210-c02b78c8e45e",
+          "kind": "vector",
+          "layer_id": "ccb6cb14-e4fc-4a77-8346-552af1085bad"
+        },
+        {
+          "node_id": "out2011",
+          "name": "县域 RSEI · 2011",
+          "task_id": "c39c78e8-0ab1-42bf-a967-6c50dd86debf",
+          "artifact_id": "e0186eee-6b61-4e0d-b0ef-97326383d4d9",
+          "kind": "vector",
+          "layer_id": "3a110523-49e9-47f4-b48a-d09421b3c61d"
+        },
+        {
+          "node_id": "out2021",
+          "name": "县域 RSEI · 2021",
+          "task_id": "da16d2c9-9482-4ee7-840e-d336e43bc768",
+          "artifact_id": "2149d7f1-7026-49b7-9627-79920d8e6e94",
+          "kind": "vector",
+          "layer_id": "3d1e2a7f-21a5-4f9a-837a-ec0d93a6491e"
+        },
+        {
+          "node_id": "outdelta",
+          "name": "县域 RSEI · delta",
+          "task_id": "c22a84da-aec7-4e7f-9675-a4864025b3d8",
+          "artifact_id": "3d1d8766-5fb7-4ea1-b554-6c93d4369c25",
+          "kind": "vector",
+          "layer_id": "f5757dba-fa5e-46eb-b400-acf0ed347f60"
+        }
+      ]
+    }
+  ]
+}

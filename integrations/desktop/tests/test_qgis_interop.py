@@ -1,4 +1,6 @@
 """Real Qt/QGIS host objects. Portable suite skips when PyQGIS is not installed."""
+import atexit
+import gc
 import importlib
 import json
 import os
@@ -24,6 +26,35 @@ except ImportError:
     QgsApplication = None
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def flush_qt_deletes(app):
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+    deferred = QEvent.DeferredDelete if hasattr(QEvent, 'DeferredDelete') else QEvent.Type.DeferredDelete
+    app.processEvents()
+    QCoreApplication.sendPostedEvents(None, deferred)
+    app.processEvents()
+
+
+def qgis_test_app():
+    """Share one application across suites. Only stop a test-owned runtime."""
+    existing = QgsApplication.instance()
+    if existing is not None:
+        return existing
+    QgsApplication.setPrefixPath(os.getenv('QGIS_PREFIX_PATH', '/usr'), True)
+    app = QgsApplication([], True)
+    app.initQgis()
+
+    @atexit.register
+    def shutdown():
+        # Unittest has released per-test canvases and processing contexts.
+        # Delete remaining Qt children while the QGIS providers still exist.
+        flush_qt_deletes(app)
+        gc.collect()
+        flush_qt_deletes(app)
+        app.exitQgis()
+
+    return app
 
 
 def stage_plugin(folder):
@@ -92,9 +123,7 @@ class QGISInterop(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         stage_plugin(cls.folder.name)
         sys.path.insert(0, cls.folder.name)
-        QgsApplication.setPrefixPath(os.environ.get('QGIS_PREFIX_PATH','/usr'), True)
-        cls.app = QgsApplication.instance() or QgsApplication([], True)
-        cls.app.initQgis()
+        cls.app = qgis_test_app()
         cls.module = importlib.import_module('geospace.plugin')
         cls.processing = importlib.import_module('geospace.processing_provider')
 
@@ -138,6 +167,33 @@ class QGISInterop(unittest.TestCase):
             if check(): return
             time.sleep(.01)
         self.fail('timed out waiting for host state: '+self.plugin.status.text())
+
+    def test_native_mcp_session_and_journal(self):
+        from qgis.core import QgsLayoutItemMap
+        from geospace.journal import build, check
+        from geospace.bridge import Bridge
+        layer = QgsVectorLayer('Polygon?crs=EPSG:4326', 'Test', 'memory')
+        QgsProject.instance().addMapLayer(layer)
+        self.iface.set_layer(layer)
+        # Construct without a socket to exercise the same dispatch path in sandboxed CI.
+        bridge = Bridge.__new__(Bridge)
+        bridge.plugin, bridge.sid = self.plugin, uuid.uuid4().hex
+        args = dict(session=bridge.sid, project_id='p', layer_id=layer.id())
+        with self.assertRaisesRegex(ValueError, 'session changed'):
+            bridge.run(dict(args, action='layers', session='expired'), None)
+        with self.assertRaisesRegex(ValueError, 'Empty selection'):
+            bridge.run(dict(args, action='snapshot'), None)
+        with self.assertRaisesRegex(ValueError, 'Unknown feature'):
+            bridge.run(dict(args, action='select', ids=['888']), None)
+        panel = dict(layer_id=layer.id())
+        spec = dict(name='Test', panels=[panel]*6, extent=[115,28,116,29],
+                    width=180, height=235, legend=False)
+        layout = build(QgsProject.instance(), spec)
+        maps = [x for x in layout.items() if isinstance(x,QgsLayoutItemMap)]
+        self.assertEqual(len(maps),6)
+        self.assertTrue(check(layout)['ok'])
+        layout.itemById('Scale a').setPos(maps[0].pos())
+        self.assertFalse(check(layout)['ok'])
 
     def test_opt_in_selection_scope_privacy_and_native_project_close(self):
         layer = QgsVectorLayer('Point?crs=EPSG:4326', '/private/source.TIF', 'memory')

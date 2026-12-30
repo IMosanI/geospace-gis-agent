@@ -48,7 +48,7 @@ def test_mixed_package_preserves_graduation_and_restores_wms_inactive_without_ne
     package=export_package(repo,p.id);blob=package.stream.read();package.stream.close()
     with ZipFile(BytesIO(blob)) as archive:
         manifest=json.loads(archive.read('manifest.json'))
-        assert manifest['version']=='1.1.0'
+        assert manifest['version']=='1.3.0' and manifest['map_history']['past']
         assert manifest['resources'][1]['path'].endswith('.wms.json')
     destination=WorkspaceStore(Store(tmp_path/'destination'/'gis.sqlite'))
     def no_network(*args,**kwargs):raise AssertionError('package import must not access network')

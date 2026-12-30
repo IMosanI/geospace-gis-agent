@@ -109,11 +109,90 @@ function BoundReceipt({refTask,latest}:{refTask:NonNullable<ReturnType<typeof re
   const load=useCatalog(scope.projectId,refTask.taskId,scope.visible&&scope.chat&&open,retry);
   return <div className="gs-ai-receipt"><button type="button" className="gs-ai-disclose" aria-expanded={open} onClick={()=>setExpanded(!open)}>关联的 GIS 任务 <span aria-hidden="true">{open?'−':'＋'}</span></button>{open&&(load.error?<div><p role="alert">{load.error}</p><button type="button" onClick={()=>setRetry(n=>n+1)}>重新核对</button></div>:load.cards?.[0]?<ResultCard card={load.cards[0]} scope={scope}/>:<p role="status">正在核对当前工程的任务状态…</p>)}</div>;
 }
+function SpatialSummary({raw,projectId}:{raw:string;projectId:string}){
+ const [preview,setPreview]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const job=useRef<AbortController>();
+ useEffect(()=>()=>job.current?.abort(),[]);
+ let value;
+ try{value=JSON.parse(raw)}catch{return null}
+ if(!projectId||value?.project_id!==projectId||!value.metrics)return null;
+ const fields:Record<string,[string,number]>={baseline_m2:['基线面积 (ha)',10000],flooded_m2:['淹没面积 (ha)',10000],added_m2:['新增面积 (ha)',10000],visible_m2:['可见面积 (ha)',10000],blocked_m2:['遮挡面积 (ha)',10000],cut_m3:['挖方 (m³)',1],fill_m3:['填方 (m³)',1],clearance:['最小净空 (m)',1]};
+ const rows=Object.entries(fields).filter(([key])=>Number.isFinite(value.metrics[key]));
+ const {layer_id,metrics,parameters}=value;
+ async function view(){
+   if(preview){setPreview('');return}
+   const ctrl=new AbortController();job.current=ctrl;setBusy(true);setError('');
+   try{
+     const response=await api('POST','/v1/projects/'+projectId+'/layers/'+layer_id+'/scene-analysis',{...parameters,resource_version:metrics.resource_version},ctrl.signal);
+     if(response.added_m2!==metrics.added_m2||response.flooded_m2!==metrics.flooded_m2)throw Error('计算结果已有变化，请重新分析。');
+     setPreview(response.png);
+   }catch(e:any){if(!ctrl.signal.aborted)setError(e.message)}finally{if(!ctrl.signal.aborted)setBusy(false)}
+ }
+ return rows.length?<><div className="ga-summary">{rows.map(([key,[title,factor]])=><div key={key}>{title}<strong>{nf.format(value.metrics[key]/factor)}</strong></div>)}</div>
+ {validId(layer_id)&&metrics.grid_crs==='EPSG:6933'&&metrics.resource_version&&parameters?.mode==='flood'&&<>
+  <button type="button" disabled={busy} onClick={view}>{busy?'载入中…':preview?'收起差异图':'查看淹没差异图'}</button>
+  {preview&&<figure className="ga-inline"><img onLoad={e=>e.currentTarget.closest('.gs-ai-tool')?.scrollIntoView({block:'nearest'})} src={'data:image/png;base64,'+preview} alt="淹没基线和新增范围"/><figcaption>蓝色为基线，青色为新增区域 · 等面积采样网格 · 仅供初筛</figcaption></figure>}
+  {error&&<p role="alert">{error}</p>}</>}</>:null;
+}
+function StudyReceipt({raw,projectId}:{raw:string;projectId:string}){
+ const [images,show]=useState<string[]>([]);
+ const [position,move]=useState(50),[diff,toggle]=useState(true);
+ const [busy,wait]=useState(false),[error,fail]=useState('');
+ const job=useRef<AbortController>();
+ useEffect(()=>()=>job.current?.abort(),[]);
+ let v;
+ try{v=JSON.parse(raw)}catch{return null}
+ if(!projectId||v?.project_id!==projectId||!v.versions||!v.parameters)return null;
+ const m=v.metrics;
+ if(!m)return <p>{v.layers?.length} 个图层 · {v.issues?.join(' · ')||'预检通过'}</p>;
+ async function open(){
+  if(images.length){show([]);return}
+  const ctrl=new AbortController();job.current=ctrl;wait(true);fail('');
+  try{
+   const r=await api('POST','/v1/projects/'+projectId+'/spatial-study',{...v.parameters,versions:v.versions,action:'compare'},ctrl.signal);
+   if(Object.keys(m).some(k=>m[k]!==r.metrics[k]))throw Error('统计已变化，请重新分析。');
+   show(r.images)
+  }catch(e:any){if(!ctrl.signal.aborted)fail(e.message)}finally{wait(false)}
+ }
+ const picture=(i:number)=><img alt={['输入 A','输入 B','差异图'][i]} src={'data:image/png;base64,'+images[i]}/>;
+ return <>
+ <div className="ga-summary"><div>共同有效像元<strong>{nf.format(m.valid)}</strong></div><div>变化像元<strong>{nf.format(m.changed)}</strong></div><div>变化比例<strong>{Number(m.changed_pct).toFixed(2)}%</strong></div></div>
+ <button disabled={busy} onClick={open}>{busy?'核验中…':images.length?'收起空间画布':'展开空间画布'}</button>
+ {error&&<p role="alert">{error}</p>}
+ {!!images.length&&<>
+ <button onClick={()=>toggle(!diff)}>{diff?'卷帘对比':'查看变化'}</button>
+ <div className="ga-scroll"><div className="ga-image" style={{width:420,maxWidth:'100%',aspectRatio:v.grid.width+'/'+v.grid.height}}>
+ {picture(diff?2:1)}{!diff&&<div style={{clipPath:'inset(0 '+(100-position)+'% 0 0)'}}>{picture(0)}</div>}</div></div>
+ {!diff&&<input type="range" style={{width:'100%'}} aria-label="卷帘位置" value={position} onChange={e=>move(+e.target.value)}/>}
+ <small>{diff?(v.parameters.mode==='classes'?'橙色为类别变化':'橙色增加，蓝色减少')+'，灰色不变':'左 A，右 B'} · {v.grid.native?v.grid.crs+" 原始网格统计，图像为缩略图":"EPSG:6933 采样网格"}</small></>}
+ </>
+}
+function PlateReceipt({raw,projectId}:{raw:string;projectId:string}){
+ let record;
+ try{record=JSON.parse(raw)}catch{return null}
+ if(!projectId||record?.project_id!==projectId||!record.recipe?.versions||!Array.isArray(record.caption))return null;
+ return <><p>{record.caption.join(' · ')}</p><button onClick={()=>window.dispatchEvent(new CustomEvent('geospace-plate',{detail:record}))}>打开图版并编辑</button></>
+}
+function PublicVectorReceipt({raw,projectId}:{raw:string;projectId:string}){
+  let data;
+  try{data=JSON.parse(raw)}catch{return null}
+  if(!projectId||data?.project_id!==projectId)return null;
+  const info=data.descriptor||data;
+  const summary=data.places?'匹配到 '+data.places.length+' 个行政区':
+    (data.layer_id?'已加入工程 · ':'预览 · ')+info.name+' · '+info.feature_count+' 个要素';
+  return <p>{summary}<br/><small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>　{info.provenance?.note}</small></p>;
+}
 export function AssistantReceipt({message,latest=false}:{message:any;latest?:boolean}){
   const scope=useAssistantStudio(),refTask=scope&&receiptTask(message,scope.projectId);
-  const names:Record<string,string>={gis_run:'执行空间分析',gis_task:'查询任务记录',gis_result:'读取分析成果',gis_context:'读取工程信息',gis_tools:'查找分析工具',gis_pipeline:'执行分析流程',gis_model:'处理分析模型',gis_ask_user:'核对分析参数'};
+  const names:Record<string,string>={gis_vector:'获取公开矢量数据',gis_publication:'论文图版',gis_inspect:'GIS 数据预检',gis_spatial_diff:'空间差异分析',gis_scene_analysis:'地形分析',gis_map_plan:'地图操作方案',gis_run:'执行空间分析',gis_task:'查询任务记录',gis_result:'读取分析成果',gis_context:'读取工程信息',gis_tools:'查找分析工具',gis_pipeline:'执行分析流程',gis_model:'处理分析模型',gis_ask_user:'核对分析参数'};
   const raw=typeof message.result==='string'?message.result:'';
   return <section className="gs-ai-tool" aria-label="工具回执"><header><span className="gs-ai-toolmark" aria-hidden="true">◇</span><strong>{names[message.name]||message.name}</strong><small>{message.status==='running'?'调用中':message.status==='failed'?'调用失败':'工具已返回'}</small></header>
+    {message.status==='done'&&message.name==='gis_vector'&&<PublicVectorReceipt raw={raw} projectId={scope?.projectId||''}/>}
+    {message.status==='done'&&message.name==='gis_publication'&&<PlateReceipt raw={raw} projectId={scope?.projectId||''}/>}
+    {message.status==='done'&&message.name==='gis_scene_analysis'&&<SpatialSummary raw={raw} projectId={scope?.projectId||''}/>}
+    {message.status==='done'&&['gis_inspect','gis_spatial_diff'].includes(message.name)&&<StudyReceipt raw={raw} projectId={scope?.projectId||''}/>}
     {refTask&&<BoundReceipt key={refTask.taskId} refTask={refTask} latest={latest}/>}
     {raw&&<details className="gs-ai-source"><summary>查看原始回执</summary><pre>{raw.slice(0,16000)}{raw.length>16000?'\n…（仅显示前 16,000 字符）':''}</pre></details>}
   </section>;

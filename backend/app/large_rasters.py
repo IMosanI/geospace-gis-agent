@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import numpy as np
 from .band_roles import spectral_info
+from .tiff_working_copy import cache_path, working_copy
 import rasterio
 from rasterio.enums import Resampling
 from rasterio.warp import transform_bounds
@@ -71,6 +72,7 @@ def start(store, request):
                 current = connection.execute('SELECT created_at FROM file_uploads WHERE id=?', (row[0],)).fetchone()
                 if current is None or current[0] >= time.time()-UPLOAD_TTL:
                     continue
+                cache_path(upload_path(store,row[0])).unlink(missing_ok=True)
                 upload_path(store,row[0]).unlink(missing_ok=True)
                 connection.execute('DELETE FROM file_uploads WHERE id=?',(row[0],))
     upload_root = store.path.parent / 'uploads'
@@ -87,6 +89,7 @@ def start(store, request):
                     except FileNotFoundError:
                         continue
                     if registered is None and old:
+                        cache_path(candidate).unlink(missing_ok=True)
                         candidate.unlink()
     managed_root = store.path.parent / 'rasters'
     if managed_root.exists():
@@ -99,6 +102,7 @@ def start(store, request):
                 except FileNotFoundError:
                     continue
                 if registered is None and old:
+                    cache_path(candidate).unlink(missing_ok=True)
                     candidate.unlink(missing_ok=True)
     id = uuid4().hex
     with store._connect() as connection:
@@ -169,21 +173,25 @@ def checked_managed_tiff(path):
             raise ToolError('upload must contain actual TIFF bytes')
         with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as mapped:
             try:
-                checked_tiff_blocks(mapped,limit_pixels=False)
+                layout={}
+                checked_tiff_blocks(mapped,limit_pixels=False,working_layout=layout)
             except ValueError as error:
                 raise ToolError(str(error)) from error
 
+    return working_copy(path, layout)
+
 
 def inspect_path(path, filename):
-    from .file_resources import display_crs
+    from .file_resources import display_crs, finite_bounds
     from .raster_core import MAX_BANDS
-    checked_managed_tiff(path)
+    read_path=checked_managed_tiff(path)
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
-        with rasterio.open(path,driver='GTiff') as ds:
+        with rasterio.open(read_path,driver='GTiff') as ds:
             if ds.driver!='GTiff' or not 1<=ds.count<=MAX_BANDS or any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
                 raise ToolError('TIFF requires supported real numeric raster bands')
             return {'kind':'raster','managed':True,'spectral':spectral_info(ds,filename,True),'filename':filename,'width':ds.width,'height':ds.height,'count':ds.count,
-                    'crs':display_crs(ds.crs.to_string()) if ds.crs else None,'driver':ds.driver,'byte_size':path.stat().st_size}
+                    'crs':display_crs(ds.crs.to_string()) if ds.crs else None,'driver':ds.driver,'byte_size':path.stat().st_size,
+                    'source_bounds':finite_bounds(ds.bounds),'auto_tiled':read_path!=path}
 
 
 def inspect_upload(store,id):
@@ -201,9 +209,9 @@ def describe_path(path, filename, request, source_hash):
     from .raster_core import MAX_PIXELS,MAX_CELLS,MAX_RASTER_BYTES,stats
     if request.name is not None and not request.name.strip():
         raise ToolError('raster name must have 1..200 characters')
-    checked_managed_tiff(path)
+    read_path=checked_managed_tiff(path)
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',GDAL_VRT_ENABLE_PYTHON='NO',GDAL_CACHEMAX=16*1024*1024):
-        with rasterio.open(path,driver='GTiff') as ds:
+        with rasterio.open(read_path,driver='GTiff') as ds:
             actual=ds.crs.to_string() if ds.crs else None
             crs=resolve_crs(actual,request.source_crs,request.override_source_crs)
             if any(np.dtype(t).kind not in 'uif' for t in ds.dtypes):
@@ -236,6 +244,7 @@ def describe_path(path, filename, request, source_hash):
                         'band_statistics':'sampled; 64-bit integer display/statistics may be approximate; valid_count=-1 means full count is unknown',
                         'statistics_sample_shape':[sample_height,sample_width],
                         'full_resolution_analysis_supported':ds.width*ds.height<=MAX_PIXELS and ds.width*ds.height*ds.count<=MAX_CELLS and size<=MAX_RASTER_BYTES}
+            if read_path!=path: provenance['auto_tiled']=True
             if request.override_source_crs: provenance['source_crs_override']=True
             return RasterDescriptor(id=str(uuid4()),name=(request.name or Path(filename).stem).strip(),version='sha256:'+source_hash,
                 created_at=datetime.now(timezone.utc),width=ds.width,height=ds.height,count=ds.count,crs=crs.to_string(),
@@ -260,9 +269,19 @@ def finalize(store,id,request):
         descriptor=describe_path(path,row['filename'],request,source_hash)
         if request.target_crs:
             from .import_projection import converted_raster
-            return converted_raster(store,request,descriptor,path,id)
+            result=converted_raster(store,request,descriptor,path,id)
+            cache_path(path).unlink(missing_ok=True)
+            return result
         result={'kind':'raster','descriptor':descriptor.model_dump(mode='json'),'resource':{'kind':'raster','id':descriptor.id,'version':descriptor.version}}
         store.save_managed_raster(descriptor,path,id,json.dumps(result,ensure_ascii=False))
+        if descriptor.provenance.get('auto_tiled'):
+            cached=cache_path(path)
+            try:
+                os.utime(cached,None)
+                cached.replace(cache_path(store.path.parent/'rasters'/(descriptor.id+'.tif')))
+            except OSError:
+                # The original is committed; a missing cache is regenerated on read.
+                cached.unlink(missing_ok=True)
         return result
 
 
@@ -271,6 +290,7 @@ def cancel(store,id):
         row=required_session(store,id)
         if row['result'] is not None:
             return {'id':id,'cancelled':False,'finalized':True}
+        cache_path(upload_path(store,id)).unlink(missing_ok=True)
         upload_path(store,id).unlink(missing_ok=True)
         with store._connect() as connection:
             connection.execute('DELETE FROM file_uploads WHERE id=?',(id,))

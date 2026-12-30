@@ -8,6 +8,18 @@ export function createChatProjection(metadata,{limit=512}={}){
   const plain=value=>typeof value==='string'?value:(value||[]).filter(item=>item.type==='text').map(item=>item.text).join('\n');
   function event(event){
     const d=event.data;let row;
+    if(event.type==='request/context'&&d.model===metadata.model&&d.provider===metadata.provider){
+      const resolvedWindow=d.contextWindow??null;
+      metadata.resolvedWindow=resolvedWindow;
+      commit([{kind:'state',value:{resolvedWindow}}]);
+    }
+    if(event.type==='assistant/message'){
+      const u=d.usage;
+      const lastTokens=Number.isSafeInteger(u?.inputTokens)&&u.inputTokens>0
+        ?u.inputTokens+(u.cacheReadTokens||0)+(u.cacheWriteTokens||0)+(u.outputTokens||0):null;
+      metadata.lastTokens=lastTokens;
+      commit([{kind:'state',value:{lastTokens}}]);
+    }
     if(event.type==='user/message'&&d.source?.kind==='user')row={id:event.seq,role:'user',text:plain(d.content)};
     if(event.type==='assistant/message'){const text=plain(d.message.content);if(text)row={id:event.seq,role:'assistant',text,interrupted:!!d.interrupted};}
     if(event.type==='tool/call'){row={id:event.seq,role:'tool',name:d.name,status:'running'};calls.set(d.callId,event.seq);}
@@ -25,7 +37,12 @@ export function createChatProjection(metadata,{limit=512}={}){
       if(value.status!==undefined&&value.status!==status){status=value.status;changed.status=status;}
       if('error' in value&&value.error!==error){error=value.error;changed.error=error;}
       if('pending_question' in value&&JSON.stringify(value.pending_question??null)!==JSON.stringify(pending_question)){pending_question=value.pending_question??null;changed.pending_question=pending_question;}
-      for(const key of ['provider','model','configured']){
+      if(('model' in value&&value.model!==metadata.model)||('provider' in value&&value.provider!==metadata.provider)){
+        metadata.lastTokens=changed.lastTokens=null;
+        metadata.resolvedWindow=changed.resolvedWindow=null;
+      }
+      if('contextWindow' in value&&value.contextWindow!==metadata.contextWindow)metadata.resolvedWindow=changed.resolvedWindow=null;
+      for(const key of ['provider','model','configured','contextWindow','nativeWindow','maxTokens','reasoningEffort','modelEditable']){
         if(key in value&&value[key]!==metadata[key])metadata[key]=changed[key]=value[key];
       }
       if(Object.keys(changed).length)commit([{kind:'state',value:changed}]);

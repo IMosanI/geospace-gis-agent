@@ -1,0 +1,463 @@
+{
+  "format": "geospace-study-1",
+  "steps": [
+    {
+      "name": "RSEI_2001 → RSEI_2011",
+      "enabled": true,
+      "params": {
+        "layers": [
+          "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a",
+          "9244a83b-fe80-4395-8615-5a8bef8e9532"
+        ],
+        "bands": [
+          1,
+          1
+        ],
+        "resolution": "native",
+        "mode": "continuous",
+        "tolerance": 0,
+        "versions": {
+          "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a": "sha256:dc456207531eb624421d296525a36cba2ac55121e2157ffb667d3c9f17574135",
+          "9244a83b-fe80-4395-8615-5a8bef8e9532": "sha256:6f0b7747595a40d463a601f004a448929a9557ced353302f078f97c88e880c60"
+        }
+      }
+    },
+    {
+      "name": "RSEI_2011 → RSEI_2021",
+      "enabled": true,
+      "params": {
+        "layers": [
+          "9244a83b-fe80-4395-8615-5a8bef8e9532",
+          "f6c6c919-5abc-4aee-b3a0-47ab649556c5"
+        ],
+        "bands": [
+          1,
+          1
+        ],
+        "resolution": "native",
+        "mode": "continuous",
+        "tolerance": 0,
+        "versions": {
+          "9244a83b-fe80-4395-8615-5a8bef8e9532": "sha256:6f0b7747595a40d463a601f004a448929a9557ced353302f078f97c88e880c60",
+          "f6c6c919-5abc-4aee-b3a0-47ab649556c5": "sha256:6942d0abb99f14a3b99db658884ba26a3d7b7b05c51f5b9c8dd8c7f6a56f5f7a"
+        }
+      }
+    },
+    {
+      "name": "二十年净变化",
+      "enabled": true,
+      "params": {
+        "layers": [
+          "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a",
+          "f6c6c919-5abc-4aee-b3a0-47ab649556c5"
+        ],
+        "bands": [
+          1,
+          1
+        ],
+        "resolution": "native",
+        "mode": "continuous",
+        "tolerance": 0,
+        "versions": {
+          "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a": "sha256:dc456207531eb624421d296525a36cba2ac55121e2157ffb667d3c9f17574135",
+          "f6c6c919-5abc-4aee-b3a0-47ab649556c5": "sha256:6942d0abb99f14a3b99db658884ba26a3d7b7b05c51f5b9c8dd8c7f6a56f5f7a"
+        }
+      }
+    }
+  ],
+  "results": {
+    "0": {
+      "layers": [
+        {
+          "id": "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a",
+          "name": "RSEI_2001",
+          "kind": "raster",
+          "version": "sha256:dc456207531eb624421d296525a36cba2ac55121e2157ffb667d3c9f17574135",
+          "resource": "8ecad9f3-a4e8-42cb-978d-2a13a49ab05d",
+          "crs": "EPSG:4326",
+          "bounds": [
+            113.69976175000001,
+            24.29943118000003,
+            116.70013451800001,
+            27.25039661200003
+          ],
+          "size": [
+            668,
+            657
+          ],
+          "count": 1,
+          "role": "generic",
+          "transform": [
+            0.004491576000000001,
+            0,
+            113.69976175000001,
+            0,
+            -0.004491576,
+            27.25039661200003
+          ],
+          "resolution": [
+            0.004491576000000001,
+            0.004491576
+          ],
+          "band": 1,
+          "band_name": "Band 1",
+          "unit": null,
+          "nodata": "NaN",
+          "valid_count": 175344,
+          "scale": 1,
+          "offset": 0,
+          "raster_id": "8ecad9f3-a4e8-42cb-978d-2a13a49ab05d"
+        },
+        {
+          "id": "9244a83b-fe80-4395-8615-5a8bef8e9532",
+          "name": "RSEI_2011",
+          "kind": "raster",
+          "version": "sha256:6f0b7747595a40d463a601f004a448929a9557ced353302f078f97c88e880c60",
+          "resource": "8a3bd2d5-00c9-46f2-8e6e-25dc042a0ba0",
+          "crs": "EPSG:4326",
+          "bounds": [
+            113.69976175000001,
+            24.29943118000003,
+            116.70013451800001,
+            27.25039661200003
+          ],
+          "size": [
+            668,
+            657
+          ],
+          "count": 1,
+          "role": "generic",
+          "transform": [
+            0.004491576000000001,
+            0,
+            113.69976175000001,
+            0,
+            -0.004491576,
+            27.25039661200003
+          ],
+          "resolution": [
+            0.004491576000000001,
+            0.004491576
+          ],
+          "band": 1,
+          "band_name": "Band 1",
+          "unit": null,
+          "nodata": "NaN",
+          "valid_count": 175344,
+          "scale": 1,
+          "offset": 0,
+          "raster_id": "8a3bd2d5-00c9-46f2-8e6e-25dc042a0ba0"
+        }
+      ],
+      "versions": {
+        "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a": "sha256:dc456207531eb624421d296525a36cba2ac55121e2157ffb667d3c9f17574135",
+        "9244a83b-fe80-4395-8615-5a8bef8e9532": "sha256:6f0b7747595a40d463a601f004a448929a9557ced353302f078f97c88e880c60"
+      },
+      "issues": [
+        "RSEI_2001 缺少波段单位，请确认量纲和波段含义",
+        "RSEI_2011 缺少波段单位，请确认量纲和波段含义",
+        "统计逐像元读取原始网格，缩略图只展示代表像元，不参与统计"
+      ],
+      "parameters": {
+        "layers": [
+          "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a",
+          "9244a83b-fe80-4395-8615-5a8bef8e9532"
+        ],
+        "bands": [
+          1,
+          1
+        ],
+        "resolution": "native",
+        "mode": "continuous",
+        "tolerance": 0
+      },
+      "metrics": {
+        "valid": 175344,
+        "excluded": 263532,
+        "changed": 175344,
+        "changed_pct": 100,
+        "mean_delta": 0.006270199855197215,
+        "increased": 97398,
+        "decreased": 77946
+      },
+      "grid": {
+        "crs": "EPSG:4326",
+        "width": 668,
+        "height": 657,
+        "transform": [
+          0.004491576000000001,
+          0,
+          113.69976175000001,
+          0,
+          -0.004491576,
+          27.25039661200003
+        ],
+        "blocks": 4,
+        "block_size": 512,
+        "native": true
+      }
+    },
+    "1": {
+      "layers": [
+        {
+          "id": "9244a83b-fe80-4395-8615-5a8bef8e9532",
+          "name": "RSEI_2011",
+          "kind": "raster",
+          "version": "sha256:6f0b7747595a40d463a601f004a448929a9557ced353302f078f97c88e880c60",
+          "resource": "8a3bd2d5-00c9-46f2-8e6e-25dc042a0ba0",
+          "crs": "EPSG:4326",
+          "bounds": [
+            113.69976175000001,
+            24.29943118000003,
+            116.70013451800001,
+            27.25039661200003
+          ],
+          "size": [
+            668,
+            657
+          ],
+          "count": 1,
+          "role": "generic",
+          "transform": [
+            0.004491576000000001,
+            0,
+            113.69976175000001,
+            0,
+            -0.004491576,
+            27.25039661200003
+          ],
+          "resolution": [
+            0.004491576000000001,
+            0.004491576
+          ],
+          "band": 1,
+          "band_name": "Band 1",
+          "unit": null,
+          "nodata": "NaN",
+          "valid_count": 175344,
+          "scale": 1,
+          "offset": 0,
+          "raster_id": "8a3bd2d5-00c9-46f2-8e6e-25dc042a0ba0"
+        },
+        {
+          "id": "f6c6c919-5abc-4aee-b3a0-47ab649556c5",
+          "name": "RSEI_2021",
+          "kind": "raster",
+          "version": "sha256:6942d0abb99f14a3b99db658884ba26a3d7b7b05c51f5b9c8dd8c7f6a56f5f7a",
+          "resource": "4a551dae-3986-44e4-aedd-3409ec180cfb",
+          "crs": "EPSG:4326",
+          "bounds": [
+            113.69976175000001,
+            24.29943118000003,
+            116.70013451800001,
+            27.25039661200003
+          ],
+          "size": [
+            668,
+            657
+          ],
+          "count": 1,
+          "role": "generic",
+          "transform": [
+            0.004491576000000001,
+            0,
+            113.69976175000001,
+            0,
+            -0.004491576,
+            27.25039661200003
+          ],
+          "resolution": [
+            0.004491576000000001,
+            0.004491576
+          ],
+          "band": 1,
+          "band_name": "Band 1",
+          "unit": null,
+          "nodata": "NaN",
+          "valid_count": 175344,
+          "scale": 1,
+          "offset": 0,
+          "raster_id": "4a551dae-3986-44e4-aedd-3409ec180cfb"
+        }
+      ],
+      "versions": {
+        "9244a83b-fe80-4395-8615-5a8bef8e9532": "sha256:6f0b7747595a40d463a601f004a448929a9557ced353302f078f97c88e880c60",
+        "f6c6c919-5abc-4aee-b3a0-47ab649556c5": "sha256:6942d0abb99f14a3b99db658884ba26a3d7b7b05c51f5b9c8dd8c7f6a56f5f7a"
+      },
+      "issues": [
+        "RSEI_2011 缺少波段单位，请确认量纲和波段含义",
+        "RSEI_2021 缺少波段单位，请确认量纲和波段含义",
+        "统计逐像元读取原始网格，缩略图只展示代表像元，不参与统计"
+      ],
+      "parameters": {
+        "layers": [
+          "9244a83b-fe80-4395-8615-5a8bef8e9532",
+          "f6c6c919-5abc-4aee-b3a0-47ab649556c5"
+        ],
+        "bands": [
+          1,
+          1
+        ],
+        "resolution": "native",
+        "mode": "continuous",
+        "tolerance": 0
+      },
+      "metrics": {
+        "valid": 175344,
+        "excluded": 263532,
+        "changed": 175344,
+        "changed_pct": 100,
+        "mean_delta": 0.011312679315818868,
+        "increased": 108090,
+        "decreased": 67254
+      },
+      "grid": {
+        "crs": "EPSG:4326",
+        "width": 668,
+        "height": 657,
+        "transform": [
+          0.004491576000000001,
+          0,
+          113.69976175000001,
+          0,
+          -0.004491576,
+          27.25039661200003
+        ],
+        "blocks": 4,
+        "block_size": 512,
+        "native": true
+      }
+    },
+    "2": {
+      "layers": [
+        {
+          "id": "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a",
+          "name": "RSEI_2001",
+          "kind": "raster",
+          "version": "sha256:dc456207531eb624421d296525a36cba2ac55121e2157ffb667d3c9f17574135",
+          "resource": "8ecad9f3-a4e8-42cb-978d-2a13a49ab05d",
+          "crs": "EPSG:4326",
+          "bounds": [
+            113.69976175000001,
+            24.29943118000003,
+            116.70013451800001,
+            27.25039661200003
+          ],
+          "size": [
+            668,
+            657
+          ],
+          "count": 1,
+          "role": "generic",
+          "transform": [
+            0.004491576000000001,
+            0,
+            113.69976175000001,
+            0,
+            -0.004491576,
+            27.25039661200003
+          ],
+          "resolution": [
+            0.004491576000000001,
+            0.004491576
+          ],
+          "band": 1,
+          "band_name": "Band 1",
+          "unit": null,
+          "nodata": "NaN",
+          "valid_count": 175344,
+          "scale": 1,
+          "offset": 0,
+          "raster_id": "8ecad9f3-a4e8-42cb-978d-2a13a49ab05d"
+        },
+        {
+          "id": "f6c6c919-5abc-4aee-b3a0-47ab649556c5",
+          "name": "RSEI_2021",
+          "kind": "raster",
+          "version": "sha256:6942d0abb99f14a3b99db658884ba26a3d7b7b05c51f5b9c8dd8c7f6a56f5f7a",
+          "resource": "4a551dae-3986-44e4-aedd-3409ec180cfb",
+          "crs": "EPSG:4326",
+          "bounds": [
+            113.69976175000001,
+            24.29943118000003,
+            116.70013451800001,
+            27.25039661200003
+          ],
+          "size": [
+            668,
+            657
+          ],
+          "count": 1,
+          "role": "generic",
+          "transform": [
+            0.004491576000000001,
+            0,
+            113.69976175000001,
+            0,
+            -0.004491576,
+            27.25039661200003
+          ],
+          "resolution": [
+            0.004491576000000001,
+            0.004491576
+          ],
+          "band": 1,
+          "band_name": "Band 1",
+          "unit": null,
+          "nodata": "NaN",
+          "valid_count": 175344,
+          "scale": 1,
+          "offset": 0,
+          "raster_id": "4a551dae-3986-44e4-aedd-3409ec180cfb"
+        }
+      ],
+      "versions": {
+        "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a": "sha256:dc456207531eb624421d296525a36cba2ac55121e2157ffb667d3c9f17574135",
+        "f6c6c919-5abc-4aee-b3a0-47ab649556c5": "sha256:6942d0abb99f14a3b99db658884ba26a3d7b7b05c51f5b9c8dd8c7f6a56f5f7a"
+      },
+      "issues": [
+        "RSEI_2001 缺少波段单位，请确认量纲和波段含义",
+        "RSEI_2021 缺少波段单位，请确认量纲和波段含义",
+        "统计逐像元读取原始网格，缩略图只展示代表像元，不参与统计"
+      ],
+      "parameters": {
+        "layers": [
+          "ec4d3bd9-d57c-44ef-83b8-c26dda606b4a",
+          "f6c6c919-5abc-4aee-b3a0-47ab649556c5"
+        ],
+        "bands": [
+          1,
+          1
+        ],
+        "resolution": "native",
+        "mode": "continuous",
+        "tolerance": 0
+      },
+      "metrics": {
+        "valid": 175344,
+        "excluded": 263532,
+        "changed": 175344,
+        "changed_pct": 100,
+        "mean_delta": 0.017582879171016082,
+        "increased": 117550,
+        "decreased": 57794
+      },
+      "grid": {
+        "crs": "EPSG:4326",
+        "width": 668,
+        "height": 657,
+        "transform": [
+          0.004491576000000001,
+          0,
+          113.69976175000001,
+          0,
+          -0.004491576,
+          27.25039661200003
+        ],
+        "blocks": 4,
+        "block_size": 512,
+        "native": true
+      }
+    }
+  }
+}

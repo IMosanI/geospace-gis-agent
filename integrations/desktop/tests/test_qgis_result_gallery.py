@@ -22,7 +22,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 import zipfile
 
-from test_qgis_interop import QgsApplication, Recorder, stage_plugin, output
+from test_qgis_interop import qgis_test_app, QgsApplication, Recorder, stage_plugin, output
 if QgsApplication:
     from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, Qt
     from qgis.PyQt.QtGui import QImage
@@ -78,8 +78,7 @@ class Gallery(unittest.TestCase):
                     with z.open(info) as src,dest.open('xb') as out:shutil.copyfileobj(src,out)
         else:stage_plugin(cls.staged.name)
         sys.path.insert(0,cls.staged.name)
-        QgsApplication.setPrefixPath(os.getenv('QGIS_PREFIX_PATH','/usr'),True)
-        cls.app=QgsApplication.instance() or QgsApplication([],True);cls.app.initQgis()
+        cls.app = qgis_test_app()
         cls.module=importlib.import_module('geospace.plugin')
         cls.ui=importlib.import_module('geospace.assistant_ui')
         cls.contract=importlib.import_module('geospace.result_contract')
@@ -93,8 +92,8 @@ class Gallery(unittest.TestCase):
         self.iface=Iface();self.iface.window.resize(1024,830)
         self.p=self.module.GeoSpacePlugin(self.iface);self.p.initGui();self.p.action.trigger()
         self.g=self.p.gallery
-        image=QImage(32,24,QImage.Format_RGB32);image.fill(0xff188376)
-        buf=QByteArray();q=QBuffer(buf);q.open(QIODevice.WriteOnly);image.save(q,'PNG')
+        image=QImage(32,24,getattr(QImage, "Format", QImage).Format_RGB32);image.fill(0xff188376)
+        buf=QByteArray();q=QBuffer(buf);q.open(getattr(QIODevice, "OpenModeFlag", QIODevice).WriteOnly);image.save(q,'PNG')
         self.c=CatalogClient(bytes(buf));self.c.rows=[output(2)]
         self.until(lambda:self.p.dock.isVisible())
     def tearDown(self):

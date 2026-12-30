@@ -82,6 +82,8 @@ app.include_router(wms_router)
 from .geoserver.api import router as geoserver_router
 app.include_router(geoserver_router)
 app.include_router(project_sources_router)
+from .public_vector_api import router as public_vector_router
+app.include_router(public_vector_router)
 app.include_router(project_references_router)
 from .browser_results import router as browser_results_router
 app.include_router(browser_results_router)
@@ -91,6 +93,8 @@ from .catalog_api import router as catalog_router
 app.include_router(catalog_router)
 from .system_api import router as system_router
 app.include_router(system_router)
+from .cartography_engine.studio import router as figure_router
+app.include_router(figure_router)
 from .model_builder.api import router as model_router
 app.include_router(model_router)
 from .pipeline_api import router as pipeline_router

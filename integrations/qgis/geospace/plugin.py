@@ -62,6 +62,7 @@ class GeoSpacePlugin:
     def __init__(self, iface):
         self.iface = iface
         self.dock = self.client = self.pid = self.sid = self.provider = None
+        self.bridge = None
         self.jobs = set()
         self.closing = False
         self.epoch = self.auto_epoch = self.sequence = 0
@@ -81,9 +82,27 @@ class GeoSpacePlugin:
         self.action.triggered.connect(self.show)
         self.iface.addPluginToMenu('GeoSpace', self.action)
         self.iface.addToolBarIcon(self.action)
+        self.remote = QAction('允许本机 MCP 读取快照、控制地图与新建布局', self.iface.mainWindow())
+        self.remote.setCheckable(True)
+        self.remote.setEnabled(False)
+        self.remote.toggled.connect(self.toggle_remote)
+        self.iface.addPluginToMenu('GeoSpace', self.remote)
         provider = GeoSpaceProvider()
         if QgsApplication.processingRegistry().addProvider(provider):
             self.provider = provider
+
+    def toggle_remote(self, enabled):
+        if self.bridge:
+            self.bridge.close()
+            self.bridge = None
+        if enabled and self.pid and self.client:
+            try:
+                from .bridge import Bridge
+                self.bridge = Bridge(self)
+                self.status.setText('MCP 桌面联动已开启 · 切换工程或关闭面板即停止')
+            except Exception as exc:
+                self.remote.setChecked(False)
+                self.status.setText(str(exc))
 
     def wire(self, signal, slot):
         signal.connect(slot)
@@ -104,6 +123,7 @@ class GeoSpacePlugin:
         if self.provider:
             QgsApplication.processingRegistry().removeProvider(self.provider)
             self.provider = None
+        self.iface.removePluginMenu('GeoSpace', self.remote)
         self.iface.removePluginMenu('GeoSpace', self.action)
         self.iface.removeToolBarIcon(self.action)
         # Never destroy a running QThread. Calls only use finite-time loopback requests.
@@ -159,6 +179,8 @@ class GeoSpacePlugin:
     def update_controls(self):
         if not hasattr(self,'map_link') or not hasattr(self,'status'): return
         active=bool(self.client and self.pid and not self.closing)
+        self.remote.setEnabled(active)
+        self.mcp_toggle.setEnabled(active)
         self.map_link.controls()
         for w in (self.share,self.auto,self.selection_button,self.upload_button,self.layers_button,self.web_button,
                   self.review_button,self.text,self.show_gallery):
@@ -189,6 +211,7 @@ class GeoSpacePlugin:
             self.status.setText('QGIS 工程已切换；地图联动、桌面共享与自动回载已关闭')
 
     def drop_consent(self):
+        self.remote.setChecked(False)
         self.map_link.stop()
         self.share.setChecked(False)
         self.auto.setChecked(False)

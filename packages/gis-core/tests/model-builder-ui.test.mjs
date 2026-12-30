@@ -5,12 +5,16 @@ const ModelBuilder=await compileComponent(new URL('../src/workbench/modelBuilder
 const project={id:'p',layers:[{id:'layer',name:'Points',resource:{kind:'dataset',id:'d',version:'v'}}]};
 const contents={layer:{kind:'vector',descriptor:{}}};
 const tool={id:'vector.buffer',name:'Buffer',description:'Buffer',output_type:'vector',ports:[{name:'source',kind:'vector',required:false}],input_schema:{properties:{source:{type:'object'},distance:{type:'number',exclusiveMinimum:0},unit:{type:'string',enum:['m','km'],default:'m'}},required:['distance']}};
+function review(resource=project.layers[0].resource, name='Original', digest='a'){
+ return {valid:true,issues:[],warnings:[],input_names:{in:name},resolved_inputs:{in:resource},
+  input_review:{expected_inputs:{in:resource},expected_input_digest:digest.repeat(64)}};
+}
 function setup(v,t,{graph,saved,saveResult,validation,models=[],desktopImport,desktopExport}={}){
  const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:v.window.sessionStorage});t.after(()=>{if(old)Object.defineProperty(globalThis,'sessionStorage',old);else delete globalThis.sessionStorage;});
  v.window.confirm=()=>{throw new Error('Native confirm must not be used');};const calls=[];
  if(graph)sessionStorage.setItem('geospace-model-draft-p',JSON.stringify({graph,saved}));
  globalThis.fetch=async(_url,options)=>{const c=JSON.parse(options.body);calls.push(c);let data;
-  if(c.path==='/v1/model-tools')data={tools:[tool]};else if(c.method==='POST'&&c.path.endsWith('/models/validate'))data=validation||{valid:true,issues:[]};else if(c.method==='POST'&&c.path.endsWith('/models/import-desktop'))data=desktopImport||{format:'qgis_model3',graph:draft(),summary:{mapped_tools:1,unmapped_tools:0},warnings:[]};else if(c.method==='POST'&&c.path.endsWith('/models/export-desktop'))data=desktopExport?desktopExport(c.body):{format:c.body.format,filename:'out.model3',media_type:'application/xml',content_text:'<Option/>',warnings:[]};else if(['POST','PATCH'].includes(c.method)&&/\/models(?:\/m)?$/.test(c.path)){data=saveResult?await saveResult.promise:{id:'m',revision:1,graph:c.body.graph};}else if(c.method==='POST'&&c.path.endsWith('/model-runs'))data={id:'r',status:'queued',graph:saved?.graph||graph,steps:[],outputs:[]};else if(c.path.endsWith('/models'))data={models};else if(c.path.endsWith('/model-runs'))data={runs:[]};else throw new Error('Unexpected '+c.path);
+  if(c.path==='/v1/model-tools')data={tools:[tool]};else if(c.method==='POST'&&c.path.endsWith('/models/validate'))data=typeof validation==='function'?await validation(c):validation||review();else if(c.method==='POST'&&c.path.endsWith('/models/import-desktop'))data=desktopImport||{format:'qgis_model3',graph:draft(),summary:{mapped_tools:1,unmapped_tools:0},warnings:[]};else if(c.method==='POST'&&c.path.endsWith('/models/export-desktop'))data=desktopExport?desktopExport(c.body):{format:c.body.format,filename:'out.model3',media_type:'application/xml',content_text:'<Option/>',warnings:[]};else if(['POST','PATCH'].includes(c.method)&&/\/models(?:\/m)?$/.test(c.path)){data=saveResult?await saveResult.promise:{id:'m',revision:1,graph:c.body.graph};}else if(c.method==='POST'&&c.path.endsWith('/model-runs'))data={id:'r',status:'queued',graph:saved?.graph||graph,steps:[],outputs:[]};else if(c.path.endsWith('/models'))data={models};else if(c.path.endsWith('/model-runs'))data={runs:[]};else throw new Error('Unexpected '+c.path);
   return {ok:true,json:async()=>({status:200,data})};
  };return calls;
 }
@@ -270,4 +274,118 @@ test('desktop model interop imports QGIS .model3, surfaces warnings and exports 
  );
  assert.equal(downloads.length,3);
  assert.ok(v.container.querySelector('.gs-model-warnings').textContent.includes('自定义工具已加注释'));
+});
+
+test('a second check or cancelling a changed input never implicitly approves it',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const graph=draft(),saved={id:'m',revision:3,graph};
+ let result=review();
+ const calls=setup(v,t,{graph,saved,validation:()=>result});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ await v.click(button(v,'检查'));
+ result=review({kind:'dataset',id:'new-data',version:'v2'},'Replacement','b');
+ await v.click(button(v,'检查'));
+ assert.match(v.container.querySelector('[aria-label="运行前核对"]').textContent,/Original.*Replacement/s);
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/输入已变化.*Original.*Replacement/s);
+ await v.click(button(v,'取消'));
+ const runs=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/model-runs'));
+ assert.equal(runs().length,0);
+ await v.click(button(v,'▶ 运行'));
+ await v.click(button(v,'确认并运行'));
+ assert.equal(runs().length,1);
+ assert.deepEqual(runs()[0].body.expected_inputs,result.input_review.expected_inputs);
+ assert.equal(runs()[0].body.expected_input_digest,'b'.repeat(64));
+});
+
+test('a layer refresh invalidates a pass and keeps the previously checked version for comparison',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const graph=draft(),saved={id:'m',revision:1,graph};
+ let result=review();
+ const calls=setup(v,t,{graph,saved,validation:()=>result});
+ const show=value=>v.render(React.createElement(ModelBuilder,{project:value,contents,onClose(){},onAccepted(){}}));
+ await show(project);
+ await v.click(button(v,'检查'));
+ assert.match(v.container.textContent,/检查通过，可以运行/);
+ await show({...project,revision:2});
+ assert.match(v.container.textContent,/检查通过，可以运行/);
+ const resource={...project.layers[0].resource,version:'v2'};
+ await show({...project,layers:[{...project.layers[0],resource}]});
+ assert.doesNotMatch(v.container.textContent,/检查通过，可以运行/);
+ assert.match(v.container.textContent,/输入图层已更新/);
+ result=review(resource,'Updated','b');
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/Original.*Updated/s);
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path.endsWith('/model-runs')));
+});
+
+test('a stale visible layer requires review even without a separate check',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft(),saved={id:'m',revision:1,graph};
+ const calls=setup(v,t,{graph,saved,validation:review({kind:'dataset',id:'d',version:'v2'},'New version')});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/Points.*New version/s);
+ await v.click(button(v,'取消'));
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path.endsWith('/model-runs')));
+});
+
+test('warnings stay actionable, and a missing receipt cannot trigger an unguarded run',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());const graph=draft(),saved={id:'m',revision:1,graph};
+ const check=review();check.warnings.push({node_id:'buffer',code:'spectral_band_role_mismatch',message:'波段角色不匹配'});
+ const calls=setup(v,t,{graph,saved,validation:check});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ await v.click(button(v,'检查'));
+ assert.match(v.container.querySelector('.gs-model-notice').textContent,/Buffer.*波段角色不匹配/);
+ assert.doesNotMatch(v.container.textContent,/检查通过，可以运行/);
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/请核对光谱波段/);
+ await v.click(button(v,'取消'));
+ check.warnings=[{node_id:'buffer',code:'fixed_resource_input',message:'固定输入 source 使用「外部数据」'}];
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/请核对模型输入.*外部数据/s);
+ await v.click(button(v,'取消'));
+ delete check.input_review;
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('[role="alert"]').textContent,/没有返回输入版本/);
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path.endsWith('/model-runs')));
+});
+
+test('re-opening a saved model after a rebind still requires review',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const graph=draft(),saved={id:'m',revision:3,graph,saved_inputs:{in:{kind:'dataset',id:'original-id',version:'old'}}};
+ const calls=setup(v,t,{graph,saved});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ await v.click(button(v,'▶ 运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/original-id.*版本 old/s);
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path.endsWith('/model-runs')));
+});
+
+test('editing after review clears the pass message while preserving the input snapshot',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const graph=draft();let result=review();
+ const calls=setup(v,t,{graph,validation:()=>result});
+ const props={project,contents,onClose(){},onAccepted(){}};
+ await v.render(React.createElement(ModelBuilder,props));
+ await v.click(button(v,'检查'));
+ assert.match(v.container.textContent,/检查通过，可以运行/);
+ const replacement={kind:'dataset',id:'B',version:'v2'};
+ result=review(replacement,'July','d');
+ await v.render(React.createElement(ModelBuilder,{...props,project:{...project,layers:[{...project.layers[0],resource:replacement}]}}));
+ await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'Updated name');
+ assert.doesNotMatch(v.container.textContent,/检查通过，可以运行/);
+ await v.click(button(v,'▶ 保存并运行'));
+ assert.match(v.container.querySelector('dialog').textContent,/Original.*July/s);
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path.endsWith('/model-runs')));
+});
+
+test('a late validation cannot run a draft edited while the request was pending',async t=>{
+ const v=await domHarness();t.after(()=>v.cleanup());
+ const graph=draft(),saved={id:'m',revision:2,graph},pending=deferred();
+ const calls=setup(v,t,{graph,saved,validation:()=>pending.promise});
+ await v.render(React.createElement(ModelBuilder,{project,contents,onClose(){},onAccepted(){}}));
+ await v.click(button(v,'▶ 运行'));
+ await v.setInput(v.container.querySelector('[aria-label="模型名称"]'),'Modified');
+ await act(async()=>pending.resolve(review()));
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path.endsWith('/model-runs')));
+ assert.doesNotMatch(v.container.textContent,/检查通过，可以运行/);
 });

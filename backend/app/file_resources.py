@@ -377,6 +377,12 @@ def raster_source(blob, suffix):
 
 
 
+def finite_bounds(bounds):
+    if bounds is not None and len(bounds) == 4 and all(math.isfinite(x) for x in bounds):
+        return [float(x) for x in bounds]
+    return None
+
+
 def display_crs(value):
     if not value:
         return None
@@ -406,7 +412,7 @@ def inspect(request):
             result = []
             for layer in spatial_layers(path):
                 info = pyogrio.read_info(path, layer=layer['name'])
-                result.append({**layer, 'crs': display_crs(info['crs']), 'feature_count': int(info['features']), 'fields': [str(f) for f in info['fields']], 'driver': info['driver']})
+                result.append({**layer, 'crs': display_crs(info['crs']), 'feature_count': int(info['features']), 'fields': [str(f) for f in info['fields']], 'driver': info['driver'], 'source_bounds': finite_bounds(info.get('total_bounds'))})
             return {'kind': 'vector', 'filename': request.filename, 'layers': result, 'byte_size': len(blob)}
     with raster_source(blob, suffix) as ds:
         return {'kind': 'raster', 'spectral': spectral_info(ds, request.filename, True), 'filename': request.filename, 'width': ds.width, 'height': ds.height, 'count': ds.count, 'crs': display_crs(ds.crs.to_string()) if ds.crs else None, 'driver': ds.driver, 'byte_size': len(blob)}

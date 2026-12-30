@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { Project } from './api';
+import type { Project } from './api.ts';
 
 const workspaces = [
   ['map', '地图面板', 'M3 5 9 3l6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16'],

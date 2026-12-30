@@ -23,6 +23,7 @@ import {
   writeDesktopThemeSource,
 } from './config.mjs';
 import { startDevPythonBackend } from './dev-backend.mjs';
+import { shapeSiblings } from './shapefile.mjs';
 
 const appRoot = resolve(import.meta.dirname, '..');
 const preloadPath = join(import.meta.dirname, 'preload.cjs');
@@ -432,6 +433,12 @@ app.on('before-quit', (event) => {
   void cleanup().finally(() => {
     app.exit(0);
   });
+});
+
+ipcMain.handle('geospace:shape-siblings', async (event, path) => {
+  if (!targetOrigin || event.senderFrame !== event.sender.mainFrame ||
+      new URL(event.senderFrame.url).origin !== new URL(targetOrigin).origin) return [];
+  return shapeSiblings(path);
 });
 
 ipcMain.handle('geospace:open-external', async (_event, url) => {

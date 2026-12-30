@@ -12,7 +12,7 @@ from .registry import ToolError
 LIMIT = 40
 PREVIEW_LIMIT = 8 * 1024 * 1024
 ASSET_LIMIT = 20 * 1024 * 1024
-MEDIA = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml", "jpg": "image/jpeg"}
+MEDIA = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml", "jpg": "image/jpeg", "tiff": "image/tiff"}
 
 TASK_FIELDS = """
     id, status, json_extract(record,'$.request.tool_id') AS tool_id,
@@ -81,7 +81,7 @@ def _map_assets(connection, artifact_id, fmt):
     if fmt not in MEDIA:
         fmt = "svg" if fmt is None else None
     assets = {row[0]: (row[1], row[2]) for row in connection.execute(
-        "SELECT name,media_type,length(blob) FROM artifact_assets WHERE artifact_id=? AND name IN ('map.png','map.svg','map.pdf','map.jpg')", (artifact_id,)
+        "SELECT name,media_type,length(blob) FROM artifact_assets WHERE artifact_id=? AND name IN ('map.png','map.svg','map.pdf','map.jpg','map.tiff')", (artifact_id,)
     )}
     preview = assets.get("map.png")
     primary = assets.get("map." + fmt) if fmt else None

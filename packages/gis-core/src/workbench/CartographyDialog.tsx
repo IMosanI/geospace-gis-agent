@@ -21,7 +21,7 @@ const optionLabels: Record<string, string> = {
   choropleth: '分级设色', proportional: '比例符号', graduated: '分级符号', percent: '百分位拉伸', minmax: '最小 / 最大值', stddev: '标准差拉伸', none: '不拉伸',
   web: '屏幕 / 网页', print: '横向打印', a4_portrait: 'A4 纵向', poster: '海报', slide: '演示文稿', square: '方形', thumbnail: '缩略图',
   lower_left: '左下', lower_right: '右下', upper_left: '左上', upper_right: '右上', 'lower left': '左下', 'lower right': '右下', 'upper left': '左上', 'upper right': '右上', 'outside right': '图外右侧', 'outside left': '图外左侧', 'outside bottom': '图外下方',
-  coastline: '海岸线', borders: '国界', land: '陆地', ocean: '海洋', lakes: '湖泊', rivers: '河流', km: '千米', m: '米', mi: '英里', png: 'PNG 图像', svg: 'SVG 矢量图', pdf: 'PDF 文档', jpg: 'JPEG 图像',
+  coastline: '海岸线', borders: '国界', land: '陆地', ocean: '海洋', lakes: '湖泊', rivers: '河流', km: '千米', m: '米', mi: '英里', png: 'PNG 图像', svg: 'SVG 矢量图', pdf: 'PDF 文档', jpg: 'JPEG 图像', tiff:'TIFF 无损印刷',
 };
 const descriptions: Record<string, string> = {
   layout_style: '论文主题使用白纸黑框、重叠标注避让和版面截断预检；背景色仅在标准主题生效。', class_min: '与手动分界值配合固定跨期分级范围；即使某一类为空也保留图例和颜色。', category_colors: '每行填写“类别=十六进制颜色”，例如 0=#ecebe5；1=#2476ab。未出现的类别保留在图例，出现未声明类别则拒绝出图。',
@@ -66,6 +66,7 @@ export function CartographyDialog({ tool, project, contents, offset, initialLaye
     }
     const revision=cartographyRevision(revisionTask,project.id,tool.id,schema);
     if (revision) {setValues({...initial,...revision.values});setDrafts({});setName(revision.name);setImplementation(revision.implementation);return;}
+    if(schema.properties.layout_style) Object.assign(initial,{layout_style:'publication',preset:'print',figsize:[180/25.4,130/25.4],dpi:300,fmt:'pdf',background:'#ffffff'});
     const layer = preferredLayer(layersFor('source'), initialLayerId);
     if (layer) initial.source = { kind: layer.resource.kind, id: layer.resource.id };
     setValues(initial); setDrafts({});
@@ -108,13 +109,42 @@ export function CartographyDialog({ tool, project, contents, offset, initialLaye
     const control = node.enum ? <select id={controlId} disabled={busy} value={values[key] ?? ''} onChange={event => change(key, event.target.value === '' ? undefined : event.target.value)}><option value="">{key === 'method' ? '不覆盖分级方法' : '使用默认值'}</option>{node.enum.map((value: any) => <option key={String(value)} value={value}>{optionLabels[value] || value}</option>)}</select> : kind === 'boolean' ? <input id={controlId} type="checkbox" disabled={busy} checked={Boolean(values[key])} onChange={event => change(key, event.target.checked)} /> : <input id={controlId} disabled={busy} type={['background', 'edge_color', 'missing_color'].includes(key) ? 'color' : kind === 'string' ? 'text' : 'number'} step={kind === 'integer' ? 1 : 'any'} min={node.minimum ?? node.exclusiveMinimum} max={node.maximum ?? node.exclusiveMaximum} maxLength={node.maxLength} value={values[key] ?? ''} onChange={event => change(key, kind === 'string' ? event.target.value : event.target.value === '' ? undefined : Number(event.target.value))} />;
     return <div className="gs-map-field" key={key}><label htmlFor={controlId}><span>{label}{required ? ' *' : ''}</span>{control}</label>{help}</div>;
   }
+  function indexPreset(delta:boolean){
+    journal(85,88);
+    setValues(prior=>({...prior,cmap:delta?'BrBG':'YlGn',vmin:delta?-1:0,vmax:1,gamma:1,stretch:'none',
+      legend_title:delta?'ΔRSEI':'RSEI',legend_loc:'outside bottom'}));
+    setDrafts(prior=>{const next={...prior};delete next.figsize;return next});
+  }
   function paperPreset(){setValues(prior=>({...prior,layout_style:'publication',preset:'print',dpi:300,figsize:undefined,background:'#ffffff'}));}
+  function journal(width:number,height:number,clean=false){
+    setValues(prior=>({...prior,layout_style:'publication',preset:'print',dpi:300,
+      figsize:[width/25.4,height/25.4],background:'#ffffff',legend_loc:width<120?'outside bottom':'outside right',
+      fmt:'pdf',output:undefined,font_scale:1,scalebar_position:'auto',north_arrow_position:'auto',
+      ...(clean?{title:'',subtitle:'',source_label:''}:{})}));
+  }
   const payload={tool_id:tool.id,implementation_id:implementation,input:values,output_name:name.trim()};
   return <section ref={floatingRef} className="gs-tool gs-cartography" role={isDocked?'region':'dialog'} data-workspace-panel={isDocked||undefined} aria-label={toolName(tool) + '工具'} style={isDocked?undefined:{ left: position.x, top: position.y }}>
     <header {...(isDocked?{}:headerProps)}><span>{toolName(tool)}</span>{!docked&&<div className="gs-tool-header-actions">{onToggleFloat&&<button type="button" className="gs-tool-mode-btn" onClick={onToggleFloat} aria-label={dockedRight?'切换为浮动窗口':'停靠到右侧面板'} title={dockedRight?'弹出为浮动窗口':'停靠到右侧面板'}>{dockedRight?'↗':'⇥'}</button>}<button onClick={onClose} aria-label="关闭制图窗口">×</button></div>}</header>
     <p className="gs-description">{toolDescription(tool)}</p><div className="gs-tool-fields">
       {implementations.length > 1 && <label><span>执行引擎</span><select value={implementation} disabled={busy} onChange={event => setImplementation(event.target.value)}>{implementations.map(item => <option key={item.id} value={item.id} disabled={!item.available}>{item.id === 'python' ? 'Python GIS' : 'QGIS Processing'}{item.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
-      {schema.properties.layout_style&&<div className="gs-map-field"><button type="button" disabled={busy} onClick={paperPreset}>应用论文制图预设（A4 横向 · 300 DPI）</button><p className="gs-map-help">可在版式中继续调整；不会自动提交或覆盖已有图件。</p></div>}{revisionTask&&<p className="gs-map-help">正在编辑历史参数副本，生成后作为新成果保存。</p>}{groups.map(group => <details className="gs-map-group" key={group.id} open={group.open}><summary>{group.id === 'theme' ? (tool.id === 'map.raster' ? '栅格显示' : '专题分级') : group.title}</summary>{group.id === 'basic' && <div className="gs-map-field"><label><span>工程中的结果名称</span><input value={name} maxLength={200} disabled={busy} onChange={event => setName(event.target.value)} /></label></div>}{fields.filter(([key]) => cartographyGroup(key) === group.id).map(([key, raw]) => renderField(key, raw))}</details>)}
+      {schema.properties.layout_style&&<div className="gs-map-field"><button type="button" disabled={busy} onClick={paperPreset}>应用论文制图预设（A4 横向 · 300 DPI）</button><p className="gs-map-help">论文模式将图例、比例尺和指北针放在图框外。组合子图预设会清空标题和来源，便于在整页统一标注。</p>
+        <div className="gs-studio-row">
+          <button disabled={busy} onClick={()=>journal(85,88)}>单栏 85 mm</button>
+          <button disabled={busy} onClick={()=>journal(180,130)}>双栏 180 mm</button>
+          <button disabled={busy} onClick={()=>journal(85,80,true)}>组合子图</button>
+        </div>
+        {tool.id==='map.raster'&&<>
+         <div className="gs-studio-row">
+          <button disabled={busy||!!values.categorical||!!values.rgb} onClick={()=>indexPreset(false)}>RSEI 多期 · 0 至 1</button>
+          <button disabled={busy||!!values.categorical||!!values.rgb} onClick={()=>indexPreset(true)}>ΔRSEI · 零中心</button>
+         </div>
+         <p className="gs-map-help">适用于已归一化指数及其差值。多期保持同一范围和投影，差值色限默认 ±1，可按研究方案对称缩窄。越界值显示为端点色。</p>
+         {values.cmap==='BrBG'&&(values.vmin!==-values.vmax||values.gamma!==1)&&<p role="status">当前色带中点未对准零值。请使用对称上下限和伽马 1。</p>}
+        </>}
+        {schema.properties.cmap&&<label>科研配色<select disabled={busy||!!values.category_colors||!!values.rgb} value={values.cmap||''} onChange={e=>change('cmap',e.target.value)}>
+          <option value="" disabled>选择色带</option>
+          {Object.entries({Blues:'水文蓝',YlGn:'植被绿',cividis:'色觉友好',viridis:'连续渐变',BrBG:'褐绿发散',RdBu_r:'冷暖发散',Greys:'黑白印刷',tab10:'离散分类',YlOrRd:'黄橙红'}).map(([key,text])=><option key={key} value={key}>{text} · {key}</option>)}
+        </select></label>}</div>}{revisionTask&&<p className="gs-map-help">正在编辑历史参数副本，生成后作为新成果保存。</p>}{groups.map(group => <details className="gs-map-group" key={group.id} open={group.open}><summary>{group.id === 'theme' ? (tool.id === 'map.raster' ? '栅格显示' : '专题分级') : group.title}</summary>{group.id === 'basic' && <div className="gs-map-field"><label><span>工程中的结果名称</span><input value={name} maxLength={200} disabled={busy} onChange={event => setName(event.target.value)} /></label></div>}{fields.filter(([key]) => cartographyGroup(key) === group.id).map(([key, raw]) => renderField(key, raw))}</details>)}
     </div>{validation && <p className="gs-error" role="status">{String(validation).replace(/^([a-z_]+)：/, (_, key) => (labels[key] || key) + '：')}</p>}<TaskSubmissionFooter submission={submission} payload={payload} disabled={Boolean(validation)} onViewTask={onViewTask} hint="地图保存为产物，可下载所选格式" action="生成地图"/>
   </section>;
 }

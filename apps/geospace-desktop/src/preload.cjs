@@ -1,7 +1,11 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('geospaceDesktop', {
   isDesktop: true,
+  shapeSiblings: (file) => {
+    const path = webUtils.getPathForFile(file);
+    return path ? ipcRenderer.invoke('geospace:shape-siblings', path) : Promise.resolve([]);
+  },
   platform: process.platform,
   versions: {
     electron: process.versions.electron,

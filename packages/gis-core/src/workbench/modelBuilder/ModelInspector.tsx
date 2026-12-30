@@ -1,3 +1,5 @@
+import {outputKind} from './processing.mjs';
+import {ProcessingEditor} from './Processing';
 import {ReferenceListField} from './ReferenceListField';
 import React,{useEffect,useRef,useState} from 'react';
 import {resolveInput,parseScalar,parseNumberList} from '../toolForm.mjs';
@@ -21,7 +23,7 @@ function NumberListField({label,value,node,onChange}:any){
   return <label>{label}<input value={draft} placeholder="逗号分隔的数值" onChange={e=>{setDraft(e.target.value);const result=parseNumberList(e.target.value,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'});setError(result.error||'');emitted.current=json(result.value);onChange(result.value);}}/>{error&&<small role="alert">{error}</small>}</label>;
 }
 
-export function ModelInspector({node,graph,catalog,project,contents,issues,onChange,onConnect,onDisconnect,onDelete,onKeep,onCloseInspector,onSelectNode}:any){
+export function ModelInspector({node,graph,catalog,project,contents,issues,onChange,onConnect,onDisconnect,onDelete,onKeep,onBranch,onCloseInspector,onSelectNode}:any){
   if(!node)return <div className="gs-model-inspector-empty">
     <div className="gs-model-inspector-head"><h3>高级属性</h3>{onCloseInspector&&<button type="button" className="gs-model-mini-btn" aria-label="关闭属性面板" onClick={onCloseInspector}>×</button>}</div>
     <p>常用参数可直接在画板节点卡片中修改。选择任意节点可在此查看完整参数、目标网格、执行位置与高级 JSON。</p>
@@ -30,7 +32,7 @@ export function ModelInspector({node,graph,catalog,project,contents,issues,onCha
 
   const tool=catalog.find((t:any)=>t.id===node.tool_id),schema=tool?.input_schema||{},ports=tool?.ports||[];
   const browserEngine=modelBrowserEngine(tool);
-  const type=(n:any)=>n.kind==='input'?contents[n.layer_id]?.kind:catalog.find((t:any)=>t.id===n.tool_id)?.output_type;
+  const type=(n:any)=>n.kind==='input'?contents[n.layer_id]?.kind:outputKind(catalog.find((t:any)=>t.id===n.tool_id),n);
   function param(key:string,value:any){const next={...node.parameters};if(value===undefined)delete next[key];else next[key]=value;onChange({...node,parameters:next});}
   const fields=Object.entries(schema.properties||{}).filter(([key])=>!ports.some((p:any)=>p.name===key)&&!(schema.properties.source&&['geometry','coordinate'].includes(key))&&!(key==='dataset_id'&&schema.properties.source));
   const title=node.kind==='tool'?'处理参数':node.kind==='input'?'输入数据':node.kind==='param'?'共享参数':'输出成果';
@@ -80,9 +82,10 @@ export function ModelInspector({node,graph,catalog,project,contents,issues,onCha
 
     {node.kind==='output'&&<p>连接工具成果到左侧输入端口。空间成果加入地图，统计与制图成果保留为可下载文件。</p>}
 
-    {node.kind==="tool"&&<label>执行位置<select aria-label="执行位置" value={node.implementation_id==="python"?"":node.implementation_id||""} onChange={e=>{const next={...node};if(e.target.value)next.implementation_id=e.target.value;else delete next.implementation_id;onChange(next);}}><option value="">{tool?.id.startsWith('earthengine.')?'GEE 云端（经 GIS 服务）':'GIS 服务'}</option>{tool?.id.startsWith('earthengine.')&&<option value="earthengine">GEE 云端</option>}{tool?.id==='vector.buffer'&&<option value="qgis">QGIS · 米制缓冲</option>}{['vector.buffer','vector.intersection','raster.stats','raster.reproject'].includes(tool?.id)&&<option value="arcpy">ArcGIS Pro · ArcPy（需本机许可）</option>}{browserEngine&&<option value={browserEngine.id}>浏览器 · 工作台执行</option>}</select>{node.implementation_id&&node.implementation_id.startsWith("browser-")&&<small>运行到此节点时需在工作台确认浏览器执行。</small>}</label>}
+    {tool?.id==='qgis.run'&&<ProcessingEditor {...{node,graph,tool,onChange,onConnect,onDisconnect,onKeep,onBranch,contents,catalog,project}}/>}
+    {node.kind==="tool"&&tool?.id!=='qgis.run'&&<label>执行位置<select aria-label="执行位置" value={node.implementation_id==="python"?"":node.implementation_id||""} onChange={e=>{const next={...node};if(e.target.value)next.implementation_id=e.target.value;else delete next.implementation_id;onChange(next);}}><option value="">{tool?.id.startsWith('earthengine.')?'GEE 云端（经 GIS 服务）':'GIS 服务'}</option>{tool?.id.startsWith('earthengine.')&&<option value="earthengine">GEE 云端</option>}{tool?.id==='vector.buffer'&&<option value="qgis">QGIS · 米制缓冲</option>}{['vector.buffer','vector.intersection','raster.stats','raster.reproject'].includes(tool?.id)&&<option value="arcpy">ArcGIS Pro · ArcPy（需本机许可）</option>}{browserEngine&&<option value={browserEngine.id}>浏览器 · 工作台执行</option>}</select>{node.implementation_id&&node.implementation_id.startsWith("browser-")&&<small>运行到此节点时需在工作台确认浏览器执行。</small>}</label>}
 
-    {tool&&<>
+    {tool&&tool.id!=='qgis.run'&&<>
       <p className="gs-model-description">{tool.description}</p>
       {ports.map((port:any)=>{
         if(port.kind==='cloud'){

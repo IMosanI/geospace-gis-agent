@@ -47,7 +47,7 @@ def discover_paths():
             roots += [Path('/mnt/c/Program Files'), Path('/mnt/c'), Path('/mnt/e'), Path('/mnt/e/Program Files')]
     for root in roots:
         for pattern in ('QGIS*/bin/qgis_process*', 'OSGeo4W*/bin/qgis_process*',
-                        'QGIS*.app/Contents/MacOS/bin/qgis_process', 'bin/qgis_process'):
+                        'QGIS*.app/Contents/MacOS/qgis_process', 'QGIS*.app/Contents/MacOS/bin/qgis_process', 'bin/qgis_process'):
             try:
                 candidates.extend(root.glob(pattern))
             except OSError:

@@ -21,7 +21,7 @@ test('CSV import requires source CRS, keeps selected WGS84 columns, and submits 
   await v.render(React.createElement(Import,{file:{name:'poi.csv',size:3},onClose(){},async onImported(data){imported.push(data);}}));
   assert.equal(v.container.querySelector('[aria-label="X / 经度字段"]').value,'wgs84lon');
   assert.ok(button(v,'添加到工程').disabled);
-  await v.setInput(label(v,'实际源坐标系 *'),'EPSG:4326');
+  await v.click(button(v,'WGS84'));
   assert.equal(button(v,'添加到工程').disabled,false);
   await choose(v,v.container.querySelector('[aria-label="Y / 纬度字段"]'),'wgs84lon');assert.ok(button(v,'添加到工程').disabled);
   await choose(v,v.container.querySelector('[aria-label="Y / 纬度字段"]'),'wgs84lat');
@@ -40,9 +40,9 @@ test('CSV encoding and delimiter changes re-inspect the bytes and clear an earli
   globalThis.FileReader=class {readAsDataURL(){this.result='data:text/csv;base64,eCx5';this.onload();}abort(){this.onabort?.();}};
   const calls=[];globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return reply(preview);};
   const file={name:'chinese.csv',size:3};await v.render(React.createElement(Import,{file,onClose(){},async onImported(){}}));
-  await v.setInput(label(v,'实际源坐标系 *'),'EPSG:4326');
+  await v.click(button(v,'WGS84'));
   await choose(v,v.container.querySelector('[aria-label="CSV 编码"]'),'gb18030');
-  assert.equal(calls.at(-1).body.csv.encoding,'gb18030');assert.equal(label(v,'实际源坐标系 *').value,'');
+  assert.equal(calls.at(-1).body.csv.encoding,'gb18030');assert.equal(button(v,'WGS84').getAttribute('aria-pressed'),'false');assert.ok(button(v,'添加到工程').disabled);
   await choose(v,v.container.querySelector('[aria-label="CSV 分隔符"]'),';');assert.equal(calls.at(-1).body.csv.delimiter,';');
 });
 

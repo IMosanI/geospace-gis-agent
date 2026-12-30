@@ -245,7 +245,11 @@ export async function createGeospaceConnection(options = {}) {
   let origin;
   let runtime = null;
 
-  if (backendUrl) {
+  if (options.webUrl && options.backendUrl) throw new Error('Choose --web-url or --backend-url');
+  const web = options.webUrl && backendOrigin(options.webUrl);
+  if (web) {
+    mode = 'web';
+  } else if (backendUrl) {
     mode = 'external';
     origin = backendOrigin(backendUrl);
   } else {
@@ -274,9 +278,32 @@ export async function createGeospaceConnection(options = {}) {
 
   const ensureReady = async signal => {
     if (runtime) await runtime.ready(signal);
+    if (web) {
+      const timeout = AbortSignal.timeout(6000);
+      try {
+        const response = await fetch(web + '/api/geospace/status', {
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout, redirect: 'error',
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const status = await response.json();
+        if (status.state !== 'ready' || status.service?.service !== 'geospace-gis' ||
+            !status.service.ready || !status.backend_origin) throw new Error('GIS service is not ready');
+        origin = backendOrigin(status.backend_origin);
+        return origin;
+      } catch (err) {
+        signal?.throwIfAborted();
+        throw new Error('GeoSpace Web ' + web + ' unavailable. Start the Web app and retry. ' + err.message);
+      }
+    }
+    return origin;
   };
 
-  const api = clientFor(origin, {
+  // Rediscover before dispatch. Never replay a write after a transport failure.
+  const dispatch = method => async (input, signal) => clientFor(await ensureReady(signal))[method](input, signal);
+  const api = web ? {
+    get origin() { return origin; },
+    reply: dispatch('reply'), data: dispatch('data'), stream: dispatch('stream'), prepare: ensureReady,
+  } : clientFor(origin, {
     beforeCall: runtime ? (_call, signal) => ensureReady(signal) : undefined,
   });
 
@@ -284,8 +311,8 @@ export async function createGeospaceConnection(options = {}) {
     if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('\\')) {
       throw new Error('Invalid raw GIS service path');
     }
-    await ensureReady(init.signal);
-    return fetch(`${origin}${path}`, {
+    const target = await ensureReady(init.signal);
+    return fetch(`${target}${path}`, {
       ...init,
       redirect: 'error',
     });
@@ -294,7 +321,7 @@ export async function createGeospaceConnection(options = {}) {
   function info() {
     if (runtime) return runtime.info();
     return {
-      mode: 'external',
+      mode,
       state: 'configured',
       origin,
       data_directory: null,
@@ -307,7 +334,7 @@ export async function createGeospaceConnection(options = {}) {
 
   return {
     mode,
-    origin,
+    get origin() { return origin ?? web; },
     stateDir,
     api,
     rawFetch,

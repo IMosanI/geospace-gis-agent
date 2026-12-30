@@ -47,6 +47,13 @@ def eventually(predicate, timeout=10):
 
 
 def alive(pid):
+    if sys.platform == 'darwin':
+        # macOS has no /proc. A zombie has exited but may still have a PID.
+        status = subprocess.run(['/bin/ps', '-p', str(pid), '-o', 'stat='],
+                                capture_output=True, text=True)
+        if status.returncode not in (0, 1):
+            raise RuntimeError(status.stderr)
+        return bool(status.stdout.strip()) and not status.stdout.strip().startswith('Z')
     if os.name != 'nt':
         try:
             return Path(f'/proc/{pid}/stat').read_text().split(') ')[1][0] != 'Z'

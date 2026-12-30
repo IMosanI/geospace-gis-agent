@@ -27,7 +27,7 @@ def preview(project_id: str, task_id: str, repo: Repo):
 
 
 @router.get("/{task_id}/asset/{format_name}")
-def download(project_id: str, task_id: str, format_name: Literal["png", "pdf", "svg", "jpg"], repo: Repo):
+def download(project_id: str, task_id: str, format_name: Literal["png", "pdf", "svg", "jpg", "tiff"], repo: Repo):
     blob, media = call(map_asset, repo, project_id, task_id, format_name)
     return Response(blob, media_type=media, headers={
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",

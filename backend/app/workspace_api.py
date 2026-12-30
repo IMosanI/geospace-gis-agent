@@ -10,6 +10,8 @@ from pydantic import Field, ValidationError
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
+from . import map_commands
+from .scene_analysis import Analysis, analyze
 from .registry import ToolError
 from .store import Store, get_store
 from .task_runtime import runner_for
@@ -17,6 +19,8 @@ from .schemas import StrictModel
 from .style_files import StyleFileExport
 from .workspace_models import Identifier, LayerCreate, LayerUpdate, ProjectCreate, ProjectUpdate, TaskCreate, DrawingCreate
 from .workspace_store import WorkspaceStore
+from .agent_spatial import Study, compare
+from .cartography_engine.plates import Plate, produce
 
 router = APIRouter(prefix="/v1/projects", tags=["GIS workspace"])
 
@@ -335,3 +339,76 @@ def python_environment(project_id: str,repo: Repo):
     call(repo.get_project,project_id)
     call(require_tool,'python.env',repo.store)
     return environment(None,repo.store)[0]
+
+
+@router.get("/{project_id}/map-state")
+def map_state(project_id: str, repo: Repo):
+    return call(map_commands.status, repo, project_id)
+
+
+@router.post("/{project_id}/map-command")
+def map_command(project_id: str, request: map_commands.MapCommand, repo: Repo):
+    return call(map_commands.execute, repo, project_id, request)
+
+
+@router.get("/{project_id}/layers/{layer_id}/imagery")
+def image_info(project_id: str, layer_id: str, repo: Repo, pane: str | None = None):
+    from .imagery_tiles import project_image
+    return call(project_image,repo,project_id,layer_id,pane)
+
+
+@router.get("/{project_id}/layers/{layer_id}/imagery/{key}/{z}/{x}/{y}.png")
+def image_tile(project_id: str, layer_id: str, key: str, z: int, x: int, y: int, repo: Repo, pane: str | None = None):
+    from .imagery_tiles import project_image
+    return Response(call(project_image,repo,project_id,layer_id,pane,key,(z,x,y)),media_type='image/png')
+
+
+class ProfileRequest(StrictModel):
+    start: tuple[Annotated[float,Field(ge=-180,le=180)],Annotated[float,Field(ge=-90,le=90)]]
+    end: tuple[Annotated[float,Field(ge=-180,le=180)],Annotated[float,Field(ge=-90,le=90)]]
+
+
+@router.post("/{project_id}/layers/{layer_id}/profile")
+def profile(project_id: str,layer_id: str,request: ProfileRequest,repo: Repo):
+    from .terrain_tiles import terrain_profile
+    return call(terrain_profile,repo,project_id,layer_id,request.start,request.end)
+
+
+@router.post("/{project_id}/map-plan")
+def map_plan(project_id: str,request: map_commands.MapPlan,repo: Repo):
+    return call(map_commands.plan,repo,project_id,request)
+
+
+@router.post("/{project_id}/layers/{layer_id}/scene-analysis")
+def analyze_scene(project_id: str,layer_id: str,request: Analysis,repo: Repo):
+    return call(analyze,repo,project_id,layer_id,request)
+
+
+
+
+@router.post("/{project_id}/spatial-study")
+def spatial_study(project_id: str, request: Study, repo: Repo):
+    return call(compare,repo,project_id,request)
+
+
+@router.post("/{project_id}/spatial-archive")
+def spatial_archive(project_id: str, request: Study, repo: Repo):
+    from tempfile import TemporaryFile
+    from fastapi.responses import StreamingResponse
+    from starlette.background import BackgroundTask
+
+    stream = TemporaryFile()
+    try:
+        call(compare, repo, project_id, request, stream)
+        return StreamingResponse(iter(lambda: stream.read(1024*1024), b''), media_type='application/zip',
+                                 background=BackgroundTask(stream.close))
+    except BaseException:
+        stream.close()
+        raise
+
+
+
+
+@router.post("/{project_id}/publication")
+def publication(project_id: str, request: Plate, repo: Repo):
+    return call(produce,repo,project_id,request)

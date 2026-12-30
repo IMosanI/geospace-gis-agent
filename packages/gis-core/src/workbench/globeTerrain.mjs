@@ -53,3 +53,44 @@ export async function loadTerrainTile(request,abort,api){
   const response=await api('GET',path,undefined,abort.signal);
   return {data:Uint8Array.from(atob(response.data),c=>c.charCodeAt(0)).buffer};
 }
+
+// MapLibre transfers buffers to workers. Retain a private copy per URL and
+// cancel the upstream request only after every pane has released its reader.
+export function tilePool(load,limit=96){
+ const cache=new Map();
+ return (request,abort)=>{
+   const url=request.url;
+   let entry=cache.get(url);
+   if(!entry){
+     const controller=new AbortController();
+     entry={controller,readers:0,ready:false};
+     entry.promise=load(request,controller).then(({data})=>{
+       entry.ready=true;
+       for(const [key,value] of cache)if(cache.size>limit&&value.ready)cache.delete(key);
+       return data;
+     }).catch(err=>{if(cache.get(url)===entry)cache.delete(url);throw err;});
+     cache.set(url,entry);
+   }else{cache.delete(url);cache.set(url,entry);}
+   entry.readers++;
+   let released=false;
+   const release=()=>{
+     if(released)return;
+     released=true;
+     if(!--entry.readers&&!entry.ready){cache.delete(url);entry.controller.abort();}
+   };
+   if(abort.signal.aborted)release();
+   else abort.signal.addEventListener('abort',release,{once:true});
+   return entry.promise.then(data=>({data:data.slice(0)})).finally(()=>{
+     abort.signal.removeEventListener('abort',release);release();
+   });
+ };
+}
+
+// Approximate solar position at local solar time, not civil clock time.
+export function solarLight(latitude,day,hour){
+ const rad=Math.PI/180,lat=latitude*rad,h=(hour-12)*15*rad;
+ const dec=23.44*rad*Math.sin(2*Math.PI*(day-81)/365);
+ const altitude=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(h))/rad;
+ const azimuth=(Math.atan2(Math.sin(h),Math.cos(h)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))/rad+540)%360;
+ return {altitude,azimuth,strength:altitude<=0?0:.2+.45*Math.cos(altitude*rad)};
+}

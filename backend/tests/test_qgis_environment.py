@@ -5,6 +5,8 @@ from app.providers import qgis, qgis_environment as environment
 
 
 def test_select_validates_before_save_persists_and_reset_restores_detection(isolated_store,tmp_path,monkeypatch):
+    # Exercise auto-discovery even when real integration tests use an explicit QGIS.
+    monkeypatch.delenv('GEOSPACE_QGIS_EXECUTABLE', raising=False)
     path=tmp_path/'QGIS with spaces'/'bin'/'qgis_process'
     path.parent.mkdir(parents=True);path.touch()
     calls=[]
@@ -21,8 +23,8 @@ def test_select_validates_before_save_persists_and_reset_restores_detection(isol
         previous=environment.settings_path(isolated_store).read_bytes()
         assert client.post('/v1/providers/qgis/environment',json={'path':'relative/qgis_process'}).status_code==422
         assert environment.settings_path(isolated_store).read_bytes()==previous
-        assert client.post('/v1/providers/qgis/environment',json={'path':None}).json()['source']!='saved'
-    assert all(value==path for value in calls)
+        assert client.post('/v1/providers/qgis/environment',json={'path':None}).json()['source']=='auto'
+    assert calls and all(value==path for value in calls)
 
 
 def test_failed_probe_keeps_previous_preference(isolated_store,tmp_path,monkeypatch):

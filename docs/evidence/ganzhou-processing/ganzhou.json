@@ -1,0 +1,493 @@
+{
+  "version": 1,
+  "name": "赣州 RSEI · 县域分区统计",
+  "nodes": [
+    {
+      "id": "zones",
+      "label": "赣州18县区",
+      "position": {
+        "x": 40,
+        "y": 60
+      },
+      "collapsed": false,
+      "kind": "input",
+      "layer_id": null
+    },
+    {
+      "id": "repair",
+      "label": "修复县界",
+      "position": {
+        "x": 360,
+        "y": 60
+      },
+      "collapsed": false,
+      "implementation_id": "qgis",
+      "kind": "tool",
+      "tool_id": "qgis.run",
+      "parameters": {
+        "algorithm_id": "native:fixgeometries",
+        "calculation_crs": "EPSG:32650",
+        "sources": [
+          {}
+        ],
+        "rasters": [],
+        "bindings": {
+          "INPUT": "vector:0"
+        },
+        "parameters": {
+          "METHOD": 1
+        },
+        "output_parameter": "OUTPUT"
+      }
+    },
+    {
+      "id": "merge",
+      "label": "融合研究区",
+      "position": {
+        "x": 700,
+        "y": 60
+      },
+      "collapsed": false,
+      "implementation_id": "qgis",
+      "kind": "tool",
+      "tool_id": "qgis.run",
+      "parameters": {
+        "algorithm_id": "native:dissolve",
+        "calculation_crs": "EPSG:32650",
+        "sources": [
+          {}
+        ],
+        "rasters": [],
+        "bindings": {
+          "INPUT": "vector:0"
+        },
+        "parameters": {},
+        "output_parameter": "OUTPUT"
+      }
+    },
+    {
+      "id": "r2001",
+      "label": "RSEI_2001",
+      "position": {
+        "x": 360,
+        "y": 340
+      },
+      "collapsed": false,
+      "kind": "input",
+      "layer_id": null
+    },
+    {
+      "id": "clip2001",
+      "label": "掩膜裁剪 · 2001",
+      "position": {
+        "x": 700,
+        "y": 340
+      },
+      "collapsed": false,
+      "implementation_id": null,
+      "kind": "tool",
+      "tool_id": "raster.clip_mask",
+      "parameters": {
+        "crop": false,
+        "all_touched": false,
+        "band": 1
+      }
+    },
+    {
+      "id": "stats2001",
+      "label": "县域统计 · 2001",
+      "position": {
+        "x": 1050,
+        "y": 340
+      },
+      "collapsed": false,
+      "implementation_id": "qgis",
+      "kind": "tool",
+      "tool_id": "qgis.run",
+      "parameters": {
+        "algorithm_id": "native:zonalstatisticsfb",
+        "sources": [
+          {}
+        ],
+        "rasters": [
+          {}
+        ],
+        "bindings": {
+          "INPUT": "vector:0",
+          "INPUT_RASTER": "raster:0"
+        },
+        "parameters": {
+          "COLUMN_PREFIX": "z_",
+          "RASTER_BAND": 1,
+          "STATISTICS": [
+            0,
+            2
+          ]
+        },
+        "output_parameter": "OUTPUT"
+      }
+    },
+    {
+      "id": "out2001",
+      "label": "县域 RSEI · 2001",
+      "position": {
+        "x": 1400,
+        "y": 340
+      },
+      "collapsed": false,
+      "kind": "output"
+    },
+    {
+      "id": "r2011",
+      "label": "RSEI_2011",
+      "position": {
+        "x": 360,
+        "y": 595
+      },
+      "collapsed": false,
+      "kind": "input",
+      "layer_id": null
+    },
+    {
+      "id": "clip2011",
+      "label": "掩膜裁剪 · 2011",
+      "position": {
+        "x": 700,
+        "y": 595
+      },
+      "collapsed": false,
+      "implementation_id": null,
+      "kind": "tool",
+      "tool_id": "raster.clip_mask",
+      "parameters": {
+        "crop": false,
+        "all_touched": false,
+        "band": 1
+      }
+    },
+    {
+      "id": "stats2011",
+      "label": "县域统计 · 2011",
+      "position": {
+        "x": 1050,
+        "y": 595
+      },
+      "collapsed": false,
+      "implementation_id": "qgis",
+      "kind": "tool",
+      "tool_id": "qgis.run",
+      "parameters": {
+        "algorithm_id": "native:zonalstatisticsfb",
+        "sources": [
+          {}
+        ],
+        "rasters": [
+          {}
+        ],
+        "bindings": {
+          "INPUT": "vector:0",
+          "INPUT_RASTER": "raster:0"
+        },
+        "parameters": {
+          "COLUMN_PREFIX": "z_",
+          "RASTER_BAND": 1,
+          "STATISTICS": [
+            0,
+            2
+          ]
+        },
+        "output_parameter": "OUTPUT"
+      }
+    },
+    {
+      "id": "out2011",
+      "label": "县域 RSEI · 2011",
+      "position": {
+        "x": 1400,
+        "y": 595
+      },
+      "collapsed": false,
+      "kind": "output"
+    },
+    {
+      "id": "r2021",
+      "label": "RSEI_2021",
+      "position": {
+        "x": 360,
+        "y": 850
+      },
+      "collapsed": false,
+      "kind": "input",
+      "layer_id": null
+    },
+    {
+      "id": "clip2021",
+      "label": "掩膜裁剪 · 2021",
+      "position": {
+        "x": 700,
+        "y": 850
+      },
+      "collapsed": false,
+      "implementation_id": null,
+      "kind": "tool",
+      "tool_id": "raster.clip_mask",
+      "parameters": {
+        "crop": false,
+        "all_touched": false,
+        "band": 1
+      }
+    },
+    {
+      "id": "stats2021",
+      "label": "县域统计 · 2021",
+      "position": {
+        "x": 1050,
+        "y": 850
+      },
+      "collapsed": false,
+      "implementation_id": "qgis",
+      "kind": "tool",
+      "tool_id": "qgis.run",
+      "parameters": {
+        "algorithm_id": "native:zonalstatisticsfb",
+        "sources": [
+          {}
+        ],
+        "rasters": [
+          {}
+        ],
+        "bindings": {
+          "INPUT": "vector:0",
+          "INPUT_RASTER": "raster:0"
+        },
+        "parameters": {
+          "COLUMN_PREFIX": "z_",
+          "RASTER_BAND": 1,
+          "STATISTICS": [
+            0,
+            2
+          ]
+        },
+        "output_parameter": "OUTPUT"
+      }
+    },
+    {
+      "id": "out2021",
+      "label": "县域 RSEI · 2021",
+      "position": {
+        "x": 1400,
+        "y": 850
+      },
+      "collapsed": false,
+      "kind": "output"
+    },
+    {
+      "id": "rdelta",
+      "label": "RSEI_delta",
+      "position": {
+        "x": 360,
+        "y": 1105
+      },
+      "collapsed": false,
+      "kind": "input",
+      "layer_id": null
+    },
+    {
+      "id": "clipdelta",
+      "label": "掩膜裁剪 · delta",
+      "position": {
+        "x": 700,
+        "y": 1105
+      },
+      "collapsed": false,
+      "implementation_id": null,
+      "kind": "tool",
+      "tool_id": "raster.clip_mask",
+      "parameters": {
+        "crop": false,
+        "all_touched": false,
+        "band": 1
+      }
+    },
+    {
+      "id": "statsdelta",
+      "label": "县域统计 · delta",
+      "position": {
+        "x": 1050,
+        "y": 1105
+      },
+      "collapsed": false,
+      "implementation_id": "qgis",
+      "kind": "tool",
+      "tool_id": "qgis.run",
+      "parameters": {
+        "algorithm_id": "native:zonalstatisticsfb",
+        "sources": [
+          {}
+        ],
+        "rasters": [
+          {}
+        ],
+        "bindings": {
+          "INPUT": "vector:0",
+          "INPUT_RASTER": "raster:0"
+        },
+        "parameters": {
+          "COLUMN_PREFIX": "z_",
+          "RASTER_BAND": 1,
+          "STATISTICS": [
+            0,
+            2
+          ]
+        },
+        "output_parameter": "OUTPUT"
+      }
+    },
+    {
+      "id": "outdelta",
+      "label": "县域 RSEI · delta",
+      "position": {
+        "x": 1400,
+        "y": 1105
+      },
+      "collapsed": false,
+      "kind": "output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "zones",
+      "target": "repair",
+      "target_port": "sources:0"
+    },
+    {
+      "id": "e1",
+      "source": "repair",
+      "target": "merge",
+      "target_port": "sources:0"
+    },
+    {
+      "id": "e2",
+      "source": "r2001",
+      "target": "clip2001",
+      "target_port": "source"
+    },
+    {
+      "id": "e3",
+      "source": "merge",
+      "target": "clip2001",
+      "target_port": "mask"
+    },
+    {
+      "id": "e4",
+      "source": "repair",
+      "target": "stats2001",
+      "target_port": "sources:0"
+    },
+    {
+      "id": "e5",
+      "source": "clip2001",
+      "target": "stats2001",
+      "target_port": "rasters:0"
+    },
+    {
+      "id": "e6",
+      "source": "stats2001",
+      "target": "out2001",
+      "target_port": "source"
+    },
+    {
+      "id": "e7",
+      "source": "r2011",
+      "target": "clip2011",
+      "target_port": "source"
+    },
+    {
+      "id": "e8",
+      "source": "merge",
+      "target": "clip2011",
+      "target_port": "mask"
+    },
+    {
+      "id": "e9",
+      "source": "repair",
+      "target": "stats2011",
+      "target_port": "sources:0"
+    },
+    {
+      "id": "e10",
+      "source": "clip2011",
+      "target": "stats2011",
+      "target_port": "rasters:0"
+    },
+    {
+      "id": "e11",
+      "source": "stats2011",
+      "target": "out2011",
+      "target_port": "source"
+    },
+    {
+      "id": "e12",
+      "source": "r2021",
+      "target": "clip2021",
+      "target_port": "source"
+    },
+    {
+      "id": "e13",
+      "source": "merge",
+      "target": "clip2021",
+      "target_port": "mask"
+    },
+    {
+      "id": "e14",
+      "source": "repair",
+      "target": "stats2021",
+      "target_port": "sources:0"
+    },
+    {
+      "id": "e15",
+      "source": "clip2021",
+      "target": "stats2021",
+      "target_port": "rasters:0"
+    },
+    {
+      "id": "e16",
+      "source": "stats2021",
+      "target": "out2021",
+      "target_port": "source"
+    },
+    {
+      "id": "e17",
+      "source": "rdelta",
+      "target": "clipdelta",
+      "target_port": "source"
+    },
+    {
+      "id": "e18",
+      "source": "merge",
+      "target": "clipdelta",
+      "target_port": "mask"
+    },
+    {
+      "id": "e19",
+      "source": "repair",
+      "target": "statsdelta",
+      "target_port": "sources:0"
+    },
+    {
+      "id": "e20",
+      "source": "clipdelta",
+      "target": "statsdelta",
+      "target_port": "rasters:0"
+    },
+    {
+      "id": "e21",
+      "source": "statsdelta",
+      "target": "outdelta",
+      "target_port": "source"
+    }
+  ],
+  "groups": [],
+  "notes": []
+}

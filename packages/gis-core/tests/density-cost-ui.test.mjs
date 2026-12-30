@@ -69,8 +69,7 @@ test('CSV exact category filter is explicit in the import request',async t=>{
  globalThis.FileReader=class{readAsDataURL(){this.result='data:text/csv;base64,AAAA';this.onload();}abort(){this.onabort?.();}};
  const calls=[];globalThis.fetch=async(url,options)=>{const req=JSON.parse(options.body);calls.push(req);return reply(req.path.endsWith('inspect')?{kind:'csv',driver:'CSV',crs:null,fields:['x','y','中类'],preview:[],row_count:63404,suggested_x:'x',suggested_y:'y'}:{resource:{kind:'dataset',id:'supermarkets'}});};
  await v.render(React.createElement(Import,{file:{name:'shopping.csv',size:18487670},onClose(){},async onImported(){}}));
- const crs=[...v.container.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent==='实际源坐标系 *').querySelector('input');
- await v.setInput(crs,'EPSG:4326');await choose(v,'CSV 属性筛选字段','中类');assert.ok(button(v,'添加到工程').disabled);
+ await v.click(button(v,'WGS84'));await choose(v,'CSV 属性筛选字段','中类');assert.ok(button(v,'添加到工程').disabled);
  const textarea=input(v,'CSV 属性筛选值');Object.getOwnPropertyDescriptor(v.window.HTMLTextAreaElement.prototype,'value').set.call(textarea,'超级市场');await v.event(textarea,new v.window.Event('input',{bubbles:true}));
  await v.click(button(v,'添加到工程'));assert.equal(calls.at(-1).body.csv.filter_field,'中类');assert.deepEqual(calls.at(-1).body.csv.filter_values,['超级市场']);
 });

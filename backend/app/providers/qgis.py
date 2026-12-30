@@ -16,6 +16,7 @@ import time
 from ..registry import ToolError
 
 _cache = {}
+_help_cache = {}
 _lock = threading.Lock()
 
 
@@ -42,7 +43,7 @@ def invoke(action, algorithm_id=None, inputs=None, timeout=30, _path=None):
     path = _path or executable()
     if path is None:
         raise ToolError("QGIS Processing is not installed or configured", 503)
-    if action not in ("list", "help", "run") or (action == "list" and algorithm_id is not None) or (inputs is not None and action != "run") or (action != "list" and not re.fullmatch(r"[a-z][a-z0-9_]*:[a-z][a-z0-9_]*", algorithm_id or "")):
+    if action not in ("list", "help", "run") or (action == "list" and algorithm_id is not None) or (inputs is not None and action != "run") or (action != "list" and not re.fullmatch(r"[a-z0-9][a-z0-9_]*:[a-z][a-z0-9_]*", algorithm_id or "")):
         raise ToolError("invalid QGIS operation")
     arguments = ["--json", "--skip-loading-plugins", action]
     if algorithm_id:
@@ -74,24 +75,35 @@ def invoke(action, algorithm_id=None, inputs=None, timeout=30, _path=None):
         # Vendor stdout/stderr may contain paths/credentials. Do not publish it.
         raise ToolError("QGIS Processing failed; inspect local worker diagnostics", 422)
     try:
-        result = json.loads(process.stdout)
-    except ValueError as error:
+        # QGIS 4.4 may concatenate a separate log_history document to
+        # --json output. Discard only that exact trailer, never arbitrary
+        # trailing output, diagnostic text or a second processing result.
+        payload = process.stdout.strip()
+        result, end = json.JSONDecoder().raw_decode(payload)
+        trailing = payload[end:].strip()
+        if trailing:
+            history = json.loads(trailing)
+            if not (isinstance(history, dict) and set(history) == {'log_history'}
+                    and isinstance(history['log_history'], list)):
+                raise ValueError('unexpected QGIS output')
+    except (ValueError, RecursionError) as error:
         raise ToolError("QGIS returned an invalid JSON response", 502) from error
     if not isinstance(result, dict):
         raise ToolError("QGIS returned an invalid response", 502)
     return result
 
 
-def catalog():
+def catalog(*, refresh=False):
     path = executable()
     if path is None:
         raise ToolError("QGIS Processing is unavailable", 503)
     key = str(path)
     with _lock:
         cached = _cache.get(key)
-        if cached and time.monotonic() - cached[0] < 300:
+        if not refresh and cached and time.monotonic() - cached[0] < 300:
             return cached[1]
         raw = invoke("list")
+        _help_cache.clear()
         algorithms = []
         for provider_id, provider in raw.get("providers", {}).items():
             for identifier, metadata in provider.get("algorithms", {}).items():
@@ -106,7 +118,11 @@ def catalog():
 def algorithm_help(identifier):
     if not any(a["id"] == identifier for a in catalog()["algorithms"]):
         raise ToolError("QGIS algorithm not in installed catalog", 404)
-    return invoke("help", identifier)
+    key = (str(executable()), identifier)
+    with _lock:
+        if key not in _help_cache:
+            _help_cache[key] = invoke("help", identifier)
+        return _help_cache[key]
 
 
 def metric_buffer(data, store):

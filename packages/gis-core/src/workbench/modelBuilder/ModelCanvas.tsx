@@ -1,3 +1,4 @@
+import {outputKind} from './processing.mjs';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {
   DATA_KIND_LABELS,
@@ -143,7 +144,7 @@ export function ModelCanvas({
     if(!node)return undefined;
     if(node.kind==='input')return layerKinds[node.layer_id];
     if(node.kind==='param')return node.value_type||'number';
-    if(node.kind==='tool')return tools.get(node.tool_id)?.output_type;
+    if(node.kind==='tool')return outputKind(tools.get(node.tool_id),node);
     return undefined;
   },[layerKinds,tools]);
 
@@ -752,7 +753,8 @@ export function ModelCanvas({
         const pos=screenToCanvas(e.clientX,e.clientY,true);
         const snapped={x:clamp(snapCoord(pos.x,snapToGrid),0,20000),y:clamp(snapCoord(pos.y,snapToGrid),0,20000)};
         if(toolId){
-          const tool=tools.get(toolId);
+          const qgis=tools.get('qgis.run');
+          const tool=toolId.startsWith('native:')&&qgis?.contracts?.[toolId]?.supported?{...qgis,processing:toolId}:toolId==='qgis.run'?null:tools.get(toolId);
           if(tool)onSpawnFromMenu({kind:'tool',tool,position:snapped});
         }else if(layerId){
           const layer=layers.find((l:any)=>l.id===layerId);
@@ -1222,7 +1224,7 @@ export function ModelCanvas({
     {/* Floating Quick Search Menu */}
     {searchMenu&&<CanvasSearchMenu
       menu={searchMenu}
-      catalog={catalog}
+      catalog={catalog.filter((t:any)=>t.id!=="qgis.run")}
       layers={layers}
       contents={contents}
       onClose={()=>setSearchMenu(null)}

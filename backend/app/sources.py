@@ -10,6 +10,7 @@ import re
 import socket
 import ssl
 import time
+import zlib
 import threading
 import queue
 from contextlib import contextmanager
@@ -240,13 +241,16 @@ def _json_object(pairs):
 
 class SafeHTTP:
     """Inject resolver/opener/clock for deterministic tests, without live DNS or HTTP."""
-    def __init__(self, *, resolver=None, opener=None, clock=None, hosts=None, range_opener=None):
+    def __init__(self, *, resolver=None, opener=None, clock=None, hosts=None, range_opener=None,
+                 json_timeout=None, json_gzip=False):
         self.resolver = resolver or _resolve
         self.default_resolver = resolver is None
         self.opener = opener or _open
         self.clock = clock or time.monotonic
         self.hosts = hosts
         self.range_opener = range_opener or _open
+        self.json_timeout = json_timeout
+        self.json_gzip = json_gzip
 
     def get_json(self, url, budget, *, allowed_mime=("application/json", "application/geo+json")):
         parts = checked_url(url, hosts=self.hosts)
@@ -259,7 +263,7 @@ class SafeHTTP:
             if not addresses or any(not _public_address(address) for address in addresses):
                 raise SourceError("source host must resolve only to public addresses")
             budget.check()
-            timeout = min(REQUEST_SECONDS, budget.remaining())
+            timeout = min(self.json_timeout or REQUEST_SECONDS, budget.remaining())
             with self.opener(url, addresses, timeout) as response:
                 budget.check()
                 if response.status != 200:
@@ -268,7 +272,8 @@ class SafeHTTP:
                 media = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
                 if media not in allowed_mime:
                     raise SourceError("source service must return JSON or GeoJSON")
-                if response.getheader("Content-Encoding", "identity").lower() not in ("", "identity"):
+                encoding = response.getheader("Content-Encoding", "identity").lower()
+                if encoding not in ("", "identity") and not (self.json_gzip and encoding == "gzip"):
                     raise SourceError("compressed upstream responses are not supported")
                 length = response.getheader("Content-Length")
                 if length is not None:
@@ -287,7 +292,7 @@ class SafeHTTP:
                     sock = getattr(getattr(response, "fp", None), "raw", None)
                     sock = getattr(sock, "_sock", None)
                     if sock is not None:
-                        sock.settimeout(min(REQUEST_SECONDS, budget.remaining()))
+                        sock.settimeout(min(timeout, budget.remaining()))
                     # HTTPResponse.read(n) can make repeated internal recv calls
                     # without returning during a slow drip. read1 returns after
                     # one underlying read so the absolute deadline is checked.
@@ -303,6 +308,22 @@ class SafeHTTP:
                     chunks.extend(chunk)
                 if length is not None and len(chunks) != size:
                     raise SourceError("source service returned an incomplete response")
+            if encoding == "gzip":
+                # Charge the larger of the wire size and decoded size. Never allocate
+                # beyond the remaining budget, even for a misleading gzip trailer.
+                limit = budget.bytes_left + len(chunks)
+                decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                try:
+                    decoded = decoder.decompress(chunks, limit + 1)
+                except zlib.error:
+                    raise SourceError("invalid gzip response") from None
+                if len(decoded) > limit:
+                    raise SourceError("source response exceeds the byte limit", 413)
+                if not decoder.eof or decoder.unused_data:
+                    raise SourceError("invalid gzip response")
+                budget.bytes_left = min(budget.bytes_left, limit - len(decoded))
+                budget.check()
+                chunks = decoded
             value = json.loads(chunks, object_pairs_hook=_json_object, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
             if not isinstance(value, dict) or "error" in value:
                 raise SourceError("source service returned an invalid JSON object")

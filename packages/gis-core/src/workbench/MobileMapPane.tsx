@@ -15,7 +15,7 @@ import {
   vectorSpecs,
 } from './globeLayers.mjs';
 import { graduatedModel } from './vectorClassification.mjs';
-import { wmsAttribution, wmsTileTemplate } from './wmsTiles.mjs';
+import { vectorAttribution,wmsAttribution, wmsTileTemplate } from './wmsTiles.mjs';
 
 export type MobileBasemap = 'blank' | 'satellite' | 'osm';
 export type MobileMapMode = '3d' | '2d';
@@ -223,7 +223,7 @@ export function MobileMapPane(props: MobileMapPaneProps) {
       return {
         id,
         specs,
-        source: { type: 'geojson', data: content.geojson, generateId: true },
+        source: { type: 'geojson', data: content.geojson, generateId: true, attribution: vectorAttribution(content.descriptor) },
         geojson: content.geojson,
         item,
         order: 0,

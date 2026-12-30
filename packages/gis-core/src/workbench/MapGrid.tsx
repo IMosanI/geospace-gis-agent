@@ -1,3 +1,4 @@
+import {CrsName} from './crsNames';
 import React,{useEffect,useRef,useState} from 'react';
 import {MapPane} from './MapPane';
 import type {MapPaneProps} from './MapPaneProps';
@@ -10,9 +11,15 @@ import gridCss from './mapGrid.css';
 
 const layouts={single:'单图面',columns:'左右双图',rows:'上下双图',main:'一主两副',grid:'四宫格'} as const;
 const links={none:'独立浏览',center:'中心联动',scale:'范围联动',camera:'相机联动'};
+function ReturnToSingle({manager,locked}:{manager:PaneManager;locked:boolean}){
+ if(!manager.workspace||manager.workspace.layout==='single')return null;
+ return <button className="gs-return-single" disabled={locked}
+   title={locked?'请先结束编辑或绘制':'保留当前图面，其他图面可从图面布局重新打开'}
+   onClick={()=>manager.layout('single')}>返回单图</button>;
+}
 export function LayoutMenu({manager,locked}:{manager:PaneManager;locked:boolean}){
  const {workspace:ws,active,update,patch}=manager;
- return <><style>{gridCss}</style><WorkbenchMenu label="图面布局">
+ return <><style>{gridCss}</style><ReturnToSingle manager={manager} locked={locked}/><WorkbenchMenu label="图面布局">
    {Object.entries(layouts).map(([key,label])=><button key={key} disabled={locked} aria-pressed={(ws?.layout||'single')===key} onClick={()=>manager.layout(key as MapWorkspace['layout'])}>{label}</button>)}
    {ws&&active&&<>
     <label>视图联动<select aria-label="视图联动" value={ws.link} onChange={e=>update(v=>{
@@ -73,10 +80,11 @@ function Frame({base,pane,expanded,maximize}:{base:Props;pane:MapFrame;expanded:
  }
  function interact(){interacted.current=true;if(!active&&!base.locked)base.activate(pane.id);}
  return <section className="gs-frame" data-active={active} onPointerDownCapture={()=>{if(!active&&!base.locked)base.activate(pane.id);}}>
-   <header onDoubleClick={maximize}><button aria-pressed={active} onClick={()=>{if(!base.locked)base.activate(pane.id);}}>{pane.name}</button>
-    <small>{view.mode.toUpperCase()} · {view.crs}</small>
+   <header onDoubleClick={e=>{if(m.workspace?.layout!=='single'&&!(e.target as HTMLElement).closest('button'))maximize();}}><button aria-pressed={active} onClick={()=>{if(!base.locked)base.activate(pane.id);}}>{pane.name}</button>
+    <small>{view.mode.toUpperCase()} · <CrsName code={view.mode==='3d'?'EPSG:4326':view.crs}/></small>
     <span className="gs-map-scale" ref={setScale}/>
-    <button title={expanded?'恢复布局':'最大化图面'} onClick={maximize}>{expanded?'还原':'⛶'}</button>
+    {active&&<ReturnToSingle manager={m} locked={base.locked}/>}
+    {m.workspace?.layout!=='single'&&<button disabled={base.locked} title={expanded?'恢复布局':'临时最大化图面'} onClick={maximize}>{expanded?'还原':'⛶'}</button>}
    </header>
    <div ref={node} className="gs-frame-body" onPointerDownCapture={interact} onWheelCapture={interact} onKeyDownCapture={interact}>
    <MapPane {...base} mapLink={active?base.mapLink:null} project={{...project,layers,view}} controlled contents={local} fit={fit} scaleTarget={scale}

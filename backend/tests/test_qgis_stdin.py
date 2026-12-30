@@ -36,3 +36,23 @@ print(json.dumps(qgis.invoke(sys.argv[1], 'native:buffer' if sys.argv[1] == 'hel
         # Leave the parent's write end open until the vendor has already exited.
         assert process.returncode == 0, process.stderr.read().decode()
         assert json.loads(process.stdout.read()) == {'received': ''}
+
+
+@pytest.mark.parametrize('tail,accepted', [
+    ('', True), ('\n', True), ('{"log_history":[]}', True),
+    ('\n{"log_history":[{"text":"sensitive local message"}]}\n', True),
+    ('{"log_history":{}}', False), ('{"log_history":[],"results":{}}', False),
+    ('{"log_history":[]}{}', False), ('{"results":{}}', False), ('debug output', False),
+])
+def test_qgis_json_only_allows_a_single_log_history_trailer(tail, accepted, monkeypatch):
+    from app.providers import qgis
+    from app.registry import ToolError
+    response = {'results': {'OUTPUT': 'a { brace } in a path'}}
+    stdout = '  '+json.dumps(response)+tail
+    monkeypatch.setattr(qgis.subprocess, 'run', lambda *a, **kw: subprocess.CompletedProcess([], 0, stdout, ''))
+    if accepted:
+        assert qgis.invoke('run', 'native:buffer', {}, _path=Path(sys.executable)) == response
+    else:
+        with pytest.raises(ToolError) as rejected:
+            qgis.invoke('run', 'native:buffer', {}, _path=Path(sys.executable))
+        assert rejected.value.status_code == 502 and 'path' not in str(rejected.value)
