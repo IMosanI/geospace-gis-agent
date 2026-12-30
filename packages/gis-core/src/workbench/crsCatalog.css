@@ -6,3 +6,6 @@
 .gs-crs-result span{font-size:12px;color:var(--gs-secondary)}
 .gs-crs-result:disabled{opacity:.65}
 .gs-crs-pagination{justify-content:space-between;font-size:12px}
+.gs-workbench .gs-project-dialog.gs-crs-dialog{width:min(720px,calc(100% - 32px))}
+.gs-crs-results .gs-crs-result span:last-child{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gs-crs-results .gs-crs-result strong,.gs-crs-results .gs-crs-result span{max-width:100%;overflow-wrap:anywhere}

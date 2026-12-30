@@ -257,7 +257,8 @@ test('MCP server handles initialize, tools/list, resources, prompts, multimodal 
     assert.equal(initRes.result.protocolVersion, '2025-03-26');
     assert.equal(initRes.result.serverInfo.name, 'geospace-mcp');
     assert.deepEqual(pingRes.result, {});
-    assert.equal(listRes.result.tools.length, 17);
+    assert.equal(listRes.result.tools.length, 43);
+    assert.ok(listRes.result.tools.some(t => t.name === 'gis_vector'));
     assert.ok(listRes.result.tools.some(t => t.name === 'gis_preview'));
     assert.ok(listRes.result.tools.some(t => t.name === 'gis_export'));
     assert.ok(listRes.result.tools.some(t => t.name === 'gis_pipeline'));

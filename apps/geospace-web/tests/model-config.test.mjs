@@ -16,7 +16,7 @@ test('model settings persist, keep credentials server side and apply to an open 
   if(req.url==='/v1/models'){
    catalogRequests.push(req.headers.authorization);
    res.setHeader('Content-Type','application/json');
-   res.end(JSON.stringify({data:[{id:'local-v2'},{id:'local-v1'},{id:'local-v2'},{id:9},{}]}));return;
+   res.end(JSON.stringify({data:[{id:'local-v2',context_length:258624},{id:'local-v1',context_window:1000000},{id:'local-v2'},{id:9},{}]}));return;
   }
   if(req.url==='/redirect/models'){res.writeHead(302,{Location:'/v1/models'}).end();return;}
   if(!req.url.endsWith('/chat/completions')){
@@ -25,7 +25,7 @@ test('model settings persist, keep credentials server side and apply to an open 
    return;
   }
   const body=JSON.parse(await Array.fromAsync(req).then(parts=>Buffer.concat(parts).toString()));
-  requests.push({model:body.model,authenticated:req.headers.authorization===`Bearer ${credential}`});
+  requests.push({model:body.model,...(body.reasoning_effort?{effort:body.reasoning_effort}:{}),authenticated:req.headers.authorization===`Bearer ${credential}`});
   res.setHeader('Content-Type','text/event-stream');
   const chunk={id:'local',object:'chat.completion.chunk',created:1,model:body.model};
   res.write('data: '+JSON.stringify({...chunk,choices:[{index:0,delta:{role:'assistant',content:'OK'},finish_reason:null}]})+'\n\n');
@@ -75,6 +75,28 @@ test('model settings persist, keep credentials server side and apply to an open 
  await session.agent.whenIdle();
  assert.deepEqual(requests,[{model:'local-v1',authenticated:true},{model:'local-v1',authenticated:true}]);
  assert.equal(app.agent.snapshot(session).messages.at(-1).text,'OK');
+ const patch=fields=>fetch(path,options('PATCH',{provider:'mock',model:'local-v1',...fields}));
+ for(const invalid of [{reasoningEffort:'invalid'},{contextWindow:32},{model:'old'},{contextWindow:-10}]){
+   assert.equal((await patch(invalid)).status,400);
+ }
+ for(const level of ['high','medium','low',null]){
+   const response=await patch({reasoningEffort:level,contextWindow:65536});
+   assert.equal(response.status,200,await response.text());
+   await app.agent.send(session,'OK');await session.agent.whenIdle();
+   const snapshot=app.agent.snapshot(session);
+   assert.equal(snapshot.reasoningEffort,level);
+   assert.equal(snapshot.resolvedWindow,65536);
+   assert.equal(requests.at(-1).effort,level??undefined);
+ }
+ const stored=JSON.parse(await readFile(join(home,'model.json'),'utf8'));
+ assert.deepEqual(stored.providers.mock.models,[{id:'local-v1',contextWindow:65536}]);
+ const native=await patch({contextWindow:null});
+ assert.equal(native.status,200);
+ assert.equal((await native.json()).providers.mock.models[0].nativeWindow,1000000);
+ await app.agent.send(session,'OK');await session.agent.whenIdle();
+ assert.equal(app.agent.snapshot(session).contextWindow,null);
+ assert.equal(app.agent.snapshot(session).resolvedWindow,1000000);
+ assert.equal(app.agent.snapshot(session).nativeWindow,1000000);
 });
 
 test('direct API key encrypts at rest, never echoes or leaks to model.json/env, and survives restart',async t=>{

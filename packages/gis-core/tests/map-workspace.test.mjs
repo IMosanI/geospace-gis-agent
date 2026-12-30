@@ -74,3 +74,16 @@ test('identical previews share one request and cancelling a frame does not abort
  await preview({...content,preview_raster_style:{band:2}},b.signal);
  assert.equal(hits,2);
 });
+test('return to single shows the active frame and preserves other frame configurations',()=>{
+ for(const layout of ['columns','rows','main','grid']){
+   const ws=arrange(initialWorkspace(project),layout);
+   const last=ws.panes.at(-1);
+   const active={...last,view:{...last.view,mode:'3d',pitch:45},layers:last.layers.slice(1)};
+   ws.panes[ws.panes.length-1]=active;
+   const single=arrange({...ws,active_pane_id:active.id},'single');
+   assert.equal(single.panes[0].id,single.active_pane_id);
+   assert.deepEqual(single.panes[0],active);
+   const reopened=arrange(single,layout);
+   for(const pane of ws.panes)assert.deepEqual(reopened.panes.find(p=>p.id===pane.id),pane);
+ }
+});

@@ -119,7 +119,7 @@ test('desktop dev stack boots real Python GIS service + geospace-web host and te
 
   const { startApp } = await import(pathToFileURL(cfg.webServerEntry).href);
   webApp = await startApp({
-    port: cfg.port,
+    port: 0,
     host: cfg.host,
     home: tmpHome,
     backendUrl: devBackend.origin,

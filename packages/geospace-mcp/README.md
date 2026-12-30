@@ -27,9 +27,44 @@ JP2 科学栅格按无损方式编码。单文件用 GDAL 的 `NODATA_VALUES` �
 
 ## 快速配置 MCP 客户端
 
+### Codex 与已部署的 Web 工作台共享工程
+
+在仓库根目录执行一次下列命令。示例使用项目自带的 Node.js，其他安装方式可替换为 Node.js 24+ 的绝对路径。
+
+```bash
+mkdir -p releases/mcp
+codex mcp add geospace -- "$PWD/.deploy-tools/node/bin/node" \
+  "$PWD/packages/geospace-mcp/bin/geospace-mcp.mjs" \
+  --web-url http://127.0.0.1:18780 --workspace "$PWD/releases/mcp"
+codex mcp get geospace
+```
+
+在新会话中调用 `gis_status` 和 `gis_projects(action="list")` 检查连接。使用 `codex mcp remove geospace` 可解除注册。文件目录约束适用于本地文件导入导出，不能代替工程权限控制。连接到同一服务的 Agent 能够修改工程。
+
+`--web-url` 接受本机 Web 服务地址，与 `--backend-url` 互斥。每次请求前从 `/api/geospace/status` 读取已就绪的本机 GIS 后端。Web 未启动或后端尚未就绪时返回错误，不另建数据库。重启后下一次调用自动发现新端口。中断的写入不会自动重放，请先核对任务状态。
+
+### 学术制图
+
+1. 用 `gis_style` 查询预设、调色板和文件目录。单栏、双栏、六图、A4 分别为 `single`、`double`、`six`、`a4`。可覆盖宽高（mm）、字号和线宽（pt）、列数和 DPI。
+2. `gis_chart` 接受单幅统计图参数。多幅使用 `gis_figure`，传入下例参数。两者返回 PNG 和可复用的 `sheet`。
+3. 将 `sheet` 直接作为 `gis_figure_preview` 的参数获得 120 DPI 预览，或传给 `gis_figure_check` 按目标 DPI 试绘并检查越界、重叠和共享图例。请人工核验单位、比例尺和原始地图清晰度。
+4. 给同一组参数增加 `output_path` 后调用 `gis_figure_export`。必须是工作目录内的绝对新文件路径，扩展名为 PDF、SVG、PNG、TIFF 或 TIF。组合图中的地图使用已有 PNG，输出文件不写入项目任务历史。
+
+```json
+{
+  "preset": "double", "dpi": 300,
+  "panels": [
+    {"kind":"bars","names":["占比 (%)"],"labels":["A","B","C"],"series":[[12,30,18]]},
+    {"kind":"line","names":["面积"],"labels":["2022","2023","2024"],"series":[[14,23,19]]}
+  ]
+}
+```
+
+地图子图使用 `{"kind":"map","asset":"成图的artifact_id"}`。通过 `gis_run` 调用 `map.thematic` 或 `map.raster`，使用 `layout_style="publication"`、`legend_loc="outside bottom"` 生成分类图。最多六幅子图，至少两幅分类图且标题、条目和颜色一致时可设置 `shared=true` 合并图例。
+
 ### 1. 连接本地仓库环境（Linux / macOS / WSL）
 
-将以下配置加入 Claude Code（`.mcp.json`）、Cursor、Antigravity 或 Codex 的 `mcpServers` 中：
+将以下配置加入 Claude Code（`.mcp.json`）、Cursor 或 Antigravity 的 `mcpServers` 中：
 
 ```json
 {
@@ -93,15 +128,24 @@ JP2 科学栅格按无损方式编码。单文件用 GDAL 的 `NODATA_VALUES` �
 
 ---
 
-## 17 个原生无头 MCP 工具
+## 37 个 MCP 工具
+
+其中 14 个用于控制明确授权的本机 QGIS 桌面，详见[桌面联动、选区分析和原生布局](../../integrations/desktop/README.md)。先调用 `qgis_status` 发现桌面会话，使用 `qgis_layers` 获取原生 ID。桌面插件 0.3.0 需在当前工程中手动开启本机 MCP 联动。其余 23 个工具可独立运行。
 
 | 工具 | 核心能力 | AI 友好增强 |
 |---|---|---|
+| `gis_style` | 查询图幅、配色、字体和目录 | 返回可选预设和像素限制 |
+| `gis_chart` | 单幅统计图 | 返回图片和排版参数 |
+| `gis_figure` | 地图与图表组合 | 最多六幅，支持共享分类图例 |
+| `gis_figure_preview` | 快速预览 | 返回 PNG 图像块 |
+| `gis_figure_check` | 版面检查 | 按目标 DPI 试绘 |
+| `gis_figure_export` | 文件导出 | 按后缀选择格式，保护已有文件 |
 | `gis_status` | 探测后端就绪状态、协议兼容性、引擎可用性 | 返回 `runtime` 模式与日志路径 |
 | `gis_projects` | `list` / `create` / `get` / `update`（名称与地图视图） | 自动读取并重试 409 修订号 |
 | `gis_context` | 分层上下文读取：`detail=summary`（默认超紧凑摘要）或 `detail=full`（完整描述与溯源） | Token 体积大幅压缩，按需查看详表 |
 | `gis_tools` | 中英文搜索工具（默认直接返回 `compact_schema` 与当前工程 `project_fit` 适配度）、`schema`、EPSG 检索 | “搜工具 + 看参数”一跳直达 |
 | `gis_providers` | 查询 `arcpy_status`、`qgis_status`、`qgis_algorithms`、`python_env` | 支持关键词筛选与单算法参数详情 |
+| `gis_vector` | 地名与行政区划代码检索、下级边界、道路、水道和水面、建筑及分类 POI | search → preview → import，预览限当前工程，15 分钟有效，© OpenStreetMap contributors（ODbL） |
 | `gis_source` | GEE（目录/检索/已存场景）、STAC、在线矢量服务、WMS、GeoServer 元数据 | 完整无头覆盖，无需浏览面板 |
 | `gis_import` | 本地文件导入（`.shp` 自动打包配套文件、`>16 MiB` `.tif` 自动分块上传）、GeoJSON、`.geospace.zip` | 自动注册为工程图层 |
 | `gis_layer` | 图层查看、`update`（改名/显隐/样式局部合并）、`delete`、`set_visibility`（支持 `only_visible`）、`reorder`、`fit_view`、`content` | 按名称或 ID 解析，自动处理 `revision` |
@@ -171,3 +215,25 @@ geospace --backend-url http://127.0.0.1:8768 export <project_id> raster <mask_la
 ```
 
 MCP `gis_export` / 资源转换使用 `binary_mask_to_continuous: true`，并指定 `target_crs`、`bilinear` 或 `average`、浮点 GeoTIFF/COG。输出 TIFF 记录 `GEOSPACE_SEMANTICS=interpolated_binary_fraction` 及重采样方法，重新导入时仍识别为连续量；原掩膜不改变。数值是重采样产生的连续插值，不是类别、不是经过独立验证的水体面积分数。名义类别、质量编码、非 0/1 掩膜、同 CRS、Cubic 和整型/拉伸导出都会拒绝这项转换。
+
+### Reversible map operations
+
+Use `gis_projects(action="get", project_id=…)` to inspect the layer IDs and active pane. Read `gis_map_state` for the current revision, flags, bookmarks, snapshots and history. Send one `gis_map_command` at a time with that revision. The next command uses the revision returned by the preceding call. On HTTP 409, read the project and state again before deciding whether to proceed.
+
+| Action | Input and scope |
+| --- | --- |
+| camera | Partial `view` for the active pane, including center, zoom, mode, pitch and bearing |
+| layer | `layer_id` and any of visible, style, source_id for style copy, favorite, locked, scale. Visibility and style target the active pane. Flags are project-wide. Scale uses two ordered denominators. Set [0,0] to clear. |
+| group | Move `members` into `name`, e.g. Survey/Stations. Omit name to ungroup. |
+| bookmark / snapshot | Unique `name` for the active camera or full cartographic state |
+| restore / forget | Restore or remove the named saved item |
+| undo / redo | Navigate the project's shared map history |
+| replay | Restore the display state following a specific `step` in the history |
+
+History retains 30 operations. There are 24 named slots in total. Adding, deleting or replacing layer resources resets undo and redo. A snapshot with different layer IDs or resource versions cannot be restored. Map history does not roll back source data, GIS jobs or native QGIS Desktop actions. The origin field identifies the client path and is not an authenticated audit identity.
+
+### Scene and batch tools
+
+- `gis_map_plan` previews 1–32 camera, group and layer edits. Inspect the diff and visible IDs. Send the same steps and revision with `mode: "apply"` for a single undoable change. Preview again if the revision changes.
+- `gis_scene_analysis` runs terrain screening on a DEM. See [sampling and limitations](../../docs/map-studio.md#地形分析).
+- `qgis_scene` previews a transfer to the linked desktop. Check `qgis_status` and `qgis_layers` first. Match both the web URL and project ID before applying the reviewed revision with `apply: true`.

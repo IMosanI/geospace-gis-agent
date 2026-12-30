@@ -168,6 +168,33 @@ class QGISInterop(unittest.TestCase):
             time.sleep(.01)
         self.fail('timed out waiting for host state: '+self.plugin.status.text())
 
+    def test_native_mcp_session_and_journal(self):
+        from qgis.core import QgsLayoutItemMap
+        from geospace.journal import build, check
+        from geospace.bridge import Bridge
+        layer = QgsVectorLayer('Polygon?crs=EPSG:4326', 'Test', 'memory')
+        QgsProject.instance().addMapLayer(layer)
+        self.iface.set_layer(layer)
+        # Construct without a socket to exercise the same dispatch path in sandboxed CI.
+        bridge = Bridge.__new__(Bridge)
+        bridge.plugin, bridge.sid = self.plugin, uuid.uuid4().hex
+        args = dict(session=bridge.sid, project_id='p', layer_id=layer.id())
+        with self.assertRaisesRegex(ValueError, 'session changed'):
+            bridge.run(dict(args, action='layers', session='expired'), None)
+        with self.assertRaisesRegex(ValueError, 'Empty selection'):
+            bridge.run(dict(args, action='snapshot'), None)
+        with self.assertRaisesRegex(ValueError, 'Unknown feature'):
+            bridge.run(dict(args, action='select', ids=['888']), None)
+        panel = dict(layer_id=layer.id())
+        spec = dict(name='Test', panels=[panel]*6, extent=[115,28,116,29],
+                    width=180, height=235, legend=False)
+        layout = build(QgsProject.instance(), spec)
+        maps = [x for x in layout.items() if isinstance(x,QgsLayoutItemMap)]
+        self.assertEqual(len(maps),6)
+        self.assertTrue(check(layout)['ok'])
+        layout.itemById('Scale a').setPos(maps[0].pos())
+        self.assertFalse(check(layout)['ok'])
+
     def test_opt_in_selection_scope_privacy_and_native_project_close(self):
         layer = QgsVectorLayer('Point?crs=EPSG:4326', '/private/source.TIF', 'memory')
         layer.dataProvider().addAttributes([QgsField('population', QVariant.Int), QgsField('https://hidden', QVariant.String)])

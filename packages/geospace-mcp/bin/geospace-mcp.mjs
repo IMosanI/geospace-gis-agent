@@ -9,6 +9,10 @@ function parseArgs(argv) {
     if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg === '--version' || arg === '-v') opts.version = true;
     else if (arg === '--backend-url') opts.backendUrl = argv[++i];
+    else if (arg === '--web-url') {
+      opts.webUrl = argv[++i];
+      if (!opts.webUrl) throw new Error('--web-url requires a loopback HTTP origin');
+    }
     else if (arg === '--state-dir') opts.stateDir = argv[++i];
     else if (arg === '--runtime-root') opts.runtimeRoot = argv[++i];
     else if (arg === '--python') opts.python = argv[++i];
@@ -26,6 +30,7 @@ Usage:
 
 Options:
   --backend-url <url>     Connect to an already running loopback GeoSpace GIS service (e.g. http://127.0.0.1:8768)
+  --web-url <url>         Discover the active GIS backend via the local Web app before each request
   --state-dir <dir>       Data directory for auto-managed GeoSpace backend (default: ~/.geospace/state)
   --runtime-root <dir>    Bundled GIS runtime directory containing manifest.json
   --python <path>         Explicit Python interpreter path for repo backend (.venv/bin/python)
@@ -61,6 +66,7 @@ async function main() {
 
   const connection = await createGeospaceConnection({
     backendUrl: opts.backendUrl,
+    webUrl: opts.webUrl,
     stateDir: opts.stateDir,
     runtimeRoot: opts.runtimeRoot,
     python: opts.python,

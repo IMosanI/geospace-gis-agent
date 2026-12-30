@@ -13,6 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'releases'
 SHARED=ROOT/'integrations/desktop/geospace_desktop'
 VERSION='0.2.2'
+QGIS_VERSION='0.4.0'
 
 
 def add_client(z,prefix):
@@ -26,7 +27,7 @@ def finish(file,*,native_verified=False):
             raise RuntimeError(f'Invalid ZIP: {file.name}')
     value={'filename':file.name,'bytes':file.stat().st_size,
            'sha256':hashlib.sha256(file.read_bytes()).hexdigest(),
-           'version':VERSION,'native_verified':native_verified}
+           'version':QGIS_VERSION if file.name.startswith('geospace-qgis-') else VERSION,'native_verified':native_verified}
     file.with_suffix(file.suffix+'.json').write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(value))
 
@@ -40,7 +41,7 @@ def main(argv=None):
     if args.pro_addin_dll and (not args.pro_addin_dll.is_file() or args.pro_addin_dll.name!='GeoSpace.Pro.dll'):
         parser.error('--pro-addin-dll must point to an existing GeoSpace.Pro.dll')
     out=args.output;out.mkdir(parents=True,exist_ok=True)
-    filenames=[f'geospace-qgis-{VERSION}.zip',f'geospace-arcgis-pro-{VERSION}.zip']
+    filenames=[f'geospace-qgis-{QGIS_VERSION}.zip',f'geospace-arcgis-pro-{VERSION}.zip']
     if args.pro_addin_dll:filenames.append(f'geospace-pro-3.0-{VERSION}.esriAddinX')
     if any((out/name).exists() or (out/(name+'.json')).exists() for name in filenames):
         parser.error('Output already exists: select a fresh directory; previews are not overwritten.')

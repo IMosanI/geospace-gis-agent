@@ -1,3 +1,4 @@
+import {CrsName} from './crsNames';
 import React from 'react';
 import {api,download,downloadLayerTiff,type Content,type Layer,type Project} from './api';
 import {arrange,counts} from './mapWorkspace.mjs';
@@ -6,7 +7,7 @@ import type {PaneManager} from './useMapWorkspace';
 import type {MapWorkspace,PaneLayer} from '../contracts.generated';
 
 export type PaneTools={
- manager:PaneManager;project:Project;all:boolean;setAll:(v:boolean)=>void;ids:string[];
+ visibility?:(values:Record<string,boolean>)=>void;manager:PaneManager;project:Project;all:boolean;setAll:(v:boolean)=>void;ids:string[];
  focus:(ids:string[])=>void;globe:boolean;refresh:(id:string)=>Promise<void>;failure:(e:any)=>void;
 };
 const sizes=['single','single','columns','main','grid'] as const;
@@ -15,6 +16,8 @@ export function PaneActions({tools:t,contents}:{tools:PaneTools;contents:Record<
  const layer=project.layers.find(l=>l.id===ids[0]),desc=layer&&contents[layer.id]?.descriptor;
  const provenance=desc?.provenance,roles=provenance?.spectral?.roles;
  const source=provenance?.projected_crs||provenance?.source_crs||desc?.crs;
+ const view=p?.view||project.view;
+ const displayCrs=view.mode==='3d'?'EPSG:4326':view.crs;
  const entries=ids.map(layer_id=>({layer_id,visible:true,style_override:null}));
  function add(id:string){
    m.update(v=>({...v,panes:v.panes.map(q=>q.id!==id?q:{...q,fit_mode:'auto',layers:[
@@ -51,6 +54,9 @@ export function PaneActions({tools:t,contents}:{tools:PaneTools;contents:Record<
  function group(index:number){
    const name=index===-1?window.prompt('新建图层组')?.trim():null;
    if(index===-1&&!name)return;
+   if(name&&(name.includes('/')||name.length>200||ws?.groups.some(g=>g.name===name))){
+     window.alert('分组名称需唯一且不含斜杠，最多 200 字。请用组旁的加号创建子组。');return;
+   }
    m.update(v=>{
      const groups=v.groups.map((g,i)=>({...g,members:g.members.filter(k=>!ids.includes(k)).concat(i===index?ids:[])}));
      if(name)groups.push({name:name.slice(0,200),members:ids,collapsed:false});
@@ -66,7 +72,7 @@ export function PaneActions({tools:t,contents}:{tools:PaneTools;contents:Record<
  return <div className="gs-pane-actions">
    {ws&&<div><button aria-pressed={!t.all} onClick={()=>t.setAll(false)}>当前图面</button><button aria-pressed={t.all} onClick={()=>t.setAll(true)}>全部图层</button></div>}
    {layer&&<>
-    <small>{ids.length>1?'已选 '+ids.length+' 层':(source||'')+(source&&source!==(p?.view||project.view).crs?' · 动态投影至 '+(p?.view||project.view).crs:'')}</small>
+    <small>{ids.length>1?'已选 '+ids.length+' 层':<>{source&&<CrsName code={source}/>}{source&&source!==displayCrs&&<> · 动态投影至 <CrsName code={displayCrs}/></>}</>}</small>
     <div>
      {provenance?.kind==='uploaded_file'&&!provenance.package_import&&<button onClick={()=>{
        if(provenance.original_managed===true||provenance.storage==='managed_original_tiff'){
@@ -76,7 +82,7 @@ export function PaneActions({tools:t,contents}:{tools:PaneTools;contents:Record<
        const id=provenance.original_id||desc.id;
        void download('/v1/files/imports/'+id+'/original',provenance.filename).catch(t.failure);
      }}>下载原件</button>}
-     {ids.length>1?<><button onClick={()=>t.focus(ids)}>定位所选</button><button onClick={()=>m.visibility(Object.fromEntries(ids.map(id=>[id,true])))}>显示</button><button onClick={()=>m.visibility(Object.fromEntries(ids.map(id=>[id,false])))}>隐藏</button></>:null}
+     {ids.length>1?<><button onClick={()=>t.focus(ids)}>定位所选</button><button onClick={()=>(t.visibility??m.visibility)(Object.fromEntries(ids.map(id=>[id,true])))}>显示</button><button onClick={()=>(t.visibility??m.visibility)(Object.fromEntries(ids.map(id=>[id,false])))}>隐藏</button></>:null}
      <select aria-label="图层对比与管理" value="" onChange={e=>{
         const action=e.target.value;
         if(action==='duplicate')void duplicate().catch(t.failure);

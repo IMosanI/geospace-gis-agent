@@ -1,3 +1,4 @@
+import {desktopAgent} from './agent-desktop.mjs';
 import {createServer} from 'node:http';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
@@ -12,7 +13,7 @@ import {createManagedRuntime,resolveRuntimeRoot} from '@geospace/gis-core/server
 import {NativeExtensions,components,coreCapabilities,createSynchronizer} from '@geospace/gis-core/server';
 import {createAgentRuntime} from './agent-runtime.mjs';
 import {createCredentialStore} from './credential-store.mjs';
-import {modelSettings,parseModelConfigSubmission,checkModelConfig,saveModelConfig,probeModel,fetchProviderModels} from './model-config.mjs';
+import {resolveNativeWindow,patchModel,modelSettings,parseModelConfigSubmission,checkModelConfig,saveModelConfig,probeModel,fetchProviderModels} from './model-config.mjs';
 
 const appVersion=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 
@@ -68,6 +69,7 @@ export async function startApp({port=18780,host='127.0.0.1',accessToken=null,hom
     try{modelConfig=JSON.parse(await readFile(settingsPath,'utf8'));}
     catch(error){if(error.code!=='ENOENT')throw error;modelConfig={};}
   }
+  await resolveNativeWindow(modelConfig,credentialStore);
   const runtime=backendUrl?null:await createManagedRuntime({dataDirectory:join(home,'gis-data'),runtimeRoot:await resolveRuntimeRoot(runtimeRoot,{legacyRoot:fileURLToPath(new URL('../runtimes/'+process.platform+'-'+process.arch+'/',import.meta.url))}),qgisExecutable});
   const routes=new Map(),controller=new AbortController(),extensions=new NativeExtensions();
   extensions.activateMany(coreCapabilities);const owners=new Map();let disabled=[];
@@ -78,6 +80,7 @@ export async function startApp({port=18780,host='127.0.0.1',accessToken=null,hom
   synchronize=createSynchronizer(extensions,api.origin,controller.signal);
   registerCore({connection:{fetch:{register(route){routes.set(route.path,route);}}}},api,{runtime,clientVersion:appVersion});
   routes.set('/api/geospace/extensions',{methods:['GET'],fetch:()=>Response.json(extensions.snapshot())});
+  const desktop=desktopAgent(api);
   const agent=await createAgentRuntime({api,routes,home,modelConfig,credentialStore});
   let origin,boundPort=port,lanUrls=[],settingsWrites=Promise.resolve();
   const metrics={started_at:new Date().toISOString(),total_requests:0,api_requests:0,proxy_requests:0,agent_requests:0,rejected_401:0,rejected_403:0,errors_5xx:0,proxy_latency_sum_ms:0,proxy_latency_count:0};
@@ -140,6 +143,30 @@ export async function startApp({port=18780,host='127.0.0.1',accessToken=null,hom
         }
       }
       if(path.startsWith('/api/'))metrics.api_requests+=1;
+      const nativeArchive=/^\/api\/agent\/native\/([a-zA-Z0-9-]{1,128})$/.exec(path);
+      if(nativeArchive){
+        if(req.method!=='POST'||req.headers.origin!==reqOrigin||!owners.has('assistant')){
+          res.writeHead(403).end();return;
+        }
+        const params=JSON.parse(new URLSearchParams((await body(131072)).toString()).get('study')||'{}');
+        await api.prepare(abort.signal);
+        const upstream=await fetch(api.origin+'/v1/projects/'+nativeArchive[1]+'/spatial-archive',{
+          method:'POST',signal:abort.signal,redirect:'error',headers:{'content-type':'application/json'},
+          body:JSON.stringify({...params,action:'bundle',resolution:'native',include_project:false})});
+        if(!upstream.ok){
+          res.writeHead(upstream.status,{'content-type':'text/plain; charset=utf-8'});
+          res.end((await upstream.text()).slice(0,1000));return;
+        }
+        res.writeHead(200,{'content-type':'application/zip','cache-control':'no-store',
+          'content-disposition':'attachment; filename="GeoSpace-native.zip"'});
+        await pipeline(Readable.fromWeb(upstream.body),res);return;
+      }
+      if(path==='/api/agent/desktop'){
+        if(!isLoopback||req.method!=='POST'||req.headers.origin!==origin||req.headers['x-geospace-desktop']!=='1'||!owners.has('assistant')){
+          res.writeHead(403).end();return;
+        }
+        reply(await desktop(await json(),origin,abort.signal));return;
+      }
       if(path==='/api/app/access-info'&&req.method==='GET'){
         reply({mode:isLoopback?'loopback':'lan',host,port:boundPort,origin:reqOrigin,token_required:Boolean(effectiveToken),mobile_urls:lanUrls,...(effectiveToken?{pairing_urls:lanUrls.map(u=>`${u}&token=${effectiveToken}`)}:{})});return;
       }
@@ -154,16 +181,18 @@ export async function startApp({port=18780,host='127.0.0.1',accessToken=null,hom
         if(path.endsWith('/test')&&req.method==='POST'){
           const {config:candidate,secretOps}=parseModelConfigSubmission(await json(),modelConfig,credentialStore);
           const transientStore=credentialStore.withOverlay(secretOps);
+          await resolveNativeWindow(candidate,transientStore);
           reply(await probeModel(candidate,abort.signal,transientStore));return;
         }
         if(path.endsWith('/model-config')&&req.method==='GET'){
           reply(modelSettings(modelConfig,credentialStore));return;
         }
-        if(path.endsWith('/model-config')&&req.method==='PUT'){
+        if(path.endsWith('/model-config')&&['PUT','PATCH'].includes(req.method)){
           const value=await json();
           const operation=settingsWrites.then(async()=>{
-            const {config:next,secretOps}=parseModelConfigSubmission(value,modelConfig,credentialStore);
+            const {config:next,secretOps}=req.method==='PATCH'?patchModel(value,modelConfig):parseModelConfigSubmission(value,modelConfig,credentialStore);
             const previewStore=credentialStore.withOverlay(secretOps);
+            await resolveNativeWindow(next,previewStore);
             await checkModelConfig(next,previewStore);
             // Preserve an explicitly selected config file and retain its previous
             // secrets and contents when the SDK or disk write fails.
@@ -195,7 +224,7 @@ export async function startApp({port=18780,host='127.0.0.1',accessToken=null,hom
       if(chat){
         metrics.agent_requests+=1;
         if(!owners.has('assistant'))throw new Error('GIS 助手已停用，请在扩展管理中启用');
-        const rec=await agent.open(chat[1]);
+        const rec=await agent.open(chat[1],url.searchParams.get('thread')||'');
         if(chat[2]==='events'&&req.method==='GET'){
           res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','connection':'keep-alive'});
           res.flushHeaders();
@@ -209,7 +238,7 @@ export async function startApp({port=18780,host='127.0.0.1',accessToken=null,hom
           const off=agent.subscribe(rec,push),heartbeat=setInterval(()=>{if(!res.destroyed&&!blocked)blocked=!res.write(': ping\n\n');},20000);
           res.on('close',()=>{off();clearInterval(heartbeat);});push();return;
         }
-        if(chat[2]==='send'&&req.method==='POST'){const value=await json();await agent.send(rec,value.text,value.references);}
+        if(chat[2]==='send'&&req.method==='POST'){const value=await json();await agent.send(rec,value.text,value.references,value.plan,value.study);}
         else if(chat[2]==='answer'&&req.method==='POST'){const value=await json();await agent.answer(rec,value);}
         else if(chat[2]==='stop'&&req.method==='POST')await agent.cancel(rec);
         else if(chat[2]||req.method!=='GET'){res.writeHead(405).end();return;}

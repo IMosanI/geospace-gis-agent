@@ -25,6 +25,7 @@ export function EngineReview({graph,plan,order}:{graph:ModelGraph;plan?:Record<s
   </details>;
 }
 export function EngineReceipt({step,plan}:{step:ModelStep;plan?:EnginePlan}) {
+  if(step.cached_artifact_id)return <small title={step.cached_artifact_id}>复用缓存 · {plan?engine(plan.implementation_id):''} · {step.cached_artifact_id.slice(0,8)}</small>;
   const receipt=step.execution;
   if(!receipt) return plan?<small>计划：{engine(plan.implementation_id)}</small>:null;
   if(receipt.mode==='empty_shortcut') return <small>空输入：未调用 {engine(receipt.implementation_id)} 原生算法</small>;

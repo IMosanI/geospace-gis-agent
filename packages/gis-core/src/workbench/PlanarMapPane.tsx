@@ -33,7 +33,7 @@ import {openLayersPng} from './openLayersExport.mjs';
 import {StableMapLayers,mapLayerKey} from './stableMapLayers.mjs';
 import {prepareRasterImage} from './prepareRasterImage.mjs';
 import {vectorOlStyle} from './vectorOlStyle.mjs';
-import {wmsTileTemplate,wmsAttribution} from './wmsTiles.mjs';
+import {wmsTileTemplate,vectorAttribution,wmsAttribution} from './wmsTiles.mjs';
 import {SATELLITE_TILE_URL,SATELLITE_ATTRIBUTION} from './globeLayers.mjs';
 import {worldBordersGeoJson} from './worldBordersData.mjs';
 
@@ -136,7 +136,7 @@ export function PlanarMapPane(props:Props){
    source.on('tileloaderror',()=>{if(!signal.aborted)current.current.onError('WMS地图载入失败，请检查服务连接、样式或网络。');});
    return {layer:new TileLayer({source}),wms:true,tileUrl:url,connectionRevision:content.connection_revision||1};
   }
-  if(content.kind==='vector'){const loaded=features(content.geojson);loaded.forEach((feature,index)=>(feature.setId(index),feature.set('__gsIndex',index)));return {layer:new VectorLayer({source:new VectorSource({features:loaded,wrapX:true}),style:vectorOlStyle(item,content.geojson)}),geojson:content.geojson};}
+  if(content.kind==='vector'){const loaded=features(content.geojson);loaded.forEach((feature,index)=>(feature.setId(index),feature.set('__gsIndex',index)));return {layer:new VectorLayer({source:new VectorSource({features:loaded,wrapX:true,attributions:vectorAttribution(content.descriptor)}),style:vectorOlStyle(item,content.geojson)}),geojson:content.geojson};}
   if(!content.preview_url||!content.bounds)throw new Error('栅格缺少预览地址或范围');
   let url:string|undefined,source:ImageStatic|undefined;
   try{

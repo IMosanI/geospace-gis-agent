@@ -7,3 +7,10 @@ export function wmsAttribution(descriptor){
  const escape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  return descriptor.endpoint.includes('ows.terrestris.de')?'© OpenStreetMap contributors · terrestris':'WMS · '+escape(descriptor.title||descriptor.layer_name);
 }
+
+// Only known static HTML is passed to the map engines, never remote metadata.
+export function vectorAttribution(descriptor){
+ return descriptor?.provenance?.provider==='OpenStreetMap'
+   ? '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>'
+   : undefined;
+}

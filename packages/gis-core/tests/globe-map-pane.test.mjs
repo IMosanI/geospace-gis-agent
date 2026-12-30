@@ -63,7 +63,7 @@ test("globe waits for style readiness, shares vector resources and drawing, pers
  await v.render(React.createElement(GlobeMapPane,{...v.props,draft,onDrawPoint:p=>points.push(p)}));
  assert.equal(instances.length,1);assert.equal(map.getSource("gs-draft").data,draft);assert.equal(map.draw,true);
  map.emit("click",{lngLat:{lng:190,lat:25},point:{x:1,y:2}});assert.deepEqual(points,[[-170,25]]);
- await v.render(React.createElement(GlobeMapPane,v.props));map.emit("moveend");
+ await v.render(React.createElement(GlobeMapPane,v.props));await act(async()=>{map.emit("moveend");});
  assert.deepEqual(v.views.at(-1),[[-170,25],5,{bearing:-170,pitch:20}]);
  map.hits=[{id:0,layer:{id:sourceId+'-point'}}];
  map.emit("click",{lngLat:{lng:190,lat:25},point:{x:1,y:2}});assert.equal(v.identified[0].__gsFeatureSelection,true);
@@ -96,6 +96,13 @@ test('unified Z exaggeration, base plane, extrusion and cursor elevation update 
  await render('auto');const map=instances[0];
  await act(async()=>{map.emit('style.load');await Promise.resolve();});
  assert.deepEqual(map.terrain,{source:'gs-terrain',exaggeration:3});
+ await v.click(v.container.querySelector('.gs-scene-toggle'));
+ map.easeTo=opts=>{map.pose=opts;};
+ await v.click([...v.container.querySelectorAll('.gs-camera-row button')].find(b=>b.textContent==='低视角'));
+ assert.equal(map.pose.pitch,70);
+ await v.click(v.container.querySelector('.gs-scene input[type=checkbox]'));
+ assert.equal(map.getLayer('gs-shade').type,'hillshade');
+ assert.equal(map.getSource('gs-shade-source').type,'raster-dem');
  assert.match(map.getSource('gs-terrain').tiles[0],/dem-a\/\{z\}\/\{x\}\/\{y\}\.png$/);
  const elevated=[...map.layers.values()].find(l=>l.renderingMode==='3d');
  assert.equal(elevated.exaggeration,3);
@@ -125,6 +132,8 @@ test('unified Z exaggeration, base plane, extrusion and cursor elevation update 
  // Disabling terrain switches off DEM, and selecting extruded vs 3D Z features updates states.
  await render('none',[{layerId:'layer',index:0},{layerId:'poly',index:0}]);
  assert.equal(map.terrain,null);assert.equal(map.getSource('gs-terrain'),undefined);
+ assert.equal(map.getSource('gs-shade-source'),undefined);
+ assert.equal(map.getLayer('gs-shade'),undefined);
  assert.deepEqual([...elevated.selected],[0]);
  assert.equal(map.getSource('gs-selection').data.features.filter(f=>f.geometry).length,0);
  assert.equal([...map.featureStates.values()].some(s=>s.selected===true),true);
@@ -156,7 +165,7 @@ test('container resize deduplicates size, redraws synchronously, and ignores res
  assert.equal(map.redrawn,2);
  assert.equal(v.views.length,viewCountBefore);
  // Explicit camera moveend still persists view normally.
- map.emit('moveend');
+ await act(async()=>{map.emit('moveend');});
  assert.equal(v.views.length,viewCountBefore+1);
  await v.render(null);
 });

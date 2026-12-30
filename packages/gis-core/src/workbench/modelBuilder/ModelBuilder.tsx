@@ -1,3 +1,6 @@
+import {ProcessingLibrary,useProcessing} from './Processing';
+import {studyGraph,processingInput,outputKind} from './processing.mjs';
+import {algorithmNames} from '../QgisCatalog';
 import {bindingsUpdated, inputBaseline, reviewInputs, type Review} from './inputReview.ts';
 import {EngineReview, EngineReceipt} from './ModelEngineReview';
 import {inputPorts,clearBinding,toolParameterFields,paramTypeCompatible,PARAM_TYPE_LABELS,DATA_KIND_LABELS} from './referencePorts.mjs';
@@ -79,6 +82,13 @@ async function readFileBase64(file:File):Promise<string>{
 }
 
 function initToolNodeDefaults(node:any,tool:any){
+  if(tool.id==='qgis.run'){
+    const id=tool.processing;
+    node.implementation_id='qgis';
+    node.parameters=processingInput(id,tool.contracts[id]);
+    node.label=algorithmNames[id]||id;
+    return;
+  }
   for(const [key,raw] of Object.entries(tool.input_schema.properties||{})){
     if((tool.ports||[]).some((p:any)=>p.name===key))continue;
     const value=initialScalarValue(key,raw,resolveInput(tool.input_schema,raw),(tool.input_schema.required||[]).includes(key));
@@ -140,6 +150,16 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
   const projectId=useRef(project.id);projectId.current=project.id;
   const activeRun=run&&['queued','running','cancelling'].includes(run.status),sameRun=run&&snapshot(run.graph)===snapshot(graph);
   const layerKinds=useMemo(()=>Object.fromEntries(project.layers.map((l:any)=>[l.id,contents[l.id]?.kind])),[project.layers,contents]);
+  const processing=useProcessing(graph,catalog,setCatalog);
+  function template(single:boolean){
+    requestAction('载入研究模板将替换当前画板，是否继续？',()=>{
+      draftEpoch.current++;
+      const next=studyGraph(project.layers,single?['delta']:undefined);
+      replaceGraph(displayGraph(next,catalog),true);
+      setSaved(null);setSelected(null);setArmed(null);setError('');setImportWarnings([]);setToolboxImport(null);
+      setMessage('已按唯一图层名匹配。请核对县界与波段，赣州矢量计算使用 EPSG:32650。');
+    },dirty&&graph.nodes.length>0);
+  }
   const localIssues=useMemo(()=>graphIssues(graph,catalog,layerKinds),[graph,catalog,layerKinds]);
   const issues=useMemo(()=>[...localIssues,...serverIssues],[localIssues,serverIssues]);
   const usableLayers=useMemo(()=>project.layers.filter((l:any)=>['vector','raster'].includes(contents[l.id]?.kind)),[project.layers,contents]);
@@ -186,7 +206,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
       return next;
     }
     const expected=to?.kind==='output'?null:inputPorts(catalog.find((t:any)=>t.id===to?.tool_id),to).find((p:any)=>p.name===port)?.kind;
-    const kind=from?.kind==='input'?contents[from.layer_id]?.kind:catalog.find((t:any)=>t.id===from?.tool_id)?.output_type;
+    const kind=from?.kind==='input'?contents[from.layer_id]?.kind:outputKind(catalog.find((t:any)=>t.id===from?.tool_id),from);
     if(expected&&kind!==expected){
       throw new Error('端口类型不匹配，请连接 '+(DATA_KIND_LABELS[expected]||expected)+' 数据');
     }
@@ -225,6 +245,19 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     if(kind==='tool'&&toolOrOptions)initToolNodeDefaults(created,toolOrOptions);
     setGraph(next);
     setSelected(created.id);
+    if(created.tool_id==="qgis.run")setInspectorOpen(true);
+  }
+
+  function branch(node:any,output:string){
+    const incoming=graph.edges.filter((e:any)=>e.target===node.id);
+    if(graph.nodes.length>=64||incoming.length+graph.edges.length>128){setError('分支超出模型容量');return;}
+    const copy=structuredClone(node);
+    copy.id=crypto.randomUUID();copy.label=(node.label+' · '+output).slice(0,200);
+    copy.parameters.output_parameter=output;
+    copy.position=nextPlacement({width:286,height:220});
+    const edges=incoming.map((e:any)=>({...e,id:crypto.randomUUID(),target:copy.id}));
+    setGraph({...graph,nodes:[...graph.nodes,copy],edges:[...graph.edges,...edges]});
+    setSelected(copy.id);
   }
 
   function spawnFromMenu(payload:any){
@@ -242,6 +275,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
       }
       setGraph(next);
       setSelected(created.id);
+      if(created.tool_id==="qgis.run")setInspectorOpen(true);
       setArmed(null);setError('');
     }catch(e:any){setError(e.message);}
   }
@@ -591,7 +625,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     style={minimized?{height:52}:undefined}
   >
     {!embedded&&<header {...header}>
-      <h2>模型构建器</h2>
+      <h2>多引擎空间建模工作室</h2>
       <span>{dirty?'未保存':'已保存'} · {graph.nodes.length} 节点{(graph.groups?.length||0)>0?` · ${graph.groups.length} 分组`:''}</span>
       {onToggleAssistant&&<button className="gs-model-assistant" aria-pressed={assistantOpen} onClick={onToggleAssistant}>GIS 助手</button>}
       <div className="gs-model-title-actions">
@@ -604,6 +638,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     {!minimized&&<>
       <div className="gs-model-toolbar">
         <div className="gs-model-toolbar-group">
+          {embedded&&<strong style={{fontSize:12}}>多引擎空间建模工作室</strong>}
           <button aria-expanded={paletteOpen} onClick={()=>{setPaletteOpen(v=>!v);if(compact)setInspectorOpen(false);}}>节点栏</button>
           <input aria-label="模型名称" value={graph.name} maxLength={200} onChange={e=>setGraph((g:any)=>({...g,name:e.target.value}),{coalesce:'model-name'})}/>
           {embedded&&<span className="gs-model-status-pill" title={(dirty?'未保存':'已保存')+' · '+graph.nodes.length+' 节点'}><i className={'gs-model-status-dot'+(dirty?' dirty':'')} aria-hidden="true"/>{dirty?'未保存':'已保存'}<span className="gs-model-status-count"> · {graph.nodes.length} 节点</span></span>}
@@ -681,12 +716,14 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
             </div>
           </details>}
 
+          {processing.qgis&&<ProcessingLibrary {...processing} add={add} template={template}/>}
+          {processing.error&&<p role="alert">{processing.error}</p>}
           <input aria-label="搜索模型工具" placeholder="搜索工具…" value={search} onChange={e=>setSearch(e.target.value)}/>
           {!catalog.length&&<p>正在读取工具协议…</p>}
           <ToolCatalogTree
             compact
             draggableTools
-            entries={filterToolCatalog(createToolCatalog(catalog,{splitQueries:false}),search)}
+            entries={filterToolCatalog(createToolCatalog(catalog.filter(t=>t.id!=="qgis.run"),{splitQueries:false}),search)}
             searching={Boolean(search.trim())}
             onRun={tool=>add('tool',tool)}
           />
@@ -755,6 +792,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
             onChange={changeNode}
             onConnect={connect}
             onDisconnect={disconnect}
+            onBranch={branch}
             onDelete={(id:string)=>deleteNodes([id])}
             onKeep={keep}
             onCloseInspector={()=>setInspectorOpen(false)}

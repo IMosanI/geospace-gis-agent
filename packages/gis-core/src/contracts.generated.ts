@@ -192,6 +192,7 @@ export type ModelRun = {
 
 export type ModelStep = {
   "execution": EngineExecution | null;
+  "cached_artifact_id": string | null;
   "id": string;
   "kind": string;
   "status": string;

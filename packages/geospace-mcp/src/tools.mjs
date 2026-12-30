@@ -1,3 +1,7 @@
+import {vectorDescription,vectorProperties,getPublicVectors} from '../../gis-core/src/public-vectors.mjs';
+import {mapTools} from './map.mjs';
+import { desktopTools } from './qgis.mjs';
+import { figureTools } from './figures.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -359,13 +363,15 @@ function pick(obj, keys) {
 }
 
 /**
- * Create the full suite of 15 AI-native headless GeoSpace tools.
+ * Create the full suite of AI-native headless GeoSpace tools.
  */
 export function createToolset(connection, options = {}) {
   const allowedRoots = options.allowedRoots || [];
   const { api } = connection;
 
   const tools = [
+    ...mapTools(api),...figureTools(api, allowedRoots),
+    ...desktopTools(allowedRoots),
     // 1. gis_status
     {
       name: 'gis_status',
@@ -559,6 +565,7 @@ export function createToolset(connection, options = {}) {
           action: { type: 'string', enum: ['arcpy_status', 'qgis_status', 'qgis_algorithms', 'python_env'] },
           project_id: { type: 'string', description: 'Required for action=python_env.' },
           search: { type: 'string', description: 'Filter QGIS algorithm id/name/group.' },
+          offset: { type:'integer', minimum:0, description:'Skip this many matching algorithms.' },
           algorithm_id: { type: 'string', description: 'Exact QGIS algorithm ID e.g. native:buffer.' },
         },
       },
@@ -580,12 +587,20 @@ export function createToolset(connection, options = {}) {
         return {
           data: {
             ...catalog,
-            algorithms: matches.slice(0, 80),
+            algorithms: matches.slice(args.offset||0, (args.offset||0)+80),
             matching_count: matches.length,
-            truncated: matches.length > 80,
+            truncated: matches.length > (args.offset||0)+80,
           },
         };
       },
+    },
+
+    {
+      name:'gis_vector',
+      description:vectorDescription,
+      annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
+      inputSchema:{type:'object',additionalProperties:false,required:['project_id','action'],properties:vectorProperties},
+      async execute(args,{signal}) { return {data:await getPublicVectors(api,args,signal)}; },
     },
 
     // 6. gis_source
@@ -1721,7 +1736,7 @@ export function createToolset(connection, options = {}) {
     // 15. gis_model
     {
       name: 'gis_model',
-      description: 'Manage and execute Model Builder DAGs. Use validate with graph or model_id. Validate/save support { layer: "<name>" }. Pass the returned input_review to run after checking input versions and warnings. If run returns needs_review, no job was submitted. Review changed data and spectral warnings before resubmitting.',
+      description: 'Manage and execute Model Builder DAGs. For QGIS inspect gis_providers qgis_algorithms with algorithm_id, then use geospace_execution.model_node with sources:0 or rasters:0 edges. Use validate with graph or model_id. Validate/save support { layer: "<name>" }. Pass the returned input_review to run after checking input versions and warnings. If run returns needs_review, no job was submitted. Review changed data and spectral warnings before resubmitting.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         type: 'object',
@@ -1731,11 +1746,13 @@ export function createToolset(connection, options = {}) {
           project_id: { type: 'string' },
           action: {
             type: 'string',
-            enum: ['catalog', 'list', 'read', 'validate', 'save', 'delete', 'run', 'run_status', 'run_wait', 'run_cancel', 'run_verify', 'list_runs'],
+            enum: ['catalog', 'list', 'read', 'validate', 'import_model3', 'export_model3', 'save', 'delete', 'run', 'run_status', 'run_wait', 'run_cancel', 'run_verify', 'list_runs'],
           },
           model_id: { type: 'string' },
           revision: { type: 'integer' },
           graph: { type: 'object', additionalProperties: true },
+          model3_xml: { type: 'string', description: 'XML text for import_model3. Returns a draft with unbound project inputs.' },
+          probe_engines: { type: 'boolean', description: 'Check installed engines on validate.' },
           input_review: {
             type: 'object', additionalProperties: false, required: ['expected_input_digest'],
             description: 'Copy input_review from validate, or validation.input_review from save, unchanged.',
@@ -1798,11 +1815,20 @@ export function createToolset(connection, options = {}) {
           if (!args.model_id) throw new Error('model_id is required');
           return { data: await api.data({ path: `${root}/models/${args.model_id}` }, signal) };
         }
-        if (args.action === 'validate') {
+        if (args.action === 'import_model3') {
+          if (!args.model3_xml) throw new Error('model3_xml is required');
+          return { data: await api.data({method:'POST', path:root+'/models/import-desktop',
+            body:{filename:'model.model3',content_text:args.model3_xml}}, signal) };
+        }
+        if (['validate','export_model3'].includes(args.action)) {
           const graph = args.model_id && !args.graph
             ? (await api.data({ path: `${root}/models/${args.model_id}` }, signal)).graph
             : await normalizeGraph(args.graph);
-          return { data: await api.data({ method: 'POST', path: `${root}/models/validate`, body: graph }, signal) };
+          if (args.action === 'export_model3') {
+            return { data: await api.data({method:'POST', path:root+'/models/export-desktop',
+              body:{format:'qgis_model3',graph}}, signal) };
+          }
+          return { data: await api.data({ method: 'POST', path: root+'/models/validate', body: args.probe_engines?{graph,probe_engines:true}:graph }, signal) };
         }
         if (args.action === 'save') {
           const graph = await normalizeGraph(args.graph);

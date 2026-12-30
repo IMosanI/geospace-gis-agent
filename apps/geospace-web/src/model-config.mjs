@@ -19,13 +19,53 @@ function providerUrl(value){
   }catch{return false;}
 }
 
+const efforts=['low','medium','high'];
+export function activeModel(config){
+  return config.providers?.[config.provider]?.models?.find(m=>m.id===config.model);
+}
+export function modelOptions(config){
+  const effort=activeModel(config)?.reasoningEffort;
+  return {provider:config.provider||'',model:config.model||'',
+    ...(config.maxTokens?{maxTokens:config.maxTokens}:{}),...(effort?{reasoningEffort:effort}:{})};
+}
+export function modelDisplay(config){
+  const entry=activeModel(config);
+  return {provider:config.provider,model:config.model,configured:!!config.model,
+    modelEditable:!!entry,reasoningEffort:entry?.reasoningEffort??null,
+    contextWindow:entry?.contextWindow??null,nativeWindow:entry?.nativeWindow??null,maxTokens:config.maxTokens??null};
+}
+
+export function patchModel(input,previous){
+  if(!object(input)||input.provider!==previous.provider||input.model!==previous.model)
+    throw new Error('当前模型已切换，请重新选择');
+  const config=structuredClone(previous),entry=activeModel(config);
+  if(!entry)throw new Error('请先在模型配置中添加自定义模型');
+  if('reasoningEffort' in input){
+    if(input.reasoningEffort===null)delete entry.reasoningEffort;
+    else entry.reasoningEffort=input.reasoningEffort;
+  }
+  if('contextWindow' in input){
+    if(input.contextWindow===null)delete entry.contextWindow;
+    else entry.contextWindow=input.contextWindow;
+  }
+  validateEntry(entry,config.maxTokens);
+  return {config,secretOps:{set:{},clear:[]}};
+}
+function validateEntry(entry,maxTokens){
+  if(entry.reasoningEffort!==undefined&&(!efforts.includes(entry.reasoningEffort)||
+    entry.reasoningEfforts===false||entry.reasoningEfforts&&!entry.reasoningEfforts[entry.reasoningEffort]))
+    throw new Error('该模型不支持所选思考强度');
+  if(entry.contextWindow!=null&&!boundedInt(entry.contextWindow,100_000_000))throw new Error('上下文窗口须为正整数');
+  if(entry.contextWindow&&maxTokens>=entry.contextWindow)throw new Error('上下文窗口必须大于最大输出令牌数');
+}
+
 function publicProfile(profile){
   return {
     ...Object.fromEntries(['displayName','api'].filter(key=>typeof profile[key]==='string').map(key=>[key,profile[key]])),
     ...(providerUrl(profile.baseURL)?{baseURL:profile.baseURL}:{}),
     ...(envPattern.test(profile.apiKeyEnv||'')?{apiKeyEnv:profile.apiKeyEnv}:{}),
     ...(Array.isArray(profile.models)?{models:profile.models.map(model=>({
-      id:model.id,...(boundedInt(model.contextWindow,100_000_000)?{contextWindow:model.contextWindow}:{})
+      id:model.id,...(model.nativeWindow?{nativeWindow:model.nativeWindow}:{}),...(model.reasoningEffort?{reasoningEffort:model.reasoningEffort}:{}),...(boundedInt(model.contextWindow,100_000_000)?{contextWindow:model.contextWindow}:{})
     }))}:{})
   };
 }
@@ -33,6 +73,13 @@ function publicProfile(profile){
 /** Build provider map for pi-ai, omitting apiKeyEnv when a stored key takes precedence. */
 export function runtimeProviders(providers={},credentialStore=null){
   return Object.fromEntries(Object.entries(providers||{}).map(([id,profile])=>{
+    // The adapter accepts a capability map. Selected effort belongs to each request.
+    if(profile.models)profile={...profile,models:profile.models.map(({reasoningEffort,nativeWindow,...model})=>{
+      if(!model.contextWindow&&boundedInt(nativeWindow,100_000_000))model.contextWindow=nativeWindow;
+      if(reasoningEffort&&model.reasoningEfforts===undefined)
+        model.reasoningEfforts=Object.fromEntries(efforts.map(level=>[level,level]));
+      return model;
+    })};
     if(credentialStore?.has(id)&&profile?.apiKeyEnv){
       const {apiKeyEnv:_ignored,...rest}=profile;
       return [id,rest];
@@ -88,11 +135,15 @@ export function parseModelConfigSubmission(input,previous={},credentialStore=nul
       const ids=new Set();
       clean.models=profile.models.map(model=>{
         if(!object(model)||typeof model.id!=='string'||!model.id.trim()||model.id.length>200||ids.has(model.id))throw new Error('模型 ID 不能为空、过长或重复');
-        if(model.contextWindow!=null&&!boundedInt(model.contextWindow,100_000_000))throw new Error('上下文窗口须为正整数');
+
         ids.add(model.id);
         const result={...old.models?.find(value=>value.id===model.id),id:model.id};
+        if(old.baseURL!==clean.baseURL||old.api!==clean.api)delete result.nativeWindow;
         delete result.contextWindow;
         if(model.contextWindow!=null)result.contextWindow=model.contextWindow;
+        delete result.reasoningEffort;
+        if(model.reasoningEffort!=null)result.reasoningEffort=model.reasoningEffort;
+        validateEntry(result,id===input.provider&&model.id===input.model?input.maxTokens:null);
         return result;
       });
     }else delete clean.models;
@@ -129,7 +180,7 @@ export async function checkModelConfig(config,credentialStore=null){
     if(credentialStore)ctx.provide('credentials',credentialStore.asService());
     await ctx.plugin(llm.default||llm).await();
     await ctx.plugin(piAi,{providers:runtimeProviders(config.providers,credentialStore)}).await();
-    if(config.provider)await ctx.llm.prepareCall({provider:config.provider,model:config.model});
+    if(config.provider)await ctx.llm.prepareCall(modelOptions(config));
   }catch{throw new Error('无法加载模型配置，请检查供应商协议、地址和模型目录');}
   finally{await ctx.fiber.dispose();}
 }
@@ -147,7 +198,7 @@ export async function probeModel(config,signal,credentialStore=null){
     await ctx.plugin(llm.default||llm).await();
     await ctx.plugin(piAi,{providers:runtimeProviders({[provider]:profile},credentialStore)}).await();
     let finished=false;
-    for await(const chunk of ctx.llm.stream({provider,model,maxTokens:8,messages:[{role:'user',content:[{type:'text',text:'Reply OK.'}]}],signal})){
+    for await(const chunk of ctx.llm.stream({...modelOptions(config),maxTokens:8,messages:[{role:'user',content:[{type:'text',text:'Reply OK.'}]}],signal})){
       if(chunk.type==='finish'){
         finished=['stop','max-tokens'].includes(chunk.reason?.kind);
         if(!finished&&chunk.reason?.kind==='error'){
@@ -168,8 +219,21 @@ export async function probeModel(config,signal,credentialStore=null){
   }finally{await ctx.fiber.dispose();}
 }
 
-/** Read the OpenAI-compatible catalog only when explicitly requested. */
-export async function fetchProviderModels(profile, signal, credentialStore = null) {
+// Keep catalog capacity separate from a manual override so a restart can refresh it.
+export async function resolveNativeWindow(config,credentialStore){
+  const entry=activeModel(config),profile=config.providers?.[config.provider];
+  if(!entry||entry.contextWindow||!profile.baseURL||!['openai-completions','openai-responses'].includes(profile.api))return;
+  try{
+    const capacity=await fetchProviderModels({api:profile.api,baseURL:profile.baseURL,
+      providerId:config.provider,apiKeyEnv:profile.apiKeyEnv},AbortSignal.timeout(3500),credentialStore,entry.id);
+    if(capacity)entry.nativeWindow=capacity;
+  }catch{
+    // A missing or offline catalog must not prevent opening an existing GIS project.
+    // Use the last known capacity, or let the adapter resolve its own default.
+  }
+}
+
+export async function fetchProviderModels(profile, signal, credentialStore = null, targetId = null) {
   if (!object(profile) || !['openai-completions', 'openai-responses'].includes(profile.api) || !providerUrl(profile.baseURL)) {
     throw new Error('请选择 OpenAI 兼容协议并填写有效的 API 地址');
   }
@@ -209,6 +273,11 @@ export async function fetchProviderModels(profile, signal, credentialStore = nul
   }
   if ([401, 403].includes(response.status)) throw new Error('读取模型列表时鉴权失败');
   if (!response.ok || !Array.isArray(payload?.data)) throw new Error('此服务未返回兼容模型列表，请手动填写模型 ID');
+  if(targetId!==null){
+    const m=payload.data.find(item=>item?.id===targetId);
+    return [m?.context_window,m?.contextWindow,m?.context_length,m?.limit?.context,m?.max_input_tokens]
+      .find(n=>boundedInt(n,100_000_000));
+  }
   const ids = new Set();
   for (const item of payload.data) {
     if (typeof item?.id === 'string' && item.id.trim() && item.id.length <= 200) ids.add(item.id);

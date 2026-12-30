@@ -7703,7 +7703,8 @@
               "png",
               "svg",
               "pdf",
-              "jpg"
+              "jpg",
+              "tiff"
             ],
             "title": "Fmt",
             "type": "string"
@@ -8240,7 +8241,8 @@
               "png",
               "svg",
               "pdf",
-              "jpg"
+              "jpg",
+              "tiff"
             ],
             "title": "Fmt",
             "type": "string"

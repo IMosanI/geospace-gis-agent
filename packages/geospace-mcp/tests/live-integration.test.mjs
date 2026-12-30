@@ -264,7 +264,7 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     assert.ok(previewStyled.data.legend);
 
     // 5. Thematic raster cartography & native MCP image block inspection
-    const mapTask = (
+    let mapTask = (
       await call('gis_run', {
         project_id: pid,
         tool_id: 'map.raster',
@@ -280,6 +280,10 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
         },
       })
     ).data;
+    // The first render may be building a font cache in the isolated state directory.
+    if (['queued', 'running'].includes(mapTask.status)) {
+      mapTask = (await call('gis_task', {project_id:pid, action:'wait', task_id:mapTask.id, wait_seconds:90})).data;
+    }
     assert.equal(mapTask.status, 'succeeded');
 
     const mapResult = await call('gis_result', {
@@ -289,6 +293,24 @@ test('End-to-end live Python backend workflow: auto-start, import, {layer} short
     });
     assert.equal(mapResult.images.length, 1);
     assert.equal(mapResult.images[0].mimeType, 'image/png');
+
+    const publication = (await call('gis_run', {
+      project_id: pid, tool_id: 'map.raster', publish_layer: false,
+      input: {source: {layer:'Water_Mask'}, layout_style:'publication', categorical:true,
+        category_labels:{'0':'Land','1':'Water'}, legend_loc:'outside bottom',
+        preset:'print', figsize:[85/25.4,80/25.4], dpi:150, title:'', fmt:'pdf'},
+    })).data;
+    assert.equal(publication.status, 'succeeded');
+    const sheet = {preset:'six',shared:true,panels:Array.from({length:6},(_,i)=>({
+      kind:'map',asset:publication.artifact_id,title:'Test '+(i+1),
+    }))};
+    assert.equal((await call('gis_figure_preview',sheet)).images[0].mimeType,'image/png');
+    assert.equal((await call('gis_figure_check',sheet)).data.layout_ok,true);
+    const output_path = join(exportDir,'six.pdf');
+    await call('gis_figure_export',{...sheet,output_path});
+    assert.equal((await readFile(output_path)).subarray(0,4).toString(),'%PDF');
+    await assert.rejects(call('gis_figure_export',{...sheet,output_path}),{code:'EEXIST'});
+    await assert.rejects(call('gis_figure_export',{...sheet,output_path:join(workDir,'..','outside.pdf')}),/outside allowed/);
 
     // 6. Build, save, and execute a 3-node Model Builder DAG headlessly
     const savedModel = (

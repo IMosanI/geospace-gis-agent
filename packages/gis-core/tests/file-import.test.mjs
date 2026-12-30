@@ -148,3 +148,22 @@ test('incomplete Shapefile and truncated TIFF allow a new selection without losi
     await v.render(null);
   }
 });
+
+const shapeCode=transformSync(readFileSync(new URL('../src/workbench/shapefile.ts',import.meta.url),'utf8'),{loader:'ts',format:'esm'}).code;
+const {groupImports,folderGroups,matchFolder}=await import('data:text/javascript;base64,'+Buffer.from(shapeCode).toString('base64'));
+test('SHP folder imports separate sibling directories, mixed formats and casing',()=>{
+  const names=['a/360000.dbf','a/360000.SHP','a/360000.shx','a/map.tif','b/360000.shp','b/360000.DBF','b/360000.SHX','b/notes.txt','b/orphan.prj'];
+  const entries=names.map(path=>({name:path.split('/')[1],webkitRelativePath:path}));
+  const groups=folderGroups(entries);
+  assert.deepEqual(groups.map(g=>g.length),[3,3]);
+  assert.ok(groups[1].every(f=>f.webkitRelativePath.startsWith('b/')));
+  assert.equal(groupImports(entries.slice(0,7)).length,3);
+});
+test('browser matches selected SHP contents before adopting files from a folder',async()=>{
+  const picked=new File(['123'],'roads.shp',{lastModified:10});
+  const files=[picked,new File(['x'],'ROADS.shx'),new File(['d'],'roads.DBF'),new File(['a'],'roads.CPG'),new File(['o'],'other.dbf')];
+  assert.deepEqual((await matchFolder(picked,files)).map(x=>x.name),['roads.shp','ROADS.shx','roads.DBF','roads.CPG']);
+  await assert.rejects(matchFolder(new File(['456'],'roads.shp'),files),/内容不同/);
+  await assert.rejects(matchFolder(new File(['123'],'roads.shp',{lastModified:99}),files,true),/不一致/);
+  await assert.rejects(matchFolder(picked,[...files,picked]),/只有一份/);
+});

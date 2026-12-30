@@ -723,3 +723,14 @@ body{margin:0}#root{height:100dvh;display:flex;flex-direction:column;overflow:hi
 .mobile-assistant-wrap>.gs-ai-studio{min-height:0;width:100%;height:100%}
 .gs-ai-panel-chat>.standalone-chat{flex:1;min-height:0}
 @media(max-width:600px){.gs-ai-studio .gs-ai-tabs button,.gs-ai-studio .gs-ai-prompts button,.gs-ai-studio .gs-ai-result>footer :is(a,button){min-height:34px}}
+.chat-model-options,.chat-model-options label,.chat-budget{display:flex;align-items:center;gap:5px}
+.chat-model-options{flex-wrap:wrap;gap:5px 12px;margin:5px 0 2px;color:var(--ga-sub,var(--dsw-alias-label-secondary));font-size:12px}
+.standalone-chat .chat-model-options select{font:inherit;width:auto;min-width:0;max-width:138px;border:1px solid var(--ga-line,var(--dsw-alias-border-l3));background:transparent;color:inherit;border-radius:9px;padding:3px 6px;min-height:28px}
+.chat-budget{margin-left:auto;font-variant-numeric:tabular-nums;font-size:11px;flex-wrap:wrap}
+.chat-budget progress{accent-color:var(--ga-blue,#007aff);width:64px;height:6px}
+.chat-budget[data-warning=true] progress{accent-color:#e58b12}
+.standalone-chat .chat-references{min-height:72px;max-height:min(245px,42vh);display:flex;flex-direction:column;overflow:hidden;flex:none}
+.chat-reference-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 4px 4px 8px;font-size:12px;border-bottom:1px solid var(--dsw-alias-border-l3);flex:none}
+.standalone-chat .chat-reference-head button{flex:none;display:block;width:30px;height:28px;font-size:18px;line-height:1;text-align:center;margin:0}
+.chat-reference-list{min-height:0;overflow:auto;overscroll-behavior:contain}
+.standalone-chat .chat-reference-list button{white-space:normal;overflow-wrap:anywhere;height:auto}

@@ -1,9 +1,10 @@
+import {outputKind as resultKind} from './processing.mjs';
 import {inputPorts, toolParameterFields, paramTypeCompatible, defaultParamValue} from './referencePorts.mjs';
 import {estimateNodeBox, findOpenPosition} from './nodeLayout.mjs';
 import {browserContracts, contractFor} from '../../processing/contract.mjs';
 
 export const modelBrowserEngine = tool => tool && typeof tool.version === 'string' ? contractFor(tool) : undefined;
-const validImplementation = node => node.implementation_id == null || node.implementation_id === '' || node.implementation_id === 'qgis' && node.tool_id === 'vector.buffer' || node.implementation_id === 'arcpy' && ['vector.buffer','vector.intersection','raster.stats','raster.reproject'].includes(node.tool_id) || node.implementation_id === 'python' || node.implementation_id === 'earthengine' && node.tool_id.startsWith('earthengine.') || browserContracts.some(engine => engine.id === node.implementation_id && Object.hasOwn(engine.tools, node.tool_id));
+const validImplementation = node => node.implementation_id == null || node.implementation_id === '' || node.implementation_id === 'qgis' && ['vector.buffer','qgis.run'].includes(node.tool_id) || node.implementation_id === 'arcpy' && ['vector.buffer','vector.intersection','raster.stats','raster.reproject'].includes(node.tool_id) || node.implementation_id === 'python' || node.implementation_id === 'earthengine' && node.tool_id.startsWith('earthengine.') || browserContracts.some(engine => engine.id === node.implementation_id && Object.hasOwn(engine.tools, node.tool_id));
 
 const limit = 256 * 1024;
 const identifier = value => typeof value === "string" && /^[A-Za-z0-9-]{1,48}$/.test(value);
@@ -300,7 +301,7 @@ export function graphIssues(graph, catalog = [], layerKinds = {}) {
   const tools = new Map((Array.isArray(catalog) ? catalog : Object.values(catalog)).map(tool => [tool.id, tool]));
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   const layerKind = id => layerKinds instanceof Map ? layerKinds.get(id) : layerKinds[id];
-  const outputKind = node => node.kind === "input" ? layerKind(node.layer_id) : node.kind === "param" ? "param:" + node.value_type : tools.get(node.tool_id)?.output_type;
+  const outputKind = node => node.kind === "input" ? layerKind(node.layer_id) : node.kind === "param" ? "param:" + node.value_type : resultKind(tools.get(node.tool_id),node);
   const seen = new Set();
 
   if (Array.isArray(graph.groups) && new Set(graph.groups.map(g => g.id)).size !== graph.groups.length) report(null, "分组 ID 重复");
@@ -364,7 +365,7 @@ export function graphIssues(graph, catalog = [], layerKinds = {}) {
       ? (edge.target_port === "source" ? { name: "source" } : undefined)
       : inputPorts(tools.get(target.tool_id), target).find(port => port.name === edge.target_port);
     if (!port) report(target, "未知输入端口：" + edge.target_port);
-    if (port?.kind && outputKind(source) && port.kind !== outputKind(source)) report(target, "输入类型不匹配：" + edge.target_port);
+    if (port?.kind && outputKind(source) && outputKind(source)!=='any' && port.kind !== outputKind(source)) report(target, "输入类型不匹配：" + edge.target_port);
   }
   try { levels(graph); } catch (error) { report(null, error.message); }
   if (!graph.nodes.some(node => node.kind === "output")) report(null, "模型缺少输出节点");

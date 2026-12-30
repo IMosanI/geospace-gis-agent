@@ -237,7 +237,7 @@ export function mapDownloadName(name, result = {}, mediaType = '') {
   if (result.type === 'MapLayout' && typeof result.filename === 'string' && result.filename) name = result.filename;
   const mediaExtensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'application/pdf': 'pdf', 'image/tiff': 'tif' };
   const format = result.fmt || result.format;
-  const extension = ['png', 'svg', 'pdf', 'jpg'].includes(format) ? format : mediaExtensions[mediaType.split(';')[0]] || (result.type === 'RasterResult' || result.kind === 'raster' ? 'tif' : result.kind === 'vector' ? 'geojson' : 'svg');
+  const extension = ['png', 'svg', 'pdf', 'jpg', 'tiff'].includes(format) ? format : mediaExtensions[mediaType.split(';')[0]] || (result.type === 'RasterResult' || result.kind === 'raster' ? 'tif' : result.kind === 'vector' ? 'geojson' : 'svg');
   return name.replace(/[.](?:json|geojson|png|svg|pdf|jpg|jpeg|tif|tiff)$/i, '') + '.' + extension;
 }
 

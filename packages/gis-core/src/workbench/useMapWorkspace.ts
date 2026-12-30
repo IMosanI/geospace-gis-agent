@@ -76,8 +76,15 @@ export function useMapWorkspace(project:Project|null,current:React.MutableRefObj
    update(ws=>arrange(ws,key));
  }
  function visibility(values:Record<string,boolean>){
-   patch(p=>({...p,layers:p.layers.map(l=>({...l,visible:values[l.layer_id]??l.visible}))}));
+   patch(p=>{
+     const assigned=new Set(p.layers.map(row=>row.layer_id));
+     const additions=Object.keys(values).filter(id=>values[id]&&!assigned.has(id));
+     return {...p,layers:[
+       ...p.layers.map(row=>({...row,visible:values[row.layer_id]??row.visible})),
+       ...additions.map(layer_id=>({layer_id,visible:true,style_override:null}))
+     ]};
+   });
  }
- return {workspace,active,interact,rememberView,update,patch,layout,visibility,camera,flush};
+ return {resetCamera:()=>{single.current=null;},workspace,active,interact,rememberView,update,patch,layout,visibility,camera,flush};
 }
 export type PaneManager=ReturnType<typeof useMapWorkspace>;
