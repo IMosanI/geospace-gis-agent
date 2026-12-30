@@ -25,6 +25,7 @@ from .source_support import SourceError
 from .resource_models import RasterDescriptor
 from .schemas import DatasetDescriptor, StrictModel
 from .workspace_models import MapWorkspace, LayerRecord, LayerStyle, MapView, ProjectCreate, ProjectRecord, ResourceRef
+from .portable_maps import History, export_history, import_history
 from .workspace_store import canonical, now, spatial_artifact, version
 
 MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024
@@ -67,8 +68,9 @@ class OriginProject(StrictModel):
 
 
 class PackageManifest(StrictModel):
+    map_history: History | None = None
     format: Literal['geospace-project']
-    version: Literal['1.0.0', '1.1.0','1.2.0']
+    version: Literal['1.0.0', '1.1.0','1.2.0','1.3.0']
     scope: Literal['layer-snapshot']
     created_at: datetime
     origin_project: OriginProject
@@ -238,6 +240,11 @@ def export_package(repo, project_id, research_task=None, research_model=None, in
                     project=PackageProject(name=project.name, view=view, layers=layers,
                         workspace=project.workspace.remap({l.id:f'layer:{i}' for i,l in enumerate(project.layers)}) if project.workspace else None), resources=resources)
                 payload = manifest.model_dump(mode='json')
+                payload.pop('map_history',None)
+                if not recipe and not model_recipe:
+                    history=export_history(connection,project)
+                    if history:
+                        payload.update(version='1.3.0',map_history=history)
                 if not project.workspace:
                     payload['project'].pop('workspace')
                 if recipe:
@@ -308,6 +315,8 @@ def _manifest(archive):
         model_research.validate_recipe(manifest.recipe, manifest)
     else:
         manifest = PackageManifest.model_validate(value)
+    if (manifest.map_history is not None)!=(manifest.version=='1.3.0'):
+        raise ToolError('地图历史与工程包版本不一致',422)
     resources = {resource.key:resource for resource in manifest.resources}
     if len(resources) != len(manifest.resources):
         raise ToolError('工程包资源标识重复', 422)
@@ -504,7 +513,7 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                 project.layers.append(LayerRecord(id=str(uuid4()),project_id=project.id,created_at=now(),
                     name=layer.name,visible=layer.visible,style=layer.style,resource=refs[layer.resource_key]))
             if manifest.project.workspace:
-                if manifest.version!='1.2.0':
+                if manifest.version not in ('1.2.0','1.3.0'):
                     raise ToolError('多图面需要工程包 1.2.0',422)
                 layers={f'layer:{i}':layer for i,layer in enumerate(manifest.project.layers)}
                 for pane in manifest.project.workspace.panes:
@@ -529,6 +538,7 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
             if project.view.terrain_source not in ('auto', 'none'):
                 project.view.terrain_source = next((layer.id for i, layer in enumerate(project.layers)
                                                     if project.view.terrain_source == f'layer:{i}'), 'auto')
+            journal=import_history(manifest.map_history,project,manifest,prepared) if manifest.map_history else None
             result = {'project':project.model_dump(mode='json'), 'summary':{'layers':len(project.layers),'resources':len(prepared)},
                 'resource_map':[{'source':resource.origin.model_dump(mode='json'),'resource':refs[key].model_dump(mode='json')}
                                 for key,(resource,_,_) in prepared.items()], 'reused':False}
@@ -573,6 +583,9 @@ def import_package(repo, stream, archive_sha256, request_key, name=None):
                         linked.append(target)
                         connection.execute('INSERT INTO managed_rasters VALUES (?,?,?)', (descriptor.id,descriptor.model_dump_json(),descriptor.created_at.isoformat()))
                 connection.execute('INSERT INTO gis_projects VALUES (?,?)', (project.id,project.model_dump_json()))
+                if journal:
+                    from .map_commands import store as save_history
+                    save_history(connection,project.id,journal)
                 if model:
                     connection.execute('INSERT INTO gis_models VALUES (?,?,?)', (model.id,project.id,model.model_dump_json()))
                 connection.execute('INSERT INTO gis_package_imports VALUES (?,?,?)', (request_key,fingerprint,canonical(result)))

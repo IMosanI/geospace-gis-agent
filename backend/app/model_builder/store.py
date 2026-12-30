@@ -86,6 +86,19 @@ class ModelRepository:
 
     def create_run(self, project_id, request):
         fingerprint = version(request.model_dump(mode='json',exclude={'request_key'},exclude_none=True))
+        # Populate installed metadata before taking SQLite's writer lock. The
+        # transaction below still checks revision, input versions and admission.
+        with self.repo.store._connect() as read:
+            previous = read.execute('SELECT 1 FROM gis_model_runs WHERE project_id=? AND request_key=?',
+                                    (project_id, request.request_key)).fetchone()
+            draft = None if previous else self._model(read, project_id, request.model_id)
+        if draft and draft.revision == request.revision:
+            from ..extensions import require_tool
+            from .processing import describe
+            for node in draft.graph.nodes:
+                if getattr(node, 'tool_id', None) == 'qgis.run':
+                    require_tool('qgis.run', self.repo.store)
+                    describe(node.parameters)
         with self.repo.store._connect() as c:
             c.execute('BEGIN IMMEDIATE');project = self.repo._project(c,project_id)
             existing=c.execute('SELECT request_hash,record FROM gis_model_runs WHERE project_id=? AND request_key=?',(project_id,request.request_key)).fetchone()

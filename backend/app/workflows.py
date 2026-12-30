@@ -73,7 +73,7 @@ def compile_workflow(graph: WorkflowRequest, store, *, warnings=None):
     # Propagate exact results of cheap, read-only queries when their sources
     # are known. Validate fields, filtered mask types and regional resource
     # limits before any tool run is saved. Geometry calculations stay runtime.
-    states = {}
+    states, kinds_by_node = {}, {}
     for node_id in order:
         node, registration = nodes[node_id], registrations[node_id]
         raw = dict(node.input)
@@ -82,7 +82,7 @@ def compile_workflow(graph: WorkflowRequest, store, *, warnings=None):
             if slot in references[node_id]:
                 upstream = references[node_id][slot]
                 expected=registration.reference_types.get(slot,'geometry')
-                kind=registrations[upstream].spec.output_kind
+                kind=kinds_by_node[upstream]
                 if not (kind=='RasterResult' if expected=='raster' else geometry_output(kind)):
                     raise ValueError('incompatible output type cannot feed '+node_id+'.'+slot)
                 sources[slot] = states[upstream]
@@ -101,13 +101,32 @@ def compile_workflow(graph: WorkflowRequest, store, *, warnings=None):
                 kind = registration.reference_types.get(slot, 'geometry')
                 upstream = references[node_id].get(f'{slot}:{index}')
                 if upstream is not None:
-                    output = registrations[upstream].spec.output_kind
+                    output = kinds_by_node[upstream]
                     if not (output == 'RasterResult' if kind == 'raster' else geometry_output(output)):
                         raise ValueError('incompatible output type cannot feed '+node_id+'.'+slot)
                     sources[slot].append(states[upstream])
                     continue
                 descriptor, collection, _ = resolve_reference(store, reference, kind)
                 sources[slot].append(SourceState(descriptor, None if kind == 'raster' else collection))
+        kinds_by_node[node_id] = registration.spec.output_kind
+        if node.tool_id == 'qgis.run':
+            from .model_builder.processing import describe
+            from .qgis_processing.executor import validate
+            contract, kinds_by_node[node_id] = describe(raw)
+            def descriptors(slot):
+                return [(None if f'{slot}:{i}' in references[node_id] else state.descriptor, None, None)
+                        for i, state in enumerate(sources[slot])]
+            validate(data, contract, descriptors('sources'), descriptors('rasters'), planning=True)
+            if data.algorithm_id in ('native:fixgeometries','native:dissolve','native:zonalstatisticsfb','native:clip','native:reprojectlayer'):
+                index = int(data.bindings['INPUT'].split(':')[1])
+                parent = sources['sources'][index].descriptor
+                states[node_id] = SourceState(parent.model_copy(update={'fields': []}), fields_known=False)
+                continue
+            if kinds_by_node[node_id] == 'RasterResult' and sources['rasters']:
+                # Grid and output validity are confirmed against the published artifact.
+                parent = sources['rasters'][0].descriptor
+                states[node_id] = SourceState(parent.model_copy(update={'count': 1}), fields_known=False)
+                continue
         if registration.preflight is not None:
             state = registration.preflight(data, sources)
             states[node_id] = state if isinstance(state, SourceState) else SourceState(*state)
@@ -119,7 +138,7 @@ def compile_workflow(graph: WorkflowRequest, store, *, warnings=None):
                 warnings.extend({'node_id': node_id, **item} for item in index_band_warnings(data, descriptor))
         else:
             # Unknown geometry details are conservative; no mask/field promises.
-            kinds = ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"] if geometry_output(registration.spec.output_kind) else []
+            kinds = ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"] if geometry_output(kinds_by_node[node_id]) else []
             states[node_id] = SourceState(describe_collection("Extension output contract", {"type": "FeatureCollection", "features": []}).model_copy(update={"geometry_types": kinds}), fields_known=False)
     return order, references, output_id
 

@@ -69,6 +69,18 @@ def generate(fixtures=None):
         store=Store(Path(tmp)/"golden.sqlite3"); repo=WorkspaceStore(store)
         project=repo.create_project(ProjectCreate(name="Synthetic golden project"))
         for number,(name,blob,tool,params) in enumerate(specs,1):
+            if fixtures is None:
+                # GDAL builds can compress identical internal masks differently.
+                # Check the generated input, then hash the exact bytes used by the browser.
+                sources=Path(__file__).resolve().parents[2]/'packages/gis-core/tests/fixtures/browser-raster-sources'
+                saved=(sources/(name+'.tif')).read_bytes()
+                if saved != blob:
+                    with opened(saved) as original, opened(blob) as generated:
+                        assert original.profile == generated.profile, name
+                        assert original.scales == generated.scales and original.offsets == generated.offsets, name
+                        np.testing.assert_array_equal(original.read(), generated.read(), err_msg=name)
+                        np.testing.assert_array_equal(original.read_masks(), generated.read_masks(), err_msg=name)
+                blob=saved
             reference,binding=attach(repo,project.id,blob); payload=request_for(reference,binding,tool,**params)
             snapshot=prepare(repo,project.id,RasterPreparation.model_validate(payload))
             staged,values=truth(store,payload)

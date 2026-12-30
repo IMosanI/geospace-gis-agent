@@ -357,3 +357,30 @@ def test_unavailable_qgis_has_no_fake_python_implementation(api,isolated_store):
     assert response.status_code==503 and not isolated_store.list_runs()
     entries=[item for item in api.get('/v1/implementations').json()['implementations'] if item['tool_id']=='qgis.run']
     assert len(entries)==1 and entries[0]['id']=='qgis' and entries[0]['available'] is False
+
+
+def test_model_draft_and_selected_socket(monkeypatch):
+    from app.model_builder.processing import describe, model_node
+    help = algorithm_help(extra={'RASTER':parameter('raster'), 'SECOND':parameter('rasterDestination',destination=True)})
+    monkeypatch.setattr(qgis, 'algorithm_help', lambda _:help)
+    c, kind = describe(request_payload())
+    assert kind == 'FeatureCollection'
+    node = model_node('native:synthetic', c)
+    assert node['parameters']['bindings'] == {'INPUT':'vector:0','RASTER':'raster:0'}
+    assert describe(request_payload(output_parameter='SECOND'))[1] == 'RasterResult'
+    with pytest.raises(ToolError):
+        describe(request_payload(output_parameter='BAD'))
+    with pytest.raises(ToolError):
+        describe(request_payload(algorithm_id='pdal:clip'))
+
+
+def test_ganzhou_model3_roundtrip():
+    from app.model_builder.models import ModelGraph
+    from app.model_builder.desktop_interop import export_qgis_model3,parse_qgis_model3
+    source = Path(__file__).resolve().parents[2]/'docs/evidence/ganzhou-processing/ganzhou.json'
+    graph = ModelGraph.model_validate_json(source.read_text())
+    result = parse_qgis_model3(export_qgis_model3(graph)['content_text'])
+    assert result['summary']['mapped_tools'] == 10
+    assert len(result['graph']['edges']) == len(graph.edges) == 22
+    assert [n['parameters'] for n in result['graph']['nodes'] if n.get('tool_id')=='qgis.run'] == [
+        n.parameters for n in graph.nodes if getattr(n,'tool_id',None)=='qgis.run']

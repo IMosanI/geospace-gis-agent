@@ -1388,6 +1388,13 @@ def parse_qgis_model3(xml_text: str, filename: str = 'model.model3') -> dict[str
             warnings.append(f'QGIS 算法节点 "{desc}" ({alg_id}) 在原模型中处于禁用状态。')
 
         spec = _BY_QGIS_ALG.get(alg_id.casefold())
+        processing = child.get('geospace_processing')
+        if processing is None and alg_id in ('native:fixgeometries','native:zonalstatisticsfb'):
+            processing = {'bindings': {'INPUT':'vector:0'}}
+            if alg_id == 'native:zonalstatisticsfb':
+                processing['bindings']['INPUT_RASTER'] = 'raster:0'
+        if isinstance(processing,dict) and re.fullmatch('native:[a-z][a-z0-9_]*',alg_id):
+            spec = ToolMappingSpec(geospace_id='qgis.run')
         if spec is None:
             unmapped_tools += 1
             unmapped_children.add(ckey)
@@ -1407,6 +1414,45 @@ def parse_qgis_model3(xml_text: str, filename: str = 'model.model3') -> dict[str
         wired_param_ports: set[str] = set()
         params_dict = child.get('params') if isinstance(child.get('params'), dict) else {}
 
+        if spec.geospace_id == 'qgis.run':
+            from ..qgis_processing.models import QgisRunInput
+            links = processing.get('bindings')
+            if not isinstance(links,dict):
+                raise ToolError('QGIS 模型缺少资源端口定义')
+            output = processing.get('output_parameter','OUTPUT')
+            raw_params = dict(algorithm_id=alg_id,bindings=links,parameters={},sources=[],rasters=[],output_parameter=output)
+            if processing.get('calculation_crs'):
+                raw_params['calculation_crs'] = processing['calculation_crs']
+            for key, binding in links.items():
+                refs = binding if isinstance(binding,list) else [binding]
+                items = params_dict.get(key,[])
+                if not isinstance(items,list):
+                    items = [items]
+                for i, ref in enumerate(refs):
+                    if not isinstance(ref,str) or not re.fullmatch('(raster|vector):[0-7]',ref):
+                        raise ToolError('QGIS 模型资源端口无效')
+                    kind, index = ref.split(':')
+                    slot = 'rasters' if kind=='raster' else 'sources'
+                    while len(raw_params[slot]) <= int(index):
+                        raw_params[slot].append({})
+                    item = items[i] if i < len(items) else None
+                    if isinstance(item,dict) and item.get('source') in (1,2):
+                        child_edges_meta.append((item['source'], item, slot+':'+index))
+                    else:
+                        warnings.append(f'{desc} · {key} 需要重新绑定工程图层')
+            for key, items in params_dict.items():
+                if key in links or key == output:
+                    continue
+                for entry in items if isinstance(items,list) else [items]:
+                    if isinstance(entry,dict) and entry.get('source') == 0 and 'static_value' in entry:
+                        raw_params['parameters'][key] = entry['static_value']
+                    else:
+                        warnings.append(f'{desc} · {key} 动态参数需要手动配置')
+            try:
+                QgisRunInput.model_validate({**raw_params, **{k:[{'kind':'artifact','id':'preview'} for _ in raw_params[k]] for k in ('sources','rasters')}})
+            except ValueError as exc:
+                raise ToolError('无效的 Processing 模型参数') from exc
+            params_dict = {}
         for qparam, entries_list in params_dict.items():
             if not isinstance(entries_list, list):
                 entries_list = [entries_list] if isinstance(entries_list, dict) else []
@@ -1453,7 +1499,7 @@ def parse_qgis_model3(xml_text: str, filename: str = 'model.model3') -> dict[str
                     _append_note(notes, alloc, warnings, f'动态表达式提示：{desc}', f'参数 {qparam} 原为 QGIS 动态表达式：\n{expr}', cx + 30.0, cy + 120.0, 'amber')
 
         final_tool_id = _apply_postprocess(spec, raw_params, warnings, 'qgis', wired_param_ports)
-        nodes.append(ToolNode(id=nid, label=desc, tool_id=final_tool_id, parameters=raw_params, kind='tool'))
+        nodes.append(ToolNode(id=nid, label=desc, tool_id=final_tool_id, parameters=raw_params, kind='tool', implementation_id='qgis' if final_tool_id=='qgis.run' else None))
 
         # Defer Edge construction until all child_node_ids are known so NodeId regex holds
         for src_kind, item, target_port in child_edges_meta:
@@ -1546,12 +1592,12 @@ def _infer_input_qgis_type(node_id: str, graph: ModelGraph) -> str:
         target = next((n for n in graph.nodes if n.id == edge.target), None)
         if isinstance(target, ToolNode):
             reg = get_registration(target.tool_id)
-            if reg and reg.reference_types.get(edge.target_port) == 'raster':
+            if reg and reg.reference_types.get(edge.target_port.split(':')[0]) == 'raster':
                 return 'raster'
     return 'vector'
 
 
-def export_qgis_model3(graph: ModelGraph) -> dict[str, Any]:
+def export_qgis_model3(graph: ModelGraph, *, resolve_processing=False) -> dict[str, Any]:
     """Export GeoSpace ModelGraph to a QGIS 3.x .model3 XML document."""
     _topological_nodes(graph)
     warnings: list[str] = []
@@ -1602,7 +1648,26 @@ def export_qgis_model3(graph: ModelGraph) -> dict[str, Any]:
             }
         elif isinstance(node, ToolNode):
             spec = _BY_GEOSPACE.get(node.tool_id)
-            if spec is not None and spec.qgis_algs:
+            processing = node.tool_id == 'qgis.run'
+            if processing:
+                alg_id = node.parameters.get('algorithm_id')
+                if not isinstance(alg_id,str) or not re.fullmatch('native:[a-z][a-z0-9_]*',alg_id):
+                    raise ToolError('无效的 Processing 算法标识')
+                rev_params, rev_ports = {}, {}
+                bindings = node.parameters.get('bindings',{})
+                if not isinstance(bindings,dict) or not isinstance(node.parameters.get('parameters',{}),dict):
+                    raise ToolError('Processing 节点参数结构无效')
+                for key, binding in bindings.items():
+                    for ref in binding if isinstance(binding,list) else [binding]:
+                        if not isinstance(ref,str) or not re.fullmatch('(raster|vector):[0-7]',ref):
+                            raise ToolError('Processing 输入端口无效')
+                        rev_ports[ref.replace('vector:', 'sources:').replace('raster:', 'rasters:')] = key
+                out_socket = node.parameters.get('output_parameter','OUTPUT')
+                if not isinstance(out_socket,str) or not re.fullmatch('[A-Z][A-Z0-9_]*',out_socket):
+                    raise ToolError('Processing 输出端口无效')
+                if node.parameters.get('calculation_crs'):
+                    warnings.append(f'{node.label} 在 QGIS 桌面运行前需核对计算坐标系 {node.parameters["calculation_crs"]}')
+            elif spec is not None and spec.qgis_algs:
                 alg_id = spec.qgis_algs[0]
                 rev_ports = {v: k for k, v in spec.qgis_ports.items()}
                 rev_params = {v: k for k, v in spec.qgis_params.items()}
@@ -1616,17 +1681,24 @@ def export_qgis_model3(graph: ModelGraph) -> dict[str, Any]:
 
             qparams: dict[str, Any] = {}
             in_edges = incoming_by_node.get(node.id, [])
+            if processing:
+                order = list(rev_ports)
+                in_edges = sorted(in_edges,key=lambda e: order.index(e.target_port) if e.target_port in order else 100)
+                for key, value in node.parameters.get('parameters',{}).items():
+                    qparams[key] = [{'source':0, 'static_value':value}]
+                if set(order)-{e.target_port for e in in_edges}:
+                    warnings.append(f'{node.label} 的固定工程输入需重新绑定')
             for edge in in_edges:
                 src = node_map.get(edge.source)
                 if src is None:
                     continue
-                if edge.target_port.startswith('rasters:'):
+                if not processing and edge.target_port.startswith('rasters:'):
                     qkey = 'LAYERS'
                 else:
                     qkey = rev_ports.get(edge.target_port) or rev_params.get(edge.target_port) or edge.target_port.upper()
                 if isinstance(src, ToolNode):
                     src_spec = _BY_GEOSPACE.get(src.tool_id)
-                    src_socket = src_spec.qgis_output_socket if src_spec else 'OUTPUT'
+                    src_socket = src_spec.qgis_output_socket if src_spec else src.parameters.get('output_parameter','OUTPUT')
                     entry = {'source': 1, 'child_id': src.id, 'output_name': src_socket}
                 else:
                     entry = {'source': 2, 'parameter_name': src.id}
@@ -1687,6 +1759,14 @@ def export_qgis_model3(graph: ModelGraph) -> dict[str, Any]:
                     }
                     reg = get_registration(node.tool_id)
                     sink_type = 'rasterDestination' if (reg and reg.spec.output_kind == 'RasterResult') else 'vectorDestination'
+                    if processing and resolve_processing:
+                        from .processing import describe
+                        try:
+                            _, result_type = describe(node.parameters)
+                            if result_type == 'RasterResult':
+                                sink_type = 'rasterDestination'
+                        except ToolError:
+                            warnings.append(f'{node.label} 无法核验输出类型，请在 QGIS 中检查 {out_socket}')
                     param_defs[tgt.id] = {
                         'description': sink_name,
                         'name': tgt.id,
@@ -1694,6 +1774,7 @@ def export_qgis_model3(graph: ModelGraph) -> dict[str, Any]:
                     }
 
             children[node.id] = {
+                **({'geospace_processing':{k:node.parameters[k] for k in ('calculation_crs','bindings','output_parameter') if k in node.parameters}} if processing else {}),
                 'active': True,
                 'alg_id': alg_id,
                 'alg_config': {},

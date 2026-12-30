@@ -132,8 +132,10 @@ def advance_run(models,c,run,*,batch=False):
             # records without a plan keep their original default-selection behavior.
             plan = run.engine_plan.get(node.id)
             implementation = plan.implementation_id if plan else node.implementation_id
-            task=repo._create_task_in(c,run.project_id,TaskCreate(request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name,implementation_id=implementation),model_run_id=run.id,model_artifacts=allowed)
+            task=repo._create_task_in(c,run.project_id,TaskCreate(use_cache=node.tool_id in ('qgis.run','raster.clip_mask'),request_key='model-'+run.id+'-'+node.id,tool_id=node.tool_id,input=raw,output_name=node.label or reg.spec.name,implementation_id=implementation),model_run_id=run.id,model_artifacts=allowed)
             selected.task_id=task.id;selected.status=task.status
+            if (task.execution or {}).get('cache_hit'):
+                selected.cached_artifact_id = task.artifact_id
             if task.status in ACTIVE:
                 active+=1
                 selected.waiting_reason='browser' if task.execution and task.execution.get('location')=='browser' else 'service'

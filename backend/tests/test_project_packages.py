@@ -123,7 +123,7 @@ def test_mixed_snapshot_roundtrip_is_independent_preserves_science_and_can_be_an
     expected_tiffs = {key: value.path.read_bytes() if hasattr(value, "path") else value for key, value in expected_tiffs.items()}
     blob = export(api, project.id)
     manifest, members = unpack(blob)
-    assert (manifest["format"], manifest["version"], manifest["scope"]) == ("geospace-project", "1.0.0", "layer-snapshot")
+    assert (manifest["format"], manifest["version"], manifest["scope"]) == ("geospace-project", "1.3.0", "layer-snapshot")
     assert manifest["origin_project"] == {"id": original.id, "revision": original.revision}
     assert manifest["project"]["view"] == original.view.model_dump(mode="json")
     assert len(manifest["project"]["layers"]) == 6 and len(manifest["resources"]) == 5
@@ -353,3 +353,37 @@ def test_selected_dem_is_remapped_to_the_new_layer_on_package_import(api, isolat
     assert restored['view']['terrain_source'] == restored['layers'][1]['id'] != p.layers[1].id
     p = repo.update_layer(p.id,p.layers[1].id,revision=p.revision,delete=True)
     assert p.view.terrain_source == 'auto'
+
+
+def test_portable_scene_history_rekeys_bookmarks_and_undo(api,isolated_store,tmp_path):
+    repo=WorkspaceStore(isolated_store)
+    original=repo.create_project(ProjectCreate(name="Portable scene"))
+    layer,_,_=dataset_layer(repo,original.id,"Station")
+    def run(pid,action,**args):
+        base='/v1/projects/'+pid
+        rev=api.get(base).json()['revision']
+        r=api.post(base+'/map-command',json=dict(action=action,revision=rev,**args))
+        assert r.status_code==200,r.text
+        return r.json()
+    run(original.id,'group',members=[layer.id],name='Survey/Sites')
+    run(original.id,'bookmark',name='home')
+    run(original.id,'snapshot',name='before')
+    run(original.id,'layer',layer_id=layer.id,favorite=True,visible=False,origin='agent')
+    blob=export(api,original.id)
+    assert layer.id.encode() not in json.dumps(unpack(blob)[0]['map_history']).encode()
+    destination(tmp_path)
+    result=import_package(api,blob)
+    assert result.status_code==201,result.text
+    project=result.json()['project']
+    pid=project['id']
+    new=project['layers'][0]['id']
+    state=api.get('/v1/projects/'+pid+'/map-state').json()
+    assert new!=layer.id and state['flags'][new]['favorite']
+    assert state['history'][-1]['origin']=='agent'
+    assert state['saved']=={'before':'snapshot','home':'bookmark'}
+    assert run(pid,'undo')['workspace']['panes'][0]['layers'][0]['visible']
+    assert not run(pid,'redo')['workspace']['panes'][0]['layers'][0]['visible']
+    restored=run(pid,'restore',name='before')
+    assert restored['workspace']['groups'][1]['members']==[new]
+    assert restored['workspace']['panes'][0]['layers'][0]['visible']
+    run(pid,'restore',name='home')

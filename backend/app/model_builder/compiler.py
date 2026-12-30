@@ -60,8 +60,8 @@ def model_catalog(store=None):
     tools, excluded = [], []
     for spec in list_tools(store):
         registration = get_registration(spec.id)
-        if registration.provider == 'postgis' or spec.id in ('qgis.run','python.run','python.env'):
-            excluded.append({'id': spec.id, 'reason': 'Import a database snapshot first; dynamic QGIS ports use the dedicated tool window.'})
+        if registration.provider == 'postgis' or spec.id in ('python.run','python.env'):
+            excluded.append({'id': spec.id, 'reason': 'Database and script tools require dedicated execution.'})
             continue
         schema = spec.input_schema
         tools.append({**spec.model_dump(mode='json'), 'output_type': output_type(spec.output_kind),
@@ -101,13 +101,20 @@ def compile_model(repo, project_id, graph, *, probe_engines=False, warnings=None
             types[node.id] = 'param:' + node.value_type
         elif node.kind == 'tool':
             reg = get_registration(node.tool_id)
-            if reg is None or reg.provider == 'postgis' or node.tool_id in ('qgis.run','python.run','python.env'):
+            if reg is None or reg.provider == 'postgis' or node.tool_id in ('python.run','python.env'):
                 raise GraphError('工具不可用于模型画板：'+node.tool_id, node.id)
             try:
                 require_tool(node.tool_id, repo.store, implementation_id=node.implementation_id)
             except ToolError as error:
                 raise GraphError(str(error), node.id) from error
-            types[node.id] = output_type(reg.spec.output_kind)
+            kind = reg.spec.output_kind
+            if node.tool_id == 'qgis.run':
+                from .processing import describe
+                try:
+                    _, kind = describe(node.parameters)
+                except ToolError as error:
+                    raise GraphError(str(error), node.id) from error
+            types[node.id] = output_type(kind)
             versions[node.id] = reg.spec.version
             for _, slot, value in entries(reg, node.parameters):
                 if isinstance(value,dict) and 'node_id' in value:

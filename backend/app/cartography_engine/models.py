@@ -32,7 +32,7 @@ class LayoutInput(StrictModel):
     preset: Literal['web','print','a4_portrait','poster','slide','square','thumbnail'] = 'web'
     figsize: tuple[float,float] | None = None
     dpi: int | None = Field(default=None, ge=48, le=600, strict=True)
-    fmt: Literal['png','svg','pdf','jpg'] = 'png'
+    fmt: Literal['png','svg','pdf','jpg','tiff'] = 'png'
     font_scale: float = Field(default=1, ge=0.5, le=2.5)
     background: str = '#f8f8f4'
     opacity: float = Field(default=1, ge=0, le=1)

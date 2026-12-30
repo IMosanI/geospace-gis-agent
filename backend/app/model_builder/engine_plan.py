@@ -26,6 +26,8 @@ def review(node, registration, chosen, browser):
                     version_source='browser_contract')
     elif chosen == 'python':
         plan.update(engine_version=platform.python_version(), version_source='service_interpreter')
+    elif chosen == 'qgis' and node.tool_id == 'qgis.run':
+        plan.update(availability='configured', algorithm_id=node.parameters['algorithm_id'])
     elif chosen == 'qgis' and node.tool_id == 'vector.buffer':
         plan.update(availability='configured', algorithm_id='native:buffer')
     elif chosen in ('arcpy', 'earthengine'):

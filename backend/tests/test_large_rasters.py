@@ -129,11 +129,11 @@ def test_missing_source_crs_requires_explicit_assignment_but_keeps_original_byte
 
 
 def test_tiff_decoded_block_bomb_is_rejected_before_native_open(api,isolated_store,tmp_path,monkeypatch):
-    source=tmp_path/'bomb.tif'
-    with rasterio.open(source,'w',driver='GTiff',width=4096,height=4096,count=1,
-            dtype='uint16',crs='EPSG:4326',transform=from_origin(0,1,.001,.001),blockysize=4096,compress='deflate'):
-        pass
-    id=upload(api,source.read_bytes())
+    # A declared 2 GiB tile cannot be fed to a native whole-block decoder.
+    # Valid Deflate strips (including 4096 x 4096) now use a streaming reader.
+    entries=[(256,4,1,4096),(257,4,1,4096),(258,3,1,16),(277,3,1,1),
+             (322,4,1,32768),(323,4,1,32768),(324,4,1,8),(325,4,1,1)]
+    id=upload(api,metadata_tiff(entries))
     def forbidden(*args,**kwargs):pytest.fail('oversized TIFF block must fail before native open')
     monkeypatch.setattr(large_rasters.rasterio,'open',forbidden)
     response=api.post('/v1/files/uploads/'+id+'/inspect')
@@ -319,3 +319,74 @@ def test_small_crop_from_large_original_reads_only_a_bounded_window_and_preserve
     rejected=api.post('/v1/runs',json={'tool_id':'raster.clip','input':{'source':{'kind':'raster','id':ref['id']},'bbox':whole}})
     assert rejected.status_code==422 and 'pixel budget' in rejected.text
     assert windows==[]
+
+
+def test_managed_dem_whole_strip_without_crs_roundtrips(api,isolated_store,tmp_path):
+    # One 21 MiB strip, representative of exported municipal elevation data.
+    path=tmp_path/'dem.tif'
+    values=np.full((3584,3072),-32768,dtype='int16')
+    values[200:-200,200:-200]=np.arange(2672,dtype='int16')+381
+    with rasterio.open(path,'w',driver='GTiff',width=3072,height=3584,count=1,
+            dtype='int16',nodata=-32768,transform=from_origin(103,30,.0002,.0002),
+            blockysize=3584,compress='deflate') as ds:
+        ds.write(values,1)
+    with rasterio.open(path) as ds:
+        assert ds.block_shapes == [(3584,3072)]
+    blob=path.read_bytes()
+    url='/v1/files/uploads/'+upload(api,blob,'dem.tif')
+    info=api.post(url+'/inspect').json()
+    assert info['crs'] is None and info['source_bounds']==pytest.approx([103,29.2832,103.6144,30])
+    assert api.post(url+'/finalize',json={}).status_code==422
+    result=api.post(url+'/finalize',json={'source_crs':'EPSG:4326'})
+    assert result.status_code==201,result.text
+    descriptor,handle=isolated_store.get_raster(result.json()['resource']['id'])
+    assert handle.path.read_bytes()==blob
+    assert descriptor.bands[0].nodata==-32768 and descriptor.crs=='EPSG:4326'
+    assert not descriptor.provenance['full_resolution_analysis_supported']
+    assert preview(handle,descriptor).startswith(b'\x89PNG')
+
+
+@pytest.mark.parametrize('compression,predictor', [('deflate',1),('deflate',2),('lzw',2),('none',1)])
+def test_auto_tile_keeps_values_and_cleans_cache(api,isolated_store,tmp_path,compression,predictor):
+    from app.tiff_working_copy import cache_path
+    path=tmp_path/'long.tif'
+    width,height=(4096,4096) if compression=='deflate' else (1300,1701)
+    values=(np.arange(width*height,dtype='uint16')%1009).reshape(height,width)
+    with rasterio.open(path,'w',driver='GTiff',width=width,height=height,count=1,
+            dtype='uint16',crs='EPSG:4326',nodata=65535,transform=from_origin(101,30,.001,.001),
+            blockysize=height if compression=='deflate' else 1050,compress=compression,predictor=predictor) as ds:
+        ds.write(values,1)
+        ds.set_band_description(1,'Elevation')
+        ds.set_band_unit(1,'m')
+        ds.scales=(.5,)
+        ds.offsets=(-1,)
+    blob=path.read_bytes()
+    id=upload(api,blob)
+    stage=large_rasters.upload_path(isolated_store,id)
+    url='/v1/files/uploads/'+id
+    response=api.post(url+'/inspect')
+    assert response.status_code==200,response.text
+    assert response.json()['auto_tiled'] and cache_path(stage).exists()
+    result=api.post(url+'/finalize',json={})
+    assert result.status_code==201,result.text
+    descriptor,handle=isolated_store.get_raster(result.json()['resource']['id'])
+    assert handle.path.read_bytes()==blob and not cache_path(stage).exists()
+    with opened(handle,allow_large=True) as ds:
+        assert ds.block_shapes==[(256,256)]
+        assert ds.descriptions==('Elevation',) and ds.units==('m',)
+        assert ds.scales==(.5,) and ds.offsets==(-1,) and ds.nodata==65535
+        np.testing.assert_array_equal(ds.read(1),values)
+    assert preview(handle,descriptor).startswith(b'\x89PNG')
+    id=upload(api,blob)
+    stage=large_rasters.upload_path(isolated_store,id)
+    url='/v1/files/uploads/'+id
+    assert api.post(url+'/inspect').status_code==200
+    assert api.delete(url).status_code==200 and not cache_path(stage).exists()
+
+
+def test_overlong_or_truncated_deflate_strip_never_reaches_cache():
+    import zlib,io
+    from app.tiff_working_copy import _rows
+    for blob in (zlib.compress(bytes(5000000)),zlib.compress(bytes(1024))[:-1]):
+        with pytest.raises(ValueError):
+            list(_rows(io.BytesIO(blob),0,len(blob),True,32,32))

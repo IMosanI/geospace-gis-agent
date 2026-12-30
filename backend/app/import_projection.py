@@ -100,7 +100,9 @@ def converted_raster(store, request, descriptor, source, upload_id=None, origina
             path = source
         dest = Path(tmp)/'converted.tif'
         try:
-            methods = warp(path,dest,descriptor,request)
+            from .large_rasters import checked_managed_tiff
+            read_path=checked_managed_tiff(path) if descriptor.provenance.get('auto_tiled') else path
+            methods = warp(read_path,dest,descriptor,request)
             with dest.open('rb') as stream:
                 digest = hashlib.file_digest(stream,'sha256').hexdigest()
             options = request.model_copy(update={'source_crs':None,'override_source_crs':False})

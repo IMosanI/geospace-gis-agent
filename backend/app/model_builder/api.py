@@ -105,7 +105,9 @@ async def export_desktop_model(project_id:str,request:Request,repo:Repo):
     payload=await body(request,DesktopModelExportRequest,max_bytes=512*1024)
     call(repo.get_project,project_id)
     if payload.format=='qgis_model3':
-        return call(export_qgis_model3,payload.graph)
+        from ..extensions import tool_enabled
+        return await run_in_threadpool(call, lambda: export_qgis_model3(
+            payload.graph, resolve_processing=tool_enabled('qgis.run',repo.store)))
     if payload.format=='arcgis_atbx':
         return call(export_arcgis_atbx,payload.graph)
     return call(export_arcpy_script,payload.graph)
@@ -132,7 +134,7 @@ def delete(project_id:str,model_id:str,repo:Repo,revision:int=Query(ge=1)):retur
 
 @router.post('/v1/projects/{project_id}/model-runs',status_code=202)
 async def run(project_id:str,request:Request,repo:Repo):
-    created = call(ModelRepository(repo).create_run,project_id,await body(request,ModelRunCreate))
+    created = await run_in_threadpool(call,ModelRepository(repo).create_run,project_id,await body(request,ModelRunCreate))
     _notify_runner(repo.store)
     return created
 

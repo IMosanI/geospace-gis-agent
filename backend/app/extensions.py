@@ -87,6 +87,7 @@ def request_extension(method, path):
     import re
     if method == 'POST' and path in ('/v1/project-packages/import', '/v1/project-packages/legacy', '/v1/project-packages/qgis', '/v1/project-packages/arcgis') or method == 'GET' and re.fullmatch(r'/v1/projects/[^/]+/package', path):
         return 'workspace.packages'
+    if method=='POST' and path=='/v1/figures':return 'map.cartography'
     if path=='/v1/providers/arcpy/status':return 'arcpy.processing'
     if path=='/v1/earthengine/catalog' or re.fullmatch(r'/v1/projects/[^/]+/gee/(?:search|scenes)',path):return 'earthengine.cloud'
     if method == 'GET' and path == '/v1/model-tools':
@@ -101,6 +102,8 @@ def request_extension(method, path):
         return 'map.wms'
     if re.fullmatch(r'/v1/projects/[^/]+/stac/(?:search|[^/]+/import)', path):
         return 'data.stac'
+    if re.fullmatch(r'/v1/projects/[^/]+/vectors/(?:search|preview|import)', path):
+        return 'data.online'
     if re.fullmatch(r'/v1/(?:projects/[^/]+/)?sources(?:/[^/]+/import)?', path):
         return 'data.online'
     if re.fullmatch(r'/v1/projects/[^/]+/connections(?:/[^/]+/(?:reconnect|table-info))?', path):

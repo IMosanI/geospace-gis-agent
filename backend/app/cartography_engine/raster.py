@@ -128,13 +128,32 @@ def raster_map(data,store):
             legend(ax,data,handles)
         elif data.legend and not data.rgb:
             lo,hi=display['ranges'][0];norm=Normalize(lo,hi)
-            if data.legend_loc in ('lower right','lower left','upper right','upper left'):
+            if data.layout_style!='publication' and data.legend_loc in ('lower right','lower left','upper right','upper left'):
                 left=.08 if 'left' in data.legend_loc else .87
                 bottom=.08 if 'lower' in data.legend_loc else .55
                 cax=ax.inset_axes([left,bottom,.035,.35])
                 bar=fig.colorbar(ScalarMappable(norm=norm,cmap=data.cmap),cax=cax)
+            elif data.layout_style=='publication':
+                # prepare() already reserves these physical margins. Do not shrink
+                # the map again or let a percentage pad consume its tick labels.
+                unit=data.font_scale
+                w,h=fig.get_size_inches()*72
+                loc=ax._geospace_legend_loc
+                pos=ax.get_position(original=True)
+                bottom=loc=='outside bottom'
+                if bottom:
+                    cax=fig.add_axes([.15,pos.y0-38*unit/h,.70,6*unit/h])
+                else:
+                    left=loc=='outside left'
+                    x=pos.x0-52*unit/w if left else pos.x1+20*unit/w
+                    cax=fig.add_axes([x,pos.y0+.1*pos.height,6*unit/w,.8*pos.height])
+                bar=fig.colorbar(ScalarMappable(norm=norm,cmap=data.cmap),cax=cax,
+                                 location='bottom' if bottom else 'left' if left else 'right')
+                if bottom:
+                    bar.set_ticks(np.linspace(lo,hi,5 if w>=210*unit else 3))
+                fig._geospace_colorbar=(ax,cax)
             else:
-                bar=fig.colorbar(ScalarMappable(norm=norm,cmap=data.cmap),ax=ax,fraction=.035,pad=.04,location='left' if data.legend_loc=='outside left' else 'bottom' if data.legend_loc=='outside bottom' else 'right')
+                bar=fig.colorbar(ScalarMappable(norm=norm,cmap=data.cmap),ax=ax,fraction=.035,pad=.04,location='left' if ax._geospace_legend_loc=='outside left' else 'bottom' if ax._geospace_legend_loc=='outside bottom' else 'right')
             bar.set_label(data.legend_title or descriptor.bands[data.band-1].unit or '',fontsize=8*data.font_scale)
             bar.ax.tick_params(labelsize=7*data.font_scale)
             # Gamma affects the image transfer function; show a matching nonlinear color ramp.
@@ -160,7 +179,18 @@ def raster_map(data,store):
         assets,font=export(fig,data);qa=list(fig._geospace_qa)
         for element,detail in decorations.items():
             if detail and detail.get('occupancy_score',0)>.05:qa.append({'code':'decoration_on_data','element':element})
+        if (hasattr(fig,'_geospace_colorbar') and ax._geospace_legend_loc=='outside bottom'
+                and not data.hillshade and data.opacity==1):
+            renderer=fig.canvas.get_renderer()
+            cb=bar.ax.get_tightbbox(renderer)
+            pad=fig.dpi/72
+            canvas['panel_legend']=dict(title=bar.ax.get_xlabel(), entries=dict(
+                kind='continuous',limits=[lo,hi],gamma=data.gamma,cmap=data.cmap,
+                unit=descriptor.bands[data.band-1].unit,crs=crs.to_wkt(),bounds=list(bounds)),
+                band=[1-(cb.y1+pad)/fig.bbox.height,1-(cb.y0-pad)/fig.bbox.height])
         if not data.rgb and not data.legend:qa.append({'code':'missing_thematic_legend','element':'legend'})
+        if hasattr(fig,'_panel_legend') and 'band' in fig._panel_legend:
+            canvas['panel_legend']=fig._panel_legend
         fig.clear()
     artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'layout_style':data.layout_style,'layout_qa':qa,'display':display,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'categorical' if data.categorical else 'RGB no scalar legend' if data.rgb else 'continuous matching gamma'}}
     recipe={'schema':'geospace.cartography.recipe/v1','tool_id':'map.raster','input':data.model_dump(mode='json'),'sources':sources,'renderer':{'matplotlib':matplotlib.__version__,'pyproj':pyproj.__version__,'rasterio':rasterio.__version__},'projection_wkt':crs.to_wkt(),'rendered_metadata':artifact['metadata']}

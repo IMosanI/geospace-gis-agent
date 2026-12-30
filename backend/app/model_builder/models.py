@@ -252,6 +252,7 @@ class EngineExecution(StrictModel):
 class ModelStep(StrictModel):
     # Optional so historical records are never relabelled as observed.
     execution: EngineExecution | None = None
+    cached_artifact_id: str | None = None
     id: str
     kind: str
     status: str = 'pending'

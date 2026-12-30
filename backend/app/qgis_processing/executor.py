@@ -23,7 +23,7 @@ def resources(data,store):
 def get_binding(value,vectors,rasters):
     kind,index=value.split(':');return (vectors if kind=='vector' else rasters)[int(index)]
 
-def validate(data,contract,vectors,rasters):
+def validate(data,contract,vectors,rasters,*,planning=False):
     if not contract['supported']:raise ToolError('QGIS algorithm is not executable: '+'; '.join(contract['reasons']))
     if data.output_parameter not in contract['outputs']:raise ToolError('selected QGIS output is unavailable')
     unknown=set(data.parameters)|set(data.bindings)
@@ -44,7 +44,7 @@ def validate(data,contract,vectors,rasters):
                 allowed=node.get('allowed_resource_kinds') or ([node['resource_kind']] if node['resource_kind']!='multiple' else ['vector','raster'])
                 if kind not in allowed:raise ToolError(name+' resource kind is incompatible')
                 descriptor,body,source=get_binding(value,vectors,rasters)
-                if kind=='vector' and node.get('data_types'):
+                if descriptor is not None and kind=='vector' and node.get('data_types'):
                     geom={'Point':0,'MultiPoint':0,'LineString':1,'MultiLineString':1,'Polygon':2,'MultiPolygon':2}
                     required=set(node['data_types'])
                     if not required.intersection({-1,5}) and any(geom[kind] not in required for kind in descriptor.geometry_types):raise ToolError(name+' geometry type is incompatible')
@@ -58,7 +58,10 @@ def validate(data,contract,vectors,rasters):
         parent=data.bindings.get(node.get('parent'));fields=None;band_count=None
         if parent and not isinstance(parent,list):
             descriptor,body,source=get_binding(parent,vectors,rasters)
-            if parent.startswith('vector:'):fields={f.name for f in descriptor.fields}
+            if descriptor is None and planning:
+                if node['kind']=='field':
+                    fields = [value] if isinstance(value,str) else value if isinstance(value,list) else []
+            elif parent.startswith('vector:'):fields={f.name for f in descriptor.fields}
             else:band_count=descriptor.count
         scalars[name]=scalar(node,value,fields,band_count)
     return scalars
@@ -143,7 +146,7 @@ def execute(data,store):
     if path is None:raise ToolError('QGIS implementation is unavailable',503)
     bridge=qgis.is_windows_bridge(path)
     sources=[item[2] for item in vectors+rasters]
-    metadata={'provider':'qgis','algorithm_id':data.algorithm_id,'qgis_version':help.get('qgis_version'),'calculation_crs':crs.to_string(),'parameters':scalars,'bindings':data.bindings,'output_parameter':data.output_parameter,'identity_policy':contract['identity_policy'],'calibration':'raster physical values; scales/offsets applied once'}
+    metadata={'provider':'qgis','algorithm_id':data.algorithm_id,'engine_version':help.get('qgis_version'),'qgis_version':help.get('qgis_version'),'calculation_crs':crs.to_string(),'parameters':scalars,'bindings':data.bindings,'output_parameter':data.output_parameter,'identity_policy':contract['identity_policy'],'calibration':'raster physical values; scales/offsets applied once'}
     with tempfile.TemporaryDirectory(prefix='geospace-qgis-run-') as scratch:
         root=Path(scratch);files={}
         for index,(_,body,_) in enumerate(vectors):
