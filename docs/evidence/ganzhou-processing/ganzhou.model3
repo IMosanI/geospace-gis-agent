@@ -1,0 +1,543 @@
+<!DOCTYPE model>
+<Option type="Map">
+  <Option name="children" type="Map">
+    <Option name="repair" type="Map">
+      <Option name="geospace_processing" type="Map">
+        <Option name="calculation_crs" type="QString" value="EPSG:32650" />
+        <Option name="bindings" type="Map">
+          <Option name="INPUT" type="QString" value="vector:0" />
+        </Option>
+        <Option name="output_parameter" type="QString" value="OUTPUT" />
+      </Option>
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="native:fixgeometries" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="修复县界" />
+      <Option name="component_pos_x" type="double" value="360.0" />
+      <Option name="component_pos_y" type="double" value="60.0" />
+      <Option name="description" type="QString" value="修复县界" />
+      <Option name="id" type="QString" value="repair" />
+      <Option name="outputs" type="Map" />
+      <Option name="params" type="Map">
+        <Option name="METHOD" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="int" value="1" />
+          </Option>
+        </Option>
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="2" />
+            <Option name="parameter_name" type="QString" value="zones" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="merge" type="Map">
+      <Option name="geospace_processing" type="Map">
+        <Option name="calculation_crs" type="QString" value="EPSG:32650" />
+        <Option name="bindings" type="Map">
+          <Option name="INPUT" type="QString" value="vector:0" />
+        </Option>
+        <Option name="output_parameter" type="QString" value="OUTPUT" />
+      </Option>
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="native:dissolve" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="融合研究区" />
+      <Option name="component_pos_x" type="double" value="700.0" />
+      <Option name="component_pos_y" type="double" value="60.0" />
+      <Option name="description" type="QString" value="融合研究区" />
+      <Option name="id" type="QString" value="merge" />
+      <Option name="outputs" type="Map" />
+      <Option name="params" type="Map">
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="repair" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="clip2001" type="Map">
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="gdal:cliprasterbymasklayer" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="掩膜裁剪 · 2001" />
+      <Option name="component_pos_x" type="double" value="700.0" />
+      <Option name="component_pos_y" type="double" value="340.0" />
+      <Option name="description" type="QString" value="掩膜裁剪 · 2001" />
+      <Option name="id" type="QString" value="clip2001" />
+      <Option name="outputs" type="Map" />
+      <Option name="params" type="Map">
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="2" />
+            <Option name="parameter_name" type="QString" value="r2001" />
+          </Option>
+        </Option>
+        <Option name="MASK" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="merge" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="CROP_TO_CUTLINE" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+        <Option name="TOUCHING" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="stats2001" type="Map">
+      <Option name="geospace_processing" type="Map">
+        <Option name="bindings" type="Map">
+          <Option name="INPUT" type="QString" value="vector:0" />
+          <Option name="INPUT_RASTER" type="QString" value="raster:0" />
+        </Option>
+        <Option name="output_parameter" type="QString" value="OUTPUT" />
+      </Option>
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="native:zonalstatisticsfb" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="县域统计 · 2001" />
+      <Option name="component_pos_x" type="double" value="1050.0" />
+      <Option name="component_pos_y" type="double" value="340.0" />
+      <Option name="description" type="QString" value="县域统计 · 2001" />
+      <Option name="id" type="QString" value="stats2001" />
+      <Option name="outputs" type="Map">
+        <Option name="OUTPUT" type="Map">
+          <Option name="name" type="QString" value="县域 RSEI · 2001" />
+          <Option name="component_pos_x" type="double" value="1400.0" />
+          <Option name="component_pos_y" type="double" value="340.0" />
+        </Option>
+      </Option>
+      <Option name="params" type="Map">
+        <Option name="COLUMN_PREFIX" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="QString" value="z_" />
+          </Option>
+        </Option>
+        <Option name="RASTER_BAND" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="int" value="1" />
+          </Option>
+        </Option>
+        <Option name="STATISTICS" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="List">
+              <Option type="int" value="0" />
+              <Option type="int" value="2" />
+            </Option>
+          </Option>
+        </Option>
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="repair" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="INPUT_RASTER" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="clip2001" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="clip2011" type="Map">
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="gdal:cliprasterbymasklayer" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="掩膜裁剪 · 2011" />
+      <Option name="component_pos_x" type="double" value="700.0" />
+      <Option name="component_pos_y" type="double" value="595.0" />
+      <Option name="description" type="QString" value="掩膜裁剪 · 2011" />
+      <Option name="id" type="QString" value="clip2011" />
+      <Option name="outputs" type="Map" />
+      <Option name="params" type="Map">
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="2" />
+            <Option name="parameter_name" type="QString" value="r2011" />
+          </Option>
+        </Option>
+        <Option name="MASK" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="merge" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="CROP_TO_CUTLINE" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+        <Option name="TOUCHING" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="stats2011" type="Map">
+      <Option name="geospace_processing" type="Map">
+        <Option name="bindings" type="Map">
+          <Option name="INPUT" type="QString" value="vector:0" />
+          <Option name="INPUT_RASTER" type="QString" value="raster:0" />
+        </Option>
+        <Option name="output_parameter" type="QString" value="OUTPUT" />
+      </Option>
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="native:zonalstatisticsfb" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="县域统计 · 2011" />
+      <Option name="component_pos_x" type="double" value="1050.0" />
+      <Option name="component_pos_y" type="double" value="595.0" />
+      <Option name="description" type="QString" value="县域统计 · 2011" />
+      <Option name="id" type="QString" value="stats2011" />
+      <Option name="outputs" type="Map">
+        <Option name="OUTPUT" type="Map">
+          <Option name="name" type="QString" value="县域 RSEI · 2011" />
+          <Option name="component_pos_x" type="double" value="1400.0" />
+          <Option name="component_pos_y" type="double" value="595.0" />
+        </Option>
+      </Option>
+      <Option name="params" type="Map">
+        <Option name="COLUMN_PREFIX" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="QString" value="z_" />
+          </Option>
+        </Option>
+        <Option name="RASTER_BAND" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="int" value="1" />
+          </Option>
+        </Option>
+        <Option name="STATISTICS" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="List">
+              <Option type="int" value="0" />
+              <Option type="int" value="2" />
+            </Option>
+          </Option>
+        </Option>
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="repair" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="INPUT_RASTER" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="clip2011" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="clip2021" type="Map">
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="gdal:cliprasterbymasklayer" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="掩膜裁剪 · 2021" />
+      <Option name="component_pos_x" type="double" value="700.0" />
+      <Option name="component_pos_y" type="double" value="850.0" />
+      <Option name="description" type="QString" value="掩膜裁剪 · 2021" />
+      <Option name="id" type="QString" value="clip2021" />
+      <Option name="outputs" type="Map" />
+      <Option name="params" type="Map">
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="2" />
+            <Option name="parameter_name" type="QString" value="r2021" />
+          </Option>
+        </Option>
+        <Option name="MASK" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="merge" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="CROP_TO_CUTLINE" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+        <Option name="TOUCHING" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="stats2021" type="Map">
+      <Option name="geospace_processing" type="Map">
+        <Option name="bindings" type="Map">
+          <Option name="INPUT" type="QString" value="vector:0" />
+          <Option name="INPUT_RASTER" type="QString" value="raster:0" />
+        </Option>
+        <Option name="output_parameter" type="QString" value="OUTPUT" />
+      </Option>
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="native:zonalstatisticsfb" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="县域统计 · 2021" />
+      <Option name="component_pos_x" type="double" value="1050.0" />
+      <Option name="component_pos_y" type="double" value="850.0" />
+      <Option name="description" type="QString" value="县域统计 · 2021" />
+      <Option name="id" type="QString" value="stats2021" />
+      <Option name="outputs" type="Map">
+        <Option name="OUTPUT" type="Map">
+          <Option name="name" type="QString" value="县域 RSEI · 2021" />
+          <Option name="component_pos_x" type="double" value="1400.0" />
+          <Option name="component_pos_y" type="double" value="850.0" />
+        </Option>
+      </Option>
+      <Option name="params" type="Map">
+        <Option name="COLUMN_PREFIX" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="QString" value="z_" />
+          </Option>
+        </Option>
+        <Option name="RASTER_BAND" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="int" value="1" />
+          </Option>
+        </Option>
+        <Option name="STATISTICS" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="List">
+              <Option type="int" value="0" />
+              <Option type="int" value="2" />
+            </Option>
+          </Option>
+        </Option>
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="repair" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="INPUT_RASTER" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="clip2021" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="clipdelta" type="Map">
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="gdal:cliprasterbymasklayer" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="掩膜裁剪 · delta" />
+      <Option name="component_pos_x" type="double" value="700.0" />
+      <Option name="component_pos_y" type="double" value="1105.0" />
+      <Option name="description" type="QString" value="掩膜裁剪 · delta" />
+      <Option name="id" type="QString" value="clipdelta" />
+      <Option name="outputs" type="Map" />
+      <Option name="params" type="Map">
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="2" />
+            <Option name="parameter_name" type="QString" value="rdelta" />
+          </Option>
+        </Option>
+        <Option name="MASK" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="merge" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="CROP_TO_CUTLINE" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+        <Option name="TOUCHING" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="bool" value="false" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+    <Option name="statsdelta" type="Map">
+      <Option name="geospace_processing" type="Map">
+        <Option name="bindings" type="Map">
+          <Option name="INPUT" type="QString" value="vector:0" />
+          <Option name="INPUT_RASTER" type="QString" value="raster:0" />
+        </Option>
+        <Option name="output_parameter" type="QString" value="OUTPUT" />
+      </Option>
+      <Option name="active" type="bool" value="true" />
+      <Option name="alg_id" type="QString" value="native:zonalstatisticsfb" />
+      <Option name="alg_config" type="Map" />
+      <Option name="component_description" type="QString" value="县域统计 · delta" />
+      <Option name="component_pos_x" type="double" value="1050.0" />
+      <Option name="component_pos_y" type="double" value="1105.0" />
+      <Option name="description" type="QString" value="县域统计 · delta" />
+      <Option name="id" type="QString" value="statsdelta" />
+      <Option name="outputs" type="Map">
+        <Option name="OUTPUT" type="Map">
+          <Option name="name" type="QString" value="县域 RSEI · delta" />
+          <Option name="component_pos_x" type="double" value="1400.0" />
+          <Option name="component_pos_y" type="double" value="1105.0" />
+        </Option>
+      </Option>
+      <Option name="params" type="Map">
+        <Option name="COLUMN_PREFIX" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="QString" value="z_" />
+          </Option>
+        </Option>
+        <Option name="RASTER_BAND" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="int" value="1" />
+          </Option>
+        </Option>
+        <Option name="STATISTICS" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="0" />
+            <Option name="static_value" type="List">
+              <Option type="int" value="0" />
+              <Option type="int" value="2" />
+            </Option>
+          </Option>
+        </Option>
+        <Option name="INPUT" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="repair" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+        <Option name="INPUT_RASTER" type="List">
+          <Option type="Map">
+            <Option name="source" type="int" value="1" />
+            <Option name="child_id" type="QString" value="clipdelta" />
+            <Option name="output_name" type="QString" value="OUTPUT" />
+          </Option>
+        </Option>
+      </Option>
+    </Option>
+  </Option>
+  <Option name="groupBoxes" type="Map" />
+  <Option name="internal_version" type="QString" value="2" />
+  <Option name="model_group" type="QString" value="GeoSpace" />
+  <Option name="model_name" type="QString" value="赣州 RSEI · 县域分区统计" />
+  <Option name="parameterDefinitions" type="Map">
+    <Option name="zones" type="Map">
+      <Option name="description" type="QString" value="赣州18县区" />
+      <Option name="name" type="QString" value="zones" />
+      <Option name="parameter_type" type="QString" value="vector" />
+    </Option>
+    <Option name="r2001" type="Map">
+      <Option name="description" type="QString" value="RSEI_2001" />
+      <Option name="name" type="QString" value="r2001" />
+      <Option name="parameter_type" type="QString" value="raster" />
+    </Option>
+    <Option name="out2001" type="Map">
+      <Option name="description" type="QString" value="县域 RSEI · 2001" />
+      <Option name="name" type="QString" value="out2001" />
+      <Option name="parameter_type" type="QString" value="vectorDestination" />
+    </Option>
+    <Option name="r2011" type="Map">
+      <Option name="description" type="QString" value="RSEI_2011" />
+      <Option name="name" type="QString" value="r2011" />
+      <Option name="parameter_type" type="QString" value="raster" />
+    </Option>
+    <Option name="out2011" type="Map">
+      <Option name="description" type="QString" value="县域 RSEI · 2011" />
+      <Option name="name" type="QString" value="out2011" />
+      <Option name="parameter_type" type="QString" value="vectorDestination" />
+    </Option>
+    <Option name="r2021" type="Map">
+      <Option name="description" type="QString" value="RSEI_2021" />
+      <Option name="name" type="QString" value="r2021" />
+      <Option name="parameter_type" type="QString" value="raster" />
+    </Option>
+    <Option name="out2021" type="Map">
+      <Option name="description" type="QString" value="县域 RSEI · 2021" />
+      <Option name="name" type="QString" value="out2021" />
+      <Option name="parameter_type" type="QString" value="vectorDestination" />
+    </Option>
+    <Option name="rdelta" type="Map">
+      <Option name="description" type="QString" value="RSEI_delta" />
+      <Option name="name" type="QString" value="rdelta" />
+      <Option name="parameter_type" type="QString" value="raster" />
+    </Option>
+    <Option name="outdelta" type="Map">
+      <Option name="description" type="QString" value="县域 RSEI · delta" />
+      <Option name="name" type="QString" value="outdelta" />
+      <Option name="parameter_type" type="QString" value="vectorDestination" />
+    </Option>
+  </Option>
+  <Option name="parameters" type="Map">
+    <Option name="zones" type="Map">
+      <Option name="component_description" type="QString" value="赣州18县区" />
+      <Option name="component_pos_x" type="double" value="40.0" />
+      <Option name="component_pos_y" type="double" value="60.0" />
+      <Option name="name" type="QString" value="zones" />
+    </Option>
+    <Option name="r2001" type="Map">
+      <Option name="component_description" type="QString" value="RSEI_2001" />
+      <Option name="component_pos_x" type="double" value="360.0" />
+      <Option name="component_pos_y" type="double" value="340.0" />
+      <Option name="name" type="QString" value="r2001" />
+    </Option>
+    <Option name="r2011" type="Map">
+      <Option name="component_description" type="QString" value="RSEI_2011" />
+      <Option name="component_pos_x" type="double" value="360.0" />
+      <Option name="component_pos_y" type="double" value="595.0" />
+      <Option name="name" type="QString" value="r2011" />
+    </Option>
+    <Option name="r2021" type="Map">
+      <Option name="component_description" type="QString" value="RSEI_2021" />
+      <Option name="component_pos_x" type="double" value="360.0" />
+      <Option name="component_pos_y" type="double" value="850.0" />
+      <Option name="name" type="QString" value="r2021" />
+    </Option>
+    <Option name="rdelta" type="Map">
+      <Option name="component_description" type="QString" value="RSEI_delta" />
+      <Option name="component_pos_x" type="double" value="360.0" />
+      <Option name="component_pos_y" type="double" value="1105.0" />
+      <Option name="name" type="QString" value="rdelta" />
+    </Option>
+  </Option>
+</Option>

@@ -1,0 +1,92 @@
+{
+  "sha256": {
+    "Ganzhou.geospace.zip": "eeb72608e116364eaaa29b55b825abcb64618a13647bc25d3b0afc817293fc58",
+    "county.geojson": "08a65686e7bd1b63306d978538762d75e905a8d5501385a1bf63a158b8371580",
+    "2001.tif": "6c546a4a105b1955d6f38eb28301f6b280afbceae23938f5fc7d4f6030fea4da",
+    "2011.tif": "c4f91be5b2bd4bccd4917d587a17af6d1a72d0be8bac30530f9198a0c03bb111",
+    "2021.tif": "359261667839be9a099ca1afbfa2343ec7e6a3f3472615ac056425102dc1b2bd",
+    "delta.tif": "80f4d2842b81f19d9ce00eaabf93bdfa06bd948aaaf2c2c5d77b1d45370c47ee"
+  },
+  "intervals": {
+    "2001-2011": {
+      "native": {
+        "valid": 175344,
+        "excluded": 263532,
+        "changed": 175344,
+        "changed_pct": 100.0,
+        "mean_delta": 0.006270199855197215,
+        "increased": 97398,
+        "decreased": 77946
+      },
+      "preview": {
+        "valid": 50208,
+        "excluded": 75360,
+        "changed": 50208,
+        "changed_pct": 100.0,
+        "increased": 28006,
+        "decreased": 22202,
+        "mean_delta": 0.006584968927172128
+      },
+      "mean_reference": 0.006270199855197215
+    },
+    "2011-2021": {
+      "native": {
+        "valid": 175344,
+        "excluded": 263532,
+        "changed": 175344,
+        "changed_pct": 100.0,
+        "mean_delta": 0.011312679315818868,
+        "increased": 108090,
+        "decreased": 67254
+      },
+      "preview": {
+        "valid": 50208,
+        "excluded": 75360,
+        "changed": 50208,
+        "changed_pct": 100.0,
+        "increased": 31048,
+        "decreased": 19160,
+        "mean_delta": 0.01142086899661862
+      },
+      "mean_reference": 0.011312679315818868
+    },
+    "2001-2021": {
+      "native": {
+        "valid": 175344,
+        "excluded": 263532,
+        "changed": 175344,
+        "changed_pct": 100.0,
+        "mean_delta": 0.017582879171016082,
+        "increased": 117550,
+        "decreased": 57794
+      },
+      "preview": {
+        "valid": 50208,
+        "excluded": 75360,
+        "changed": 50208,
+        "changed_pct": 100.0,
+        "increased": 33709,
+        "decreased": 16499,
+        "mean_delta": 0.01800583792379075
+      },
+      "mean_reference": 0.017582879171016082
+    }
+  },
+  "max_abs_error": 0.0,
+  "rmse": 0.0,
+  "counties_checked": 18,
+  "synthetic_stress": {
+    "width": 8195,
+    "height": 8193,
+    "seconds": 1.7651114170002984,
+    "blocks": 289,
+    "expected": 1814632,
+    "valid": 67141635,
+    "excluded": 0,
+    "changed": 1814632,
+    "changed_pct": 2.702692599011031,
+    "mean_delta": 0.02702692599011031,
+    "increased": 1814632,
+    "decreased": 0
+  }
+}
