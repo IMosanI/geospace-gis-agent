@@ -7,7 +7,7 @@ import {CrsName} from './crsNames.tsx';
 import {isShp,chooseDirectory,discoverShape,matchFolder} from './shapefile.ts';
 import {SpectralPicker} from './SpectralPicker.tsx';
 import type {RasterDisplay} from '../contracts.generated.ts';
-export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,onTarget,targetCrs, file, files: selectedFiles, rebindName, onClose, onImported }: { choices?:Record<string,boolean>;remaining?:number;onNext?:()=>void;panes?:{id:string;name:string}[];activePane?:string;onTarget?:(id:string)=>void;targetCrs?:string; file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
+export function FileImportDialog({ onLibrary,paused,onPause,choices,remaining=0,onNext,panes,activePane,onTarget,targetCrs, file, files: selectedFiles, rebindName, onClose, onImported }: { onLibrary?:(files:File[])=>void;paused?:boolean;onPause?:()=>void;choices?:Record<string,boolean>;remaining?:number;onNext?:()=>void;panes?:{id:string;name:string}[];activePane?:string;onTarget?:(id:string)=>void;targetCrs?:string; file?: File; files?: File[]; rebindName?: string; onClose: () => void; onImported: (result: any) => Promise<void> }) {
   const floatingRef=useRef<HTMLElement>(null), headerProps=useFloatingWindow(floatingRef);
   const [replacement, setReplacement] = useState<File[] | null>(null);
   const customName = useRef(false);
@@ -109,16 +109,18 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
     } catch (e: any) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
+  if(paused)return null;
   return <section ref={floatingRef} className="gs-tool gs-import" role="dialog" onKeyDown={event => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.defaultPrevented) {
       event.stopPropagation();
-      if (!busy) onClose();
+      if (!busy) (onPause||onClose)();
     }
   }} aria-label={rebindName?'重新绑定图层源文件':'添加GIS文件'}>
-    <header {...headerProps}><span>{rebindName?'重新绑定：'+rebindName:'添加 GIS 文件'}</span><button onClick={onClose} aria-label="关闭数据导入">×</button></header>
+    <header {...headerProps}><span>{rebindName?'重新绑定：'+rebindName:'添加 GIS 文件'}</span><button onClick={onPause||onClose} aria-label="关闭数据导入">×</button></header>
     {rebindName&&<p className="gs-description">确认文件后替换此图层的数据源，保留图层名称、顺序与样式。历史分析成果仍保留原数据引用。</p>}
     <p className="gs-description">{shown.map(f => f.name).join('、')} · {(shown.reduce((sum, f) => sum + f.size, 0) / 1024).toFixed(1)} KiB</p>
     <div className="gs-tool-fields"><label><span>图层名称</span><input value={name} onChange={e => {customName.current = Boolean(e.target.value.trim()); setName(e.target.value);}} maxLength={200} /></label>
+      {onLibrary&&!rebindName&&(isCsv||info?.layers?.length>1)&&<button type="button" disabled={busy} onClick={()=>onLibrary(files)}>{isCsv?'作为普通表导入或连接属性':'在工程资源中多选子图层'}</button>}
       {isCsv && <>
         <label><span>CSV 编码</span><select aria-label="CSV 编码" value={encoding} onChange={e=>setEncoding(e.target.value)}><option value="utf-8-sig">UTF-8（含 BOM）</option><option value="gb18030">GB18030 / GBK</option></select></label>
         <label><span>CSV 分隔符</span><select aria-label="CSV 分隔符" value={delimiter} onChange={e=>setDelimiter(e.target.value)}><option value=",">逗号</option><option value=";">分号</option><option value={'\t'}>制表符</option></select></label>
@@ -130,7 +132,11 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
       {selected?.crs && <label><span><input type="checkbox" checked={override} onChange={e => { setOverride(e.target.checked); setCrs(''); }} />纠正文件声明的源坐标系</span></label>}
       {selected && (!selected.crs || override) && <SourceCrs key={layer} value={crs} onChange={setCrs} bounds={selected.source_bounds} disabled={busy}/>}
       {!rebindName&&panes&&panes.length>1&&<label>目标图面<select value={activePane} onChange={e=>onTarget?.(e.target.value)}>{panes.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-      {remaining>0&&<small>此后还有 {remaining} 组数据待导入</small>}
+      {remaining>0&&<div className="gs-studio-row">
+        <small>后续还有 {remaining} 组 · 关闭可暂停</small>
+        <button disabled={busy} onClick={onNext}>跳过此项</button>
+        <button disabled={busy} onClick={onClose}>清空队列</button>
+      </div>}
       {different&&<fieldset><legend>参考系不同 · <CrsName code={source}/> → <CrsName code={targetCrs!}/></legend>
         <label><input type="radio" checked={!convert} onChange={()=>setConvert(false)}/>保留源数据，新建独立图层并动态投影</label>
         <label><input type="radio" checked={convert} onChange={()=>setConvert(true)}/>转换副本至当前图面 <CrsName code={targetCrs!}/></label>
@@ -161,7 +167,7 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
         {batch&&<label><span>每批要素数</span><input aria-label="每批要素数" type="number" min={1} max={10000} step={1} value={batchSize} onChange={e=>{setBatchSize(Number(e.target.value));setBatchOffset(0);}}/></label>}
         {batchNotice&&<p role="status">{batchNotice}</p>}
       </>}
-      {info?.kind === 'vector' && <label><span><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)} />修复无效几何与边界浮点残差（保留修复计数）</span></label>}
+      {info?.kind === 'vector' && <label><span><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)} />修复无效几何（面要素保留有效面，记录退化线、点及面积差）</span></label>}
       {shape&&<div className="gs-shape-actions">
         {(!info||!selected?.crs)&&<button type="button" disabled={busy||batchOffset>0} onClick={()=>void supplement()}>选择所在文件夹，自动匹配</button>}
         {info?<small role="status">已匹配 {shown.length-1} 个配套文件{!selected?.crs?'，未找到可用坐标系声明。':''}</small>:<small>浏览器需要你先选择 SHP 所在目录，仅导入同名配套文件。</small>}
@@ -169,6 +175,7 @@ export function FileImportDialog({ choices,remaining=0,onNext,panes,activePane,o
       {!shape&&<small className="gs-muted">{info?.kind==='raster'?'保留原始分辨率和无效值，地图使用预览。':'矢量转为 WGS84 并保留属性。'}</small>}
     </div>
     {error && <div className="gs-error" role="alert">{error}
+      {!info&&<button disabled={busy} onClick={()=>setReplacement([...files])}>重试识别</button>}
       {!busy && batchOffset===0 && (!info || !payload || /[.](geojson|json)$/i.test(primary?.name||'')) && <>
         <input hidden ref={chooser} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.qpj,.qix,.sbn,.sbx,.geojson,.json,.gpkg,.kml,.gml,.gpx,.fgb,.csv,.zip,.tif,.tiff,.img,.jp2,.dem,.asc" onChange={event => {
           const next = Array.from(event.currentTarget.files||[]);

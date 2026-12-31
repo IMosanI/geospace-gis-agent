@@ -10,7 +10,7 @@ export type TaskInput = {
 };
 
 export function useTaskSubmission(projectId: string, onAccepted: (task: Task) => void) {
-  const attempt = useRef<{body: string; key: string} | null>(null);
+  const attempt = useRef<{body: string; key: string; prepared?:unknown} | null>(null);
   const busyRef = useRef(false);
   const accepted = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -21,14 +21,24 @@ export function useTaskSubmission(projectId: string, onAccepted: (task: Task) =>
     if (busyRef.current || accepted.current) return;
     const body = JSON.stringify(payload);
     if (attempt.current?.body !== body) attempt.current = {body, key: crypto.randomUUID()};
-    const key = attempt.current.key;
+    const pending = attempt.current, key = pending.key;
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
     let task: Task;
     try {
-      task = await api<Task>('POST', '/v1/projects/' + projectId + '/tasks', {...JSON.parse(body), request_key:key}, undefined, 30_000);
+      const root='/v1/projects/'+projectId+'/tasks';
+      // Reuse the exact request on an ambiguous network retry.
+      if(!pending.prepared){
+        const {tool_id,input,implementation_id}=payload;
+        const plan=await api('POST',root+'/preflight',{tool_id,input,implementation_id});
+        if(!plan.valid) throw Error(plan.issues?.[0]?.message||'输入预检未通过');
+        pending.prepared={...JSON.parse(body),request_key:key,input:plan.resolved_input,
+          implementation_id:plan.implementation_id,preflight_token:plan.preflight_token};
+      }
+      task = await api<Task>('POST',root,pending.prepared,undefined,30_000);
     } catch (error) {
+      if((error as any)?.status===409) attempt.current=null;
       setFailure({body, message: error instanceof Error ? error.message : '未收到提交回执'});
       return;
     } finally {

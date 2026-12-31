@@ -9,7 +9,7 @@ import {compileComponent,domHarness,React} from './helpers/react-dom.mjs';
 
 const layerPath='/v1/projects/p/layers/l/content';
 const routePath='/api/geospace/download';
-const original='/v1/rasters/source/download.tif',projected='/v1/rasters/projected/download.tif';
+const original='/v1/rasters/source/original.tif',projected='/v1/rasters/projected/download.tif';
 const provenance={kind:'uploaded_file',storage:'managed_projected_tiff',original_managed:true,original_id:'source',filename:'鄱阳湖.tiff'};
 function downloadRoute(api){
   const routes=[];

@@ -5,6 +5,8 @@ import {loadLayerContents} from './layerResources.mjs';
 
 export function useProjectWorkspace(onError:(error:unknown)=>void) {
   const [project,setProjectState]=useState<Project|null>(null),[contents,setContents]=useState<Record<string,Content>>({});
+  const [nextOffset,setNextOffset]=useState<number|null>(null);
+  const pageHead=useRef<string|undefined>(undefined);
   const [tasks,setTasks]=useState<Task[]>([]),[selected,setSelected]=useState(''),[fit,setFit]=useState<string|null>(null);
   const [unavailable,setUnavailable]=useState<Record<string,any>>({});
   const current=useRef<Project|null>(null),cache=useRef<Record<string,Content>>({}),versions=useRef<Record<string,string>>({});
@@ -24,7 +26,7 @@ export function useProjectWorkspace(onError:(error:unknown)=>void) {
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;invalidate();};},[invalidate]);
   const beginProject=useCallback((id:string)=>{
     invalidate();requested.current=id;current.current=null;cache.current={};versions.current={};
-    setProject(null);setContents({});setTasks([]);setSelected('');setFit(null);setUnavailable({});
+    setProject(null);setContents({});setTasks([]);setNextOffset(null);pageHead.current=undefined;setSelected('');setFit(null);setUnavailable({});
   },[invalidate,setProject]);
   const refresh=useCallback(async function refreshProject(id:string, afterPending=false){
     if(requested.current!==id||!alive.current)return;
@@ -38,7 +40,17 @@ export function useProjectWorkspace(onError:(error:unknown)=>void) {
     const valid=()=>alive.current&&!controller.signal.aborted&&token===loadToken.current&&requested.current===id;
     const operation=(async()=>{
       try{
-        const p:Project=await api('GET','/v1/projects/'+id,undefined,controller.signal);
+        const base=current.current;
+        let p:Project;
+        if(base?.id===id){
+          try{
+            const {changed,project:full,...patch}=await api('GET','/v1/projects/'+id+'/sync/'+base.revision,undefined,controller.signal);
+            p=full??(base.revision===patch.revision?base:{...base,...patch});
+          }catch(e:any){
+            if(e.status!==404&&e.status!==409)throw e;
+            p=await api('GET','/v1/projects/'+id,undefined,controller.signal);
+          }
+        }else p=await api('GET','/v1/projects/'+id,undefined,controller.signal);
         if(!valid()||(current.current?.id===id&&current.current.revision>p.revision))return;
         let status:any={layers:[]};
         try{status=await api('GET','/v1/projects/'+id+'/resource-status',undefined,controller.signal);}catch(e:any){if(e.status!==404)throw e;}
@@ -50,7 +62,15 @@ export function useProjectWorkspace(onError:(error:unknown)=>void) {
         const changed=Object.keys(loaded.contents).length!==Object.keys(cache.current).length||Object.keys(loaded.contents).some(k=>loaded.contents[k]!==cache.current[k]);
         cache.current=loaded.contents;versions.current=loaded.keys;if(changed)setContents(loaded.contents);
         setUnavailable(old=>JSON.stringify(old)===JSON.stringify(loaded.unavailable)?old:loaded.unavailable);
-        setTasks(old=>JSON.stringify(old)===JSON.stringify(t.tasks)?old:t.tasks);
+        if(pageHead.current!==t.tasks[0]?.id){
+          pageHead.current=t.tasks[0]?.id;
+          setNextOffset((t as any).next_offset??null);
+        }
+        setTasks(old=>{
+          const page=[...t.tasks];
+          if(old.length>100&&page[0]?.id===old[0]?.id)page.push(...old.slice(100));
+          return JSON.stringify(old)===JSON.stringify(page)?old:page;
+        });
         setSelected(old=>p.layers.some(layer=>layer.id===old)?old:p.layers[0]?.id||'');
         localStorage.setItem('geospace-project',p.id);
       }catch(error){if(valid())failure.current(error);}
@@ -58,5 +78,13 @@ export function useProjectWorkspace(onError:(error:unknown)=>void) {
     pending.current.set(id,{token,promise:operation});
     try{await operation;}finally{controllers.current.delete(controller);if(pending.current.get(id)?.promise===operation)pending.current.delete(id);}
   },[setProject]);
-  return {project,setProject,contents,tasks,selected,setSelected,fit,setFit,unavailable,current,cache,versions,requested,refresh,beginProject,invalidate};
+  async function moreTasks(){
+    const id=current.current?.id,token=loadToken.current;
+    if(!id||nextOffset===null)return;
+    const reply=await api('GET','/v1/projects/'+id+'/tasks?offset='+tasks.length);
+    if(token!==loadToken.current||requested.current!==id||tasks[0]?.id!==pageHead.current)return;
+    setTasks(old=>[...old,...reply.tasks.filter((t:Task)=>!old.some(row=>row.id===t.id))]);
+    setNextOffset(reply.next_offset??null);
+  }
+  return {project,setProject,contents,tasks,moreTasks,hasMore:nextOffset!==null,selected,setSelected,fit,setFit,unavailable,current,cache,versions,requested,refresh,beginProject,invalidate};
 }

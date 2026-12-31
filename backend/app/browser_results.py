@@ -14,7 +14,7 @@ from .geometry import checked_collection, regional_crs, _coordinates
 from .registry import ToolError, get_registration, resolve_source
 from .schemas import DataRef, RunRecord, StrictModel
 from .workspace_api import Repo, call
-from .workspace_models import Identifier, LayerRecord, ResourceRef, TaskCreate, TaskRecord, task_source_snapshot
+from .workspace_models import Identifier, ResourceRef, TaskCreate, TaskRecord, task_source_snapshot
 from .workspace_store import canonical, now, version
 
 CONTRACT = json.loads(Path(__file__).with_name('browser_vector_contract.json').read_text())
@@ -92,8 +92,6 @@ def publish(repo, project_id, payload, *, lease=None):
             from .extensions import require_tool
             require_tool(request.tool_id, repo.store, connection=connection, implementation_id=request.implementation_id)
         leased_task=repo._task(connection,project_id,lease[0]) if lease else None
-        if (leased_task is None or leased_task.publish_layer) and len(project.layers) >= 100:
-            raise ToolError('project supports at most 100 layers', 413)
         sources, bodies, descriptors = [], {}, {}
         budget = [0]
         for slot, ref in refs.items():
@@ -172,31 +170,23 @@ def save_browser_output(connection, repo, project, payload, registration, contra
     record = RunRecord(id=run_id, status='succeeded', tool_id=request.tool_id, tool_version=registration.spec.version,
                        implementation_id=contract['id'], artifact_id=artifact_id, created_at=now(),
                        context=request.context, prompt=request.prompt, input=request.input, sources=sources)
-    layer = LayerRecord(id=str(uuid4()), project_id=project.id,
-                        name=request.output_name or registration.spec.name,
-                        resource=ResourceRef(kind='artifact', id=artifact_id, version=version(artifact)), created_at=now())
-    if artifact.get('type') in ('Feature', 'FeatureCollection'):
-        from .layer_styles import next_vector_style
-        layer.style = next_vector_style(project.layers)
     if lease:
         task=repo._task(connection,project.id,lease[0])
         task.status='succeeded';task.run_id=run_id;task.artifact_id=artifact_id;task.error=None
-        task.output_layer_id=layer.id if task.publish_layer else None
+        repo.validate_frozen_task(task)
     else:
         task = TaskRecord(source_snapshot=task_source_snapshot(project, request), tool_version=registration.spec.version,
                           id=task_id, project_id=project.id, request=request, status='succeeded',
                           created_at=now(), updated_at=now(), attempt=1, run_id=run_id,
-                          artifact_id=artifact_id, output_layer_id=layer.id)
+                          artifact_id=artifact_id, publish_layer=request.publish_layer)
     repo.store._save_run_in(connection, record, artifact, registration.spec.output_media_type, raster=raster)
     if lease:
         connection.execute('INSERT INTO gis_browser_receipts VALUES (?,?,?)',(task.id,lease[1],fingerprint))
     else:
         connection.execute('INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)',
                            (task.id, project.id, request.request_key, fingerprint, task.status, task.model_dump_json()))
-    if task.publish_layer:
-        project.layers.append(layer)
-        repo._save_project(connection, project)
-    repo._save_task(connection, task, 'browser result structurally validated and published; not server-recomputed')
+    repo.attach_output(connection,project,task,artifact,request.output_name or registration.spec.name,append=True)
+    repo._save_task(connection, task, task.publication_error or 'browser result saved; not server-recomputed')
     return task
 
 

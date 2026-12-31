@@ -132,6 +132,7 @@ test('a lost task acknowledgment is retried using the same key until receipt or 
   globalThis.fetch=async(_url,options)=>{
     const req=JSON.parse(options.body);
     if(req.method==='GET')return {ok:true,json:async()=>({data:{implementations:[]}})};
+    if(req.path.endsWith('/preflight'))return {ok:true,json:async()=>({data:{valid:true,resolved_input:req.body.input,implementation_id:'python',preflight_token:'c'.repeat(64)}})};
     submissions.push(req.body);
     const id='task-'+(tasks.size+1);
     if(!tasks.has(req.body.request_key))tasks.set(req.body.request_key,{id,status:'queued'});
@@ -149,6 +150,7 @@ test('a lost task acknowledgment is retried using the same key until receipt or 
   assert.equal(tasks.size,1);
   assert.match(v.container.textContent,/重试将沿用本次提交/);
   await v.click(button('重试提交'));
+  assert.equal(submissions[0].preflight_token,'c'.repeat(64));
   assert.deepEqual(submissions[0],submissions[1]);
   assert.equal(tasks.size,1);
   assert.match(v.container.textContent,/已提交/);

@@ -72,6 +72,12 @@ class WorkspaceStore:
                 CREATE TABLE IF NOT EXISTS gis_map_history(id TEXT PRIMARY KEY,record BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_projects (id TEXT PRIMARY KEY, record TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS gis_package_imports(request_key TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,receipt TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gis_layer_bin(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, layer TEXT NOT NULL,
+                    position INTEGER NOT NULL, removed TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gis_files(
+                    project_id TEXT NOT NULL, path TEXT NOT NULL, version INTEGER NOT NULL, data BLOB NOT NULL,
+                    created TEXT NOT NULL, trashed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(project_id,path,version));
                 CREATE TABLE IF NOT EXISTS gis_tasks (
                     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES gis_projects(id),
                     request_key TEXT NOT NULL, request_hash TEXT NOT NULL,
@@ -131,6 +137,10 @@ class WorkspaceStore:
                     pane.layers.extend(PaneLayer(layer_id=k,visible=v.visible) for k,v in known.items() if k not in previous)
             for group in project.workspace.groups:
                 group.members = [k for k in group.members if k in known]
+        if not command and project == original:
+            return
+        from .project_sync import track
+        track(c,original,project,command)
         record(c,original,project,*command)
         project.revision += 1
         project.updated_at = now()
@@ -328,7 +338,11 @@ class WorkspaceStore:
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
             project = self._project(c, project_id)
-            if project.revision != request.revision:
+            from .project_sync import compatible
+            fields = request.model_fields_set - {'revision'}
+            needs = (('structure','camera') if fields=={'view'} else
+                     ('structure','style') if fields=={'layer_visibility'} else ())
+            if project.revision != request.revision and (not needs or not compatible(project, request.revision, *needs)):
                 raise ToolError("project changed; reload before editing", 409)
             if request.name is not None:
                 project.name = request.name
@@ -368,7 +382,8 @@ class WorkspaceStore:
         with self.store._connect() as c:
             c.execute("BEGIN IMMEDIATE")
             project = self._project(c, project_id)
-            if project.revision != (revision if delete else request.revision):
+            from .project_sync import compatible
+            if (project.revision != revision if delete else not compatible(project, request.revision, "structure", "style")):
                 raise ToolError("project changed; reload before editing", 409)
             layer = next((l for l in project.layers if l.id == layer_id), None)
             if layer is None:
@@ -401,7 +416,7 @@ class WorkspaceStore:
             fields = descriptor.get("fields") or []
             return {
                 "crs": descriptor.get("crs", "EPSG:4326"),
-                "bounds": descriptor.get("bounds"),
+                "bounds": descriptor.get("bounds") or descriptor.get("bbox"),
                 "feature_count": descriptor.get("feature_count"),
                 "geometry_types": descriptor.get("geometry_types", []),
                 "fields": [f"{f.get('name')}:{f.get('type')}" for f in fields[:40]],
@@ -518,7 +533,24 @@ class WorkspaceStore:
         event = {"task_id": task.id, "status": task.status, "at": task.updated_at.isoformat(), "detail": detail}
         c.execute("INSERT INTO gis_task_events(task_id,event) VALUES (?,?)", (task.id, canonical(event)))
 
-    def _publish_artifact_layer(self, c, project, artifact_id, artifact, name):
+    def attach_output(self, c, project, task, artifact, name, *, append=False):
+        # The saved artifact is the result. Map publication is an optional side effect.
+        task.output_kind = artifact.get('type')
+        task.output_resource = ResourceRef(kind='artifact', id=task.artifact_id, version=version(artifact))
+        task.empty_result = bool((artifact.get('metadata') or {}).get('empty_result')) or (
+            task.output_kind=='FeatureCollection' and not artifact.get('features'))
+        if not task.publish_layer or task.output_kind not in ('Feature','FeatureCollection','RasterResult'):
+            return
+        c.execute('SAVEPOINT publish_layer')
+        try:
+            task.output_layer_id = self._publish_artifact_layer(c, project, task.artifact_id, artifact, name, append=append)
+        except (ToolError, ValueError) as exc:
+            c.execute('ROLLBACK TO publish_layer')
+            task.publication_error = str(exc)[:500]
+        finally:
+            c.execute('RELEASE publish_layer')
+
+    def _publish_artifact_layer(self, c, project, artifact_id, artifact, name, *, append=False):
         if len(project.layers) >= 100:
             raise ToolError("project supports at most 100 layers", 413)
         layer = LayerRecord(
@@ -531,7 +563,7 @@ class WorkspaceStore:
         )
         if artifact.get("type") in ("Feature", "FeatureCollection"):
             layer.style = next_vector_style(project.layers)
-        project.layers.insert(0, layer)
+        project.layers.insert(len(project.layers) if append else 0, layer)
         self._save_project(c, project)
         return layer.id
 
@@ -564,6 +596,43 @@ class WorkspaceStore:
             raise ToolError('reference artifact is unavailable', 404)
         return version(stored[0])
 
+    def freeze_inputs(self, project, registration, data, implementation, raw):
+        """Bind only declared resource slots. Never reinterpret user attributes."""
+        from copy import deepcopy
+        from .reference_paths import entries
+        frozen = deepcopy(raw)
+        refs = []
+        for path, slot, value in entries(registration, frozen):
+            name, _, index = path.partition(':')
+            ref = getattr(data, name)
+            if index:
+                ref = ref[int(index)]
+            if ref.kind == 'connection':
+                continue
+            actual = self._lookup_resource_version(ref)
+            if getattr(ref, 'version', None) not in (None, actual):
+                raise ToolError(f'{path} resource version changed ({ref.version} → {actual}); 请使用本工程当前版本重新预检', 409)
+            value['version'] = actual
+            refs.append(ResourceRef(kind=ref.kind, id=ref.id, version=actual))
+        if getattr(data,'dataset_id',None):
+            ref=DataRef(kind='dataset', id=data.dataset_id)
+            refs.append(ResourceRef(kind=ref.kind,id=ref.id,version=self._lookup_resource_version(ref)))
+        # Detect rebinding even if an old artifact remains usable by ID.
+        inputs={(ref.kind,ref.id) for ref in refs}
+        bound=sorted((layer.id,layer.resource.version) for layer in project.layers
+                     if (layer.resource.kind,layer.resource.id) in inputs)
+        token = version([project.id, registration.spec.id, registration.spec.version, implementation,
+                         frozen, [ref.model_dump() for ref in refs], bound])
+        return frozen, refs, token
+
+    def validate_frozen_task(self, task):
+        registration=get_registration(task.request.tool_id)
+        if registration is None or task.tool_version != registration.spec.version:
+            raise ToolError('tool version changed; 工具版本已变化，请重新预检并提交',409)
+        for ref in task.input_versions:
+            if self._lookup_resource_version(ref)!=ref.version:
+                raise ToolError(f'{ref.kind} {ref.id} version changed; 请更新输入并重新预检',409)
+
     def compute_task_cache_key(self, registration, data, selected_impl, raw_input):
         if (
             registration is None
@@ -574,6 +643,13 @@ class WorkspaceStore:
             return None
         from .registry import iter_references
 
+        # References are hashed by their effective versions below. Explicit
+        # pins and equivalent layer aliases must share one deterministic cache key.
+        from copy import deepcopy
+        from .reference_paths import entries
+        raw_input=deepcopy(raw_input)
+        for _,_,ref in entries(registration,raw_input):
+            ref.pop('version',None)
         if registration.spec.id == 'qgis.run':
             from .providers.qgis import executable
             if data.algorithm_id not in ('native:fixgeometries','native:dissolve','native:zonalstatisticsfb'):
@@ -689,6 +765,9 @@ class WorkspaceStore:
         dataset_id = getattr(data, "dataset_id", None)
         if dataset_id is not None and ("dataset", dataset_id) not in allowed:
             raise ToolError("input dataset must belong to this project", 422)
+        _, refs, token = self.freeze_inputs(project,registration,data,selected_impl,request.input)
+        if request.preflight_token and request.preflight_token != token:
+            raise ToolError('预检后输入资源、参数、工具版本或执行引擎已变化，请重新预检',409)
         if request.tool_id=='python.run':
             if model_run_id is not None:raise ToolError('Python scripts require a dedicated reviewed task',409)
             from .python_gis import freeze
@@ -712,14 +791,12 @@ class WorkspaceStore:
                     publish_layer=publish,
                     execution={"cache_hit": True, "cache_key": cache_key, "implementation_id": selected_impl},
                 )
-                if publish and artifact_body.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
-                    task.output_layer_id = self._publish_artifact_layer(
-                        c, project, cached_artifact_id, artifact_body, request.output_name or registration.spec.name
-                    )
+                task.input_versions,task.frozen_implementation=refs,selected_impl
+                self.attach_output(c,project,task,artifact_body,request.output_name or registration.spec.name)
                 c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
                 self._save_task(c, task, "reused cached deterministic artifact")
                 return task
-        task = TaskRecord(source_snapshot=snapshot, tool_version=registration.spec.version,
+        task = TaskRecord(source_snapshot=snapshot, tool_version=registration.spec.version, input_versions=refs, frozen_implementation=selected_impl,
                           id=str(uuid4()), project_id=project_id, request=request, status="queued", created_at=now(), updated_at=now(), model_run_id=model_run_id, publish_layer=publish, execution=execution)
         c.execute("INSERT INTO gis_tasks(id,project_id,request_key,request_hash,status,record) VALUES (?,?,?,?,?,?)", (task.id, project_id, request.request_key, request_hash, task.status, task.model_dump_json()))
         self._save_task(c, task, "accepted")
@@ -729,10 +806,10 @@ class WorkspaceStore:
         with self.store._connect() as c:
             return self._task(c, project_id, task_id)
 
-    def list_tasks(self, project_id):
+    def list_tasks(self, project_id, limit=100, offset=0):
         with self.store._connect() as c:
             self._project(c, project_id)
-            rows = c.execute("SELECT record FROM gis_tasks WHERE project_id=? ORDER BY rowid DESC LIMIT 100", (project_id,)).fetchall()
+            rows = c.execute("SELECT record FROM gis_tasks WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?", (project_id,limit,offset)).fetchall()
         return [TaskRecord.model_validate_json(r[0]) for r in rows]
 
     def task_events(self, project_id, task_id, after=0):
@@ -824,11 +901,10 @@ class TaskOutputStore(Store):
             self._save_run_in(c, record, artifact, media_type, raster=raster, assets=assets)
             task.run_id, task.artifact_id, task.error = record.id, record.artifact_id, record.error
             task.status = record.status
-            if task.publish_layer and record.status == "succeeded" and artifact.get("type") in ("Feature", "FeatureCollection", "RasterResult"):
+            if record.status == "succeeded" and record.artifact_id:
+                self.repository.validate_frozen_task(task)
                 project = self.repository._project(c, self.project_id)
-                task.output_layer_id = self.repository._publish_artifact_layer(
-                    c, project, record.artifact_id, artifact, task.request.output_name or get_registration(task.request.tool_id).spec.name
-                )
+                self.repository.attach_output(c,project,task,artifact,task.request.output_name or get_registration(task.request.tool_id).spec.name)
             if record.status == "succeeded" and record.artifact_id:
                 try:
                     reg = get_registration(record.tool_id)
@@ -838,4 +914,4 @@ class TaskOutputStore(Store):
                         self.repository._record_task_cache_in(c, self.project_id, cache_key, record.artifact_id, reg.spec.id, reg.spec.version)
                 except Exception:
                     pass
-            self.repository._save_task(c, task, "result published" if task.status == "succeeded" else task.error)
+            self.repository._save_task(c, task, task.publication_error or ("result saved" if task.status == "succeeded" else task.error))

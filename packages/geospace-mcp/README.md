@@ -128,9 +128,9 @@ codex mcp get geospace
 
 ---
 
-## 37 个 MCP 工具
+## 44 个 MCP 工具
 
-其中 14 个用于控制明确授权的本机 QGIS 桌面，详见[桌面联动、选区分析和原生布局](../../integrations/desktop/README.md)。先调用 `qgis_status` 发现桌面会话，使用 `qgis_layers` 获取原生 ID。桌面插件 0.3.0 需在当前工程中手动开启本机 MCP 联动。其余 23 个工具可独立运行。
+控制本机 QGIS 桌面需要明确授权，详见[桌面联动、选区分析和原生布局](../../integrations/desktop/README.md)。先调用 `qgis_status` 发现桌面会话，使用 `qgis_layers` 获取原生 ID。桌面插件 0.3.0 需在当前工程中手动开启本机 MCP 联动。普通工程文件操作可以独立运行。
 
 | 工具 | 核心能力 | AI 友好增强 |
 |---|---|---|
@@ -142,6 +142,7 @@ codex mcp get geospace
 | `gis_figure_export` | 文件导出 | 按后缀选择格式，保护已有文件 |
 | `gis_status` | 探测后端就绪状态、协议兼容性、引擎可用性 | 返回 `runtime` 模式与日志路径 |
 | `gis_projects` | `list` / `create` / `get` / `update`（名称与地图视图） | 自动读取并重试 409 修订号 |
+| `gis_library` | 按工程访问文件快照、CSV 和 Excel，管理版本与回收站，导入空间数据、XY 转点、属性连接、保存成果 | 先用 `list` 和 `preview` 查看相对路径、文件版本与字段。新文件使用 `version=0`，修改时传入已读取的版本。连接前调用 `join_preview`。参见[工程实测](../../docs/evidence/2026-12-31-project-suite/README.md) |
 | `gis_context` | 分层上下文读取：`detail=summary`（默认超紧凑摘要）或 `detail=full`（完整描述与溯源） | Token 体积大幅压缩，按需查看详表 |
 | `gis_tools` | 中英文搜索工具（默认直接返回 `compact_schema` 与当前工程 `project_fit` 适配度）、`schema`、EPSG 检索 | “搜工具 + 看参数”一跳直达 |
 | `gis_providers` | 查询 `arcpy_status`、`qgis_status`、`qgis_algorithms`、`python_env` | 支持关键词筛选与单算法参数详情 |

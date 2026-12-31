@@ -1,4 +1,8 @@
-// Explicit result viewing restores visibility and raises the layer without changing its data.
+// Only the explicit “显示并定位” action may change visibility.
+export function sameCamera(view,center,zoom,camera){
+ return !!view && Math.abs(view.zoom-zoom)<1e-5 && center.every((v,i)=>Math.abs(v-view.center[i])<1e-6)
+  && (!camera || (Math.abs((view.bearing||0)-camera.bearing)<1e-5 && Math.abs((view.pitch||0)-camera.pitch)<1e-5));
+}
 export function emptyVector(content) {
  return content?.kind==='vector' && Array.isArray(content.geojson?.features) && content.geojson.features.length===0;
 }
@@ -11,11 +15,8 @@ export async function revealResult(api,projectId,layerId,isCurrent=()=>true,expe
  if(!layer)throw new Error('成果图层已移除，请重新运行分析或导入成果');
  const content=await api('GET',root+'/layers/'+layerId+'/content');check();
  if(emptyVector(content))return {project,content,empty:true};
- if(!layer.visible||layer.style.opacity===0){
-  project=await api('PATCH',root+'/layers/'+layerId,{revision:project.revision,visible:true,...(layer.style.opacity===0?{style:{...layer.style,opacity:1}}:{})});check();
+ if(!layer.visible){
+  project=await api('PATCH',root+'/layers/'+layerId,{revision:project.revision,visible:true});check();
  }
- if(project.layers[0]?.id!==layerId){
-  project=await api('PATCH',root,{revision:project.revision,layer_order:[layerId,...project.layers.filter(layer=>layer.id!==layerId).map(layer=>layer.id)]});check();
- }
- return {project,content,empty:false};
+ return {project,content,empty:false,transparent:layer.style.opacity===0};
 }

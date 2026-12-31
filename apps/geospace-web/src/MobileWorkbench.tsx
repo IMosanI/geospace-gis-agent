@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MobileMapPane, type MobileBasemap, type MobileMapMode } from '@geospace/gis-core/workbench';
+import { ProjectLibrary, MobileMapPane, type MobileBasemap, type MobileMapMode } from '@geospace/gis-core/workbench';
 import { StandaloneAssistant } from './StandaloneAssistant';
 import { useGeoSpaceTheme } from './theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
@@ -99,6 +99,7 @@ export function MobileWorkbench() {
   const [theme, toggleTheme] = useGeoSpaceTheme();
   const [projects, setProjects] = useState<any[]>([]);
   const [projectId, setProjectId] = useState<string>(new URLSearchParams(location.search).get('project_id') || '');
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [context, setContext] = useState<any>(null);
   const [tab, setTab] = useState<'map' | 'assistant' | 'layers'>('map');
   const prevTabRef = useRef(tab);
@@ -170,6 +171,7 @@ export function MobileWorkbench() {
   }, [loadProjects]);
 
   useEffect(() => {
+    setLibraryOpen(false);
     setContext(null);
     setViewConflict(null);
     localPreviewRef.current = false;
@@ -504,11 +506,19 @@ export function MobileWorkbench() {
               </option>
             ))}
           </select>
+          <button type="button" className="mobile-tonal-btn" aria-label="工程资源" disabled={busy || !projectId || context?.id !== projectId} onClick={() => setLibraryOpen(true)}>
+            资源
+          </button>
           <button type="button" className="mobile-tonal-btn" onClick={() => void createQuickProject()} disabled={busy}>
             ＋ 新建
           </button>
         </div>
       </header>
+
+      {libraryOpen && context?.id === projectId && <div className="gs-workbench" style={{display:'contents'}}>
+        <ProjectLibrary key={projectId} project={context} contents={layerContents} initialFiles={[]} initialLayers={[]}
+          onClose={() => setLibraryOpen(false)} refresh={() => loadContext(projectId)} />
+      </div>}
 
       {(errorMsg || statusMsg) && (
         <div className={errorMsg ? 'mobile-banner error' : 'mobile-banner'} role={errorMsg ? 'alert' : 'status'}>
@@ -711,7 +721,7 @@ export function MobileWorkbench() {
                       )}
                       <small className="mobile-note">
                         {links.overBudget ? '此栅格超出整图转换上限。可直接下载，或先裁剪后再转换。' :
-                          '直接下载保留文件原有坐标系和字节。更改格式或坐标系请使用下方转换。'}
+                          '原件保留上传时的字节。图层 TIFF 使用当前坐标系，含手工校正。'}
                       </small>
                     </>
                   )}
@@ -746,9 +756,9 @@ export function MobileWorkbench() {
                         onChange={e => setExportCrs(prev => ({ ...prev, [layer.id]: e.target.value }))}
                       >
                         <option value="">默认坐标系</option>
-                        <option value="EPSG:4326">EPSG:4326 (WGS84)</option>
-                        <option value="EPSG:4490">EPSG:4490 (CGCS2000)</option>
-                        <option value="EPSG:32650">EPSG:32650 (UTM 50N)</option>
+                        <option value="EPSG:4326">WGS84</option>
+                        <option value="EPSG:4490">CGCS2000</option>
+                        <option value="EPSG:32650">WGS84 / UTM 50N</option>
                       </select>
                       <button
                         type="button"

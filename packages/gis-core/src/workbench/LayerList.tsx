@@ -5,6 +5,7 @@ import {WorkbenchMenu} from './WorkbenchMenu';
 
 import {PaneActions,type PaneTools} from './PaneActions';
 type Props={
+  onManage?:(ids:string[])=>void;
   historyTools?:ReturnType<typeof import('./MapHistory').useMapHistory>;
   paneTools?:Omit<PaneTools,'ids'>;
   layers:Layer[];contents:Record<string,Content>;selected:string|null;canRebind:boolean;
@@ -27,7 +28,7 @@ function layerSymbol(layer:Layer,content:Content){
   return '●';
 }
 
-export function LayerList({historyTools,paneTools,terrainId,onOpacity,onPalette,layers,contents,selected,canRebind,styleOpen=false,tableOpen=false,onSelect,onChange,onBatchVisibility,onMove,onLocate,onTable,onStyle,onRebind,onExport,onRemove,sourceStatus}:Props){
+export function LayerList({onManage,historyTools,paneTools,terrainId,onOpacity,onPalette,layers,contents,selected,canRebind,styleOpen=false,tableOpen=false,onSelect,onChange,onBatchVisibility,onMove,onLocate,onTable,onStyle,onRebind,onExport,onRemove,sourceStatus}:Props){
   const [copied,setCopied]=useState<{id:string;kind:string;style:Layer['style']}>();
   const flags=historyTools?.state?.flags;
   const [multi,setMulti]=useState<string[]>([]);
@@ -166,6 +167,7 @@ export function LayerList({historyTools,paneTools,terrainId,onOpacity,onPalette,
         {filtering?<button onClick={()=>{setSearch('');setScope('all');}}>清除筛选</button>:<span title="按住 Shift 连选，Command 或 Ctrl 多选">已选 {ids.length}</span>}
       </div>
       {layers.length>=2&&onBatchVisibility&&<div className="gs-layer-batch-bar" role="group" aria-label="图层批量显示控制">
+        {onManage&&<button type="button" onClick={()=>onManage(ids)}>批量管理</button>}
         <button type="button" disabled={count===filtered.length} onClick={()=>batch(true)}>{filtering?'显示匹配':'全部显示'}</button>
         <button type="button" disabled={!count} onClick={()=>batch(false)}>{filtering?'隐藏匹配':'全部隐藏'}</button>
         {!filtering&&<button type="button" disabled={!ids.length} onClick={isolate}>{ids.length>1?'仅看所选':'仅看当前'}</button>}

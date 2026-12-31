@@ -34,7 +34,8 @@ test('engine follows the current grid, but never overrides a manual engine or au
  await v.render(React.createElement(Dialog,{tool,project:{id:'p',layers:[layer,other]},
    contents:{l:{kind:'raster',descriptor:large},small:{kind:'raster',descriptor:grid}},offset:0,onClose(){},onAccepted(){}}));
  const guidance=()=>v.container.querySelector('[aria-label="计算位置与引擎推荐"]').textContent;
- assert.match(guidance(),/没有已确认可执行的引擎/);
+ assert.match(guidance(),/正在查询执行引擎/);
+ assert.doesNotMatch(guidance(),/没有已确认可执行的引擎/);
  await act(async()=>verify([{id:'python',tool_id:tool.id,available:true}]));
  const engine=v.container.querySelector('[aria-label="执行引擎"]');
  const source=[...v.container.querySelectorAll('.gs-tool-fields select')].find(select=>[...select.options].some(o=>o.value==='tile'));

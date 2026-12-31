@@ -11,7 +11,7 @@ from .coordinates import transform as transform_geometry
 from .registry import Registration,SourceState,StagedResult,resolve_raster,ToolError
 from .schemas import GeoToolSpec,GeoModuleSpec,DatasetField
 from .resource_models import *
-from .raster_core import opened,band_values,stats,describe,encode,area,MAX_PIXELS,NODATA
+from .raster_core import opened,band_values,stats,describe,encode,area,analysis_tags,MAX_PIXELS,NODATA
 from .data import describe_collection
 from .modules import ModuleDefinition
 
@@ -20,7 +20,7 @@ def result(descriptor,provenance,metadata=None):
     return {'type':'RasterResult','raster':descriptor.model_dump(mode='json'),'metadata':metadata or {}},[provenance]
 
 def generated(values,valid,ds,source,provenance,name,role,metadata,transform=None,crs=None):
-    blob=encode(values,valid,transform or ds.transform,crs or ds.crs,[name] if np.ndim(values)==2 else None,unit=metadata.get("output_unit"))
+    blob=encode(values,valid,transform or ds.transform,crs or ds.crs,[name] if np.ndim(values)==2 else None,unit=metadata.get("output_unit"), tags=analysis_tags(metadata))
     descriptor=describe(blob,name,role,{'parents':[provenance],'operation':metadata})
     artifact,sources=result(descriptor,provenance,metadata)
     if 'warnings' in metadata:
@@ -103,6 +103,7 @@ def stats_handler(data,store):
                     details.update(selected_count=int(selected_mask.sum()),selected_area_m2=sel_area_m2,selected_area_km2=(sel_area_m2/1e6) if sel_area_m2 is not None else None)
         details.update(selected_band=data.band,invalid_count=int(valid.size-valid.sum()),area_m2=area_value,area_method=method,
                        standard_deviation=float(selected.std()) if selected.size else None,statistics='full resolution, calibrated values')
+        analysis_tags(details)
         return result(descriptor,source,details)
 
 def index_warnings(valid, first, second, observed, calibration):

@@ -263,6 +263,7 @@ class LayerUpdate(StrictModel):
 
 
 class ProjectRecord(StrictModel):
+    channels: dict[str,int] = Field(default_factory=dict)
     workspace: MapWorkspace | None = None
     id: str
     name: str
@@ -274,6 +275,7 @@ class ProjectRecord(StrictModel):
 
 
 class TaskCreate(StrictModel):
+    preflight_token: str | None = Field(default=None, pattern='^[0-9a-f]{64}$', exclude_if=lambda v: v is None)
     @field_validator("input")
     @classmethod
     def finite_input(cls, value):
@@ -310,6 +312,12 @@ def task_source_snapshot(project, request):
 
 
 class TaskRecord(StrictModel):
+    frozen_implementation: str | None = None
+    input_versions: list[ResourceRef] = Field(default_factory=list)
+    output_resource: ResourceRef | None = None
+    output_kind: str | None = None
+    publication_error: str | None = None
+    empty_result: bool = False
     source_snapshot: ResourceRef | None = None
     tool_version: str | None = None
     execution: dict[str, Any] | None = None

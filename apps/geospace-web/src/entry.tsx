@@ -2,6 +2,7 @@ import React,{useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Workbench} from '@geospace/gis-core/workbench';
 import {StandaloneAssistant} from './StandaloneAssistant';
+import type {ModelUsage} from './ModelControls';
 import {ModelConfigWorkspace} from './ModelConfigWorkspace';
 import {MobileWorkbench} from './MobileWorkbench';
 import {useGeoSpaceTheme} from './theme';
@@ -51,9 +52,10 @@ function ComponentsWorkspace({onChanged}:{onChanged:()=>void}){
 }
 
 function App(){
+ const [usage,setUsage]=useState<ModelUsage>();
  const [theme,toggleTheme]=useGeoSpaceTheme();
- return <Workbench host="web" theme={theme} headerActions={(project,mapLink)=><>{project&&<DesktopSessions key={project.id} project={project} mapLink={mapLink}/>}<ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="desktop"/></>} extensionsPanel={onChanged=><ComponentsWorkspace onChanged={onChanged}/>} modelSettings={<ModelConfigWorkspace/>}
-  renderAssistant={(project,context)=><StandaloneAssistant channel={context?.channel} agentDraft={context?.agentDraft} key={project?.id||'none'} project={project}/>}/>;
+ return <Workbench host="web" theme={theme} headerActions={(project,mapLink)=><>{project&&<DesktopSessions key={project.id} project={project} mapLink={mapLink}/>}<ThemeToggleButton theme={theme} onToggle={toggleTheme} variant="desktop"/></>} extensionsPanel={onChanged=><ComponentsWorkspace onChanged={onChanged}/>} modelSettings={<ModelConfigWorkspace usage={usage}/>}
+  renderAssistant={(project,context)=><StandaloneAssistant onUsage={setUsage} channel={context?.channel} agentDraft={context?.agentDraft} key={project?.id||'none'} project={project}/>}/>;
 }
 const activeView=new URLSearchParams(location.search).get('view');
 createRoot(document.getElementById('root')!).render(activeView==='assistant'?<CompactAssistant/>:activeView==='mobile'?<MobileWorkbench/>:<App/>);

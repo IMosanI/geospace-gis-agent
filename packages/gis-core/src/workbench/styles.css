@@ -198,3 +198,62 @@
 .gs-workbench .gs-import fieldset:not(.gs-source-crs) label{display:block;margin:5px 0}
 .gs-workbench .gs-import .gs-description{overflow-wrap:anywhere;flex:none}
 .gs-workbench .gs-import .gs-source-crs{margin:6px 0 10px}
+
+/* Project-owned files, tables and derived layers. */
+.gs-workbench dialog.gs-library{background:var(--gs-raised);color:var(--gs-text);width:min(1100px,96vw);height:min(760px,92vh);padding:0;border:1px solid var(--gs-line);border-radius:16px;box-shadow:0 22px 76px #10203533}
+.gs-library::backdrop{background:#19243738;backdrop-filter:blur(5px)}
+.gs-library[open]{display:flex;flex-direction:column}
+.gs-library>header,.gs-library nav,.gs-file-row,.gs-file-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.gs-library>header{padding:16px 22px;border-bottom:1px solid var(--gs-line)}
+.gs-library>header div{flex:1;font-size:17px}
+.gs-library small{display:block;font-size:12px;font-weight:400;color:var(--gs-secondary)}
+.gs-library fieldset{border:0;min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;margin:0;padding:0}
+.gs-library nav{padding:12px 20px;background:var(--gs-base);border-bottom:1px solid var(--gs-line)}
+.gs-library nav input{margin-left:auto;min-width:130px}
+.gs-library :is(input:not([type=checkbox]),select,textarea){max-width:100%;padding:6px 9px}
+.gs-library textarea{width:100%;resize:vertical}
+.gs-library button[aria-pressed=true],.gs-catalog button[aria-pressed=true]{color:var(--gs-accent);background:color-mix(in srgb,var(--gs-accent) 10%,var(--gs-surface));border-color:transparent}
+.gs-files{display:grid;grid-template-columns:minmax(230px,28%) minmax(0,1fr);min-height:0;flex:1}
+.gs-library aside,.gs-library article{padding:18px;min-width:0;overflow:auto;overflow-wrap:anywhere}
+.gs-library aside{background:var(--gs-base);border-right:1px solid var(--gs-line)}
+.gs-library article{padding:20px 24px;flex:1}
+.gs-library h3{font-size:16px;margin:0 0 14px}
+.gs-library h4{margin:22px 0 10px;font-size:14px}
+.gs-library summary{cursor:pointer;padding:6px 0;font-weight:550}
+.gs-library aside summary{margin:12px 0 4px}
+.gs-library .gs-file-entry{display:block;width:100%;text-align:left;border-color:transparent;background:transparent;padding:9px 11px;margin:3px 0}
+.gs-library pre,.gs-library footer{white-space:pre-wrap;overflow-wrap:anywhere}
+.gs-library footer{border-top:1px solid var(--gs-line);padding:12px 20px;max-height:110px;overflow:auto}
+.gs-file-row{align-items:flex-end;margin-bottom:12px}
+.gs-file-row label{display:grid;gap:4px;max-width:210px}
+.gs-file-line{padding:12px 4px;border-bottom:1px solid var(--gs-line)}
+.gs-file-line strong{flex:1}
+.gs-file-grid{max-height:250px;overflow:auto;border:1px solid var(--gs-line);border-radius:10px}
+.gs-file-grid table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
+.gs-file-grid :is(th,td){padding:7px 13px;border-bottom:1px solid var(--gs-line)}
+.gs-file-grid th{position:sticky;top:0;background:var(--gs-base)}
+.gs-file-grid tr:last-child td{border:none}
+.gs-catalog .gs-star-row{display:flex;align-items:center}
+.gs-catalog .gs-star-row>.gs-catalog-tool{flex:1;min-width:0}
+.gs-catalog .gs-star-row>.gs-star{font-size:17px;background:none;border:0}
+.gs-tool-favorites{display:flex;gap:6px;padding:6px 9px;overflow-x:auto;flex:none;align-items:center;white-space:nowrap}
+@media(max-width:720px){
+ .gs-files{grid-template-columns:1fr;grid-template-rows:30% minmax(0,1fr)}
+ .gs-library aside{border:0;border-bottom:1px solid var(--gs-line)}
+ .gs-library :is(nav,article,aside){padding:10px}
+ .gs-workbench dialog.gs-library{height:96dvh;max-height:96dvh;max-width:96vw}
+ .gs-library>header{padding:10px 12px}
+ .gs-library>header div{min-width:0}
+ .gs-library>header small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .gs-library nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ .gs-library nav input{grid-column:1 / -1}
+ .gs-library nav button{padding:3px 1px;white-space:normal;line-height:1.35}
+ .gs-library button,.gs-library select,.gs-library input:not([type=checkbox]){min-height:44px}
+ .gs-library .gs-file-line{min-height:48px;overflow-wrap:anywhere}
+ .gs-library .gs-file-line small{max-width:100%}
+ .gs-library .gs-file-row label,.gs-library .gs-file-line strong{min-width:0}
+ .gs-library .gs-file-row select{min-width:0}
+ .gs-library :is(h3,h4){font-size:14px}
+ .gs-library input[type=checkbox]{width:21px;height:21px}
+ .gs-library nav input{width:100%}
+}

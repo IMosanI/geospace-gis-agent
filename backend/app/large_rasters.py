@@ -295,3 +295,31 @@ def cancel(store,id):
         with store._connect() as connection:
             connection.execute('DELETE FROM file_uploads WHERE id=?',(id,))
         return {'id':id,'cancelled':True}
+
+
+def export_geotiff(blob):
+    """Preserve pixels, overviews and masks. Only edit the CRS of a private copy."""
+    import shutil
+    import tempfile
+    from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
+
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_PAM_ENABLED='NO'):
+        with rasterio.open(blob.path, driver='GTiff') as src:
+            effective = rasterio.crs.CRS.from_user_input(blob.effective_crs)
+            if src.crs == effective:
+                return FileResponse(blob.path, media_type='image/tiff', filename='geospace-raster.tif')
+        work = tempfile.TemporaryDirectory(prefix='geospace-crs-')
+        try:
+            path = Path(work.name) / 'georeferenced.tif'
+            shutil.copyfile(blob.path, path)
+            with rasterio.open(path, 'r+', driver='GTiff', IGNORE_COG_LAYOUT_BREAK='YES') as dst:
+                dst.crs = effective
+            with rasterio.open(path, driver='GTiff') as check:
+                if check.crs != effective:
+                    raise ToolError('坐标系写入失败，请下载原件检查源文件')
+            return FileResponse(path, media_type='image/tiff', filename=path.name,
+                                background=BackgroundTask(work.cleanup))
+        except Exception:
+            work.cleanup()
+            raise

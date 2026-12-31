@@ -174,7 +174,15 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
     try:
         # Capture resolved sources even if a later calculation fails.
         for slot,reference in iter_references(registration,data):
-            record.sources.append(resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))[2])
+            origin=resolve_reference(store,reference,registration.reference_types.get(slot,'geometry'))[2]
+            if getattr(reference,'version',None):
+                actual=origin.get('version')
+                if reference.kind=='artifact':
+                    from .workspace_store import version
+                    actual=version(store.get_artifact(reference.id)[0])
+                if reference.version!=actual:
+                    raise ToolError(f'{slot} resource version changed; refresh and run preflight again',409)
+            record.sources.append(origin)
         if getattr(data,'dataset_id',None) is not None:
             record.sources.append(resolve_source(store,DataRef(kind='dataset',id=data.dataset_id))[2])
         result = handler(data, store)
@@ -200,6 +208,9 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
             artifact['raster']=saved[0].model_dump(mode='json')
             preview_url = f'/v1/rasters/{raster_id}/preview.png'
             metadata = artifact.get('metadata', {})
+            if saved[0].bands and all(b.valid_count == 0 for b in saved[0].bands):
+                artifact.setdefault('metadata', {})['empty_result'] = True
+                artifact.setdefault('warnings', []).append('结果为全 NoData，0 个有效像元。请检查除数、掩膜、网格范围和数据有效区。')
             if 'selected_band' in metadata:
                 selected_band = metadata['selected_band']
                 if type(selected_band) is not int or not 1 <= selected_band <= saved[0].count:

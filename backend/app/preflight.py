@@ -73,11 +73,12 @@ def resolve_layer_shorthands(raw_input: dict[str, Any], project) -> tuple[dict[s
             out = {k: v for k, v in node.items() if k not in ('layer', 'layer_id', 'version')}
             out['kind'] = layer.resource.kind
             out['id'] = layer.resource.id
+            out['version'] = layer.resource.version
             bindings.append({
                 'path': path,
                 'layer_id': layer.id,
                 'layer_name': layer.name,
-                'resource': {'kind': layer.resource.kind, 'id': layer.resource.id},
+                'resource': layer.resource.model_dump(mode='json'),
             })
             return out
         return {k: walk(v, depth + 1, f'{path}.{k}' if path else k) for k, v in node.items()}
@@ -136,7 +137,7 @@ def _validation_issue(err: dict[str, Any], registration=None) -> dict[str, Any]:
         msg = f'参数 {loc} 无效，{msg}'
     issue: dict[str, Any] = {'code': 'validation_error', 'field': loc or None, 'message': msg, 'type': err_type}
     if err_type == 'extra_forbidden' and loc.endswith('version'):
-        issue['hint'] = 'DataRef/RasterRef accepts only {kind, id}; omit version or use {layer: "<name>"}.'
+        issue['hint'] = 'DataRef/RasterRef accepts {kind, id, version} or use {layer: "<name>"}.'
     elif err_type == 'extra_forbidden':
         props = list(((registration.spec.input_schema or {}).get('properties') or {}).keys()) if registration else []
         bad_key = str(loc_parts[-1]) if loc_parts else ''
@@ -363,8 +364,13 @@ def preflight_task(
             if desc is not None:
                 loaded_descriptors.append(desc)
 
+        if tool_id=='vector.buffer' and selected_impl=='qgis' and 'source' in sources:
+            from .geometry import MAX_BUFFER_FEATURES
+            if sources['source'].descriptor.feature_count>MAX_BUFFER_FEATURES:
+                raise ValueError(f'QGIS 单批最多 {MAX_BUFFER_FEATURES} 个要素。请先筛选，或在需要融合时选用内置融合缓冲。')
         if registration.preflight is not None:
             registration.preflight(data, sources)
+        resolved_input,_,token=repo.freeze_inputs(project,registration,data,selected_impl,resolved_input)
     except (ToolError, ValueError) as error:
         return {
             'valid': False,
@@ -397,6 +403,7 @@ def preflight_task(
         'implementation_id': selected_impl,
         'resolved_input': resolved_input,
         'resolved_bindings': bindings,
+        'preflight_token': token,
         'cache_hit': cache_hit,
         'cached_artifact_id': cached_artifact_id,
         'issues': [],

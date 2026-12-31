@@ -206,7 +206,6 @@ def smooth_classes(data, store):
     with opened(blob) as dataset:
         values, valid = band_values(dataset, data.band)
         output, changed = majority_filter(values, valid, data.window_size)
-        encoded = encode(output, valid, dataset.transform, dataset.crs, names)
         valid_vals = output[valid]
         unique_vals = np.unique(valid_vals) if valid_vals.size else np.array([])
         is_binary = parent.role == "mask" or (unique_vals.size > 0 and set(unique_vals.tolist()) <= {0.0, 1.0})
@@ -263,6 +262,8 @@ def smooth_classes(data, store):
                     "metadata": {"notes": f"{data.window_size}×{data.window_size} 多数滤波（变更 {changed} 像元），按离散类别汇总有效像元面积。"},
                 },
             )
+        from .raster_core import analysis_tags
+        encoded = encode(output, valid, dataset.transform, dataset.crs, names, tags=analysis_tags(metadata))
     return stage_image(encoded, "分类多数滤波", parent, role, provenance, metadata)
 
 

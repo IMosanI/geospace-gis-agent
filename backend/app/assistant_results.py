@@ -19,6 +19,7 @@ TASK_FIELDS = """
     substr(json_extract(record,'$.request.output_name'),1,200) AS name,
     json_extract(record,'$.updated_at') AS updated_at,
     json_extract(record,'$.artifact_id') AS artifact_id,
+    json_extract(record,'$.output_resource.version') AS output_version,
     json_extract(record,'$.output_layer_id') AS output_layer_id,
     coalesce(json_extract(record,'$.publish_layer'),1) AS publish_layer
 """
@@ -53,6 +54,7 @@ def _array_expr(path, label):
 
 
 ARTIFACT_FIELDS = ", ".join([
+    "substr(json_extract(body,'$.metadata.area_label'),1,48) AS area_label",
     "substr(json_extract(body,'$.type'),1,64) AS type",
     "substr(json_extract(body,'$.format'),1,8) AS format",
     "substr(json_extract(body,'$.projection'),1,120) AS projection",
@@ -108,6 +110,8 @@ def _record(connection, project, row):
         return result
     item = dict(item)
     result["artifact_id"] = artifact_id
+    if row["output_version"]:
+        result["output_resource"]=dict(kind="artifact",id=artifact_id,version=row["output_version"])
     kind = result["kind"] = {
         "Feature": "vector", "FeatureCollection": "vector",
         "RasterResult": "raster", "MapLayout": "map", "DatasetSummary": "report",
@@ -121,7 +125,8 @@ def _record(connection, project, row):
         _metric(metrics, "有效像元", item["valid_count"], "px")
         _metric(metrics, "目标像元", item["selected_count"], "px")
         a = item["selected_area_km2"] if item["selected_area_km2"] is not None else item["area_km2"]
-        _metric(metrics, "目标区面积" if item["selected_area_km2"] is not None or tool_id=="raster.otsu" else "统计面积", a, "km²")
+        title = "目标区面积" if item["selected_area_km2"] is not None or tool_id=="raster.otsu" else "统计面积"
+        _metric(metrics, title + (" · " + item["area_label"] if item["area_label"] else ""), a, "km²")
         _metric(metrics, "Otsu 阈值", item["otsu_threshold"])
         if item["raster_width"] and item["raster_height"]:
             _metric(metrics, "栅格尺寸", f'{item["raster_width"]} × {item["raster_height"]}', "px")

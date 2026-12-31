@@ -1,3 +1,4 @@
+import {libraryAction,libraryProperties,libraryDescription} from './library-tools.mjs';
 import {vectorDescription,vectorProperties,getPublicVectors} from './public-vectors.mjs';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -159,9 +160,9 @@ export function registerAssistant(ctx,config,api,{defineTool}){
       const model=await api.data({method:a.model_id?'PATCH':'POST',path:root+'/models'+(a.model_id?'/'+a.model_id:''),body:{graph:a.graph,...(a.model_id?{revision:a.revision}:{})}},signal);
       return {model,validation,review_required:true,next_step:'Open GIS workbench > Analysis > Model Builder, load this saved model and review before Run.'};
     });
-  tool('gis_run', 'Submit a validated GIS task. Use verified current context and tool schema, fetching missing or stale information only; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Reuse the returned output_resource {kind,id} as downstream tool input; a nested raster.id or output_layer_id is not that artifact reference. Ask for missing semantics. Jev is not required. Python.run submits a review-required script task; tell the user to open Analysis > Python GIS, inspect the code/inputs and confirm execution. Never claim a queued script executed. Code uses inputs (ordered file paths), input_metadata and output_path; GeoJSON is EPSG:4326. No package installation; inspect python.env for available libraries.',
+  tool('gis_run', 'Submit a validated GIS task. Use verified current context and tool schema, fetching missing or stale information only; bind actual dataset/artifact references, explicit CRS/units/bands. A successful task produces real artifacts and spatial results become layers. Reuse the returned output_resource {kind,id,version} as downstream tool input; a nested raster.id or output_layer_id is not that artifact reference. Ask for missing semantics. Jev is not required. Python.run submits a review-required script task; tell the user to open Analysis > Python GIS, inspect the code/inputs and confirm execution. Never claim a queued script executed. Code uses inputs (ordered file paths), input_metadata and output_path; GeoJSON is EPSG:4326. No package installation; inspect python.env for available libraries.',
     isStandalone
-      ? { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching tool schema. Supports { layer: "<name>" } shorthand.' }, implementation_id: text('Optional registered implementation from gis_tools; omit for the registered default provider.', false), output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false), publish_layer: { type: 'boolean', description: 'Set false for intermediate steps without adding a layer.' }, use_cache: { type: 'boolean', description: 'Reuse deterministic cached artifact (default true).' }, dry_run: { type: 'boolean', description: 'Run fast synchronous preflight + self-repair check without executing.' } }
+      ? { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching tool schema. Supports { layer: "<name>" } shorthand.' }, implementation_id: text('Optional registered implementation from gis_tools; omit for the registered default provider.', false), output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false), preflight_token: text('Use the token and resolved_input from dry_run to enforce the reviewed plan.',false), publish_layer: { type: 'boolean', description: 'Set false for intermediate steps without adding a layer.' }, use_cache: { type: 'boolean', description: 'Reuse deterministic cached artifact (default true).' }, dry_run: { type: 'boolean', description: 'Run fast synchronous preflight + self-repair check without executing.' } }
       : { project_id: project, tool_id: text('Exact available GIS tool ID.'), input: { type: 'object', additionalProperties: true, required: true, description: 'Input matching the inspected tool schema.' }, implementation_id: text('Optional registered implementation from gis_tools; omit for the registered default provider.', false), output_name: text('Readable result name.', false), request_key: text('Stable retry key; omit for a new operation.', false) },
     async (a, signal) => {
       if (isStandalone && a.dry_run) {
@@ -175,6 +176,7 @@ export function registerAssistant(ctx,config,api,{defineTool}){
         task = await api.data({ method: 'POST', path: '/v1/projects/' + a.project_id + '/tasks', body: {
           request_key: a.request_key || randomUUID(), tool_id: a.tool_id, input: resolvedInput,
           ...(a.implementation_id ? { implementation_id: a.implementation_id } : {}),
+          ...(a.preflight_token ? {preflight_token:a.preflight_token} : {}),
           ...(a.output_name ? { output_name: a.output_name } : {}),
           ...(isStandalone && a.publish_layer !== undefined ? { publish_layer: a.publish_layer } : {}),
           ...(isStandalone ? { use_cache: a.use_cache !== false } : {}),
@@ -229,7 +231,7 @@ export function registerAssistant(ctx,config,api,{defineTool}){
         exported_map={file_path,bytes:bytes.length,media_type:file.media_type,note:'Use this returned path with read_image or present; no filesystem search is needed.'};
       }
       const { features, geometry, ...rest } = artifact;
-      return { task, ...(exported_map?{exported_map}:{}), artifact: { ...rest, ...(features ? { feature_count: features.length, property_sample: features.slice(0, 5).map(f => f.properties) } : {}), ...(geometry ? { geometry_type: geometry.type } : {}) }, ...(task.output_layer_id?{output_resource:{kind:'artifact',id:task.artifact_id},presentation:{output_layer_id:task.output_layer_id,empty_vector:Array.isArray(features)&&features.length===0,location:'GIS工作台 → GIS助手 → GIS任务与成果',action:Array.isArray(features)&&features.length===0?'查看空结果说明':'查看结果',effect:'非空成果会恢复显示、置顶并定位；空要素结果仅显示说明。',visual_verification:'not_performed_by_tool',note:'Do not infer current screen visibility, layer ordering or right-click menus from this tool response.'}}:{}) };
+      return { task, ...(exported_map?{exported_map}:{}), artifact: { ...rest, ...(features ? { feature_count: features.length, property_sample: features.slice(0, 5).map(f => f.properties) } : {}), ...(geometry ? { geometry_type: geometry.type } : {}) }, output_resource:task.output_resource??{kind:'artifact',id:task.artifact_id},...(task.output_layer_id?{presentation:{output_layer_id:task.output_layer_id,empty_vector:Array.isArray(features)&&features.length===0,location:'GIS工作台 → GIS助手 → GIS任务与成果',action:Array.isArray(features)&&features.length===0?'查看空结果说明':'查看结果',effect:'查看结果仅预览。显示并定位会打开图层，保留原顺序和透明度。',visual_verification:'not_performed_by_tool',note:'Do not infer current screen visibility, layer ordering or right-click menus from this tool response.'}}:{}) };
     });
 
   if (isStandalone) {
@@ -261,6 +263,53 @@ export function registerAssistant(ctx,config,api,{defineTool}){
           return {project_id,...report};
         });
     }
+    async function approveChange(a,signal,agent,title,details){
+      if(!hasAskUser){
+        if(a.confirm!==true)throw Error('此操作需要用户确认');
+        return true;
+      }
+      const response=await config.askUser(a.project_id,{title,reason:details,questions:[
+        {id:'apply',type:'boolean',default:false,label:'确认操作'}]},signal,agent);
+      return response.answers?.apply===true;
+    }
+    tool('gis_library',libraryDescription,{...libraryProperties,project_id:project,action:{...libraryProperties.action,required:true}},
+      async(a,signal,agent)=>{
+        if(['trash','restore','rollback','restore_layer'].includes(a.action)){
+          if(!await approveChange(a,signal,agent,'工程资源变更',a.action+' · '+(a.path||a.bin_id)))return {cancelled:true};
+          a={...a,confirm:true};
+        }
+        return libraryAction(api,a,signal);
+      });
+    tool('gis_layer','List layers, show, hide, rename, style or locate one layer. Use undo or redo for map changes. Removal moves a layer to the project bin and requires confirmation.',{
+      project_id:project,action:{type:'string',required:true,enum:['list','show','hide','rename','style','locate','remove','undo','redo']},
+      layer_id:text('Exact layer ID',false),name:text('New name',false),style:{type:'object',additionalProperties:true},
+      confirm:{type:'boolean'},revision:{type:'integer'}
+    },async(a,signal,agent)=>{
+      const path='/v1/projects/'+a.project_id;
+      const p=await api.data({path},signal);
+      if(a.action==='list')return {revision:p.revision,layers:p.layers.map(({id,name,visible,resource})=>({id,name,visible,resource}))};
+      const revision=a.revision??p.revision;
+      const command=body=>api.data({method:'POST',path:path+'/map-command',body:{revision,origin:'agent',...body}},signal);
+      if(['undo','redo'].includes(a.action))return command({action:a.action});
+      const l=p.layers.find(l=>l.id===a.layer_id);
+      if(!l)throw Error('请从当前工程选择图层');
+      if(a.action==='remove'){
+        if(!await approveChange(a,signal,agent,'移入工程回收站',l.name))return {cancelled:true};
+        return api.data({method:'POST',path:path+'/library',body:{action:'batch',operation:'remove',layer_ids:[l.id],revision,confirm:true}},signal);
+      }
+      if(a.action==='locate'){
+        const c=await api.data({path:path+'/context?detail=summary'},signal);
+        const d=c.layers.find(v=>v.id===l.id);
+        const b=d?.summary?.bbox||d?.summary?.bounds||d?.descriptor?.bbox||d?.descriptor?.bounds;
+        if(!b)throw Error('图层缺少有效范围');
+        const [w,s,e,n]=b;
+        return command({action:'camera',view:{center:[(w+e)/2,(s+n)/2],zoom:Math.max(0,Math.min(17,Math.log2(250/Math.max(e-w,n-s,.001))))}});
+      }
+      if(!['style','rename','show','hide'].includes(a.action))throw Error('不支持的图层操作');
+      const patch=a.action==='style'?{style:a.style}:a.action==='rename'?{name:a.name}:{visible:a.action==='show'};
+      if(Object.values(patch)[0]==null)throw Error('缺少图层操作参数');
+      return command({action:'layer',layer_id:l.id,...patch});
+    });
     tool('gis_map_plan','Preview or apply 1–32 reversible map edits. Get current revision from gis_context. Show the preview first and wait for the user to request applying it. Steps: {action:camera,view:{mode:2d or 3d,zoom,pitch}}, {action:layer,layer_id,visible,style}, {action:group,name,members:[layer IDs]}.',{
       project_id:project,revision:{type:'number',required:true},mode:{type:'string',enum:['preview','apply']},
       steps:{type:'array',items:{type:'object',additionalProperties:true},required:true}
@@ -451,6 +500,7 @@ function resolveStandaloneRefs(input, ctx) {
       }
       ref.kind = layer.resource.kind;
       ref.id = layer.resource.id;
+      if(layer.resource.version) ref.version=layer.resource.version;
       return ref;
     }
     const out = {};
@@ -474,7 +524,7 @@ async function waitTask(api, projectId, taskId, signal, seconds) {
     }
     if (!task) task = await api.data({ path: '/v1/projects/' + projectId + '/tasks/' + taskId }, signal);
     if(task.status==='queued'&&task.execution?.location==='browser')return {...task,workbench_action_required:true,next_step:'Open GIS workbench and confirm browser execution in the task queue.'};
-    if (!['queued', 'running', 'cancelling'].includes(task.status) || Date.now() >= end) return task.status==='succeeded'&&task.output_layer_id&&task.artifact_id?{...task,output_resource:{kind:'artifact',id:task.artifact_id}}:task;
+    if (!['queued', 'running', 'cancelling'].includes(task.status) || Date.now() >= end) return task.status==='succeeded'&&task.artifact_id?{...task,output_resource:task.output_resource??{kind:'artifact',id:task.artifact_id}}:task;
     if (!supportsWait) {
       await new Promise((resolve, reject) => {
         if (signal?.aborted) return reject(signal.reason || new Error('observation cancelled'));

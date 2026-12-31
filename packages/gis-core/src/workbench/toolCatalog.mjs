@@ -9,6 +9,11 @@ export const toolboxes = [
   {id:'extensions', name:'扩展工具', english:'GeoSpace'},
 ];
 const placement = {
+  'network.route':['analysis','道路网络'],
+  'statistics.spatial':['analysis','空间统计'],
+  'terrain.hydrology':['spatial','水文分析'],
+  'raster.interpolate':['spatial','插值与采样'],
+  'raster.sample_points':['spatial','插值与采样'],
   'vector.buffer':['analysis','邻近分析'],
   'vector.query':['analysis','提取分析'],
   'vector.intersection':['analysis','提取分析'],

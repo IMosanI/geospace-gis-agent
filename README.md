@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">GeoSpace GIS Agent</h1>
-<p align="center"><strong>跨平台 GIS 工作台与空间分析智能助手</strong><br>Local-first GIS workbench · Human-reviewed AI workflows · Reproducible spatial analysis</p>
+<p align="center"><strong>用自然语言处理 GIS 工程，跨设备协作，逐步核对分析结果</strong><br>Local-first GIS workbench · Human-reviewed AI workflows · Reproducible spatial analysis</p>
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="#核心能力">核心能力</a> ·
@@ -16,7 +16,24 @@
 
 ## 项目定位
 
-**GeoSpace 是一套本地优先的跨平台 GIS 工作台。** 你可以在浏览器里看图、在手机上采集、在桌面 GIS 中处理数据，也可以让 GeoSpace Agent 或 Codex 通过 MCP 调用同一工程中的工具。每一步都能回到图层、参数和任务记录中核对。
+**GeoSpace 是一套本地优先的跨平台 GIS 工作台。** 你可以用自然语言交给 Agent 一项工程任务，从查找文件、核对表格，到运行空间分析、绘制专题图、保存成果。Web、桌面和移动端可以打开同一工程，Codex 可通过 MCP 调用 GIS 工具，QGIS 和 ArcGIS Pro 可在桌面端参与处理。每一步都能回到图层、参数和任务记录中核对。
+
+### 从一句话到一份分析结果
+
+在工程中加入居民点、站点、道路和核对表后，可以这样描述任务。
+
+> 按村落编号把 Excel 核对表连接到居民点。先列出重复编号和没匹配上的记录，等我确认后，再比较三个站点的 15 分钟路网覆盖范围，分别标出超时和无法到达的居民点，生成专题图。
+
+<p align="center">
+  <a href="docs/assets/geo-agent/composer-plus.png"><img src="docs/assets/geo-agent/composer-plus.png" alt="从加号菜单导入数据或引用工程资源" width="49%"></a>
+  <a href="docs/evidence/2026-12-31-project-suite/README.md"><img src="docs/evidence/2026-12-31-project-suite/project.png" alt="在亮色地图工作台核对峨眉山三站联合方案" width="49%"></a>
+</p>
+
+点输入框左下角的 **＋** 导入文件，输入 `@` 引用图层或成果，用 `/` 查看命令。选择 **仅计划** 可以先看处理步骤。思考强度和上下文窗口集中在 **模型配置** 中。[查看输入示例](docs/assets/geo-agent/composer-draft.png)
+
+[峨眉山三站联合方案实测](docs/evidence/2026-12-31-project-suite/README.md)分步验证了表格连接、路网分析和制图。按案例设定的模拟车速和接入条件，354 个居民点中有 207 个在 15 分钟内可达。[查看专题图](docs/evidence/2026-12-31-project-suite/access.png) · [查看预检与导出测试](docs/evidence/2026-12-31-workflows/README.md)
+
+### 获取公开数据与复算研究成果
 
 例如，输入「帮我获取赣州市的区县边界，先核对行政层级，再加入工程」。Agent 会按地名检索候选区域，预览要素和来源。加入工程后，可以把边界连接到 QGIS Processing 分区统计，比较不同年份的遥感指标，再用学术制图工作室排版。
 
@@ -33,8 +50,9 @@
 
 | 能力 | 关键设计 |
 |---|---|
+| **工程资源管理** | 管理选入工程的文件与目录副本，预览 Excel 和 CSV，核对连接字段，保存分析成果，恢复历史版本与回收站项目 |
 | **GIS 数据与地图工作台** | 矢量/栅格/CSV 导入、坐标系转换、属性与几何编辑、专题表达、二维/三维、多图面对比 |
-| **空间与遥感分析** | 邻近、叠加、空间统计、地形分析、光谱指数、栅格对齐、阈值分类等；真实工具输出可回读 |
+| **空间与遥感分析** | 路网通达性、水文分析、栅格采样与插值、空间统计、邻近与叠加、光谱指数、栅格对齐和阈值分类 |
 | **对话与数据获取** | 用 `/vector` 获取行政区、道路、水系、建筑或 POI，按地名或地图范围预览。支持在计划模式下核对参数和数据来源 |
 | **多引擎空间模型** | 在可编辑的工作流中连接本地工具与已适配的 QGIS Processing 算法，检查输入、版本与运行结果 |
 | **学术制图** | 制作研究区定位图、跨期专题图和统计图表，统一图例、色阶与版面，导出 PNG、PDF 或 SVG |
@@ -95,6 +113,10 @@ flowchart LR
 这些数据是指定样区、日期与算法口径的**软件一致性验收**，并非鄱阳湖全湖面积、遥感分类精度或独立地面真值。详见[案例方法及验证限制](docs/showcase.md#案例二真实鄱阳湖局部样区)。
 
 可以用[模型输入检查与二值掩膜复算指南](docs/model-verification.md)重做这项实验。指南还给出了 7 月和 11 月两期样区的独立复算结果，说明如何发现图层换源、波段颠倒及网格错位，并导出带地理参考的差异栅格。
+
+## 工程资源与 Agent 项目处理
+
+在地图上方打开“工程资源”，或在移动 Web 的工程选择栏点“资源”。把选定文件、文件夹复制到当前工程后，可预览 Excel、按编号连接图层、管理历史版本和回收站。Agent 可在这个范围内查找数据、运行分析、保存简报。查看[峨眉山三站联合方案的测试数据与亮色界面](docs/evidence/2026-12-31-project-suite/README.md)。
 
 ## 系统架构
 

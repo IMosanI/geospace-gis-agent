@@ -1,3 +1,4 @@
+import {libraryAction,libraryProperties,libraryDescription} from '../../gis-core/src/library-tools.mjs';
 import {vectorDescription,vectorProperties,getPublicVectors} from '../../gis-core/src/public-vectors.mjs';
 import {mapTools} from './map.mjs';
 import { desktopTools } from './qgis.mjs';
@@ -170,7 +171,7 @@ async function waitTask(api, projectId, taskId, { signal, seconds = 30, onProgre
     }
     if (!['queued', 'running', 'cancelling'].includes(task.status) || Date.now() >= deadline) {
       return task.status === 'succeeded' && task.artifact_id
-        ? { ...task, output_resource: { kind: 'artifact', id: task.artifact_id } }
+        ? { ...task, output_resource: task.output_resource ?? { kind: 'artifact', id: task.artifact_id } }
         : task;
     }
     if (!supportsWaitEndpoint) {
@@ -390,6 +391,12 @@ export function createToolset(connection, options = {}) {
       },
     },
 
+    {
+      name:'gis_library',description:libraryDescription,
+      annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false},
+      inputSchema:{type:'object',additionalProperties:false,required:['project_id','action'],properties:libraryProperties},
+      async execute(args,{signal}){return {data:await libraryAction(api,args,signal)};}
+    },
     // 2. gis_projects
     {
       name: 'gis_projects',
@@ -901,6 +908,7 @@ export function createToolset(connection, options = {}) {
         properties: {
           project_id: { type: 'string' },
           action: { type: 'string', enum: ['get', 'update', 'delete', 'set_visibility', 'reorder', 'fit_view', 'content'] },
+          confirm: {type:'boolean',description:'Required to move a layer to the project recycle bin.'},
           layer_id: { type: 'string', description: 'Exact layer ID (or provide layer name).' },
           layer: { type: 'string', description: 'Layer name (resolved automatically to layer_id).' },
           name: { type: 'string', description: 'New layer name for action=update.' },
@@ -1027,6 +1035,7 @@ export function createToolset(connection, options = {}) {
         }
 
         if (args.action === 'delete') {
+          if(args.confirm!==true)throw new Error('移除图层需要用户确认，请设置 confirm=true');
           const deleted = await withRevisionRetry(
             api,
             args.project_id,
@@ -1149,6 +1158,7 @@ export function createToolset(connection, options = {}) {
           output_name: { type: 'string' },
           publish_layer: { type: 'boolean', default: true, description: 'Set false for intermediate steps whose output_resource will feed downstream tools without cluttering project layers.' },
           use_cache: { type: 'boolean', default: true, description: 'Reuse verified deterministic project artifact if exact tool+version+input+sources ran previously.' },
+          preflight_token: { type:'string', description:'Pass the dry_run token with its resolved_input and implementation_id. A changed plan is rejected.' },
           dry_run: { type: 'boolean', default: false, description: 'Run fast synchronous preflight + cache check without queuing or executing a task.' },
           request_key: { type: 'string' },
           wait_seconds: { type: 'number', minimum: 0, maximum: 300, default: 30 },
@@ -1199,6 +1209,7 @@ export function createToolset(connection, options = {}) {
                 request_key: args.request_key || randomUUID(),
                 tool_id: args.tool_id,
                 input: resolvedInput,
+                ...(args.preflight_token ? {preflight_token:args.preflight_token} : {}),
                 ...(args.implementation_id ? { implementation_id: args.implementation_id } : {}),
                 ...(args.output_name ? { output_name: args.output_name } : {}),
                 ...(args.publish_layer !== undefined ? { publish_layer: args.publish_layer } : {}),
@@ -1402,7 +1413,7 @@ export function createToolset(connection, options = {}) {
                 : {}),
               ...(geometry ? { geometry_type: geometry.type } : {}),
             },
-            ...(task.artifact_id ? { output_resource: { kind: 'artifact', id: task.artifact_id } } : {}),
+            ...(task.artifact_id ? { output_resource: task.output_resource ?? { kind: 'artifact', id: task.artifact_id } } : {}),
           },
           images,
         };

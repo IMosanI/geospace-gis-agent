@@ -39,7 +39,10 @@ const labels: Record<string, string> = {
 const optionLabels: Record<string, string> = { m: '米', km: '千米', mm: '毫米', cm: '厘米', ft: '英尺', 'us-ft': '美国测量英尺', degree: '度', percent: '百分比', eq: '等于', gt: '大于', lt: '小于', gte: '大于等于', lte: '小于等于', contains: '包含', intersects: '相交', toward: '朝向传感器', away: '远离传感器', velocity: '形变速率', displacement: '累计形变', 'mm/year': '毫米/年', 'm/year': '米/年', mask: '屏蔽负反射率像元', allow_clipped: '允许负值并裁切指数至 [-1, 1]', all_6band: '全6波段 (B2–B12)', water_4band: '水体4波段 (B3/4/8/11)', rgb_nir: '基础4波段 (B2/3/4/8)', median: '中值合成 (Median)', p25: '25%分位合成 (P25)', above: '大于等于阈值 (水体提取)', below: '小于等于阈值' };
 const spectralLabels: Record<string, string[]> = { NDVI: ['A：近红外波段', 'B：红光波段'], NDWI: ['A：绿光波段', 'B：近红外波段'], MNDWI: ['A：绿光波段', 'B：短波红外波段（SWIR1）'], NDBI: ['A：短波红外波段', 'B：近红外波段'] };
 Object.assign(optionLabels,{within:'在内部',contains:'包含',covers:'覆盖（含边界）',touches:'接触',overlaps:'重叠',disjoint:'不相交',left:'保留全部输入',inner:'仅保留匹配项',first:'首个匹配',all:'全部匹配（一对多）',nodata:'设为 NoData',keep:'保留原值',mean:'均值',sum:'总和',min:'最小值',max:'最大值',std:'总体标准差',range:'极差',count:'有效像元数',nearest:'最近邻',bilinear:'双线性',cubic:'三次卷积',average:'面积平均','4':'4 邻域（边相接）','8':'8 邻域（边或角相接）'});
+Object.assign(optionLabels,{fastest:'最快路径与时间矩阵',shortest:'最短路径与距离矩阵',service:'时限内可达目的地',idw:'反距离加权（IDW）',tin:'线性三角网（TIN）',fill:'填洼',direction:'D8 流向',accumulation:'汇流累积',streams:'提取河网',watershed:'出口流域'});
 function optionLabel(key: string, value: any) {
+  if(key==='mode'&&value==='nearest')return '最近设施（时间）';
+  if(key==='nulls')return value==='error'?'遇到空值停止':'排除并记录缺失行';
   if (key === 'reducer' && String(value) === 'mean') return '均值合成 (Mean)';
   return optionLabels[String(value)] || String(value);
 }
@@ -52,6 +55,8 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
   const schema = toolFormSchema(tool);
   const historic = replay && replayValues(replay,tool,project.layers);
   const [boundVersion,setBoundVersion]=useState(replay?.source_snapshot?.version);
+  const draftKey='gs-draft:'+project.id+':'+(tool.catalog?.key||tool.id);
+  const [hasDraft,setHasDraft]=useState(()=>!!localStorage.getItem(draftKey));
   const [recipeText,setRecipeText]=useState('');
   const [values, setValues] = useState<Record<string, any>>({}), [name, setName] = useState(toolName(tool) + '结果'), [publishLayer, setPublishLayer] = useState(true), [browserBusy, setBrowserBusy] = useState(false);
   const submission=useTaskSubmission(project.id,onAccepted);
@@ -59,13 +64,13 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({}), [queryType, setQueryType] = useState('string');
   const browserContract = contractFor(tool);
   const [chosenEngine, chooseEngine] = useState<string | undefined>(defaultImplementation);
-  const [registry, setRegistry] = useState<{toolId:string; entries:any[]}>();
+  const [registry, setRegistry] = useState<{toolId:string; entries:any[];failed?:boolean}>();
   useEffect(() => { chooseEngine(defaultImplementation); }, [tool.id, defaultImplementation]);
   useEffect(() => {
     const abort = new AbortController();
     api('GET','/v1/implementations',undefined,abort.signal).then(list => {
       if (!abort.signal.aborted) setRegistry({toolId:tool.id, entries:list.implementations.filter((i:any)=>i.tool_id===tool.id)});
-    }).catch(() => {});
+    }).catch(() => {if(!abort.signal.aborted)setRegistry({toolId:tool.id,entries:[],failed:true});});
     return () => abort.abort();
   }, [tool.id]);
   const [position] = useState({ x: 12 + offset * 16, y: 52 + offset * 16 });
@@ -103,6 +108,7 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
         if(tool.id==='raster.jenks'&&key==='mask')continue;
         if(tool.id==='raster.change_matrix'&&key==='reference')continue;
         const list = key === 'dataset_id' ? options.filter(l => l.resource.kind === 'dataset') : compatible(node, key);
+        if(tool.id==='network.route'&&list.length!==1)continue;
         const layer = preferredLayer(fixedSelection&&key!==fixedSelection.field?list.filter(item=>item.id!==fixedSelection.layerId):list, initialLayerId);
         if (layer) initial[key] = key === 'dataset_id' ? layer.resource.id : { kind: layer.resource.kind, id: layer.resource.id };
       } else if (kind !== 'unsupported') {
@@ -147,7 +153,7 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
   // Only choose a fallback confirmed by this tool's registry. Never submit or change an explicit choice.
   const recommended = gridError && serviceAvailable ? 'python' : browserContract?.id || 'python';
   const implementation = chosenEngine || recommended;
-  const unavailableEngine = rasterEngine && chosenEngine && chosenEngine !== browserContract?.id &&
+  const unavailableEngine = rasterEngine && !entries ? '正在查询执行引擎…' : rasterEngine && chosenEngine && chosenEngine !== browserContract?.id &&
     !engines.some(engine => engine.id === chosenEngine && engine.available)
     ? (entries ? '所选服务引擎当前不可用，请换用可用引擎。' : '尚未确认所选服务引擎可用，请检查服务连接。') : '';
 
@@ -217,6 +223,14 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
     {fixedSelection && fixedSelection.count !== undefined && <p role="status" className="gs-description">仅分析选中要素 · 固定快照 {fixedSelection.count} 个要素；修改地图选择不会扩大输入。</p>}
     <p className="gs-description">{toolDescription(tool)}</p>
     <fieldset className="gs-tool-fields gs-tool-parameters" disabled={busy}>
+      {!replay&&!fixedSelection&&<div className="gs-file-row">
+       <button type="button" onClick={()=>{localStorage.setItem(draftKey,JSON.stringify({version:tool.version,values,name,publishLayer,listDrafts,queryType}));setHasDraft(true);}}>保存参数草稿</button>
+       {hasDraft&&<><button type="button" onClick={()=>{
+         const draft=JSON.parse(localStorage.getItem(draftKey)||'null');
+         if(!draft||draft.version!==tool.version){window.alert('工具版本已变化，请重新填写。');return;}
+         setValues(draft.values);setName(draft.name);setPublishLayer(draft.publishLayer);setListDrafts(draft.listDrafts);setQueryType(draft.queryType);
+       }}>恢复草稿</button><button type="button" onClick={()=>{localStorage.removeItem(draftKey);setHasDraft(false);}}>清除草稿</button></>}
+      </div>}
       {replay && <div className="gs-replay">
         <strong>从历史任务重跑 · {replay.id.slice(0,8)}</strong>
         <p>新建独立任务，保留原结果。工具版本 {replay.tool_version || '未知'} → {tool.version}</p>
@@ -238,13 +252,13 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
       </div>}
       {engines.length > 1 && <label><span>执行引擎</span><select aria-label="执行引擎" value={implementation} onChange={e => chooseEngine(e.target.value)}>{engines.map(i => <option key={i.id} value={i.id} disabled={!i.available}>{i.label}{i.available ? '' : ' · 当前不可用'}</option>)}</select></label>}
       {rasterEngine && descriptor && <div role="status" aria-label="计算位置与引擎推荐" className="gs-engine-guidance">
-        <strong>{!chosenEngine && gridError && !serviceAvailable ? '当前输入没有已确认可执行的引擎' :
+        <strong>{!entries?'正在查询执行引擎…':registry?.failed?'无法获取服务引擎信息，请检查连接。':!chosenEngine && gridError && !serviceAvailable ? '当前输入没有已确认可执行的引擎' :
           (chosenEngine ? '已指定：' : '自动推荐：')+(implementation === browserContract?.id ? '当前浏览器' : engines.find(i=>i.id===implementation)?.label || implementation)}</strong>
-        <span>{descriptor.width > 0 && descriptor.height > 0 && `输入网格 ${descriptor.width} × ${descriptor.height}。`}{gridError
+        {entries&&<span>{descriptor.width > 0 && descriptor.height > 0 && `输入网格 ${descriptor.width} × ${descriptor.height}。`}{gridError
           ? gridError.split('，请')[0]+'。'+(serviceAvailable
             ? (implementation === browserContract?.id ? '手动选择已保留；请切换到 GIS 服务，或先裁剪输入。' : '在 GIS 服务处理原始网格，无需先裁剪。')
             : '尚未确认有可用的 GIS 服务；请先裁剪输入，或检查服务连接。')
-          : (implementation === browserContract?.id ? '当前网格符合浏览器计算条件。' : '按所选服务计算；当前网格也支持浏览器。')}</span>
+          : (implementation === browserContract?.id ? '当前网格符合浏览器计算条件。' : '按所选服务计算；当前网格也支持浏览器。')}</span>}
         {chosenEngine && <button type="button" onClick={() => chooseEngine(undefined)}>恢复自动推荐</button>}
       </div>}
       {fields.map(([key, raw]) => {
@@ -252,7 +266,10 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
           <select disabled aria-label="重采样方法" value="nearest"><option value="nearest">最近邻（类别数据）</option></select>
           <small>此波段是分类或质量掩膜，只使用最近邻，避免生成原数据中不存在的类别值。</small></label>;
         const node = resolveInput(schema, raw), required = schema.required?.includes(key), kind = formKind(key, node, tool.id);
-        const label = node['x-geospace-label'] || fieldLabel(key) || node.title || key;
+        const specialized=['network.route','terrain.hydrology','statistics.spatial','raster.interpolate','raster.sample_points'].includes(tool.id);
+        if(tool.id==='terrain.hydrology'&&((['outlet_row','outlet_col','radius'].includes(key)&&values.operation!=='watershed')||(key==='threshold'&&values.operation!=='streams')))return null;
+        if(tool.id==='raster.interpolate'&&values.method==='tin'&&['neighbors','power'].includes(key))return null;
+        const label = node['x-geospace-label'] || (specialized&&node.title&&/[^\x00-\x7F]/.test(node.title)?node.title:fieldLabel(key)) || node.title || key;
         if (key==='bands' && kind==='numbers') return <label key={key}><span>{label}</span>
           <input value={listDrafts[key]??values.bands?.join(', ')??''} placeholder="全部波段，例如 3, 2, 1" onChange={event=>{
             const draft=event.target.value;
@@ -268,7 +285,7 @@ function StandardToolDialog({ replay, tool, project, contents, offset, onClose, 
           const content=layer?contents[layer.id]:undefined;
           const numeric=node['x-geospace-numeric-field'] || key==='field'&&['vector.summary','vector.summarize_within'].includes(tool.id);
           const choices=(content?.descriptor?.fields||[]).filter((field:any)=>!numeric||['number','mixed','null'].includes(field.type));
-          return <label key={key}><span>{label}{required?' *':''}</span><select value={values[key]===undefined?'':'field:'+values[key]} onChange={e=>change(key,e.target.value===''?undefined:e.target.value.slice(6))}><option value="">{required?'选择字段':'不分组 / 不汇总字段'}</option>{choices.map((field:any)=><option key={field.name} value={'field:'+field.name}>{field.name||'（空字段名）'} · {field.type}</option>)}</select></label>;
+          return <label key={key}><span>{label}{required?' *':''}</span><select value={values[key]===undefined?'':'field:'+values[key]} onChange={e=>change(key,e.target.value===''?undefined:e.target.value.slice(6))}><option value="">{required?'选择字段':tool.id==='network.route'?(key==='speed_field'?'使用默认速度':'按双向通行'):'不分组 / 不汇总字段'}</option>{choices.map((field:any)=><option key={field.name} value={'field:'+field.name}>{field.name||'（空字段名）'} · {field.type}</option>)}</select></label>;
         }
         if(kind==='numbers')return <label key={key}><span>{label}{required?' *':''}</span><input value={listDrafts[key]??values[key]?.join(', ')??''} placeholder={key==='distances'?'100, 500, 1000':key==='breaks'?'0, 0.2, 0.5, 1':key==='new_values'?'1, 2, 3':'逗号分隔的数值'} onChange={e=>{const draft=e.target.value;setListDrafts(old=>({...old,[key]:draft}));change(key,parseNumberList(draft,{maxItems:node.maxItems??1000,integer:node.items?.type==='integer'}).value);}}/>{key==='breaks'&&<small className="gs-muted">区间左闭右开，最后一个区间包含上限；每段对应一个新值。</small>}</label>;
         if(key==='expression')return <label key={key}><span>{label} *</span><textarea value={values[key]??''} spellCheck={false} placeholder="例如 (B2-B1)/(B2+B1) 或 where(B1>0, B1, 0)" onChange={e=>change(key,e.target.value)}/><small className="gs-muted">B1、B2 代表输入影像的波段；参与计算的波段共用有效像元掩膜。</small></label>;

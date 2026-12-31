@@ -41,10 +41,28 @@ def draw_geometry(ax,geometry,color,edge='#333333',width=.3,alpha=1,size=25,fill
             vertices.extend(points);codes.extend([MplPath.MOVETO]+[MplPath.LINETO]*(len(points)-2)+[MplPath.CLOSEPOLY])
         ax.add_patch(PathPatch(MplPath(vertices,codes),facecolor=color if fill else 'none',edgecolor=edge,linewidth=width,alpha=alpha,zorder=zorder))
 
+def check_colors(colors):
+    # Check the actual 8-bit export values, including fixed user palettes.
+    from matplotlib.colors import to_rgb
+    seen = []
+    for color in colors:
+        rgb = tuple(round(v*255) for v in to_rgb(color))
+        if any(sum((x-y)**2 for x,y in zip(rgb,other)) < 12**2 for other in seen):
+            raise ValueError('类别颜色重复或过于接近，请选择区分度更高的色带或重新指定类别颜色')
+        seen.append(rgb)
+
+
 def palette(name,n):
     if name not in colormaps:raise ValueError('unknown matplotlib colormap')
     cmap=colormaps[name]
-    return [cmap(.5 if n==1 else i/(n-1)) for i in range(n)]
+    if n>cmap.N:
+        if name in ('tab10','tab10_r') and n<=20:
+            cmap=colormaps[name.replace('10','20')]
+        else:
+            raise ValueError(f'{name} 色带仅有 {cmap.N} 种颜色，无法表达 {n} 类，请更换色带')
+    colors=[cmap(.5 if n==1 else i/(n-1)) for i in range(n)]
+    check_colors(colors)
+    return colors
 
 def has_cjk(*texts):
     return any('\u4e00'<=c<='\u9fff' for text in texts if isinstance(text,str) for c in text)
@@ -186,13 +204,16 @@ def prepare(data,bounds,crs,transformer,projected,budget=None):
         ax.set_xlabel('')
         if not labelled_grid:
             ax.locator_params(axis='both',nbins=4 if small else 6)
+    if not data.axis_labels:
+        ax.tick_params(labelbottom=False,labelleft=False,bottom=False,left=False)
+        ax.set_xlabel('')
     fig._geospace_page_text.extend([('title',title),('subtitle',subtitle)])
     return fig,ax,{'width_inches':w,'height_inches':h,'dpi':dpi,'width_pixels':round(w*dpi),'height_pixels':round(h*dpi)}
 
-def legend(ax,data,handles):
+def legend(ax,data,handles,*,location=None):
     if not data.legend or not handles:return
     kw={'handles':handles,'title':data.legend_title or '', 'fontsize':8*data.font_scale,'title_fontsize':9*data.font_scale,'framealpha':.93}
-    loc=getattr(ax,'_geospace_legend_loc',data.legend_loc)
+    loc=location or getattr(ax,'_geospace_legend_loc',data.legend_loc)
     if loc in ('auto','outside right'):kw.update(loc='center left',bbox_to_anchor=(1.03,.5))
     elif loc=='outside left':kw.update(loc='center right',bbox_to_anchor=(-.09,.5))
     elif loc=='outside bottom':
@@ -207,11 +228,49 @@ def legend(ax,data,handles):
         kw.update(frameon=False,handlelength=1.35,handleheight=.85,handletextpad=.5,
                   borderpad=.25,columnspacing=1.25,labelspacing=.42,fontsize=7.5*data.font_scale,
                   title_fontsize=8*data.font_scale)
+        largest=max([0]+[h.get_markersize() for h in handles if hasattr(h,'get_markersize') and h.get_marker() not in (None,'None','')])
+        if largest>8*data.font_scale:
+            kw['handleheight']=max(.85,largest/(7.5*data.font_scale))
+            kw['handlelength']=max(1.35,kw['handleheight'])
+        import unicodedata
+        def wrap(label,limit):
+            lines,part,width=[],[],0
+            for char in label:
+                units=2 if unicodedata.east_asian_width(char) in ('W','F') else 1
+                if width+units>limit:
+                    lines.append(''.join(part))
+                    part,width=[],0
+                part.append(char)
+                width+=units
+            return '\n'.join(lines+[''.join(part)])
+        if loc in ('outside right','outside left','auto','outside bottom'):
+            limit=26 if loc=='outside bottom' else 18
+            for handle in handles:
+                handle.set_label(wrap(handle.get_label(),limit))
+            kw['title']=wrap(kw['title'],limit)
+        if loc in ('outside right','outside left','auto'):
+            fig=ax.figure
+            pos=ax.get_position(original=True)
+            for columns in ([data.legend_columns] if data.legend_columns else range(1,min(4,len(handles))+1)):
+                test=ax.legend(**{**kw,'ncol':columns})
+                apply_font(fig)
+                bb=test.get_window_extent(fig.canvas.get_renderer())
+                side=bb.width/fig.bbox.width+.044
+                width=1-side-pos.x0 if loc!='outside left' else pos.x1-side-.085
+                if width>=.38 and bb.height<fig.bbox.height*pos.height:
+                    ax.set_position([pos.x0 if loc!='outside left' else side+.085,pos.y0,width,pos.height])
+                    kw.update(loc='center left' if loc=='outside left' else 'center right',
+                              bbox_to_anchor=(.018 if loc=='outside left' else .982,(pos.y0+pos.y1)/2),
+                              bbox_transform=fig.transFigure,ncol=columns,borderaxespad=0)
+                    break
+            else:
+                loc='outside bottom'
+                fig._geospace_qa.append({'code':'legend_moved_to_bottom','element':'legend'})
         if loc=='outside bottom':
             # Fit the real glyphs, including bilingual category labels.
             candidates=sorted(range(1,min(len(handles),5)+1),
                               key=lambda n:(math.ceil(len(handles)/n),n))
-            for columns in candidates:
+            for columns in ([data.legend_columns] if data.legend_columns else candidates):
                 artist=ax.legend(**{**kw,'ncol':columns})
                 apply_font(ax.figure)
                 bb=artist.get_window_extent(ax.figure.canvas.get_renderer())
@@ -417,13 +476,33 @@ def place_feature_labels(fig,ax,data):
     apply_font(fig);fig.canvas.draw();renderer=fig.canvas.get_renderer()
     frame=ax.get_window_extent(renderer);legend_artist=ax.get_legend()
     blocked=[legend_artist.get_window_extent(renderer)] if legend_artist else []
-    shown=0;omitted=0
+    from matplotlib.transforms import Bbox, offset_copy
     for text in ax.texts:
-        bb=text.get_window_extent(renderer).expanded(1.06,1.12)
-        if not (frame.contains(bb.x0,bb.y0) and frame.contains(bb.x1,bb.y1)) or any(bb.overlaps(other) for other in blocked):
-            text.set_visible(False);omitted+=1;continue
-        text.set_path_effects([pe.withStroke(linewidth=2.2,foreground='white')]);blocked.append(bb);shown+=1
-    return {'shown':shown,'omitted_overlap_or_frame':omitted}
+        if hasattr(text,'_marker_radius'):
+            x,y=ax.transData.transform(text.get_position())
+            r=text._marker_radius*fig.dpi/72
+            blocked.append(Bbox.from_extents(x-r,y-r,x+r,y+r))
+    shown=omitted=moved=0
+    for text in ax.texts:
+        anchor=text.get_transform()
+        gap=getattr(text,'_marker_radius',1)+2
+        positions=[] if hasattr(text,'_marker_radius') else [(0,0)]
+        positions.extend([(1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,1),(1,-1),(-1,-1)])
+        for dx,dy in positions:
+            text.set_ha({0:'center',1:'left',-1:'right'}[dx])
+            text.set_va({0:'center',1:'bottom',-1:'top'}[dy])
+            text.set_transform(offset_copy(anchor,fig=fig,x=dx*gap,y=dy*gap,units='points'))
+            bb=text.get_window_extent(renderer).expanded(1.06,1.12)
+            if frame.contains(bb.x0,bb.y0) and frame.contains(bb.x1,bb.y1) and not any(bb.overlaps(other) for other in blocked):
+                text.set_path_effects([pe.withStroke(linewidth=2.2,foreground='white')] if not data.editable_svg else [])
+                blocked.append(bb)
+                moved+=int(bool(dx or dy))
+                shown+=1
+                break
+        else:
+            text.set_visible(False)
+            omitted+=1
+    return {'shown':shown,'offset':moved,'omitted_overlap_or_frame':omitted}
 
 
 def apply_font(fig):
@@ -451,12 +530,12 @@ def export(fig,data):
         # Keep the coordinates anchored to the true grid intersections. Thin
         # labels only, never change the extent or shift geographic positions.
         for axis in fig.axes:
-            if not getattr(axis,'_geospace_labelled_grid',False):continue
+            if not data.axis_labels:continue
             for labels in (axis.get_xticklabels(),axis.get_yticklabels()):
                 kept=[]
                 for tick in labels:
                     bb=tick.get_window_extent(renderer).expanded(1.12,1.22)
-                    if any(bb.overlaps(other) for other in kept):
+                    if bb.x0<2 or bb.y0<2 or bb.x1>canvas_width-2 or bb.y1>canvas_height-2 or any(bb.overlaps(other) for other in kept):
                         tick.set_visible(False)
                         fig._geospace_qa.append({'code':'tick_thinned','element':'graticule'})
                     else:kept.append(bb)
@@ -528,6 +607,11 @@ def export(fig,data):
         plot_bottom=min([fig.axes[0].bbox.y0]+[t.get_window_extent(renderer).y0 for t in fig.axes[0].get_xticklabels()])
         if bb.y1<plot_bottom:
             fig._panel_legend['band']=[1-(bb.y1+plot_bottom)/2/fig.bbox.height,1-(bb.y0-fig.dpi/72*2)/fig.bbox.height]
+    if data.layout_style=='publication':
+        if data.fmt in ('png','jpg','tiff') and fig.dpi<300:
+            qa.append({'code':'low_print_dpi','element':str(fig.dpi)})
+        if data.font_scale*7<6:
+            qa.append({'code':'small_print_text','element':'labels'})
     fig._geospace_qa=qa
     primary=io.BytesIO()
     options={'pil_kwargs':{'compression':'tiff_lzw'}} if data.fmt=='tiff' else {}

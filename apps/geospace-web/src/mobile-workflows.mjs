@@ -79,7 +79,7 @@ export function rasterLinks(projectId, layer, descriptor) {
   const url = '/api/geospace/download?' + new URLSearchParams({project_id: projectId, layer_id: layer.id});
   return {
     original: direct || projected ? url + '&variant=original' : null,
-    layer: direct ? null : url,
+    layer: direct && !(p.declared_source_crs===null||p.source_crs_override) ? null : url,
     overBudget: p?.full_resolution_analysis_supported === false,
   };
 }

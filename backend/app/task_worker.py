@@ -17,6 +17,7 @@ def run(path, project_id, task_id, token):
     task = repository.get_task(project_id, task_id)
     sink = TaskOutputStore(repository, project_id, task_id, token)
     try:
+        repository.validate_frozen_task(task)
         dispatch(
             task.request.tool_id,
             task.request.input,
@@ -28,7 +29,7 @@ def run(path, project_id, task_id, token):
             implementation_id=(
                 task.execution['implementation_id']
                 if task.execution and task.execution.get('location') == 'gis-service'
-                else task.request.implementation_id
+                else task.frozen_implementation or task.request.implementation_id
             ),
         )
     except (ToolError, ValueError, ValidationError) as error:

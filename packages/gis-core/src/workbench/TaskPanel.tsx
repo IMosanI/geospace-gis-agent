@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import type {Content, Task, Tool} from './api.ts';
+import type {Content, Layer, Task, Tool} from './api.ts';
 import {toolName} from './api.ts';
 import {canReplay} from './taskReplay.mjs';
 import {emptyVector} from './resultPresentation.mjs';
@@ -10,6 +10,10 @@ const active = (task: Task) => ['queued', 'running', 'cancelling'].includes(task
 const matchesFilter = (task: Task, filter: string) => filter === 'all' || (filter === 'active' ? active(task) : filter === 'failed' ? ['failed', 'cancelled'].includes(task.status) : task.status === filter);
 
 type Props = {
+  layers?:Layer[];
+  more?:boolean;
+  onMore?:()=>Promise<void>;
+  onPublish?:(task:Task)=>Promise<void>;
   tasks: Task[]; tools: Tool[]; contents: Record<string, Content>; notice: string; pythonEnabled: boolean;
   focusTask?: {id:string};
   onReplay?: (task:Task)=>void;
@@ -19,7 +23,7 @@ type Props = {
   onDownload: (task: Task) => void; onCancel: (id: string) => Promise<void>;
 };
 
-export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusTask, onReplay, onOtsu, onReport, onResult, onDiagnostics, onPython, onTable, onMap, onDownload, onCancel}: Props) {
+export function TaskPanel({layers,more,onMore,onPublish,tasks, tools, contents, notice, pythonEnabled, focusTask, onReplay, onOtsu, onReport, onResult, onDiagnostics, onPython, onTable, onMap, onDownload, onCancel}: Props) {
   const [filter, setFilter] = useState<string>('all'), [search, setSearch] = useState('');
   const [pending, setPending] = useState<Set<string>>(() => new Set()), [error, setError] = useState('');
   const cancelling = useRef(new Set<string>());
@@ -37,6 +41,17 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusT
     target.current?.scrollIntoView?.({block:'nearest'});
     target.current?.focus({preventScroll:true});
   }, [focusTask,targetVisible]);
+  async function action(id:string,run:()=>Promise<void>){
+    if(cancelling.current.has(id))return;
+    cancelling.current.add(id);setPending(new Set(cancelling.current));setError('');
+    try{await run();}catch(e:any){setError(e.message);}finally{cancelling.current.delete(id);setPending(new Set(cancelling.current));}
+  }
+  function published(task:Task){
+    return layers?.find(l=>l.resource.kind==='artifact'&&l.resource.id===task.artifact_id&&(!task.output_resource||l.resource.version===task.output_resource.version));
+  }
+  function spatial(task:Task){
+    return ['RasterResult','FeatureCollection','Feature'].includes(task.output_kind||'')||!!task.output_layer_id;
+  }
   async function cancel(id: string) {
     if (cancelling.current.has(id)) return;
     cancelling.current.add(id); setPending(new Set(cancelling.current)); setError('');
@@ -56,6 +71,11 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusT
         {task.output_layer_id && ['raster.ndvi','raster.index'].includes(task.request.tool_id) &&
           contents[task.output_layer_id]?.descriptor?.provenance?.operation?.warnings?.map((warning:string)=>
             <p role="alert" key={warning}>{warning}</p>)}
+        {task.status==='succeeded'&&spatial(task)&&layers&&<small style={{display:'block'}}>{
+          !published(task)?'已计算 · 未加入地图':!published(task)?.visible?'已加入地图 · 已隐藏':published(task)?.style?.opacity===0?'已加入地图 · 完全透明':'已加入地图 · 可见'
+        }</small>}
+        {task.empty_result&&<p role="alert">{task.output_kind==='RasterResult'?'空结果 · 全 NoData，0 个有效像元。请检查公式、掩膜和网格范围。':'空结果 · 0 个要素，请检查筛选条件和数据范围。'}</p>}
+        {task.publication_error&&!published(task)&&<p role="alert">计算结果已保存，未能加入地图。{task.publication_error}</p>}
         {task.error && <p className="gs-error">{task.error}</p>}
         <footer>
           {['failed', 'cancelled'].includes(task.status) && <button onClick={() => onDiagnostics(task.id)}>查看诊断</button>}
@@ -65,14 +85,17 @@ export function TaskPanel({tasks, tools, contents, notice, pythonEnabled, focusT
           {onOtsu && task.status === 'succeeded' && task.output_layer_id && task.artifact_id &&
             task.request.tool_id === 'raster.index' && task.request.input?.index === 'MNDWI' &&
             <button onClick={() => onOtsu(task)}>用此结果运行 Otsu</button>}
-          {task.output_layer_id && <button className="gs-result-action" onClick={() => onResult(task.output_layer_id!)}>{emptyVector(contents[task.output_layer_id]) ? '查看空结果说明' : '查看结果'}</button>}
-          {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['vector.summary','vector.frequency','raster.jenks','raster.governance_grid','raster.otsu','raster.change_matrix','raster.class_majority','raster.stats','raster.ndvi','raster.index'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
+          {task.artifact_id&&spatial(task)&&onReport&&<button className="gs-result-action" onClick={()=>onReport(task.artifact_id!)}>查看结果</button>}
+          {(layers?published(task):task.output_layer_id)&&<button onClick={()=>onResult(published(task)?.id||task.output_layer_id!)}>{emptyVector(contents[task.output_layer_id||''])?'查看空结果说明':'显示并定位'}</button>}
+          {layers&&onPublish&&task.output_resource&&spatial(task)&&!published(task)&&<button disabled={pending.has(task.id)} onClick={()=>void action(task.id,()=>onPublish(task))}>添加到地图</button>}
+          {task.artifact_id && (tools.find(tool=>tool.id===task.request.tool_id)?.output_kind==='DatasetSummary' || ['network.route','statistics.spatial','raster.interpolate','terrain.hydrology','raster.sample_points','vector.summary','vector.frequency','raster.jenks','raster.governance_grid','raster.otsu','raster.change_matrix','raster.class_majority','raster.stats','raster.ndvi','raster.index'].includes(task.request.tool_id)) && onReport && <button onClick={()=>onReport(task.artifact_id!)}>查看统计报告</button>}
           {task.artifact_id && task.request.tool_id.startsWith('db.') && <button onClick={() => onTable(task.id)}>查看表格</button>}
           {task.artifact_id && ['map.thematic', 'map.raster'].includes(task.request.tool_id) && <button onClick={() => onMap(task.artifact_id!)}>查看地图</button>}
           {task.artifact_id && <button onClick={() => onDownload(task)}>下载成果</button>}
           {['queued', 'running'].includes(task.status) && <button disabled={pending.has(task.id)} onClick={() => void cancel(task.id)}>{pending.has(task.id) ? '正在取消…' : '取消任务'}</button>}
         </footer>
       </article>)}
+      {more&&onMore&&<button disabled={pending.has("more")} onClick={()=>void action("more",onMore)}>加载更早的任务</button>}
     </div>
   </section>;
 }

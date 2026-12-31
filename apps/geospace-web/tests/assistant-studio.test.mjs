@@ -27,7 +27,7 @@ test('without a model, verified project catalog opens here; previews are bounded
  assert.equal(v.byText('.gs-ai-result a','完整报告').getAttribute('href'),'/?workspace=tasks&project=p&task=t&result=report');
  assert.deepEqual(calls,['/v1/projects/p/assistant-results','/v1/projects/p/assistant-results/t']);
  await v.click(v.byText('[role=tab]','对话'));assert.equal(v.container.querySelector('textarea').value,draft);
- assert.equal(v.byText('button','发送').disabled,true);
+ assert.equal(v.container.querySelector('button[type="submit"][aria-label="发送"]').disabled,true);
 });
 test('actual tool-call/result projection correlates only exact current-project task, not prose or foreign/failed receipts',async t=>{
  const calls=[];const v=await fixture(t,path=>{calls.push(path);return {project_id:'p',result:{...row,status:'running',artifact_id:null}};});

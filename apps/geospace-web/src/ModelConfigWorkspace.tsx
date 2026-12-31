@@ -1,4 +1,4 @@
-import {EffortSelect} from './ModelControls';
+import {EffortSelect,UsageSummary,type ModelUsage} from './ModelControls';
 import React,{useEffect,useState} from 'react';
 
 type Model={id:string;contextWindow?:number;nativeWindow?:number;reasoningEffort?:string};
@@ -14,7 +14,7 @@ const apiProfiles=[
   {id:'openrouter',label:'OpenRouter',baseURL:'https://openrouter.ai/api/v1',suggestedEnv:'OPENROUTER_API_KEY',models:[{id:''}]},
 ];
 
-export function ModelConfigWorkspace(){
+export function ModelConfigWorkspace({usage}:{usage?:ModelUsage}){
   const [settings,setSettings]=useState<Settings|null>(null);
   const [selected,setSelected]=useState(''),[newId,setNewId]=useState('');
   const [preset,setPreset]=useState('custom'),[discovered,setDiscovered]=useState<string[]|null>(null);
@@ -50,7 +50,7 @@ export function ModelConfigWorkspace(){
       if(!response.ok)throw new Error(value.error);
       if(action==='test')setNotice(`连接成功 · ${value.latencyMs} ms`);
       else{
-        const nextSelected=Object.hasOwn(value.providers,selected)?selected:Object.keys(value.providers)[0]||'';
+        const nextSelected=Object.hasOwn(value.providers,selected)?selected:value.provider||Object.keys(value.providers)[0]||'';
         setSettings(value);
         setSelected(nextSelected);
         setShowAdvanced(Boolean(value.providers[nextSelected]?.apiKeyEnv));
@@ -92,6 +92,9 @@ export function ModelConfigWorkspace(){
     const next={...settings!,providers:{...settings!.providers,[selected]:{...profile,models}}};
     if(next.provider===selected&&!models.some(model=>model.id===next.model))next.model=models[0]?.id||'';
     setSettings(next);
+  }
+  function updateModel(index:number,patch:Partial<Model>){
+    if(profile?.models)editModels(profile.models.map((item,i)=>i===index?{...item,...patch}:item));
   }
   const template=apiProfiles.find(item=>item.id===preset) || apiProfiles[0];
   const providerId=newId.trim() || (template.id==='custom' ? '' : template.id);
@@ -193,6 +196,38 @@ export function ModelConfigWorkspace(){
         <button type="button" onClick={addProvider} disabled={!canAdd}>添加供应商</button>
       </div>
       {profile&&<>
+        <h3>模型与上下文</h3>
+        <p className="gs-muted">思考强度和上下文窗口按模型保存，所有工程共用。窗口留空时自动使用模型原生容量。</p>
+        <div className="app-config-actions">
+          <button type="button" disabled={!canDiscover} onClick={()=>void discover()}>从 API 读取模型</button>
+          {discovered!==null&&(discovered.length
+            ?<label>添加 API 模型<select value="" onChange={event=>pickModel(event.target.value)}>
+              <option value="">选择模型…</option>{discovered.filter(id=>!profile.models?.some(model=>model.id===id)).map(id=><option key={id}>{id}</option>)}
+            </select></label>
+            :<span className="gs-muted">API 未返回可用模型，可手动填写模型 ID。</span>)}
+        </div>
+        {profile.models?.map((model,index)=><div className="app-model-entry" key={index}>
+          <datalist id={'context-sizes-'+index}>
+            {[8192,16384,32768,65536,131072,262144,524288,1048576]
+              .filter(n=>n>(settings.maxTokens||0)&&(!model.nativeWindow||n<model.nativeWindow))
+              .map(n=><option key={n} value={n}>{n===1048576?'1M':n/1024+'K'}</option>)}
+          </datalist>
+          <div className="app-model-fields">
+            <label>模型 ID<input value={model.id} onChange={event=>updateModel(index,{id:event.target.value})}/></label>
+            <label>思考强度<EffortSelect value={model.reasoningEffort} onChange={v=>updateModel(index,{reasoningEffort:v||undefined})}/></label>
+            <label>上下文窗口（token）
+              <input type="number" list={'context-sizes-'+index} min={(settings.maxTokens||0)+1} value={model.contextWindow??''}
+                placeholder={model.nativeWindow?'原生 · '+([1000000,1048576].includes(model.nativeWindow)?'1M':model.nativeWindow.toLocaleString('zh-CN')):'自动获取原生窗口'}
+                onChange={event=>updateModel(index,{contextWindow:event.target.value?Number(event.target.value):undefined})}/>
+            </label>
+            {model.contextWindow!=null&&<button type="button" onClick={()=>updateModel(index,{contextWindow:undefined})}>恢复原生</button>}
+            <button type="button" className="app-config-danger" onClick={()=>profile.models!.length===1?editProvider({models:undefined}):editModels(profile.models!.filter((_,i)=>i!==index))}>移除模型</button>
+          </div>
+          {usage&&usage.provider===selected&&usage.model===model.id&&<UsageSummary usage={usage}/>}
+        </div>)}
+        {!profile.models&&<p className="gs-muted">使用供应商目录。添加模型后将改用自定义目录。</p>}
+        <button type="button" onClick={()=>editModels([...(profile.models||[]),{id:''}])}>添加模型</button>
+        <h3>连接设置</h3>
         <div className="app-config-fields">
           <label>显示名称<input value={profile.displayName||''} onChange={event=>editProvider({displayName:event.target.value})}/></label>
           <label>协议<select value={profile.api||''} onChange={event=>editProvider({api:event.target.value})}><option value="">供应商默认</option>{settings.protocols.map(api=><option key={api}>{api}</option>)}</select></label>
@@ -241,28 +276,11 @@ export function ModelConfigWorkspace(){
           <label>密钥环境变量名<input value={profile.apiKeyEnv||''} placeholder={suggestedEnv} onChange={event=>editProvider({apiKeyEnv:event.target.value})}/></label>
           <p className="gs-muted">仅在希望从终端环境变量读取而非在网页填写时使用；若上方已保存直接密钥，将优先使用加密存储的密钥。</p>
         </details>
-        <h3>模型目录</h3>
-        <div className="app-config-actions">
-          <button type="button" disabled={!canDiscover} onClick={()=>void discover()}>从 API 读取模型</button>
-          {discovered!==null&&(discovered.length
-            ?<label>添加 API 模型<select value="" onChange={event=>pickModel(event.target.value)}>
-              <option value="">选择模型…</option>{discovered.filter(id=>!profile.models?.some(model=>model.id===id)).map(id=><option key={id}>{id}</option>)}
-            </select></label>
-            :<span className="gs-muted">API 未返回可用模型，可手动填写模型 ID。</span>)}
-        </div>
-        {profile.models?.map((model,index)=><div className="app-config-actions" key={index}>
-          <label>模型 ID<input value={model.id} onChange={event=>editModels(profile.models!.map((item,i)=>i===index?{...item,id:event.target.value}:item))}/></label>
-          <label>思考强度<EffortSelect value={model.reasoningEffort} onChange={v=>editModels(profile.models!.map((item,i)=>i===index?{...item,reasoningEffort:v||undefined}:item))}/></label>
-          <label>上下文窗口（token）<input type="number" min={1} placeholder={model.nativeWindow?'原生 · '+model.nativeWindow.toLocaleString('zh-CN'):'自动获取原生窗口'} value={model.contextWindow??''} onChange={event=>editModels(profile.models!.map((item,i)=>i===index?{...item,contextWindow:event.target.value?Number(event.target.value):undefined}:item))}/></label>
-          <button type="button" onClick={()=>profile.models!.length===1?editProvider({models:undefined}):editModels(profile.models!.filter((_,i)=>i!==index))}>移除模型</button>
-        </div>)}
-        {!profile.models&&<p className="gs-muted">使用供应商目录。添加模型后将改用自定义目录。</p>}
-        <button type="button" onClick={()=>editModels([...(profile.models||[]),{id:''}])}>添加模型</button>
       </>}
     </fieldset>
     <fieldset className="app-config-card" disabled={busy}>
       <legend>默认路由</legend>
-      <p className="gs-muted">思考强度和上下文窗口按模型保存，所有工程共用。窗口留空时自动读取供应商报告的原生容量。</p>
+      {usage&&!route?.models&&usage.provider===settings.provider&&usage.model===settings.model&&<UsageSummary usage={usage}/>}
       <div className="app-config-fields">
         <label>默认供应商<select value={settings.provider} onChange={event=>{const provider=event.target.value;setSettings({...settings,provider,model:settings.providers[provider]?.models?.[0]?.id||''});}}><option value="">暂不配置</option>{Object.keys(settings.providers).map(id=><option key={id} value={id}>{settings.providers[id].displayName||id}</option>)}</select></label>
         <label>默认模型{route?.models

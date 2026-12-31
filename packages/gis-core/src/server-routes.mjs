@@ -9,9 +9,9 @@ const resourceId=/^[A-Za-z0-9-]{1,128}$/;
 function managedOriginalPath(content){
   const p=content.descriptor?.provenance;
   if(p?.kind!=='uploaded_file'||p.package_import)return null;
-  if(p.storage==='managed_original_tiff')return content.download_url;
+  if(p.storage==='managed_original_tiff')return content.download_url.replace(/\/download\.tif$/,'/original.tif');
   if(p.storage==='managed_projected_tiff'&&p.original_managed===true&&typeof p.original_id==='string'&&resourceId.test(p.original_id))
-    return '/v1/rasters/'+p.original_id+'/download.tif';
+    return '/v1/rasters/'+p.original_id+'/original.tif';
   return null;
 }
 

@@ -108,6 +108,7 @@ export function PaneActions({tools:t,contents}:{tools:PaneTools;contents:Record<
       {!!ws?.groups.length&&<option value="group:-2">取消分组</option>}
      </select>
      {provenance?.projected_crs&&!provenance.package_import&&<button onClick={()=>download('/v1/files/imports/'+desc.id+'/projected',layer.name+'.gpkg').catch(t.failure)}>下载投影副本</button>}
+     {provenance?.storage==='managed_original_tiff'&&(!provenance.declared_source_crs||provenance.source_crs_override)&&<button title="保留原始像元和网格，写入当前坐标系" onClick={()=>downloadLayerTiff(project.id,layer.id,layer.name+'-已定义坐标系.tif')}>导出已校正 GeoTIFF</button>}
      {provenance?.original_id&&<button onClick={()=>download('/v1/projects/'+project.id+'/layers/'+layer.id+'/content',layer.name+'.tif').catch(t.failure)}>下载投影副本</button>}
     </div>
    </>}

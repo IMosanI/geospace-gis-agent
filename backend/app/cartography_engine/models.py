@@ -11,14 +11,24 @@ PRESETS = {'web':(10,7.5,96),'print':(11.69,8.27,300),'a4_portrait':(8.27,11.69,
 POSITIONS = Literal['auto','lower_left','lower_right','upper_left','upper_right']
 Scheme = Literal['quantile','equal','natural_breaks','fisher_jenks','std_mean','percentiles','headtail','boxplot','geometric','pretty','manual','categorical']
 
+class OverlayRef(DataRef):
+    label: str | None = Field(default=None, max_length=80)
+    color: str | None = Field(default=None, pattern='^#[0-9a-fA-F]{6}$')
+    show_legend: bool = True
+    label_field: str | None = Field(default=None, max_length=120)
+
+
 class LayoutInput(StrictModel):
     title: str = Field(default='GIS Map', max_length=120)
     subtitle: str = Field(default='', max_length=240)
     projection: str = Field(default='auto', max_length=40, description='auto, albers, lambert, utm, mercator, webmercator, platecarree, robinson, mollweide, polar_north, polar_south, orthographic, or epsg:code')
     extent: tuple[float,float,float,float] | None = Field(default=None, description='Optional WGS84 west, south, east, north; genuinely clips the displayed map')
     basemap: list[Literal['coastline','borders','land','ocean','lakes','rivers']] = Field(default_factory=list, max_length=6, description='Offline Natural Earth 1:110m context; unsuitable for local boundary analysis')
-    overlays: list[DataRef] = Field(default_factory=list, max_length=4, description='Versioned vector resources drawn as boundary overlays')
+    overlays: list[OverlayRef] = Field(default_factory=list, max_length=4, description='Versioned vector resources drawn as boundary overlays')
     legend: bool = True
+    legend_columns: int = Field(0, ge=0, le=6, description="0 chooses columns from printed width")
+    editable_svg: bool = False
+    axis_labels: bool = True
     legend_title: str = Field(default='', max_length=80)
     legend_loc: Literal['auto','outside right','outside left','outside bottom','lower right','lower left','upper right','upper left'] = 'auto'
     scalebar: bool = True
@@ -76,7 +86,7 @@ class LayoutInput(StrictModel):
         dpi = self.dpi or dpi
         if not (2<=w<=24 and 2<=h<=24) or w*h*dpi*dpi > 20_000_000: raise ValueError('canvas exceeds 20 megapixels or allowed size (2–24 inches)')
         if self.output and (any(c in self.output for c in ('/',chr(92),':')) or any(ord(c)<32 for c in self.output) or self.output in ('.','..')): raise ValueError('output must be a filename, not a path')
-        if self.output and '.' in self.output and not self.output.lower().endswith('.'+self.fmt): raise ValueError('output extension must match fmt')
+        if self.output and '.' in self.output and not self.output.lower().endswith(('.tif','.tiff') if self.fmt=='tiff' else '.'+self.fmt): raise ValueError('output extension must match fmt')
         return self
 
 class ThematicInput(LayoutInput):
@@ -168,6 +178,9 @@ class RasterMapInput(LayoutInput):
             key=category_key(num)
             if key in normalized:raise ValueError('duplicate numeric category code')
             normalized[key]=text
+        if info.field_name=='category_colors':
+            from .layout import check_colors
+            check_colors(list(normalized.values()))
         return normalized
 
     @field_validator('gamma','vmin','vmax','nodata','hillshade_alpha',mode='before')

@@ -257,7 +257,8 @@ test('MCP server handles initialize, tools/list, resources, prompts, multimodal 
     assert.equal(initRes.result.protocolVersion, '2025-03-26');
     assert.equal(initRes.result.serverInfo.name, 'geospace-mcp');
     assert.deepEqual(pingRes.result, {});
-    assert.equal(listRes.result.tools.length, 43);
+    assert.equal(listRes.result.tools.length, 44);
+    assert.ok(listRes.result.tools.some(t => t.name === 'gis_library'));
     assert.ok(listRes.result.tools.some(t => t.name === 'gis_vector'));
     assert.ok(listRes.result.tools.some(t => t.name === 'gis_preview'));
     assert.ok(listRes.result.tools.some(t => t.name === 'gis_export'));
@@ -305,8 +306,8 @@ test('MCP server handles initialize, tools/list, resources, prompts, multimodal 
     assert.deepEqual(runData.output_resource, { kind: 'artifact', id: 'art-map-1' });
     const taskPost = mock.calls.find(c => c.method === 'POST' && c.path === '/v1/projects/proj-1/tasks');
     assert.equal(taskPost.body.publish_layer, false);
-    assert.deepEqual(taskPost.body.input.source, { kind: 'raster', id: 'ras-1' });
-    assert.deepEqual(taskPost.body.input.overlays, [{ kind: 'dataset', id: 'ds-1' }]);
+    assert.deepEqual(taskPost.body.input.source, { kind: 'raster', id: 'ras-1', version:'v1' });
+    assert.deepEqual(taskPost.body.input.overlays, [{ kind: 'dataset', id: 'ds-1', version:'v1' }]);
 
     // 4. gis_layer update style then gis_preview returns native MCP image content block & legend
     const p4a = readResponses(output, 1);

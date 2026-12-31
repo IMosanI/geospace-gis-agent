@@ -128,6 +128,8 @@ def test_bounded_aggregate_table_preview_real_otsu_excludes_raw_labels(presentat
     task=execute("raster.otsu",{"source":{"kind":"raster","id":desc.id},"band":1},"Threshold")
     p=f"/v1/projects/{project.id}/assistant-results"
     card=client.get(p+"/"+task.id).json()["result"];t=card["table_preview"]
+    assert any('投影网格面积' in str(metric) for metric in card['metrics'])
+    assert card['output_resource']['id']==task.artifact_id and card['output_resource']['version']
     assert t["columns"]==["category","pixel_count","area_km2","share_pct"]
     assert t["total_rows"]==2 and t["total_columns"]==5 and len(t["rows"])==2
     assert sum(row["pixel_count"] for row in t["rows"])==6

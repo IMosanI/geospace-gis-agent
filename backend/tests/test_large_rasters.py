@@ -126,6 +126,14 @@ def test_missing_source_crs_requires_explicit_assignment_but_keeps_original_byte
     with opened(handle) as ds:
         assert ds.crs.to_epsg()==32648
     assert preview(handle,descriptor).startswith(b'\x89PNG')
+    base='/v1/rasters/'+descriptor.id
+    corrected=api.get(base+'/download.tif')
+    assert corrected.status_code==200
+    with rasterio.MemoryFile(corrected.content) as memory, memory.open() as exported, opened(handle) as source:
+        assert exported.crs.to_epsg()==32648
+        assert exported.transform==source.transform
+        np.testing.assert_array_equal(exported.read(),source.read())
+    assert api.get(base+'/original.tif').content==blob
 
 
 def test_tiff_decoded_block_bomb_is_rejected_before_native_open(api,isolated_store,tmp_path,monkeypatch):

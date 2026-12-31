@@ -64,6 +64,12 @@ def project(project_id: str, repo: Repo):
     return call(repo.get_project, project_id)
 
 
+@router.get("/{project_id}/sync/{since}")
+def changes(project_id: str, since: int, repo: Repo):
+    from .project_sync import delta
+    return call(delta,repo,project_id,since)
+
+
 @router.patch("/{project_id}")
 def update_project(project_id: str, request: ProjectUpdate, repo: Repo):
     return call(repo.update_project, project_id, request)
@@ -271,8 +277,9 @@ async def submit_task(project_id: str, request: Request, repo: Repo):
 
 
 @router.get("/{project_id}/tasks")
-def tasks(project_id: str, repo: Repo):
-    return {"tasks": call(repo.list_tasks, project_id)}
+def tasks(project_id: str, repo: Repo, limit: int=Query(100,ge=1,le=100), offset: int=Query(0,ge=0,le=10000000)):
+    rows=call(repo.list_tasks,project_id,limit+1,offset)
+    return {"tasks": rows[:limit], **({"next_offset": offset+limit} if len(rows)>limit else {})}
 
 
 @router.get("/{project_id}/tasks/{task_id}")

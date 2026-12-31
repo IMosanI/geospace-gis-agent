@@ -9,6 +9,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -165,6 +179,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -248,6 +276,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -396,6 +438,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -465,6 +521,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -525,6 +595,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -584,6 +668,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -646,6 +744,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -707,6 +819,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -768,6 +894,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -833,6 +973,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -901,6 +1055,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -961,6 +1129,12 @@
           "SceneRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Version",
+                "type": "string"
+              },
               "kind": {
                 "const": "gee-scene",
                 "title": "Kind",
@@ -971,18 +1145,12 @@
                 "minLength": 1,
                 "title": "Id",
                 "type": "string"
-              },
-              "version": {
-                "maxLength": 128,
-                "minLength": 1,
-                "title": "Version",
-                "type": "string"
               }
             },
             "required": [
+              "version",
               "kind",
-              "id",
-              "version"
+              "id"
             ],
             "title": "SceneRef",
             "type": "object"
@@ -1183,6 +1351,12 @@
           "PythonRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Version",
+                "type": "string"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -1197,18 +1371,12 @@
                 "minLength": 1,
                 "title": "Id",
                 "type": "string"
-              },
-              "version": {
-                "maxLength": 128,
-                "minLength": 1,
-                "title": "Version",
-                "type": "string"
               }
             },
             "required": [
+              "version",
               "kind",
-              "id",
-              "version"
+              "id"
             ],
             "title": "PythonRef",
             "type": "object"
@@ -1281,6 +1449,20 @@
           "ConnectionRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "const": "connection",
                 "title": "Kind",
@@ -1339,6 +1521,20 @@
           "ConnectionRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "const": "connection",
                 "title": "Kind",
@@ -1398,6 +1594,20 @@
           "ConnectionRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "const": "connection",
                 "title": "Kind",
@@ -1474,6 +1684,20 @@
           "ConnectionRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "const": "connection",
                 "title": "Kind",
@@ -1551,6 +1775,20 @@
           "ConnectionRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "const": "connection",
                 "title": "Kind",
@@ -1655,6 +1893,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -1722,6 +1974,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -1788,6 +2054,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -1852,6 +2132,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -1917,6 +2211,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2014,6 +2322,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2109,6 +2431,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2193,6 +2529,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2274,6 +2624,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2340,6 +2704,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2410,6 +2788,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2479,6 +2871,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2541,6 +2947,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2615,6 +3035,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2686,6 +3120,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2755,6 +3203,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2818,6 +3280,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2884,6 +3360,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -2959,6 +3449,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3039,6 +3543,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3107,6 +3625,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3206,6 +3738,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3267,6 +3813,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3330,6 +3890,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3431,6 +4005,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3507,6 +4095,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3621,6 +4223,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3693,6 +4309,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3766,6 +4396,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -3867,6 +4511,271 @@
       }
     },
     {
+      "id": "network.route",
+      "name": "道路网络与保障范围",
+      "description": "有向路网最短、最快路径，OD 矩阵，最近设施和时限内目的地。仅沿路网共享顶点通行。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "道路线网（交叉口需共用顶点）",
+            "x-geospace-geometry-types": [
+              "LineString",
+              "MultiLineString"
+            ]
+          },
+          "origins": {
+            "$ref": "#/$defs/DataRef",
+            "title": "起点或救援站",
+            "x-geospace-geometry-types": [
+              "Point"
+            ]
+          },
+          "destinations": {
+            "$ref": "#/$defs/DataRef",
+            "title": "目的地或居民点",
+            "x-geospace-geometry-types": [
+              "Point"
+            ]
+          },
+          "mode": {
+            "default": "fastest",
+            "enum": [
+              "fastest",
+              "shortest",
+              "nearest",
+              "service"
+            ],
+            "title": "路网分析方式",
+            "type": "string"
+          },
+          "speed_kmh": {
+            "default": 40,
+            "exclusiveMinimum": 0,
+            "maximum": 300,
+            "title": "默认速度（公里每小时）",
+            "type": "number"
+          },
+          "speed_field": {
+            "default": "",
+            "title": "速度字段（0 表示封闭）",
+            "type": "string",
+            "x-geospace-field-source": "source",
+            "x-geospace-numeric-field": true
+          },
+          "direction_field": {
+            "default": "",
+            "title": "方向字段（1 正向，-1 逆向，0 双向）",
+            "type": "string",
+            "x-geospace-field-source": "source",
+            "x-geospace-numeric-field": true
+          },
+          "snap_m": {
+            "default": 300,
+            "maximum": 5000,
+            "minimum": 0,
+            "title": "最大顶点吸附距离（米）",
+            "type": "number"
+          },
+          "minutes": {
+            "default": 15,
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "title": "保障时限（分钟）",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "origins",
+          "destinations"
+        ],
+        "title": "Route",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "道路网络与保障范围",
+          "description": "有向路网最短、最快路径，OD 矩阵，最近设施和时限内目的地。仅沿路网共享顶点通行。",
+          "aliases": [
+            "最近设施",
+            "最短路径",
+            "路网分析",
+            "OD矩阵",
+            "service area",
+            "shortest path"
+          ]
+        }
+      }
+    },
+    {
+      "id": "statistics.spatial",
+      "name": "空间自相关与显著性热点",
+      "description": "全局 Moran I、局部 LISA 与 Getis-Ord Gi*，KNN 权重、随机置换和 BH 校正。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "nulls": {
+            "default": "error",
+            "enum": [
+              "error",
+              "exclude"
+            ],
+            "title": "空值处理（error 停止，exclude 排除并记录）",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "空间单元"
+          },
+          "field": {
+            "title": "数值字段",
+            "type": "string",
+            "x-geospace-field-source": "source",
+            "x-geospace-numeric-field": true
+          },
+          "neighbors": {
+            "default": 4,
+            "maximum": 64,
+            "minimum": 1,
+            "title": "最近邻数",
+            "type": "integer"
+          },
+          "permutations": {
+            "default": 199,
+            "maximum": 9999,
+            "minimum": 19,
+            "title": "随机置换次数",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "minimum": 0,
+            "title": "随机种子",
+            "type": "integer"
+          },
+          "alpha": {
+            "default": 0.05,
+            "exclusiveMaximum": 1,
+            "exclusiveMinimum": 0,
+            "title": "显著性水平",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "field"
+        ],
+        "title": "Spatial",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "vector.operations",
+      "localizations": {
+        "zh-CN": {
+          "name": "空间自相关与显著性热点",
+          "description": "全局 Moran I、局部 LISA 与 Getis-Ord Gi*，KNN 权重、随机置换和 BH 校正。",
+          "aliases": [
+            "全局莫兰指数",
+            "局部莫兰指数",
+            "热点分析",
+            "Moran",
+            "LISA",
+            "Gi*"
+          ]
+        }
+      }
+    },
+    {
       "id": "raster.describe",
       "name": "Raster metadata",
       "description": "Raster metadata; requires a selected raster and explicit scientific parameters.",
@@ -3875,6 +4784,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -3945,6 +4868,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4093,6 +5030,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4173,6 +5124,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4265,6 +5230,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4336,6 +5315,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4423,6 +5416,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4501,6 +5508,20 @@
           "NamedRaster": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4586,6 +5607,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4763,6 +5798,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4877,6 +5926,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -4976,6 +6039,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5073,6 +6150,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -5098,6 +6189,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5184,6 +6289,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -5209,6 +6328,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5287,6 +6420,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5366,6 +6513,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5454,6 +6615,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -5525,6 +6700,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5692,6 +6881,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5763,7 +6966,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "output_kind": "RasterResult",
       "module_id": "raster.analysis",
       "localizations": {
@@ -5790,6 +6993,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5866,6 +7083,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -5950,7 +7181,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "output_kind": "RasterResult",
       "module_id": "raster.analysis",
       "localizations": {
@@ -6025,6 +7256,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -6075,13 +7320,8 @@
             "x-geospace-label": "参考栅格"
           },
           "resampling": {
+            "const": "nearest",
             "default": "nearest",
-            "enum": [
-              "nearest",
-              "bilinear",
-              "cubic",
-              "average"
-            ],
             "title": "Resampling",
             "type": "string"
           },
@@ -6124,7 +7364,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "output_kind": "RasterResult",
       "module_id": "raster.analysis",
       "localizations": {
@@ -6152,6 +7392,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -6223,6 +7477,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -6343,6 +7611,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -6414,6 +7696,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -6571,6 +7867,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -6596,6 +7906,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -6704,6 +8028,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -6852,6 +8190,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -6877,6 +8229,20 @@
           "WeightedRaster": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -7002,6 +8368,297 @@
       }
     },
     {
+      "id": "raster.interpolate",
+      "name": "点插值与交叉验证",
+      "description": "按模板网格进行反距离加权 IDW 或线性 TIN 插值，IDW 同时返回留一验证误差。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "nulls": {
+            "default": "error",
+            "enum": [
+              "error",
+              "exclude"
+            ],
+            "title": "空值处理（error 停止，exclude 排除并记录）",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "观测点",
+            "x-geospace-geometry-types": [
+              "Point"
+            ]
+          },
+          "field": {
+            "title": "观测值字段",
+            "type": "string",
+            "x-geospace-field-source": "source",
+            "x-geospace-numeric-field": true
+          },
+          "reference": {
+            "$ref": "#/$defs/RasterRef",
+            "title": "输出网格模板"
+          },
+          "method": {
+            "default": "idw",
+            "enum": [
+              "idw",
+              "tin"
+            ],
+            "title": "插值方法",
+            "type": "string"
+          },
+          "neighbors": {
+            "default": 8,
+            "maximum": 64,
+            "minimum": 1,
+            "title": "最近邻数",
+            "type": "integer"
+          },
+          "power": {
+            "default": 2,
+            "exclusiveMinimum": 0,
+            "maximum": 8,
+            "title": "距离幂次",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "field",
+          "reference"
+        ],
+        "title": "Surface",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "点插值与交叉验证",
+          "description": "按模板网格进行反距离加权 IDW 或线性 TIN 插值，IDW 同时返回留一验证误差。",
+          "aliases": [
+            "空间插值",
+            "IDW",
+            "TIN",
+            "反距离加权"
+          ]
+        }
+      }
+    },
+    {
+      "id": "raster.sample_points",
+      "name": "多波段采样至点",
+      "description": "按像元位置提取各波段校准值，掩膜和范围外记录为空。",
+      "input_schema": {
+        "$defs": {
+          "DataRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "DataRef",
+            "type": "object"
+          },
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/DataRef",
+            "title": "采样点",
+            "x-geospace-geometry-types": [
+              "Point"
+            ]
+          },
+          "raster": {
+            "$ref": "#/$defs/RasterRef",
+            "title": "待采样栅格"
+          },
+          "field": {
+            "default": "value",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "输出字段前缀",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "raster"
+        ],
+        "title": "Sample",
+        "type": "object"
+      },
+      "output_media_type": "application/geo+json",
+      "version": "1.0.0",
+      "output_kind": "FeatureCollection",
+      "module_id": "raster.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "多波段采样至点",
+          "description": "按像元位置提取各波段校准值，掩膜和范围外记录为空。",
+          "aliases": [
+            "值提取至点",
+            "栅格采样",
+            "sample raster"
+          ]
+        }
+      }
+    },
+    {
       "id": "insar.describe",
       "name": "InSAR result metadata interpretation",
       "description": "InSAR result metadata interpretation; requires a selected raster and explicit scientific parameters.",
@@ -7010,6 +8667,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -7117,6 +8788,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -7224,6 +8909,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -7344,6 +9043,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -7456,6 +9169,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -7476,6 +9203,89 @@
               "id"
             ],
             "title": "DataRef",
+            "type": "object"
+          },
+          "OverlayRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "dataset",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Label"
+              },
+              "color": {
+                "anyOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "show_legend": {
+                "default": true,
+                "title": "Show Legend",
+                "type": "boolean"
+              },
+              "label_field": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Label Field"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "OverlayRef",
             "type": "object"
           }
         },
@@ -7549,7 +9359,7 @@
           "overlays": {
             "description": "Versioned vector resources drawn as boundary overlays",
             "items": {
-              "$ref": "#/$defs/DataRef"
+              "$ref": "#/$defs/OverlayRef"
             },
             "maxItems": 4,
             "title": "Overlays",
@@ -7558,6 +9368,24 @@
           "legend": {
             "default": true,
             "title": "Legend",
+            "type": "boolean"
+          },
+          "legend_columns": {
+            "default": 0,
+            "description": "0 chooses columns from printed width",
+            "maximum": 6,
+            "minimum": 0,
+            "title": "Legend Columns",
+            "type": "integer"
+          },
+          "editable_svg": {
+            "default": false,
+            "title": "Editable Svg",
+            "type": "boolean"
+          },
+          "axis_labels": {
+            "default": true,
+            "title": "Axis Labels",
             "type": "boolean"
           },
           "legend_title": {
@@ -7938,7 +9766,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "output_kind": "MapLayout",
       "module_id": "map.cartography",
       "localizations": {
@@ -7966,9 +9794,23 @@
       "description": "Render calibrated single-band or RGB raster maps with real reprojection, masks, categorical nearest resampling, stretch/gamma and aligned hillshade.",
       "input_schema": {
         "$defs": {
-          "DataRef": {
+          "OverlayRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -7982,18 +9824,76 @@
                 "minLength": 1,
                 "title": "Id",
                 "type": "string"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Label"
+              },
+              "color": {
+                "anyOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "show_legend": {
+                "default": true,
+                "title": "Show Legend",
+                "type": "boolean"
+              },
+              "label_field": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Label Field"
               }
             },
             "required": [
               "kind",
               "id"
             ],
-            "title": "DataRef",
+            "title": "OverlayRef",
             "type": "object"
           },
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -8087,7 +9987,7 @@
           "overlays": {
             "description": "Versioned vector resources drawn as boundary overlays",
             "items": {
-              "$ref": "#/$defs/DataRef"
+              "$ref": "#/$defs/OverlayRef"
             },
             "maxItems": 4,
             "title": "Overlays",
@@ -8096,6 +9996,24 @@
           "legend": {
             "default": true,
             "title": "Legend",
+            "type": "boolean"
+          },
+          "legend_columns": {
+            "default": 0,
+            "description": "0 chooses columns from printed width",
+            "maximum": 6,
+            "minimum": 0,
+            "title": "Legend Columns",
+            "type": "integer"
+          },
+          "editable_svg": {
+            "default": false,
+            "title": "Editable Svg",
+            "type": "boolean"
+          },
+          "axis_labels": {
+            "default": true,
+            "title": "Axis Labels",
             "type": "boolean"
           },
           "legend_title": {
@@ -8458,7 +10376,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "output_kind": "MapLayout",
       "module_id": "map.cartography",
       "localizations": {
@@ -8488,7 +10406,7 @@
         "type": "object"
       },
       "output_media_type": "application/json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "output_kind": "DatasetSummary",
       "module_id": "map.cartography",
       "localizations": {
@@ -8514,6 +10432,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -8604,6 +10536,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -8703,6 +10649,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -8799,6 +10759,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -8901,6 +10875,161 @@
       }
     },
     {
+      "id": "terrain.hydrology",
+      "name": "DEM 水文分析",
+      "description": "优先队列填洼、D8 流向、汇流累积、河网阈值和出口吸附流域。",
+      "input_schema": {
+        "$defs": {
+          "RasterRef": {
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
+              "kind": {
+                "enum": [
+                  "raster",
+                  "artifact"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "RasterRef",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/RasterRef"
+          },
+          "band": {
+            "default": 1,
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Band",
+            "type": "integer"
+          },
+          "elevation_unit": {
+            "enum": [
+              "m",
+              "km",
+              "cm",
+              "mm",
+              "ft",
+              "us-ft"
+            ],
+            "title": "Elevation Unit",
+            "type": "string"
+          },
+          "z_factor": {
+            "default": 1,
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "title": "Z Factor",
+            "type": "number"
+          },
+          "operation": {
+            "default": "accumulation",
+            "enum": [
+              "fill",
+              "direction",
+              "accumulation",
+              "streams",
+              "watershed"
+            ],
+            "title": "水文分析步骤",
+            "type": "string"
+          },
+          "threshold": {
+            "default": 100,
+            "minimum": 1,
+            "title": "河网阈值（含自身的上游像元数）",
+            "type": "integer"
+          },
+          "outlet_row": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "出口行（从 0 开始）"
+          },
+          "outlet_col": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "出口列（从 0 开始）"
+          },
+          "radius": {
+            "default": 0,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "出口吸附半径（像元）",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "elevation_unit"
+        ],
+        "title": "Hydro",
+        "type": "object"
+      },
+      "output_media_type": "application/json",
+      "version": "1.0.0",
+      "output_kind": "RasterResult",
+      "module_id": "terrain.analysis",
+      "localizations": {
+        "zh-CN": {
+          "name": "DEM 水文分析",
+          "description": "优先队列填洼、D8 流向、汇流累积、河网阈值和出口吸附流域。",
+          "aliases": [
+            "水文分析",
+            "流域",
+            "填洼",
+            "汇流累积",
+            "D8",
+            "watershed"
+          ]
+        }
+      }
+    },
+    {
       "id": "raster.index",
       "name": "NDVI NDWI MNDWI NDBI spectral index",
       "description": "Normalized index (A-B)/(A+B): NDVI=NIR/red, NDWI=green/NIR (McFeeters), MNDWI=green/SWIR1 (Xu 2006), NDBI=SWIR/NIR. Verify spectral band roles before execution.",
@@ -8909,6 +11038,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9010,6 +11153,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9092,6 +11249,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9181,6 +11352,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9277,6 +11462,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9366,6 +11565,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9448,6 +11661,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",
@@ -9527,6 +11754,20 @@
           "DataRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "dataset",
@@ -9552,6 +11793,20 @@
           "RasterRef": {
             "additionalProperties": false,
             "properties": {
+              "version": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Version"
+              },
               "kind": {
                 "enum": [
                   "raster",

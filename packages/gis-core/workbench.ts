@@ -1,6 +1,7 @@
 import type {ComponentProps} from 'react';
 import {Workbench} from './src/workbench/Workbench';
 export {Workbench};
+export {ProjectLibrary} from './src/workbench/ProjectLibrary';
 export type {AssistantDraft} from './src/workbench/Workbench';
 export type WorkbenchProps = ComponentProps<typeof Workbench>;
 export {MobileMapPane} from './src/workbench/MobileMapPane';
