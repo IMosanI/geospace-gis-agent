@@ -7,7 +7,7 @@ const pipelinePath = new RegExp('^/v1/projects/' + id + '/pipelines/pipe-[A-Za-z
 const transientSession = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const mapLinkPublish = new RegExp('^/v1/projects/' + id + '/map-links/' + transientSession + '(?:/close)?$');
 const patterns = {
-  GET: [new RegExp("^/v1/projects/"+id+"/map-state$"),new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'),
+  GET: [new RegExp('^/v1/projects/'+id+'/sync/[0-9]{1,12}$'),new RegExp("^/v1/projects/"+id+"/map-state$"),new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|desktop-completed-outputs|map-links)$'),
     new RegExp('^/v1/projects/' + id + '/assistant-results(?:/' + id + '(?:/preview[.]png|/asset/(?:png|pdf|svg|jpg))?)?$'), new RegExp('^/v1/files/imports/'+id+'/(original|projected)$'),/^\/v1\/providers\/qgis\/status$/,/^\/v1\/providers\/arcpy\/status$/,/^\/v1\/earthengine\/catalog$/,new RegExp('^/v1/projects/'+id+'/gee/scenes$'),new RegExp('^/v1/projects/'+id+'/python/environment$'),
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/workspaces)?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections$'),
@@ -17,7 +17,7 @@ const patterns = {
     /^\/v1\/providers\/qgis\/algorithms(\/[a-z0-9][a-z0-9_]*:[a-z][a-z0-9_]*)?$/,
     new RegExp('^/v1/datasets/' + id + '(/features)?$'),
     new RegExp('^/v1/artifacts/' + id + '(/assets/(?:map[.](?:svg|png|pdf|jpg|tiff)|recipe[.]json))?$'),
-    new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|download[.]tif))?$'),
+    new RegExp('^/v1/rasters/' + id + '(/(preview[.]png|(?:download|original)[.]tif))?$'),
     new RegExp('^/v1/projects(/' + id + ')?$'),
     new RegExp('^/v1/projects/' + id + '/context$'),
     new RegExp('^/v1/projects/' + id + '/pipelines$'), pipelinePath,
@@ -29,7 +29,7 @@ const patterns = {
     new RegExp('^/v1/projects/' + id + '/layers/' + id + '/(content|attribute-history|preview[.]png)$'),
     new RegExp('^/v1/projects/' + id + '/tasks(/' + id + '(/(events|diagnostics|wait))?)?$'),
   ],
-  POST: [new RegExp("^/v1/projects/"+id+"/(map-command|map-plan|spatial-study|publication)$"),/^\/v1\/figures$/,new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|map-links)/' + transientSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
+  POST: [new RegExp('^/v1/projects/'+id+'/library$'),new RegExp("^/v1/projects/"+id+"/(map-command|map-plan|spatial-study|publication)$"),/^\/v1\/figures$/,new RegExp('^/v1/projects/' + id + '/(?:desktop-sessions|map-links)/' + transientSession + '(?:/close)?$'), /^\/v1\/providers\/qgis\/environment$/,new RegExp('^/v1/projects/'+id+'/gee/search$'),new RegExp('^/v1/projects/'+id+'/tasks/'+id+'/confirm-python$'),/^\/v1\/project-packages\/legacy$/,/^\/v1\/project-packages\/qgis$/,/^\/v1\/project-packages\/arcgis$/,
     new RegExp('^/v1/projects/'+id+'/geoserver/connections(/'+id+'/(reconnect|disconnect|workspaces|catalog|publish-shapefile|publish-postgis|remove-layer|map-layers|wms-info))?$'),
     new RegExp('^/v1/projects/' + id + '/wms/connections(/' + id + '/(reconnect|disconnect|layers))?$'),
     new RegExp('^/v1/projects/' + id + '/stac/(search|' + id + '/import)$'),
@@ -80,6 +80,9 @@ export function validateCall(input) {
     if (method === 'GET' && (layerPreviewPath.test(url.pathname)||imageryPath.test(url.pathname)) && key==='pane' && /^p[1-4]$/.test(value) && url.searchParams.getAll(key).length===1) continue;
     if (method === 'GET' && layerPreviewPath.test(url.pathname) && key === 'style' &&
       /^[0-9a-f]{64}$/.test(value) && url.searchParams.getAll(key).length === 1) continue;
+    if (method==='GET' && url.pathname.endsWith('/tasks') && ['offset','limit'].includes(key) &&
+        /^\d{1,8}$/.test(value) && url.searchParams.getAll(key).length===1 &&
+        (key==='limit'?Number(value)>0&&Number(value)<=100:Number(value)<=10000000)) continue;
     if (contextPath && key === 'detail' && ['full', 'summary'].includes(value) && url.searchParams.getAll(key).length === 1) continue;
     if (method === 'GET' && pipelinePath.test(url.pathname) && key === 'wait_seconds' &&
         /^\d{1,2}$/.test(value) && Number(value) <= 60 && url.searchParams.getAll(key).length === 1) continue;
@@ -143,7 +146,7 @@ export function clientFor(value, {beforeCall} = {}) {
   }
   async function stream(input,signal){
     const call=validateCall(input);
-    if(call.method!=='GET'||!/^\/v1\/rasters\/[A-Za-z0-9-]{1,128}\/download[.]tif$/.test(call.path))throw new Error('Only raster originals can use the GIS download stream');
+    if(call.method!=='GET'||!/^\/v1\/rasters\/[A-Za-z0-9-]{1,128}\/(?:download|original)[.]tif$/.test(call.path))throw new Error('Only raster originals can use the GIS download stream');
     await beforeCall?.(call, signal);
     return fetch(origin+call.path,{signal,redirect:'error'});
   }

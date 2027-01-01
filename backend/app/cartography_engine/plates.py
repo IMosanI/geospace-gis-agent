@@ -13,6 +13,7 @@ from rasterio.warp import reproject, Resampling, transform_bounds, transform_geo
 from shapely.geometry import shape, box
 
 from ..agent_spatial import Study, resolve, require, vectors
+from ..band_roles import categorical_band_role
 from ..raster_core import opened
 from ..schemas import StrictModel
 from ..workspace_models import Identifier
@@ -93,11 +94,17 @@ def data_for(repo,pid,p):
     labels=p.labels or [lookup[k].name for k in p.layers]
     require(all(0<len(t.strip())<=40 and t.isprintable() for t in labels),'请缩短子图名称')
     arrays=[]
+    discrete=[]
     for row in rows[:len(p.layers)]:
         require(row['kind']=='raster','图版输入必须是栅格')
         desc=repo.resource_info(lookup[row['id']].resource,metadata_only=True)['descriptor']
+        operation=desc.get('provenance',{}).get('operation')
         item=repo.store.get_raster(desc['id'])
-        require(item and item[0].version==row['version'],'数据版本已变化')
+        # resource_info validates the project reference. For a derived layer that
+        # reference points to the whole artifact, not to its embedded raster.
+        require(item and item[0].version==desc['version'],'数据版本已变化')
+        discrete.append(bool(categorical_band_role(item[0],1) or
+                             isinstance(operation,dict) and operation.get('operation')=='jenks'))
         with opened(item[1],allow_large=True) as ds:
             if not arrays:
                 grid=(ds.crs,ds.transform,ds.shape)
@@ -105,6 +112,10 @@ def data_for(repo,pid,p):
                 bounds=transform_bounds(ds.crs,'EPSG:4326',*ds.bounds)
             require((ds.crs,ds.transform,ds.shape)==grid,'请先对齐所有时相的原始网格')
             z=ds.read(1,masked=True,out_dtype='float64').filled(np.nan)*ds.scales[0]+ds.offsets[0]
+            if p.theme=='custom' and not discrete[-1] and not p.limits:
+                sample=z[np.isfinite(z)]
+                if np.any(sample==0) and np.any(sample==1) and np.all((sample==0)|(sample==1)):
+                    discrete[-1]=True
             arrays.append(z)
     require(len({r['unit'] for r in rows[:len(p.layers)] if r.get('unit')})<=1,'波段单位不同')
     valid=np.logical_and.reduce([np.isfinite(a) for a in arrays])
@@ -117,7 +128,7 @@ def data_for(repo,pid,p):
             fs=vectors(repo,pid,lookup[key])
             require(0<len(fs)<=500 and all((f.get('geometry') or {}).get('type') in ('Polygon','MultiPolygon') for f in fs),'边界需 1–500 个面要素')
             groups[key]=fs
-    return arrays,valid,labels,grid,bounds,versions,groups
+    return arrays,valid,labels,grid,bounds,versions,groups,discrete
 
 
 def thematic(fig,axis,p,arrays,labels,grid,bounds,groups,stats):
@@ -150,12 +161,13 @@ def thematic(fig,axis,p,arrays,labels,grid,bounds,groups,stats):
     require(math.isfinite(low) and math.isfinite(high) and low<high and (not signed or low==-high),'请检查色域，变化图需正负对称')
     stats.update(limits=[low,high],clipped=bool(lo<low or hi>high))
     cmap=colormaps['BrBG' if delta else RAMPS[p.theme]]
-    discrete=p.theme=='landcover'
+    discrete=stats['categorical']
     require(not discrete or not delta,'类别编码不能直接相减')
     if discrete:
         codes=np.unique(np.concatenate([np.unique(a[np.isfinite(a)]) for a in frames]))
-        require(len(codes)<=10,'地类最多支持十类')
-        cmap=ListedColormap(cmap.colors[:len(codes)])
+        from .layout import palette
+        require(len(codes)<=20,'分类图版最多支持二十类')
+        cmap=ListedColormap(palette('tab10',len(codes)))
         low,high=-.5,len(codes)-.5
         stats['codes']=codes.tolist()
     edges=[shape(transform_geom('EPSG:4326',target,f['geometry'])) for f in groups.get(p.zones,[])]
@@ -165,7 +177,7 @@ def thematic(fig,axis,p,arrays,labels,grid,bounds,groups,stats):
         axes.append(ax)
         res=max(x1-x0,y1-y0)/min(1800,max(a.shape)*2)
         shape_px=(max(1,round((y1-y0)/res)),max(1,round((x1-x0)/res)))
-        out=np.full(shape_px,np.nan,dtype='float32')
+        out=np.full(shape_px,np.nan,dtype='float64')
         reproject(a,out,src_transform=affine,src_crs=crs,dst_transform=from_bounds(x0,y0,x1,y1,shape_px[1],shape_px[0]),
                   dst_crs=target,src_nodata=np.nan,dst_nodata=np.nan,resampling=Resampling.nearest if discrete else Resampling.bilinear)
         if discrete:
@@ -210,12 +222,12 @@ def thematic(fig,axis,p,arrays,labels,grid,bounds,groups,stats):
     legend=axis('legend',(5,1,5,14))
     bar=fig.colorbar(ScalarMappable(norm=Normalize(low,high),cmap=cmap),cax=legend,orientation='horizontal')
     if discrete:
-        bar.set_ticks(range(len(codes)),labels=[f'{x:g}' for x in codes])
+        bar.set_ticks(range(len(codes)),labels=[str(int(x)) if x.is_integer() else repr(float(x)) for x in codes])
     else:
         ticks=np.linspace(low,high,5)
         if signed:ticks[2]=0
         bar.set_ticks(ticks,labels=[f'{t:.4g}' for t in ticks])
-    bar.set_label(('Δ' if delta else '')+p.theme+(' ('+p.unit+')' if p.unit else ''),labelpad=2)
+    bar.set_label(('Δ' if delta else '')+('Class' if discrete else p.theme)+(' ('+p.unit+')' if p.unit else ''),labelpad=2)
     fig.canvas.draw()
     sizes=[ax.get_window_extent().width for ax in axes]
     require(max(sizes)-min(sizes)<1,'共享比例尺需所有地图同比例，请统一地图宽高')
@@ -328,9 +340,16 @@ def produce(repo,pid,p):
 
     h,layout=placement(p)
     require(p.width*h*(p.dpi/25.4)**2<=28e6,'超过 2800 万像素，请缩小尺寸或降低 DPI')
-    arrays,valid,labels,grid,bounds,versions,groups=data_for(repo,pid,p)
-    require(p.theme!='landcover' or p.kind in ('series','locator'),'地类请使用分类地图，避免对编码作连续分析')
-    stats=dict(valid=int(valid.sum()),means=[float(a[valid].mean()) for a in arrays])
+    arrays,valid,labels,grid,bounds,versions,groups,discrete=data_for(repo,pid,p)
+    if any(discrete):
+        require(all(discrete),'分类与连续栅格不能混用同一色带')
+        p=p.model_copy(update={'limits':None})
+    categorical=p.theme=='landcover' or any(discrete)
+    require(not categorical or not p.companion,'类别编码不能直接进行连续统计')
+    require(not categorical or p.kind in ('series','locator'),'类别请使用分类地图，避免对编码作连续分析')
+    stats=dict(valid=int(valid.sum()),categorical=categorical,resampling='nearest' if categorical else 'bilinear')
+    if not categorical:
+        stats['means']=[float(a[valid].mean()) for a in arrays]
     with LOCK,rc_context({'font.size':8,'axes.linewidth':.55,'text.parse_math':False,'axes.unicode_minus':False,
                           'text.usetex':False,'svg.fonttype':'path','pdf.fonttype':42,'text.color':'#192f39',
                           'axes.edgecolor':'#53636b','xtick.labelsize':7,'ytick.labelsize':7}):
@@ -386,13 +405,14 @@ def produce(repo,pid,p):
     if p.kind=='locator' and not (p.country and p.province):note+='缺失上级边界时使用 Natural Earth 示意，正式发表前请替换和核审。'
     if p.kind=='rank' or p.companion=='rank':note+='像元中心纳入，未作面积加权。'
     if stats.get('clipped'):note+='存在超出色限的有效值，已使用端点色。'
-    if 'projection' in stats:note+=f"显示投影 {stats['projection']}，"+('分类最近邻。' if p.theme=='landcover' else '连续值双线性显示。')
+    if 'projection' in stats:note+=f"显示投影 {stats['projection']}，"+('分类最近邻。' if categorical else '连续值双线性显示。')
     english=f"{stats['valid']:,} valid source cells shared across inputs, band 1."
     if 'breaks' in stats:english+=' Pixel counts, lower bounds inclusive. Breaks '+str(stats['breaks'])+'.'
     if 'zones' in stats:english+=' Cell centre inclusion, unweighted means.'
     if 'projection' in stats:english+=' Display CRS '+stats['projection']+'.'
     if p.kind=='density':english+=' Gaussian KDE with Scott bandwidth, systematic subsample of up to 15,000 cells per date.'
     if p.kind=='locator' and not (p.country and p.province):english+=' Natural Earth context for orientation only.'
+    theme='Class' if categorical and p.theme!='landcover' else p.theme
     return dict(methods_en=english,recipe={**p.model_dump(mode='json'), 'versions':versions}, boxes=layout,height=h,stats=stats,
-                caption=[p.theme+' '+zh+'（'+dates+'）',en+' of '+p.theme+' ('+dates+')'],methods=note,
+                caption=[theme+' '+zh+'（'+dates+'）',en+' of '+theme+' ('+dates+')'],methods=note,
                 image=base64.b64encode(stream.getvalue()).decode())

@@ -127,8 +127,10 @@ def json_collection(blob):
     if body['type'] == 'Feature': body = {'type':'FeatureCollection', 'features':[body]}
     if not isinstance(body.get('features'), list) or len(body['features']) > MAX_FEATURES:
         raise ToolError('GeoJSON feature limit exceeded or invalid collection', 413)
-    if any(not isinstance(f,dict) or f.get('geometry') is None for f in body['features']):
-        raise ToolError('null geometries require explicit cleanup before importing')
+    for index, feature in enumerate(body['features']):
+        if not isinstance(feature,dict) or feature.get('geometry') is None:
+            fid = feature.get('id', index) if isinstance(feature,dict) else index
+            raise ToolError(f'FID {fid}: null geometries require explicit cleanup before importing')
     if any(f.get('properties') is not None and not isinstance(f.get('properties'),dict) for f in body['features']):
         raise ToolError('GeoJSON feature properties must be an object or null')
     declared = body.get('crs')
@@ -418,15 +420,50 @@ def inspect(request):
         return {'kind': 'raster', 'spectral': spectral_info(ds, request.filename, True), 'filename': request.filename, 'width': ds.width, 'height': ds.height, 'count': ds.count, 'crs': display_crs(ds.crs.to_string()) if ds.crs else None, 'driver': ds.driver, 'byte_size': len(blob)}
 
 
-def prepared_geometry(geometry, repair, provenance):
+def repair_surface(source, repaired, fid, provenance):
+    from shapely.geometry import MultiPolygon
+    polygons = []
+    audit = {'fid': str(fid), 'lines': 0, 'points': 0, 'source_area': source.area}
+
+    def collect(part):
+        if part.is_empty:
+            return
+        if part.geom_type == 'Polygon':
+            polygons.append(part)
+        elif hasattr(part, 'geoms'):
+            for child in part.geoms:
+                collect(child)
+        elif part.geom_type in ('LineString', 'LinearRing'):
+            audit['lines'] += 1
+        elif part.geom_type == 'Point':
+            audit['points'] += 1
+        else:
+            raise ToolError(f'FID {fid} 修复后包含无法识别的几何类型')
+
+    collect(repaired)
+    if not polygons:
+        raise ToolError(f'FID {fid} 修复后没有有效面，不能将退化线或点作为面导入')
+    surface = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+    audit.update(parts=len(polygons), repaired_area=surface.area, area_delta=surface.area-source.area)
+    provenance['repair_area_units'] = 'source CRS units squared, before coordinate transformation'
+    provenance.setdefault('surface_repairs', []).append(audit)
+    return surface
+
+
+def prepared_geometry(geometry, repair, provenance, fid):
+    if geometry.is_empty:
+        raise ToolError(f'FID {fid} 为空几何，请先清理')
     if repair and not geometry.is_valid and not geometry.is_empty:
         from .data import valid_vertical_geometry
         if valid_vertical_geometry(geometry):
             return geometry
-        geometry = make_valid(geometry)
+        repaired = make_valid(geometry)
+        if geometry.geom_type in ('Polygon', 'MultiPolygon'):
+            repaired = repair_surface(geometry, repaired, fid, provenance)
+        geometry = repaired
         provenance['repaired_feature_count'] += 1
         if geometry.is_empty or not geometry.is_valid or geometry.geom_type not in GEOMETRY_TYPES:
-            raise ToolError('geometry repair produced an empty or unsupported geometry; clean this feature explicitly before importing')
+            raise ToolError(f'FID {fid}: geometry repair produced an empty or unsupported geometry; clean this feature explicitly before importing')
     return geometry
 
 
@@ -491,8 +528,8 @@ def normalize_upload(request, *, decoded=None):
         collection.pop('crs',None)
         forward = Transformer.from_crs(crs,'EPSG:4326',always_xy=True) if crs != CRS.from_epsg(4326) else None
         if forward or request.repair_geometry:
-            for feature in collection['features']:
-                geometry = prepared_geometry(shape(feature['geometry']), request.repair_geometry, provenance)
+            for index, feature in enumerate(collection['features']):
+                geometry = prepared_geometry(shape(feature['geometry']), request.repair_geometry, provenance, feature.get('id', index))
                 feature['geometry'] = normalized_geometry(transform(forward.transform, geometry) if forward else geometry, request.repair_geometry, provenance)
         provenance.update(driver='GeoJSON',layer='input',source_crs=crs.to_string(),output_crs='EPSG:4326',encoding='UTF-8')
         metadata = collection.setdefault('metadata',{})
@@ -520,8 +557,8 @@ def normalize_upload(request, *, decoded=None):
             transformer = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
             features = []
             for index, wkb in enumerate(geometries):
-                if wkb is None: raise ToolError('null geometries require explicit cleanup before importing')
-                geometry = transform(transformer.transform, prepared_geometry(from_wkb(wkb), request.repair_geometry, provenance))
+                if wkb is None: raise ToolError(f'FID {fids[index]}: null geometries require explicit cleanup before importing')
+                geometry = transform(transformer.transform, prepared_geometry(from_wkb(wkb), request.repair_geometry, provenance, fids[index]))
                 features.append({'type': 'Feature', 'id': str(fids[index]), 'geometry': normalized_geometry(geometry, request.repair_geometry, provenance), 'properties': {str(field): scalar(values[index]) for field, values in zip(meta['fields'], fields)}})
             provenance.update(driver=info['driver'], layer=layer, source_crs=crs.to_string(), output_crs='EPSG:4326', encoding=meta.get('encoding'))
             if windowed:provenance.update(filter_bounds=request.filter_bounds,feature_offset=request.feature_offset,feature_limit=request.feature_limit,

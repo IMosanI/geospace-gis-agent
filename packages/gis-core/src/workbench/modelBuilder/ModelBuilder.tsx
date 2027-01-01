@@ -414,7 +414,7 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
         setRun(r);
         if(stillCurrent(review.key,review.epoch)){
           setReviewed({...review,baseline:review.current,changes:[]});
-          setMessage('模型已提交，浏览器节点需工作台确认');
+          setMessage('模型已提交，正在等待执行。');
         }
         onAuthorizeBrowserRun?.(r.id);
       }
@@ -455,6 +455,13 @@ export function ModelBuilder({project,contents,onClose,onAccepted,onAuthorizeBro
     }
     await startFor(targetSaved,displayGraph(targetSaved.graph,catalog));
   }
+
+  useEffect(()=>{
+    if(run&&['succeeded','failed','cancelled'].includes(run.status)){
+      setMessage(old=>old==='模型已提交，正在等待执行。'?
+        (run.status==='succeeded'?'模型已完成':run.status==='failed'?'模型执行失败，请查看节点诊断':'模型已取消'):old);
+    }
+  },[run?.id,run?.status]);
 
   async function cancel(){
     if(!run)return;setBusy(true);

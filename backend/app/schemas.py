@@ -43,6 +43,7 @@ class GeoContext(StrictModel):
 
 
 class DataRef(StrictModel):
+    version: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda value: value is None)
     kind: Literal["dataset", "artifact"]
     id: str = Field(min_length=1, max_length=128)
 

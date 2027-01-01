@@ -229,6 +229,8 @@ def _compact_artifact_summary(store, artifact_id: str | None) -> dict[str, Any] 
             'height': ras.get('height'),
             'report': meta.get('report'),
             'selected_count': meta.get('selected_count'),
+            'area_label': meta.get('area_label'),
+            'area_method': meta.get('area_method'),
             'area_m2': meta.get('area_m2'),
             'area_km2': meta.get('area_km2'),
         }
@@ -254,7 +256,8 @@ def _receipt(repo, run):
                 summary = _compact_artifact_summary(repo.store, task.artifact_id)
                 item.update(
                     artifact_id=task.artifact_id,
-                    output_resource={'kind': 'artifact', 'id': task.artifact_id} if task.artifact_id else None,
+                    output_resource=task.output_resource.model_dump() if task.output_resource else None,
+                    output_kind=task.output_kind,
                     output_layer_id=task.output_layer_id, summary=summary,
                 )
                 if node.publish or task.output_layer_id or (summary and summary.get('type') == 'MapLayout'):

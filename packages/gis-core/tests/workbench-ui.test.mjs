@@ -18,15 +18,15 @@ const tools=JSON.parse(await readFile(new URL('./fixtures/registered-tools.json'
 const entries=createToolCatalog(tools);
 
 test('all registered tools remain discoverable, with distinct runnable preset keys and a fallback for future tools',()=>{
-  assert.equal(tools.length,94);
-  assert.equal(entries.length,99);
-  assert.equal(new Set(entries.map(catalogKey)).size,99);
+  assert.equal(tools.length,99);
+  assert.equal(entries.length,104);
+  assert.equal(new Set(entries.map(catalogKey)).size,104);
   assert.deepEqual(new Set(entries.map(tool=>tool.id)),new Set(tools.map(tool=>tool.id)));
   const buffer=entries.find(tool=>tool.id==='vector.buffer');
   assert.deepEqual(buffer.catalog.path,['分析工具','邻近分析']);
   const groups=groupToolCatalog(entries);
   assert.equal(groups.length,7);
-  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),99);
+  assert.equal(groups.reduce((sum,box)=>sum+box.count,0),104);
   const imagery=groups.find(group=>group.id==='imagery');
   assert.equal(imagery.count,13);
   assert.deepEqual(new Set(imagery.sets.map(set=>set.name)),new Set(['光谱指数','波段处理','影像变换','影像分类','影像增强','分类后处理','变化检测']));

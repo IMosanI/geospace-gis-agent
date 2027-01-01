@@ -12,7 +12,7 @@ const descriptor={count:1,width:2,height:2,crs:'EPSG:32650',bounds:[114.6,25.6,1
 const contents=Object.fromEntries(layers.map(l=>[l.id,{kind:'raster',descriptor:structuredClone(descriptor)}]));
 async function setup(t,id='raster.calculator',overrides={}){
  const v=await domHarness();t.after(()=>v.cleanup());const calls=[],accepted=[];
- globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({data:{status:'queued'}})};};
+ globalThis.fetch=async(url,options)=>{const req=JSON.parse(options.body);if(req.path.endsWith('/preflight'))return {ok:true,json:async()=>({data:{valid:true,resolved_input:req.body.input,implementation_id:req.body.implementation_id,preflight_token:'c'.repeat(64)}})};calls.push(req);return {ok:true,json:async()=>({data:{status:'queued'}})};};
  const props={tool:tools.find(t=>t.id===id),project,contents,offset:0,onClose:()=>{},onAccepted:()=>accepted.push(true),...overrides};
  await v.render(React.createElement(Dialog,props));
  const byLabel=text=>v.container.querySelector(`[aria-label="${text}"]`);

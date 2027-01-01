@@ -232,7 +232,7 @@ def describe(blob,name,role='generic',provenance=None):
         validate_web_json_numbers(descriptor.model_dump(mode='json'))
         return descriptor
 
-def encode(values,valid,transform,crs,names=None,unit=None,*,band_units=None):
+def encode(values,valid,transform,crs,names=None,unit=None,*,band_units=None,tags=None):
     array=np.asarray(values)
     if array.ndim==2: array=array[np.newaxis,:,:]
     if array.shape[1]*array.shape[2]>MAX_PIXELS or array.size>MAX_CELLS: raise ValueError('output raster exceeds pixel limits')
@@ -243,6 +243,7 @@ def encode(values,valid,transform,crs,names=None,unit=None,*,band_units=None):
         with mem.open(driver='GTiff',height=array.shape[1],width=array.shape[2],count=array.shape[0],dtype='float32',
                       crs=crs,transform=transform,nodata=NODATA,compress='deflate') as ds:
             ds.write(cast)
+            if tags: ds.update_tags(**tags)
             if band_units is not None:ds.units=band_units
             elif unit is not None:ds.units=tuple(unit for _ in range(array.shape[0]))
             if names:
@@ -250,6 +251,24 @@ def encode(values,valid,transform,crs,names=None,unit=None,*,band_units=None):
         blob=mem.read()
     if len(blob)>MAX_RASTER_BYTES: raise ValueError('output GeoTIFF exceeds byte limit')
     return blob
+
+def analysis_tags(metadata):
+    """Expose the area basis and any transition lookup inside the exported file too."""
+    import json
+    tags = {}
+    method = metadata.get('area_method')
+    if method:
+        title = {'projected grid area': '投影网格面积（未校正投影变形）',
+                 'WGS84 ellipsoidal pixel area': 'WGS84 椭球面积'}.get(method, '当前网格无法计算面积')
+        metadata['area_label'] = title
+        if metadata.get('report'):
+            metadata['report'].setdefault('metadata', {}).update(area_method=method, area_label=title)
+        tags['GEOSPACE_AREA_METHOD'] = method
+    if 'codebook' in metadata:
+        tags['GEOSPACE_CODEBOOK'] = json.dumps(metadata['codebook'], separators=(',', ':'))
+        tags['GEOSPACE_ENCODING'] = metadata['encoding']
+    return tags
+
 
 def area(valid,transform,crs):
     crs=CRS.from_user_input(crs)
@@ -320,6 +339,11 @@ def preview(blob,descriptor,band=None):
                         rgb=QUALITATIVE_RGB[int(abs(code)-1)%len(QUALITATIVE_RGB)]
                         color=(*rgb,230)
                     rgba[ok&(codes==code)]=color
+                return png(rgba)
+            if isinstance(op,dict) and op.get('codebook'):
+                for item in op['codebook']:
+                    rgb=bytes.fromhex(item['color'][1:])
+                    rgba[ok & (codes==item['code'])]=(*rgb,230)
                 return png(rgba)
             uniq=np.unique(codes[ok]) if ok.any() else np.array([],dtype='int64')
             has_nonzero=bool(np.any(uniq!=0))

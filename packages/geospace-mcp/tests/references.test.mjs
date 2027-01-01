@@ -76,7 +76,7 @@ test('resolveLayer resolves by ID, exact name, and case-insensitive name, and fl
   assert.throws(() => resolveLayer(sampleContext, 'NonExistent'), /not found in project/);
 });
 
-test('resolveToolInputReferences converts nested {layer}/{layer_id} shorthands to strict {kind, id} without version', () => {
+test('resolveToolInputReferences converts nested {layer}/{layer_id} shorthands to pinned {kind, id, version}', () => {
   const input = {
     source: { layer: 'MNDWI_2022' },
     overlays: [{ layer_id: 'layer-b' }],
@@ -90,11 +90,11 @@ test('resolveToolInputReferences converts nested {layer}/{layer_id} shorthands t
   assert.equal(hasLayerShorthands(input), true);
   const { resolvedInput, resolvedBindings } = resolveToolInputReferences(input, sampleContext);
 
-  assert.deepEqual(resolvedInput.source, { kind: 'raster', id: 'ras-1' });
-  assert.equal('version' in resolvedInput.source, false);
-  assert.deepEqual(resolvedInput.overlays, [{ kind: 'dataset', id: 'ds-1' }]);
+  assert.deepEqual(resolvedInput.source, { kind: 'raster', id: 'ras-1', version:'sha256:aaa' });
+  assert.equal(resolvedBindings[0].resource.version,'sha256:aaa');
+  assert.deepEqual(resolvedInput.overlays, [{ kind: 'dataset', id: 'ds-1', version:'sha256:bbb' }]);
   assert.deepEqual(resolvedInput.rasters, [
-    { alias: 'T1', band: 1, kind: 'artifact', id: 'art-1' },
+    { alias: 'T1', band: 1, kind: 'artifact', id: 'art-1', version:'sha256:ccc' },
     { alias: 'T2', band: 2, kind: 'artifact', id: 'art-explicit' },
   ]);
   assert.equal(resolvedBindings.length, 3);

@@ -11,12 +11,24 @@ def _attr(obj, name, default=None):
     return getattr(obj, name, default)
 
 
+def check_overlays(sources):
+    count=sum(_attr(state.descriptor,'feature_count',0) or 0 for state in sources.get('overlays',[]))
+    if count>4000:
+        raise ValueError(f'叠加图层共 {count} 个要素，超过 4000 上限，请按研究区筛选后重试')
+
+
 def preflight_thematic(data, sources):
     from matplotlib import colormaps
 
     if data.cmap not in colormaps:
         raise ValueError(f'unknown matplotlib colormap "{data.cmap}"')
+    check_overlays(sources)
     state = sources['source']
+    if data.field and data.scheme=='categorical' and getattr(state,'collection',None):
+        from .classification import classify
+        from .layout import palette
+        values=[(f.get('properties') or {}).get(data.field) for f in state.collection['features']]
+        palette(data.cmap,classify(values,'categorical')['actual_classes'])
     descriptor = state.descriptor
     feature_count = _attr(descriptor, 'feature_count', 0) or 0
     if feature_count > 2000:
@@ -43,12 +55,19 @@ def preflight_thematic(data, sources):
 def preflight_raster_map(data, sources):
     from matplotlib import colormaps
 
+    check_overlays(sources)
     descriptor = sources['source'].descriptor
     count = _attr(descriptor, 'count', 1) or 1
     bands = data.rgb or (data.band,)
     for band in bands:
         if band > count:
             raise ValueError(f'selected band {band} exceeds raster band count {count}')
+    from ..band_roles import categorical_band_role
+    categorical=_attr(descriptor,'role') in ('classification','mask')
+    if not data.rgb and getattr(descriptor,'bands',None):
+        categorical=categorical or categorical_band_role(descriptor,data.band)
+    if categorical and (data.rgb or data.gamma!=1 or data.vmin is not None):
+        raise ValueError('分类栅格请使用离散图例，清除 RGB、伽马调整和连续色限')
     if not data.rgb and data.cmap not in colormaps:
         raise ValueError(f'unknown matplotlib colormap "{data.cmap}"')
     if data.hillshade is not None and 'hillshade' in sources and sources['hillshade'] is not None:
@@ -84,6 +103,6 @@ def registrations():
     ]
     result = []
     for id, name, description, model, handler, slots, preflight_fn, types in definitions:
-        spec = GeoToolSpec(id=id, name=name, description=description, input_schema=model.model_json_schema(), version='1.0.0', output_kind='DatasetSummary' if id == 'map.capabilities' else 'MapLayout', output_media_type='application/json')
+        spec = GeoToolSpec(id=id, name=name, description=description, input_schema=model.model_json_schema(), version='1.1.0', output_kind='DatasetSummary' if id == 'map.capabilities' else 'MapLayout', output_media_type='application/json')
         result.append(Registration(spec, model, handler, slots, preflight=preflight_fn, reference_types=types, reference_lists=('overlays',) if id != 'map.capabilities' else (), eligibility=lambda primary, secondary: False))
     return result

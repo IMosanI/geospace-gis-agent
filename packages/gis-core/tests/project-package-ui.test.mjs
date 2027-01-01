@@ -66,6 +66,7 @@ test('UI retains failed input and retry key, invokes import callback, and displa
   assert.equal(view.container.querySelector('button[type="submit"]').disabled, true);
   assert.match(view.container.textContent, /不覆盖当前工程/);
   assert.match(view.container.textContent, /不包含会话、历史任务、模型和连接密码/);
+  assert.match(view.container.textContent, /工作目录文件、历史版本与回收站仅保留在原工程/);
 });
 
 test('changed file or name starts a new UI request identity, including changes back before retry', async t => {

@@ -87,7 +87,7 @@ export function ProjectPackageDialog({ mode, project, onImported, onClose, onBef
 
   return <section ref={floatingRef} className="gs-tool gs-import gs-project-package" role="dialog" aria-label={mode === 'import' ? '打开工程包' : '保存工程包'}>
     <header {...headerProps}><span>{mode === 'import' ? '打开工程包' : '保存工程包'}</span><button type="button" onClick={close} aria-label="关闭工程包窗口">×</button></header>
-    <p className="gs-description">普通快照保存全部图层、数据和地图视图；不包含会话、历史任务、模型和连接密码。研究复算包仅保存所选模型、批准的本地输入，以及存在确切匹配运行时的有限结果统计。WMS仅保存连接定义，打开后需要重新连接，不包含离线地图像元。</p>
+    <p className="gs-description">普通快照保存图层、关联数据和地图视图，不包含会话、历史任务、模型和连接密码。工作目录文件、历史版本与回收站仅保留在原工程。研究复算包仅保存所选模型、批准的本地输入，以及存在确切匹配运行时的有限结果统计。WMS仅保存连接定义，打开后需要重新连接，不包含离线地图像元。</p>
     {mode === 'import' ? <form onSubmit={importPackage}>
       <div className="gs-tool-fields">
         <label><span>工程包文件</span><input type="file" aria-label="工程包文件" accept=".geospace.zip,.zip,.qgz,.qgs,.aprx,.mapx,.json" disabled={busy} onChange={event => {
@@ -99,7 +99,7 @@ export function ProjectPackageDialog({ mode, project, onImported, onClose, onBef
           catch (e: any) { setError(e.message); }
         }} /></label>
         <label><span>新工程名称（可选）</span><input aria-label="新工程名称" maxLength={200} disabled={busy} value={name} placeholder="留空使用包内工程名" onChange={event => { setName(event.target.value); setResult(null); setError(''); upload.current = createProjectPackageUpload(); }} /></label>
-        <p className="gs-muted">普通工程包恢复图层与视图，不恢复模型、任务历史或对话。研究复算包另会导入已绑定的本地分析模型（需要核对后手动运行，不会自动执行）。支持 GeoSpace 工程包（.geospace.zip）、QGIS 工程（.qgz / .qgs / 含相对路径数据的 .zip）、ArcGIS Pro 工程（.aprx / .mapx / 含 FGDB 的 .zip）及旧CCB JSON（最大 2 MiB）。压缩包最大 2 GiB；独立 .qgs/.mapx 最大 8 MiB（需逐层重新绑定本地源文件）。复杂桌面符号与排版将简化或跳过。打开后创建新工程，不覆盖当前工程。上传取消后可使用同一文件和名称重试。</p>
+        <p className="gs-muted">普通工程包只恢复图层、关联数据和视图。工作目录文件请另行导入。研究复算包另会导入已绑定的本地分析模型（需要核对后手动运行，不会自动执行）。支持 GeoSpace 工程包（.geospace.zip）、QGIS 工程（.qgz / .qgs / 含相对路径数据的 .zip）、ArcGIS Pro 工程（.aprx / .mapx / 含 FGDB 的 .zip）及旧CCB JSON（最大 2 MiB）。压缩包最大 2 GiB；独立 .qgs/.mapx 最大 8 MiB（需逐层重新绑定本地源文件）。复杂桌面符号与排版将简化或跳过。打开后创建新工程，不覆盖当前工程。上传取消后可使用同一文件和名称重试。</p>
         {file && <p className="gs-muted">{file.name} · {(file.size / (1024 * 1024)).toFixed(1)} MiB</p>}
         {busy && <p role="status">正在上传并检查工程包，请稍候…</p>}
         {result && <p role="status">已打开新工程“{result.project.name}”：{result.summary.layers} 个图层、{result.summary.resources} 份资源。{result.summary.missing_resources ? '另有 ' + result.summary.missing_resources + ' 个图层需要选择源文件重新绑定。' : ''}{result.warnings?.length ? ' ' + result.warnings.join(' ') : ''}{result.summary.external_resources ? ' 其中 ' + result.summary.external_resources + ' 份为在线地图引用，请在 GeoServer / WMS 中重新连接。' : ''}</p>}

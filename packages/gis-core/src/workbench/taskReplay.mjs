@@ -27,7 +27,7 @@ export function recipeInput(toolId, input) {
 }
 
 export function canReplay(task){
-  return ['succeeded','failed'].includes(task.status) &&
+  return ['succeeded','failed','cancelled'].includes(task.status) &&
     Boolean(recipeInput(task.request.tool_id,task.request.input)) &&
     (!task.request.implementation_id || ['python','browser-raster','browser-jsts','browser-wasm'].includes(task.request.implementation_id));
 }

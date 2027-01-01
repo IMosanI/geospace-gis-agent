@@ -21,7 +21,7 @@ test('metric defaults choose local UTM and exact whole-cell bounds',()=>{
  assert.match(densityCostError('raster.kernel_density',{source:line.resource,grid,radius:1500},project,contents),/设施点/);
 });
 test('KDE UI retains metric reference, explicit weight, radius and density unit',async t=>{
- const v=await domHarness();t.after(()=>v.cleanup());const calls=[];globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return reply({status:'queued'});};
+ const v=await domHarness();t.after(()=>v.cleanup());const calls=[];globalThis.fetch=async(url,options)=>{const r=JSON.parse(options.body);if(r.path.endsWith('/preflight'))return reply({valid:true,resolved_input:r.body.input,implementation_id:'python',preflight_token:'a'.repeat(64)});calls.push(r);return reply({status:'queued'});};
  await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='raster.kernel_density'),project,contents,offset:0,onClose(){},onAccepted(){}}));
  assert.equal(input(v,'分析矢量图层').options.length,2);await choose(v,'核密度权重字段','weight');
  await v.setInput(input(v,'搜索半径（米）'),'1500');await choose(v,'密度面积单位','m2');
@@ -30,7 +30,7 @@ test('KDE UI retains metric reference, explicit weight, radius and density unit'
  assert.equal(request.input.weight_field,'weight');assert.equal(request.input.area_unit,'m2');
 });
 test('road UI submits class mappings and clears stale class field on numeric mode switch',async t=>{
- const v=await domHarness();t.after(()=>v.cleanup());const calls=[];globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return reply({status:'queued'});};
+ const v=await domHarness();t.after(()=>v.cleanup());const calls=[];globalThis.fetch=async(url,options)=>{const r=JSON.parse(options.body);if(r.path.endsWith('/preflight'))return reply({valid:true,resolved_input:r.body.input,implementation_id:'python',preflight_token:'a'.repeat(64)});calls.push(r);return reply({status:'queued'});};
  await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='raster.road_cost'),project,contents,offset:0,onClose(){},onAccepted(){}}));
  await choose(v,'道路赋值方式','class');assert.ok(button(v,'运行分析').disabled);await choose(v,'道路赋值字段','fclass');
  await v.click(button(v,'运行分析'));assert.equal(calls[0].body.input.class_costs.motorway,.06);assert.equal(calls[0].body.input.class_field,'fclass');
@@ -38,14 +38,14 @@ test('road UI submits class mappings and clears stale class field on numeric mod
  assert.equal(calls[1].body.input.cost_field,'TimeCost');assert.equal(calls[1].body.input.class_field,undefined);assert.equal(calls[1].body.input.class_costs,undefined);
 });
 test('distance UI binds raster and point inputs with explicit limits and connectivity',async t=>{
- const v=await domHarness();t.after(()=>v.cleanup());const calls=[];globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return reply({status:'queued'});};
+ const v=await domHarness();t.after(()=>v.cleanup());const calls=[];globalThis.fetch=async(url,options)=>{const r=JSON.parse(options.body);if(r.path.endsWith('/preflight'))return reply({valid:true,resolved_input:r.body.input,implementation_id:'python',preflight_token:'a'.repeat(64)});calls.push(r);return reply({status:'queued'});};
  await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='raster.cost_distance'),project,contents,offset:0,onClose(){},onAccepted(){}}));
  await choose(v,'成本邻域','4');await v.setInput(input(v,'最大累计成本（秒，可选）'),'600');await v.click(button(v,'运行分析'));
  assert.deepEqual(calls[0].body.input,{source:point.resource,cost:raster.resource,band:1,connectivity:4,allow_corner_cutting:false,maximum_cost:600});
 });
 test('road UI combines multiple vector batches as declared references and removes a newly selected primary from overlays',async t=>{
  const v=await domHarness();t.after(()=>v.cleanup());const calls=[];
- globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return reply({status:'queued'});};
+ globalThis.fetch=async(url,options)=>{const r=JSON.parse(options.body);if(r.path.endsWith('/preflight'))return reply({valid:true,resolved_input:r.body.input,implementation_id:'python',preflight_token:'a'.repeat(64)});calls.push(r);return reply({status:'queued'});};
  const extra={id:'other',name:'道路2',resource:{kind:'dataset',id:'roads2'}};
  await v.render(React.createElement(Dialog,{tool:tools.find(t=>t.id==='raster.road_cost'),project:{...project,layers:[...project.layers,extra]},contents:{...contents,other:contents.l},offset:0,onClose(){},onAccepted(){}}));
  await v.click(input(v,'叠加道路批次 道路2'));await v.click(button(v,'运行分析'));

@@ -80,6 +80,12 @@
       "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61"
     },
     {
+      "name": "et-xmlfile",
+      "version": "2.0.0",
+      "file": "et_xmlfile-2.0.0-py3-none-any.whl",
+      "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
+    },
+    {
       "name": "fastapi",
       "version": "0.143.3",
       "file": "fastapi-0.143.3-py3-none-any.whl",
@@ -156,6 +162,12 @@
       "version": "2.5.3",
       "file": "numpy-2.5.3-cp314-cp314-macosx_14_0_arm64.whl",
       "sha256": "adc1ada2662f8a5f960b8a10d9986897e7499ef07e06d4cfe7197f8cce923c07"
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "file": "openpyxl-3.1.5-py2.py3-none-any.whl",
+      "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
     },
     {
       "name": "opentelemetry-api",
@@ -294,6 +306,12 @@
       "version": "0.54.0",
       "file": "uvicorn-0.54.0-py3-none-any.whl",
       "sha256": "505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf"
+    },
+    {
+      "name": "xlrd",
+      "version": "2.0.2",
+      "file": "xlrd-2.0.2-py2.py3-none-any.whl",
+      "sha256": "ea762c3d29f4cca48d82df517b6d89fbce4db3107f9d78713e48cd321d5c9aa9"
     }
   ]
 }

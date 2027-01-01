@@ -34,9 +34,14 @@ export async function api(method: string, path: string, body?: unknown, signal?:
   }, signal, timeoutMs);
 }
 /** Use the host's authenticated streaming response rather than a base64 Blob. */
-export function downloadLayerTiff(projectId: string, layerId: string, name: string, variant?: 'original') {
+export function downloadLayerTiff(projectId: string, layerId: string, name: string, variant?: 'original', expected?: Ref) {
   const query = new URLSearchParams({ project_id: projectId, layer_id: layerId });
   if (variant) query.set('variant', variant);
+  if (expected) {
+    query.set('expected_kind',expected.kind);
+    query.set('expected_id',expected.id);
+    query.set('expected_version',expected.version);
+  }
   const link = document.createElement('a');
   link.href = '/api/geospace/download?' + query;
   link.download = name.replace(/[.](json|geojson)$/i, '.tif');

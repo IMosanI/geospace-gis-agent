@@ -121,7 +121,7 @@ export function validateForm(schema, values, toolId, queryFields = [], available
 
 const cartographyBasic = new Set(['source', 'title', 'subtitle', 'source_label']);
 const cartographyTheme = new Set(['field', 'scheme', 'classes', 'breaks', 'class_min', 'cmap', 'symbol', 'band', 'rgb', 'categorical', 'category_labels', 'category_colors', 'stretch', 'stretch_pct']);
-const cartographyLayout = new Set(['layout_style', 'preset', 'fmt', 'dpi', 'figsize', 'output', 'legend', 'scalebar', 'north_arrow', 'graticule']);
+const cartographyLayout = new Set(['layout_style','legend_columns','editable_svg','axis_labels', 'preset', 'fmt', 'dpi', 'figsize', 'output', 'legend', 'scalebar', 'north_arrow', 'graticule']);
 export function cartographyGroup(key) {
   return cartographyBasic.has(key) ? 'basic' : cartographyTheme.has(key) ? 'theme' : cartographyLayout.has(key) ? 'layout' : 'advanced';
 }
@@ -169,7 +169,7 @@ export function parseNumberList(raw, { length, maxItems = 12, integer = false } 
 export function cartographySourceValues(values, reference) {
   const next = { ...values };
   if (reference) next.source = reference; else delete next.source;
-  for (const key of ['field', 'normalize_by', 'size_field', 'label_field']) delete next[key];
+  for (const key of ['field','normalize_by','size_field','label_field','breaks','class_min','symbol','rgb','band','categorical','category_colors','category_labels','vmin','vmax','gamma','nodata','stretch','stretch_pct']) delete next[key];
   return next;
 }
 
@@ -229,7 +229,7 @@ export function validateCartographyForm(schema, values, toolId, fields = [], ref
   const [width, height] = values.figsize || [presetWidth, presetHeight], dpi = values.dpi || presetDpi;
   if (!(width >= 2 && width <= 24 && height >= 2 && height <= 24) || width * height * dpi * dpi > 20_000_000) return 'figsize：宽高须在 2–24 英寸内，总像素最多 2000 万';
   if (values.output && (/[\/\\:\x00-\x1f]/.test(values.output) || ['.', '..'].includes(values.output))) return 'output：只填写文件名，不能填写路径';
-  if (values.output?.includes('.') && !values.output.toLowerCase().endsWith('.' + (values.fmt || 'png'))) return 'output：文件扩展名须与输出格式一致';
+  if (values.output?.includes('.') && !(values.fmt==='tiff'?/[.]tiff?$/i.test(values.output):values.output.toLowerCase().endsWith('.' + (values.fmt || 'png')))) return 'output：文件扩展名须与输出格式一致';
   return '';
 }
 

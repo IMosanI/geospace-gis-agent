@@ -1,4 +1,4 @@
-async function fileEnvelope(file: File, signal: AbortSignal) {
+export async function fileEnvelope(file: File, signal: AbortSignal) {
   const csv = /[.]csv$/i.test(file.name);
   const maximum = csv ? (24*1024*1024-64*1024)*3/4 : 16*1024*1024;
   if (file.size > maximum) throw new Error(csv?'CSV 最大约 18 MiB；请拆分后导入。':'此导入支持 16 MiB；请裁剪/分块后导入。');

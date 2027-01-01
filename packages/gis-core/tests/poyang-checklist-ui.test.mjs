@@ -96,6 +96,7 @@ test('ISS-03, ISS-05 & ISS-06: ToolDialog publish_layer toggle + bbox grid + dat
   const submissions=[];
   globalThis.fetch=async(_url,options)=>{
     const req=JSON.parse(options.body);
+    if(req.path.endsWith('/preflight'))return {ok:true,json:async()=>({data:{valid:true,resolved_input:req.body.input,implementation_id:req.body.implementation_id,preflight_token:'c'.repeat(64)}})};
     if(req.method==='POST')submissions.push(req.body);
     if(req.path==='/v1/implementations')return {ok:true,json:async()=>({data:{implementations:[]}})};
     if(req.path==='/v1/earthengine/catalog')return {ok:true,json:async()=>({data:{datasets:[{id:'COPERNICUS/S2_SR_HARMONIZED',name:'Sentinel-2'}],status:{project_configured:true,sdk_available:true}}})};

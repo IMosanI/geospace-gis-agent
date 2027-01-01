@@ -197,6 +197,10 @@ def apply_command(repo,p,data,req):
         if pane and not row and (req.visible or req.style is not None or req.source_id):
             row = PaneLayer(layer_id=layer.id,visible=bool(req.visible))
             pane.layers.append(row)
+        if req.name is not None:
+            if not name:
+                raise ToolError('图层名称不能为空',422)
+            layer.name = name
         if req.visible is not None and (row or not pane):
             (row or layer).visible = req.visible
         if req.style is not None or req.source_id:
@@ -233,7 +237,11 @@ def plan(repo,key,req):
     with repo.store._connect() as c:
         c.execute('BEGIN IMMEDIATE' if req.mode=='apply' else 'BEGIN')
         project=repo._project(c,key)
-        if project.revision!=req.revision:
+        from .project_sync import compatible
+        needs = {'structure','style','link'}
+        if any(s.get('action') != 'layer' for s in req.steps):
+            needs.add('camera')
+        if not compatible(project, req.revision, *needs):
             raise ToolError('工程已变化，请重新预览',409)
         journal=load(c,key)
         def summary():

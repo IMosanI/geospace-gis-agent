@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from functools import partial
 import math
+import colorsys
 from typing import Literal
 
 import numpy as np
@@ -17,10 +18,10 @@ from .schemas import StrictModel, GeoToolSpec
 from .json_values import finite_web_number
 from .resource_models import RasterRef
 from .registry import Registration, SourceState, StagedResult, resolve_raster
-from .raster_core import MAX_CELLS, opened, band_values, area, encode, describe
+from .raster_core import MAX_CELLS, opened, band_values, area, encode, describe, analysis_tags, QUALITATIVE_RGB
 from .raster_tools import generated
 from .raster_algebra import GridInput
-from .raster_grid import ResamplingMethod, grid_from, same_grid as same_analysis_grid, target_grid, aligned_band
+from .raster_grid import grid_from, same_grid as same_analysis_grid, target_grid, aligned_band
 from .data import describe_collection, MAX_FEATURES
 from .geometry import checked_collection
 
@@ -66,7 +67,7 @@ class ChangeMatrix(GridInput):
     after: RasterRef = Field(title='后期分类或掩膜图层')
     before_band: int = Field(default=1, ge=1, le=16, strict=True)
     after_band: int = Field(default=1, ge=1, le=16, strict=True)
-    resampling: ResamplingMethod = 'nearest'
+    resampling: Literal['nearest'] = 'nearest'
 
 
 def natural_breaks(values, classes, sample_size):
@@ -148,7 +149,7 @@ def jenks(data, store):
         for index, upper in enumerate(breaks):
             surface, method = area(valid & (classes == index+1), ds.transform, ds.crs)
             rows.append({'class': index+1, 'lower': minimum if index == 0 else breaks[index-1], 'upper': upper,
-                         'count': counts[index], 'area_km2': surface/1e6})
+                         'count': counts[index], 'area_km2': surface/1e6 if surface is not None else None})
         report = {'columns': list(rows[0]), 'rows': rows, 'metadata': {'notes': '第一类包含最小值，其后为左开右闭区间；不跨越 NoData。样本由排序后的等频位置确定性选取。'}}
         metadata = {'operation': 'jenks', 'requested_classes': data.classes, 'effective_classes': len(breaks),
                     'breaks': breaks, 'class_counts': counts, 'valid_count': int(valid.sum()), 'sample_count': sample_count,
@@ -156,7 +157,7 @@ def jenks(data, store):
                     'interval_policy': 'upper-inclusive; first class includes minimum',
                     'mask_policy': 'source validity intersect optional mask first-band validity',
                     'sources': sources, 'calibrated_once': True, 'area_method': method, 'report': report}
-        result = generated(classes, valid, ds, descriptor, parent, ('自然断点 / '+descriptor.name)[:200], 'generic', metadata)
+        result = generated(classes, valid, ds, descriptor, parent, ('自然断点 / '+descriptor.name)[:200], 'classification', metadata)
         # The mask is a real input, retained in both result and run provenance.
         from dataclasses import replace
         return replace(result, sources=sources)
@@ -293,8 +294,10 @@ def change_matrix_handler(data, store):
             raise ValueError('两期栅格在共同有效区内没有有效像元')
         if np.any(b_vals[valid] != np.rint(b_vals[valid])) or np.any(a_vals[valid] != np.rint(a_vals[valid])):
             raise ValueError('变化检测矩阵要求两期输入为整数类别或 0/1 二值掩膜栅格')
-        b_int = np.rint(b_vals).astype('int64')
-        a_int = np.rint(a_vals).astype('int64')
+        if any(np.any(np.abs(values[valid]) >= 2**53) for values in (b_vals, a_vals)):
+            raise ValueError('类别编码超出可无损交换的整数范围，请先重分类')
+        b_int = np.where(valid, b_vals, 0).astype('int64')
+        a_int = np.where(valid, a_vals, 0).astype('int64')
         b_classes = sorted(int(v) for v in np.unique(b_int[valid]))
         a_classes = sorted(int(v) for v in np.unique(a_int[valid]))
         if len(b_classes) > 16 or len(a_classes) > 16 or min(b_classes + a_classes) < 0:
@@ -338,15 +341,25 @@ def change_matrix_handler(data, store):
             }
         else:
             stride = max(10, max(a_classes) + 1)
-            output = (b_int * stride + a_int).astype('float32')
-            summary_stats = {'binary_mode': False, 'code_stride': stride}
+            # Evaluate in Python integers before any fixed-width multiplication.
+            dense = max(b_classes) * stride + max(a_classes) > 2**24
+            output = np.zeros(valid.shape, dtype='float32')
+            summary_stats = {'binary_mode': False, 'encoding': 'dense' if dense else 'stride', 'codebook': []}
+            if not dense:
+                summary_stats['code_stride'] = stride
             for fc in b_classes:
                 for tc in a_classes:
                     pair_mask = valid & (b_int == fc) & (a_int == tc)
                     cnt = int(pair_mask.sum())
                     if not cnt:
                         continue
-                    code = fc * stride + tc
+                    index = len(rows)
+                    code = index + 1 if dense else fc * stride + tc
+                    output[pair_mask] = code
+                    rgb = (QUALITATIVE_RGB[index] if index < len(QUALITATIVE_RGB) else
+                           tuple(round(v * 255) for v in colorsys.hsv_to_rgb((index * .61803399) % 1, .67, .78)))
+                    summary_stats['codebook'].append(dict(code=code, from_class=fc, to_class=tc,
+                                                          color='#%02x%02x%02x' % rgb))
                     pair_m2 = area(pair_mask, target.transform, target.crs)[0]
                     rows.append({
                         'code': code, 'from_class': fc, 'to_class': tc, 'label': f'{fc}→{tc}',
@@ -365,7 +378,7 @@ def change_matrix_handler(data, store):
                        'rows': rows, 'metadata': {'notes': '在两期共同有效像元上统计面积转移矩阵，保持面积守恒。'}},
         }
         name = f'变化转移 / {b_desc.name} → {a_desc.name}'[:200]
-        blob = encode(output, valid, target.transform, target.crs, [name])
+        blob = encode(output, valid, target.transform, target.crs, [name], tags=analysis_tags(metadata))
         descriptor = describe(blob, name, 'classification', {'parents': parents, 'operation': metadata})
         return StagedResult({'type': 'RasterResult', 'raster': descriptor.model_dump(mode='json'), 'metadata': metadata}, parents, (descriptor, blob))
 
@@ -402,7 +415,7 @@ def preflight(operation, data, sources):
         other = sources['mask'].descriptor
         if not same_grid(descriptor, other): raise ValueError('共同有效区与来源网格不一致；请先统一栅格网格')
     first = descriptor.bands[0].model_copy(update={'index': 1, 'scale': 1., 'offset': 0., 'dtype': 'float32', 'minimum': 1., 'maximum': float(data.classes)})
-    return SourceState(descriptor.model_copy(update={'count': 1, 'bands': [first], 'role': 'generic'}), fields_known=False)
+    return SourceState(descriptor.model_copy(update={'count': 1, 'bands': [first], 'role': 'classification'}), fields_known=False)
 
 
 def definitions():
@@ -414,7 +427,7 @@ def definitions():
         ('change_matrix', '双期变化转移矩阵', ChangeMatrix, change_matrix_handler, '在两期整数分类或水体掩膜共同有效区上计算变化格局栅格与面积转移矩阵（二值输入编码：0非水体/1萎缩/2扩张/3稳定）。'),
     ]:
         vector = operation == 'governance_grid'
-        spec = GeoToolSpec(id='raster.'+operation, name=name, description=description, input_schema=model.model_json_schema(), version='1.0.0',
+        spec = GeoToolSpec(id='raster.'+operation, name=name, description=description, input_schema=model.model_json_schema(), version='1.0.1' if operation in ('change_matrix','otsu','jenks') else '1.0.0',
                            output_kind='FeatureCollection' if vector else 'RasterResult', output_media_type='application/geo+json' if vector else 'application/json')
         slots = ('source',) if operation in ('governance_grid', 'otsu') else ('before', 'after', 'reference') if operation == 'change_matrix' else ('source', 'mask')
         result.append(Registration(spec, model, handler, slots, partial(preflight, operation), reference_types={key: 'raster' for key in slots},

@@ -4,7 +4,17 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {LlmAdapter, ToolCallId} from '@deepseek-ai/dsh-llm';
+import {allowInPlan} from '../src/agent-policy.mjs';
 import {createAgentRuntime,visibleEvents} from '../src/agent-runtime.mjs';
+
+test('planning can inspect project contents but cannot change files, layers or task state',()=>{
+ for (const [tool,actions] of Object.entries({gis_library:['list','preview','history','join_preview'],gis_layer:['list'],gis_task:['list','wait','status']})) {
+  for (const action of actions) assert.equal(allowInPlan(tool,{action}),true);
+ }
+ for (const [tool,actions] of Object.entries({gis_library:['write','import','xy','join','save_result','trash','restore','restore_layer','rollback'],gis_layer:['show','hide','style','remove','undo','redo','rename','locate'],gis_task:['cancel']})) {
+  for (const action of actions) assert.equal(allowInPlan(tool,{action}),false);
+ }
+});
 
 function fixture(){
  const projects=new Map(['one','two'].map(id=>[id,{id,name:id,revision:1,layers:[]}])) ;
@@ -86,6 +96,10 @@ test('standalone profile enables summary context, {layer} resolution, gis_pipeli
      layers: [{ id: 'lyr-1', name: 'Water', kind: 'raster', resource: { kind: 'raster', id: 'ras-1', version: 'v1' } }],
     };
    }
+   if (path === '/v1/projects/one' && method === 'GET') return {revision:7,layers:[{id:'lyr-1',name:'Water'}]};
+   if (path === '/v1/projects/one/library' && method === 'POST') return {path:body.path,version:body.version+1};
+   if (path === '/v1/projects/one/map-command' && method === 'POST') return body;
+   if (path === '/v1/projects/one/tasks/task-1/cancel' && method === 'POST') return {status:'cancelled'};
    if (path === '/v1/projects/one/tasks/preflight') return { valid: true, cache_hit: false, issues: [] };
    if (path === '/v1/projects/one/tasks' && method === 'POST') return { id: 'task-1', status: 'queued', request: body };
    if (path === '/v1/projects/one/pipelines' && method === 'GET') return {pipelines:[]};
@@ -98,7 +112,7 @@ test('standalone profile enables summary context, {layer} resolution, gis_pipeli
   },
   async reply({ method = 'GET', path }) {
    calls.push({ method, path });
-   if (path.startsWith('/v1/projects/one/tasks/task-1/wait')) return { status: 200, data: { id: 'task-1', status: 'succeeded', artifact_id: 'art-1', output_layer_id: 'lyr-2' } };
+   if (path.startsWith('/v1/projects/one/tasks/task-1/wait')) return { status: 200, data: { id: 'task-1', status: 'succeeded', artifact_id: 'art-1', output_layer_id: null, output_resource:{kind:'artifact',id:'art-1',version:'sha256:test'} } };
    if (path === '/v1/rasters/ras-1/preview.png') return { status: 200, encoding: 'base64', media_type: 'image/png', data: TINY_PNG_B64 };
    if (path === '/v1/projects/one/layers/lyr-1/export' && method === 'POST') return { status: 200, encoding: 'base64', media_type: 'image/tiff', data: Buffer.from('mock-cog').toString('base64') };
    return { status: 404, data: {} };
@@ -119,10 +133,20 @@ test('standalone profile enables summary context, {layer} resolution, gis_pipeli
   const prevTool = registered.get('gis_preview');
   assert.ok(runTool && pipeTool && prevTool);
 
+  const invoke=(name,args)=>registered.get(name).execute({project_id:'one',...args},{signal,agent:rec.agent});
+  assert.deepEqual(await invoke('gis_library',{action:'write',path:'成果/记录.md',text:'摘要',version:0}),{path:'成果/记录.md',version:1});
+  await assert.rejects(async()=>invoke('gis_library',{action:'write',path:'notes.md',content_base64:'eA=='}));
+  assert.deepEqual(await invoke('gis_layer',{action:'rename',layer_id:'lyr-1',name:'水域'}),
+        {action:'layer',revision:7,origin:'agent',layer_id:'lyr-1',name:'水域'});
+  await assert.rejects(async()=>invoke('gis_layer',{action:'typo',layer_id:'lyr-1'}));
+  assert.equal((await invoke('gis_layer',{action:'undo'})).action,'undo');
+  assert.equal((await invoke('gis_task',{task_id:'task-1',action:'cancel'})).status,'cancelled');
+
   const runOut = await runTool.execute({ project_id: 'one', tool_id: 'raster.otsu', input: { source: { layer: 'Water' } }, publish_layer: false }, { signal, agent: rec.agent });
   assert.equal(runOut.status, 'succeeded');
+  assert.deepEqual(runOut.output_resource,{kind:'artifact',id:'art-1',version:'sha256:test'});
   const postTask = calls.find(c => c.method === 'POST' && c.path === '/v1/projects/one/tasks');
-  assert.deepEqual(postTask.body.input.source, { kind: 'raster', id: 'ras-1' });
+  assert.deepEqual(postTask.body.input.source, { kind: 'raster', id: 'ras-1', version:'v1' });
   assert.equal(postTask.body.publish_layer, false);
 
   const dryOut = await runTool.execute({ project_id: 'one', tool_id: 'raster.otsu', input: {}, dry_run: true }, { signal, agent: rec.agent });

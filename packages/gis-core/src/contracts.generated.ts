@@ -231,6 +231,7 @@ export type Position = {
 };
 
 export type ProjectRecord = {
+  "channels": Record<string, number>;
   "workspace": MapWorkspace | null;
   "id": string;
   "name": string;
@@ -284,6 +285,7 @@ export type Size = {
 };
 
 export type TaskCreate = {
+  "preflight_token": string | null;
   "request_key": string;
   "tool_id": string;
   "implementation_id": string | null;
@@ -296,6 +298,12 @@ export type TaskCreate = {
 };
 
 export type TaskRecord = {
+  "frozen_implementation": string | null;
+  "input_versions": Array<ResourceRef>;
+  "output_resource": ResourceRef | null;
+  "output_kind": string | null;
+  "publication_error": string | null;
+  "empty_result": boolean;
   "source_snapshot": ResourceRef | null;
   "tool_version": string | null;
   "execution": Record<string, unknown> | null;

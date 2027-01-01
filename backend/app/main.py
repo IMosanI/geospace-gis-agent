@@ -26,12 +26,14 @@ from .workspace_api import router as workspace_router, tool_validation_response
 
 @asynccontextmanager
 async def lifespan(_app):
-    # A pipeline with no attached client must also progress after a restart.
+    # Resume persisted work even if no client opens the project after startup.
     store = _app.dependency_overrides.get(get_store, get_store)()
     with store._connect() as connection:
-        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gis_pipeline_runs'").fetchone():
-            if connection.execute("SELECT 1 FROM gis_pipeline_runs WHERE status IN ('running','cancelling') LIMIT 1").fetchone():
-                runner_for(store)
+        for table in ('gis_tasks','gis_model_runs','gis_pipeline_runs'):
+            if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+                if connection.execute(f"SELECT 1 FROM {table} WHERE status IN ('queued','running','cancelling') LIMIT 1").fetchone():
+                    runner_for(store)
+                    break
     try:
         yield
     finally:
@@ -61,6 +63,8 @@ async def extension_admission(request: Request, call_next):
 
 
 app.include_router(workspace_router)
+from .project_library import router as project_library_router
+app.include_router(project_library_router)
 from .desktop_session_api import router as desktop_session_router
 app.include_router(desktop_session_router)
 from .map_link_api import router as map_link_router
@@ -412,12 +416,23 @@ def required_raster(store,id):
 def raster_info(id:str,store:Store=Depends(get_store)):
     return required_raster(store,id)[0]
 
+@app.get('/v1/rasters/{id}/original.tif')
+def raster_original(id:str,store:Store=Depends(get_store)):
+    from .large_rasters import ManagedRasterFile
+    from fastapi.responses import FileResponse
+    blob=required_raster(store,id)[1]
+    if not isinstance(blob,ManagedRasterFile):
+        raise HTTPException(404,'managed original unavailable')
+    return FileResponse(blob.path,media_type='image/tiff',filename='original.tif')
+
 @app.get('/v1/rasters/{id}/download.tif')
 def raster_download(id:str,store:Store=Depends(get_store)):
     from .large_rasters import ManagedRasterFile
     from fastapi.responses import FileResponse
     blob=required_raster(store,id)[1]
-    if isinstance(blob,ManagedRasterFile):return FileResponse(blob.path,media_type='image/tiff',filename='geospace-raster.tif')
+    if isinstance(blob,ManagedRasterFile):
+        from .large_rasters import export_geotiff
+        return export_geotiff(blob)
     return Response(blob,media_type='image/tiff',headers={'Content-Disposition':'attachment; filename="geospace-raster.tif"'})
 
 @app.get('/v1/rasters/{id}/preview.png')

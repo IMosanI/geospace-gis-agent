@@ -10,6 +10,12 @@ from . import file_resources, format_conversion
 from .registry import ToolError
 from .store import Store, get_store
 from .workspace_store import WorkspaceStore
+from .workspace_models import ResourceRef
+
+
+class ProjectLayerExport(format_conversion.LayerExportRequest):
+    expected_resource: ResourceRef | None = None
+
 
 router = APIRouter(tags=['Format conversion'])
 
@@ -110,13 +116,15 @@ async def export_artifact(artifact_id: str, request: Request, store: Store = Dep
     return await _run_conversion(_export_artifact_sync, store, artifact_id, params)
 
 
-def _export_layer_sync(store: Store, project_id: str, layer_id: str, params: format_conversion.LayerExportRequest):
+def _export_layer_sync(store: Store, project_id: str, layer_id: str, params: ProjectLayerExport):
     repo = WorkspaceStore(store)
     project = repo.get_project(project_id)
     layer = next((item for item in project.layers if item.id == layer_id), None)
     if layer is None:
         raise ToolError('layer not found', 404)
     ref = layer.resource
+    if params.expected_resource is not None and params.expected_resource != ref:
+        raise ToolError('导出前图层已更换数据源，请重新选择图层',409)
     if ref.kind == 'wms':
         raise ToolError('WMS 在线服务图层仅用于显示，不支持格式导出', 422)
     if ref.kind == 'dataset':
@@ -145,7 +153,7 @@ def _export_layer_sync(store: Store, project_id: str, layer_id: str, params: for
 
 @router.post('/v1/projects/{project_id}/layers/{layer_id}/export')
 async def export_project_layer(project_id: str, layer_id: str, request: Request, store: Store = Depends(get_store)):
-    params = await _json_body(request, format_conversion.LayerExportRequest)
+    params = await _json_body(request, ProjectLayerExport)
     return await _run_conversion(_export_layer_sync, store, project_id, layer_id, params)
 
 

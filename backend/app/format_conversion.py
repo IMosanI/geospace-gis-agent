@@ -1059,6 +1059,10 @@ def export_raster(
                                        GEOSPACE_RESAMPLING=request.resampling,
                                        GEOSPACE_SOURCE_ROLE='binary_analytical_mask')
                 if fmt in ('gtiff', 'cog'):
+                    from .raster_core import analysis_tags
+                    operation=descriptor.provenance.get('operation')
+                    if isinstance(operation,dict) and not continuous_mask:
+                        out_ds.update_tags(**analysis_tags(dict(operation)))
                     for idx, source_band in enumerate(bands, 1):
                         if source_band in categorical:
                             out_ds.update_tags(idx, ROLE='categorical')

@@ -89,7 +89,7 @@ export function hasLayerShorthands(value, depth = 0) {
 
 /**
  * Recursively converts { layer: "<name>" } / { layer_id: "<id>" } reference objects
- * inside tool inputs into strict { kind, id } DataRef/RasterRef objects (omitting version).
+ * inside tool inputs into versioned DataRef/RasterRef objects.
  */
 export function resolveToolInputReferences(input, projectOrContext) {
   const resolvedBindings = [];
@@ -123,11 +123,12 @@ export function resolveToolInputReferences(input, projectOrContext) {
       }
       ref.kind = layer.resource.kind;
       ref.id = layer.resource.id;
+      if (layer.resource.version) ref.version = layer.resource.version;
       resolvedBindings.push({
         path,
         layer_id: layer.id,
         layer_name: layer.name,
-        resource: { kind: layer.resource.kind, id: layer.resource.id },
+        resource: { kind: ref.kind, id: ref.id, ...(ref.version?{version:ref.version}:{}) },
       });
       return ref;
     }
@@ -243,7 +244,7 @@ export function formatToolError(error) {
   } else if (out.status === 413 || /exceeds 16 MiB|file exceeds/i.test(message)) {
     out.hint = 'Files over 16 MiB: for GeoTIFF use gis_import(action="file") which auto-uses chunked upload (up to 1 GiB); for large vectors use filter_bounds or feature_offset/feature_limit.';
   } else if (out.status === 422 && /Extra inputs are not permitted/i.test(message)) {
-    out.hint = 'Input matched a strict schema rejecting extra fields. Check gis_tools(action="schema", tool_id=...) and ensure DataRef/RasterRef objects contain only { kind, id } (no version) or use { layer: "<name>" }.';
+    out.hint = 'Input matched a strict schema rejecting extra fields. Check gis_tools(action="schema", tool_id=...) and ensure DataRef/RasterRef objects contain { kind, id, version } or use { layer: "<name>" }.';
   } else if (/ECONNREFUSED|connection_refused|Unable to connect/i.test(message)) {
     out.hint = 'GIS backend is unreachable. Run gis_status or check --backend-url / Python backend process.';
   } else if (/Earth Engine|earthengine|quota|credentials/i.test(message)) {

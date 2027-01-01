@@ -665,7 +665,7 @@ def test_invalid_geometry_repair_is_explicit_and_audited(api, isolated_store):
 
 
 @pytest.mark.parametrize("coordinates,message", [
-    ([[0, 0], [2, 0], [2, 2], [1, 2], [1, 3], [1, 2], [0, 2], [0, 0]], "unsupported"),
+    ([[0, 0], [2, 0], [1, 0], [0, 0]], "没有有效面"),
     ([[200, 0], [202, 2], [200, 2], [202, 0], [200, 0]], "WGS84"),
 ])
 def test_repair_cannot_bypass_geometry_types_or_coordinate_bounds(api, isolated_store, coordinates, message):

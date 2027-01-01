@@ -9,10 +9,11 @@ from matplotlib import colormaps
 from matplotlib.patches import Patch
 from matplotlib.colors import Normalize, to_rgba, to_hex
 from matplotlib.cm import ScalarMappable
+from ..band_roles import categorical_band_role
 from ..raster_core import opened,band_values
 from ..registry import resolve_raster,StagedResult
 from .projection import frame,choose,RenderBudget
-from .layout import rc_context,LOCK,prepare,legend,decorate,export,raster_occupancy,is_chinese_map
+from .layout import palette,rc_context,LOCK,prepare,legend,decorate,export,raster_occupancy,is_chinese_map
 from .vector import overlays
 from .models import category_key
 
@@ -40,6 +41,10 @@ def image(data,blob,target_crs,extent,wgs_bounds=None):
         for band in bands:
             values,valid=band_values(ds,band)
             if data.nodata is not None:valid &= ds.read(band)!=data.nodata
+            if (not data.rgb and 'categorical' not in data.model_fields_set and data.vmin is None
+                    and data.gamma==1 and np.any(valid & (values==0)) and np.any(valid & (values==1))
+                    and np.all(~valid | (values==0) | (values==1))):
+                data=data.model_copy(update={'categorical':True})
             calibrated=np.where(valid,values,np.nan)
             warped=np.full((height,width),np.nan)
             reproject(calibrated,warped,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=target_crs,dst_nodata=np.nan,resampling=Resampling.nearest if data.categorical else Resampling.bilinear,init_dest_nodata=True)
@@ -65,7 +70,7 @@ def image(data,blob,target_crs,extent,wgs_bounds=None):
             categories=np.array(sorted(map(float,data.category_colors))) if data.category_colors is not None else observed
             if data.category_colors is not None and not np.all(np.isin(observed,categories)):raise ValueError('fixed category_colors domain does not cover all observed categories')
             if len(categories)>32:raise ValueError('categorical raster maps support at most 32 categories')
-            indices=np.searchsorted(categories,np.nan_to_num(arrays[0],nan=categories[0]));colors=np.array([to_rgba(data.category_colors[category_key(c)]) for c in categories]) if data.category_colors is not None else colormaps[data.cmap](np.linspace(0,1,len(categories)))
+            indices=np.searchsorted(categories,np.nan_to_num(arrays[0],nan=categories[0]));colors=np.array([to_rgba(data.category_colors[category_key(c)]) for c in categories]) if data.category_colors is not None else np.array(palette(data.cmap,len(categories)))
             colors=np.array([to_rgba(to_hex(color)) for color in colors]);rgba=colors[np.minimum(indices,len(categories)-1)];rgba[:,:,3]=valid.astype(float)*data.opacity
             category_counts=[int(np.sum(valid & (arrays[0]==c))) for c in categories]
             category_palette={category_key(c):to_hex(color) for c,color in zip(categories,colors)}
@@ -106,8 +111,21 @@ def inferred_category_labels(descriptor):
 
 def raster_map(data,store):
     descriptor,blob,source=resolve_raster(store,data.source)
+    operation=descriptor.provenance.get('operation') or {}
+    if not isinstance(operation,dict):
+        operation={}
+    if (not data.rgb and data.band<=descriptor.count and categorical_band_role(descriptor,data.band)) or descriptor.role in ('classification','mask') or operation.get('operation')=='jenks':
+        settings={'categorical': True}
+        if operation.get('codebook') and not data.category_colors and data.cmap=='viridis':
+            settings['category_colors']={str(row['code']):row['color'] for row in operation['codebook']}
+        data=type(data).model_validate({**data.model_dump(), **settings})
     bounds=frame(descriptor.bounds,data.extent);crs,transformer,projected=choose(data.projection,bounds)
     rgba,affine,display=image(data,blob,crs,projected,bounds);sources=[source]
+    if display['categorical'] and not data.categorical:
+        data=data.model_copy(update={'categorical':True})
+    display['resampling']='nearest' if data.categorical else 'bilinear'
+    if operation.get('area_label'):
+        display['area_label']=operation['area_label']
     resolved_labels={}
     if data.categorical:
         merged={**inferred_category_labels(descriptor),**(data.category_labels or {})}
@@ -117,15 +135,18 @@ def raster_map(data,store):
         _,shade_blob,shade_source=resolve_raster(store,data.hillshade);sources.append(shade_source)
         display['hillshade']=shade(rgba,affine,data,shade_blob,crs)
     budget=RenderBudget()
-    with LOCK,rc_context({'text.usetex':False,'axes.unicode_minus':False,'svg.fonttype':'path'}):
+    with LOCK,rc_context({'text.usetex':False,'axes.unicode_minus':False,'svg.fonttype':'none' if data.editable_svg else 'path'}):
         fig,ax,canvas=prepare(data,bounds,crs,transformer,projected,budget)
         ax.imshow(rgba,extent=(projected[0],projected[2],projected[1],projected[3]),origin='upper',interpolation='nearest',zorder=2)
+        geometries=[]
+        refs,extra,overlay_styles=overlays(data,store,ax,transformer,bounds,budget,geometries)
+        sources.extend(refs)
         if data.legend and data.categorical:
             handles=[Patch(facecolor=display['category_palette'][category_key(category)], label=resolved_labels[category_key(category)]) for category in display['categories']]
             if data.layout_style=='publication' and display['masked_or_outside_pixels']:
                 use_zh=is_chinese_map(data,resolved_labels.values())
                 handles.append(Patch(facecolor=ax.get_facecolor(),edgecolor='#999999',label='无数据 / 范围外' if use_zh else 'No data / outside'))
-            legend(ax,data,handles)
+            legend(ax,data,handles+extra)
         elif data.legend and not data.rgb:
             lo,hi=display['ranges'][0];norm=Normalize(lo,hi)
             if data.layout_style!='publication' and data.legend_loc in ('lower right','lower left','upper right','upper left'):
@@ -159,7 +180,9 @@ def raster_map(data,store):
             # Gamma affects the image transfer function; show a matching nonlinear color ramp.
             from matplotlib.colors import ListedColormap
             bar.mappable.set_cmap(ListedColormap(colormaps[data.cmap](np.linspace(0,1,256)**(1/data.gamma))))
-        geometries=[];sources.extend(overlays(data,store,ax,transformer,bounds,budget,geometries))
+        if data.legend and extra and not data.categorical:
+            overlay_layout=data.model_copy(update={'legend_title':'','legend_loc':'outside bottom' if ax._geospace_legend_loc!='outside bottom' else 'outside right'})
+            legend(ax,overlay_layout,extra,location=overlay_layout.legend_loc)
         occupied=raster_occupancy(rgba[:,:,3]>0)
         if data.categorical:
             # Valid pixels always have cost; less common thematic colors get
@@ -179,7 +202,7 @@ def raster_map(data,store):
         assets,font=export(fig,data);qa=list(fig._geospace_qa)
         for element,detail in decorations.items():
             if detail and detail.get('occupancy_score',0)>.05:qa.append({'code':'decoration_on_data','element':element})
-        if (hasattr(fig,'_geospace_colorbar') and ax._geospace_legend_loc=='outside bottom'
+        if (not extra and hasattr(fig,'_geospace_colorbar') and ax._geospace_legend_loc=='outside bottom'
                 and not data.hillshade and data.opacity==1):
             renderer=fig.canvas.get_renderer()
             cb=bar.ax.get_tightbbox(renderer)
@@ -192,7 +215,7 @@ def raster_map(data,store):
         if hasattr(fig,'_panel_legend') and 'band' in fig._panel_legend:
             canvas['panel_legend']=fig._panel_legend
         fig.clear()
-    artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'layout_style':data.layout_style,'layout_qa':qa,'display':display,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'categorical' if data.categorical else 'RGB no scalar legend' if data.rgb else 'continuous matching gamma'}}
+    artifact={'type':'MapLayout','title':data.title,'bbox':list(bounds),'projection':crs.to_string(),'format':data.fmt,'filename':data.output or 'geospace-map.'+data.fmt,'metadata':{'layout_style':data.layout_style,'layout_qa':qa,'display':display,'overlays':overlay_styles,'canvas':canvas,'font':font,'decorations':decorations,'basemap':data.basemap,'scene_coordinate_budget_used':budget.used,'legend_type':'categorical' if data.categorical else 'RGB no scalar legend' if data.rgb else 'continuous matching gamma'}}
     recipe={'schema':'geospace.cartography.recipe/v1','tool_id':'map.raster','input':data.model_dump(mode='json'),'sources':sources,'renderer':{'matplotlib':matplotlib.__version__,'pyproj':pyproj.__version__,'rasterio':rasterio.__version__},'projection_wkt':crs.to_wkt(),'rendered_metadata':artifact['metadata']}
     assets['recipe.json']=(json.dumps(recipe,ensure_ascii=False,allow_nan=False,sort_keys=True,indent=2).encode('utf-8'),'application/json')
     return StagedResult(artifact,sources,assets=assets)

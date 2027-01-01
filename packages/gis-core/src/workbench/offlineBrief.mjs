@@ -40,7 +40,7 @@ footer{border-top:1px solid #b8c9d2;padding-top:10px}
 <h2>有效像元中有 ${fmt(percent,2)}% 被选中</h2>
 <div class="bar"><div style="width:${percent}%"></div></div>
 <p>目标　${fmt(m.selected_count)} 像元<br>背景　${fmt(m.valid_count-m.selected_count)} 像元<br>有效合计　${fmt(m.valid_count)} 像元</p>
-<small>百分比按像元数计算，面积采用原始网格统计值。</small></section></main>
+<small>百分比按像元数计算，面积口径为${escape(m.area_label||m.area_method||'未标明')}。</small></section></main>
 <h2>范围与方法</h2>
 <p>WGS84 西、南、东、北边界为 ${escape(bounds)}。网格 ${escape(r.width)} × ${escape(r.height)}，坐标系 ${escape(r.crs || '未记录')}。</p>
 <p>取第 ${fmt(m.band)} 波段，将统计值域划分为 ${fmt(m.bins)} 箱，用 Otsu 法确定阈值。有效像元中，数值${m.direction==='below'?'小于或等于':'大于或等于'} ${fmt(m.otsu_threshold,10)} 的像元归入目标区。</p>

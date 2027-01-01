@@ -119,15 +119,7 @@
 .ga-frame .chat-message small{font-size:12px;color:var(--ga-sub)}
 .ga-frame .chat-message.user{background:var(--ga-panel);width:fit-content;max-width:87%;margin-left:auto;border:none;border-radius:18px;padding:12px 18px}
 .ga-frame .chat-message.user small{display:none}
-.ga-frame .standalone-chat form{padding:12px 14px;background:var(--ga-bg);border:1px solid var(--ga-line);border-radius:23px;box-shadow:0 4px 22px #10183010;margin:5px 4px 8px}
-.ga-frame .standalone-chat form:focus-within{border-color:var(--ga-blue)}
-.gs-workbench .ga-frame form textarea{font:inherit;font-size:15px;padding:5px;outline:none!important;border:none;box-shadow:none;resize:none;background:transparent;color:inherit}
-.ga-frame .chat-send{justify-content:flex-start;flex-wrap:wrap;gap:3px}
-.ga-frame .chat-send small{flex:1;color:var(--ga-sub);font-size:12px}
-.gs-workbench .ga-frame .chat-send :is(button,select){font-size:13px;padding:4px 8px;min-height:34px}
-.gs-workbench .ga-frame :is(.chat-send button:last-child,.ga-primary){background:#0066cc!important;color:white;border-radius:20px;padding-inline:18px}
-.ga-frame .chat-references{flex-shrink:0}
-.gs-workbench .ga-frame .chat-references button{justify-content:flex-start}
+.gs-workbench .ga-frame .ga-primary{background:#0066cc!important;color:white;border-radius:20px;padding-inline:18px}
 .ga-tool{overflow:auto;overflow-wrap:anywhere;padding-top:20px!important}
 .ga-tool details{border-bottom:1px solid var(--ga-line);padding:14px 0}
 .ga-tool summary{cursor:pointer}
@@ -147,10 +139,6 @@
  .gs-workbench[data-agent=split] .gs-shell-body>.gs-assistant-drawer{flex:1 1 58%}
  .ga-frame :is(.standalone-chat,.ga-tool){padding:0 4px 8px}
  .ga-frame .ga-head{font-size:12px;padding:0 4px;gap:0}
- .ga-frame .chat-send small{display:none}
- .ga-frame .chat-send button:last-child{margin-left:auto}
- .ga-frame .chat-send{gap:0}
- .ga-frame .standalone-chat form{padding:6px}
  .ga-frame .gs-ai-tabs{margin:6px auto}
 }
 @media(prefers-contrast:more){.ga-frame{--ga-line:currentColor}.ga-frame button{outline:1px solid currentColor}}
@@ -161,14 +149,12 @@
 .ga-frame .chat-question-item{min-width:0}
 .ga-inline{margin:8px 0}
 .ga-inline img{width:min(100%,320px);max-height:36vh;object-fit:contain;image-rendering:pixelated;border-radius:8px}
-.ga-shortcuts{display:flex;gap:4px;flex-wrap:wrap}
-.gs-workbench .ga-shortcuts button{font-size:13px;background:var(--ga-panel)}
 .ga-frame .ga-inline{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
 .ga-frame .ga-inline img{width:min(100%,265px);max-height:30vh}
 .ga-frame .ga-inline figcaption{flex:1;min-width:135px;max-width:210px;line-height:1.7}
 .ga-tool fieldset{border:0;padding:0;min-width:0}
-.ga-tool .ga-row,.ga-consent,.ga-bar,.ga-scope{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
-.ga-consent,.ga-scope{padding:8px 12px;background:var(--ga-selected);border-radius:12px}
+.ga-tool .ga-row,.ga-consent,.ga-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+.ga-consent{padding:8px 12px;background:var(--ga-selected);border-radius:12px}
 .ga-scroll{overflow:auto;max-height:48vh;background:var(--ga-panel);border-radius:14px;margin:10px 0}
 .ga-image{position:relative;margin:auto;min-width:1px}
 .ga-image img,.ga-image>div,.ga-image svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}

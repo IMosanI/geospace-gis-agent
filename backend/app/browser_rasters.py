@@ -170,8 +170,6 @@ def publish(repo, project_id, payload, *, lease=None):
             require_tool(payload.request.tool_id, repo.store, connection=connection, implementation_id=payload.request.implementation_id)
         project, source, _, origin = bound_source(connection, repo, project_id, payload, data, lease=lease)
         leased_task=repo._task(connection,project_id,lease[0]) if lease else None
-        if (leased_task is None or leased_task.publish_layer) and len(project.layers) >= 100:
-            raise ToolError('project supports at most 100 layers', 413)
         grid = grid_for(source)
         try:
             registration.preflight(data, {'source': SourceState(source)})
