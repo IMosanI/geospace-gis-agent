@@ -1,5 +1,5 @@
 """Local project analyses. Road topology is defined by shared vertices, not crossings."""
-from collections import defaultdict, deque
+from collections import defaultdict
 from heapq import heappop, heappush
 from typing import Literal
 import math
@@ -236,14 +236,13 @@ def surface(d,store):
     desc,blob,b=resolve_raster(store,d.reference)
     pts=positions(fc)
     values=numeric(fc,d.field)
-    with opened(blob) as ds:
+    from . import windowed_rasters as tiled
+    with opened(blob,allow_large=True) as ds:
         if not ds.crs.is_projected:
             raise ValueError('插值请选投影坐标网格，避免以度计算距离')
         xy=np.column_stack(Transformer.from_crs(4326,ds.crs,always_xy=True).transform(*pts.T))
         if len(xy)<3 or len(np.unique(xy,axis=0))!=len(xy) or not np.isfinite(xy).all():
             raise ValueError('至少需要三个分离的有效观测点，请先汇总重合点')
-        _,valid=band_values(ds,1)
-        out=np.full(ds.shape,np.nan)
         tree=cKDTree(xy)
         if d.method=='tin':
             try:
@@ -254,21 +253,31 @@ def surface(d,store):
             dist,ix=tree.query(coords,k=list(range(1+skip,1+min(len(xy),d.neighbors+skip))))
             weights=(np.maximum(dist[:,0:1],1e-10)/np.maximum(dist,1e-10))**d.power
             return np.where(dist[:,0]<1e-10,values[ix[:,0]],(values[ix]*weights).sum(1)/weights.sum(1))
-        for start in range(0,ds.height,128):
-            rows,cols=np.nonzero(valid[start:start+128])
+        large=tiled.needs_windows(desc)
+        out=tiled.scratch(store,ds.shape,'float64') if large else np.empty(ds.shape)
+        valid=tiled.scratch(store,ds.shape,bool) if large else np.empty(ds.shape,bool)
+        count=0
+        for win in tiled.windows(ds.width,ds.height):
+            _,mask=band_values(ds,1,window=win)
+            values_out=np.full(mask.shape,np.nan)
+            rows,cols=np.nonzero(mask)
             for j in range(0,len(rows),30000):
-                rr,cc=rows[j:j+30000]+start,cols[j:j+30000]
-                coords=np.column_stack(ds.transform @ (cc+.5,rr+.5))
-                out[rr,cc]=fn(coords) if d.method=='tin' else idw(coords)
-        valid &= np.isfinite(out)
-        if not valid.any():
+                rr,cc=rows[j:j+30000],cols[j:j+30000]
+                coords=np.column_stack(ds.transform @ (cc+win.col_off+.5,rr+win.row_off+.5))
+                values_out[rr,cc]=fn(coords) if d.method=='tin' else idw(coords)
+            good=mask & np.isfinite(values_out)
+            count+=int(good.sum())
+            out[win.toslices()],valid[win.toslices()]=values_out,good
+        if not count:
             raise ValueError('输出网格与有效插值范围不相交')
-        meta=dict(operation=d.method,valid_count=int(valid.sum()),samples=len(xy),excluded_rows=missing,excluded=len(missing))
+        meta=dict(operation=d.method,valid_count=count,samples=len(xy),excluded_rows=missing,excluded=len(missing))
         if d.method=='idw':
             errors=idw(xy,1)-values
             meta.update(loocv_rmse=float(np.sqrt((errors**2).mean())),loocv_mae=float(abs(errors).mean()))
         meta['report']=metrics(meta,('operation','samples','excluded','valid_count','loocv_rmse','loocv_mae'),
                                '留一交叉验证，误差单位与观测字段一致。' if d.method=='idw' else '线性 TIN 仅覆盖观测点凸包与模板有效范围的交集。')
+        if large:
+            return tiled.from_grid(store,ds,[a,b],d.method.upper()+' / '+d.field,'generic',meta,out,valid)
         result=generated(out,valid,ds,desc,b,d.method.upper()+' / '+d.field,'generic',meta)
         result.sources=[a,b]
         return result
@@ -284,19 +293,30 @@ def sample(d,store):
     _,fc,a=resolve_source(store,d.source)
     desc,blob,b=resolve_raster(store,d.raster)
     pts=positions(fc)
-    with opened(blob) as ds:
+    from .windowed_rasters import TILE
+    from rasterio.windows import Window
+    with opened(blob,allow_large=True) as ds:
         xy=Transformer.from_crs(4326,ds.crs,always_xy=True).transform(*pts.T)
         from rasterio.transform import rowcol
         rr,cc=rowcol(ds.transform,*xy)
         inside=(rr>=0)&(cc>=0)&(rr<ds.height)&(cc<ds.width)
         features=[{**f,'properties':dict(f.get('properties') or {})} for f in fc['features']]
+        groups=defaultdict(list)
+        for i in np.flatnonzero(inside):
+            groups[(int(rr[i])//TILE*TILE,int(cc[i])//TILE*TILE)].append(i)
         for band in range(1,ds.count+1):
-            vals,valid=band_values(ds,band)
             name=f'{d.field}_{band}'
-            for i,f in enumerate(features):
+            for f in features:
                 if name in f['properties']:
                     raise ValueError('采样字段已存在，请更换前缀')
-                f['properties'][name]=float(vals[rr[i],cc[i]]) if inside[i] and valid[rr[i],cc[i]] else None
+                f['properties'][name]=None
+            for (row,col),indices in groups.items():
+                win=Window(col,row,min(TILE,ds.width-col),min(TILE,ds.height-row))
+                vals,valid=band_values(ds,band,window=win)
+                for i in indices:
+                    y,x=rr[i]-row,cc[i]-col
+                    if valid[y,x]:
+                        features[i]['properties'][name]=float(vals[y,x])
         missing=[i+1 for i,f in enumerate(features) if f['properties'][d.field+'_1'] is None]
         stats=dict(samples=len(features),bands=ds.count,outside=int((~inside).sum()),first_band_missing=len(missing))
         return vector(features,[a,b],**stats,first_band_null_rows=missing,
@@ -311,65 +331,90 @@ class Hydro(TerrainInput):
 
 
 def hydro(d,store):
+    """One drainage graph for the whole DEM. Window edges are never outlets."""
+    from tempfile import TemporaryFile
     from scipy.ndimage import binary_erosion
+    from . import windowed_rasters as tiled
+
     desc,blob,a=resolve_raster(store,d.source)
-    with opened(blob) as ds:
-        z,valid,meta=elevation(d,ds)
-        height,width=z.shape
-        if not valid.any() or z.size>2_000_000:
-            raise ValueError('水文分析需要有效高程且单次最多 200 万个网格，请按完整汇水区裁剪')
-        matrix,units=horizontal_grid(ds)
+    with opened(blob,allow_large=True) as ds:
+        height,width=ds.height,ds.width
+        size=height*width
+        large=tiled.needs_windows(desc)
         t=ds.transform
         if t.b or t.d or t.a<=0 or t.e>=0:
             raise ValueError('D8 需要北向上的规则网格')
+        if large:
+            tiled.check_space(store,width,height,44)
+
+        def grid(dtype):
+            if not large:
+                return np.empty((height,width),dtype=dtype)
+            # Back global D8 state with anonymous scratch files. A worker exit
+            # also releases them on cancellation, without leaving task files.
+            with TemporaryFile(dir=store.path.parent) as f:
+                return np.asarray(np.memmap(f,dtype=dtype,mode='w+',shape=(height,width)))
+
+        filled,valid,seen=grid('float64'),grid(bool),grid(bool)
+        count=0
+        for win in tiled.windows(width,height):
+            z,good,meta=elevation(d,ds,win)
+            filled[win.toslices()]=z
+            valid[win.toslices()]=good
+            count+=int(good.sum())
+        if not count:
+            raise ValueError('水文分析需要有效高程')
+        matrix,units=horizontal_grid(ds)
         meta.update(units)
-        # ESRI clockwise direction codes. Boundaries and holes are potential outlets.
-        offsets=[(0,1),(1,1),(1,0),(1,-1),(0,-1),(-1,-1),(-1,0),(-1,1)]
-        seen=valid & ~binary_erosion(valid,structure=np.ones((3,3)))
         queue=[]
-        for y,x in zip(*np.where(seen)):
-            heappush(queue,(z[y,x],int(y),int(x)))
-        receiver=np.full(z.shape,-1,dtype=np.int64)
-        code=np.zeros(z.shape,np.uint8)
-        filled=z.copy()
+        for win in tiled.windows(width,height):
+            outer,core=tiled.padded(ds,win,1)
+            interior=binary_erosion(valid[outer.toslices()],structure=np.ones((3,3)))[core]
+            edge=valid[win.toslices()] & ~interior
+            seen[win.toslices()]=edge
+            for y,x in zip(*np.where(edge)):
+                row,col=int(y)+win.row_off,int(x)+win.col_off
+                heappush(queue,(float(filled[row,col]),row*width+col))
+
+        # ESRI clockwise directions. Break elevation ties in global row-major
+        # order, independent of tile layout. Flats keep their flood parent.
+        steps=((0,1),(1,1),(1,0),(1,-1),(0,-1),(-1,-1),(-1,0),(-1,1))
+        receiver=grid('int64')
+        receiver.fill(-1)
+        rec=memoryview(receiver.ravel())
+        code=grid('uint8')
+        code.fill(0)
+        levels=memoryview(filled.ravel())
+        active=memoryview(valid.ravel())
+        visited=memoryview(seen.ravel())
+        directions=memoryview(code.ravel())
+        changed=0
         while queue:
-            level,y,x=heappop(queue)
+            level,idx=heappop(queue)
+            y,x=divmod(idx,width)
+            dx,dy=(matrix[0],-matrix[3]) if len(matrix)==4 else (float(matrix[0][y]),float(matrix[1][y]))
+            diagonal=math.hypot(dx,dy)
             slope=0.
-            dx,dy=(matrix[0],-matrix[3]) if len(matrix)==4 else (matrix[0][y],matrix[1][y])
-            for i,(dr,dc) in enumerate(offsets):
+            for i,(dr,dc) in enumerate(steps):
                 v,u=y+dr,x+dc
-                if not (0<=v<height and 0<=u<width and valid[v,u]):
+                other=v*width+u
+                if not (0<=v<height and 0<=u<width and active[other]):
                     continue
-                if not seen[v,u]:
-                    seen[v,u]=True
-                    filled[v,u]=max(level,z[v,u])
-                    receiver[v,u]=y*width+x
-                    code[v,u]=1<<((i+4)%8)
-                    heappush(queue,(filled[v,u],v,u))
-                grad=(level-filled[v,u])/math.hypot(dc*dx,dr*dy)
+                if not visited[other]:
+                    visited[other]=True
+                    if level>levels[other]:
+                        levels[other]=level
+                        changed+=1
+                    rec[other]=idx
+                    directions[other]=1<<((i+4)%8)
+                    heappush(queue,(levels[other],other))
+                grad=(level-levels[other])/(diagonal if dr and dc else dy if dr else dx)
                 if grad>slope:
                     slope=grad
-                    receiver[y,x]=v*width+u
-                    code[y,x]=1<<i
-        rec=receiver.ravel()
-        degree=np.bincount(rec[rec>=0],minlength=z.size)
-        work=deque(np.flatnonzero(valid.ravel() & (degree==0)))
-        acc=valid.ravel().astype('int64')
-        order=[]
-        while work:
-            u=work.popleft()
-            if d.operation=='watershed':
-                order.append(u)
-            v=rec[u]
-            if v>=0:
-                acc[v]+=acc[u]
-                degree[v]-=1
-                if degree[v]==0:
-                    work.append(v)
-        if degree.any():
-            raise ValueError('流向存在循环，停止输出')
-        acc=acc.reshape(z.shape)
-        meta.update(operation=d.operation,filled_cells=int((valid&(filled>z)).sum()),valid_count=int(valid.sum()),
+                    rec[idx]=other
+                    directions[idx]=1<<i
+
+        meta.update(operation=d.operation,filled_cells=changed,valid_count=count,
                     direction_codes='E 1, SE 2, S 4, SW 8, W 16, NW 32, N 64, NE 128, outlet 0',
                     method='Priority flood, D8 steepest descent, flats route to flood parent, open NoData edges, accumulation includes self')
         role='generic'
@@ -378,37 +423,81 @@ def hydro(d,store):
             meta['output_unit']='m'
         elif d.operation=='direction':
             out,role=code,'classification'
-        elif d.operation=='streams':
-            out,role=(acc>=d.threshold).astype('uint8'),'mask'
-            meta['threshold']=d.threshold
-        elif d.operation=='watershed':
-            y,x=d.outlet_row,d.outlet_col
-            if y is None or x is None or y>=height or x>=width:
-                raise ValueError('请指定网格内的出口行列')
-            rr,cc=np.ogrid[:height,:width]
-            window=valid & ((rr-y)**2+(cc-x)**2<=d.radius**2)
-            if not window.any():
-                raise ValueError('出口吸附范围内无有效高程')
-            outlet=int(np.argmax(np.where(window,acc,0)))
-            mask=np.zeros(z.size,'uint8')
-            mask[outlet]=1
-            for u in reversed(order):
-                if rec[u]>=0 and mask[rec[u]]:
-                    mask[u]=1
-            out,role=mask.reshape(z.shape),'mask'
-            meta.update(outlet=list(divmod(outlet,width)),upstream_cells=int(mask.sum()))
         else:
-            out=acc
+            # In-degree never exceeds 8. Reuse a disk-backed FIFO as the
+            # topological order for watershed extraction, avoiding Python lists.
+            degree=grid('uint8').ravel()
+            degree.fill(0)
+            accumulation=grid('int64')
+            accumulation[:]=valid
+            acc=memoryview(accumulation.ravel())
+            order=grid('uint32').ravel()
+            chunk=tiled.TILE**2
+            for start in range(0,size,chunk):
+                target=np.asarray(rec[start:start+chunk])
+                np.add.at(degree,target[target>=0],1)
+            end=0
+            for start in range(0,size,chunk):
+                sl=slice(start,start+chunk)
+                leaves=np.flatnonzero(valid.ravel()[sl] & (degree[sl]==0))
+                order[end:end+len(leaves)]=start+leaves
+                end+=len(leaves)
+            deg,work=memoryview(degree),memoryview(order)
+            pos=0
+            while pos<end:
+                u=work[pos]
+                pos+=1
+                v=rec[u]
+                if v>=0:
+                    acc[v]+=acc[u]
+                    deg[v]-=1
+                    if not deg[v]:
+                        work[end]=v
+                        end+=1
+            if pos!=count:
+                raise ValueError('流向存在循环，停止输出')
+            out=accumulation
+            if d.operation=='streams':
+                out,role=code,'mask'
+                np.greater_equal(accumulation,d.threshold,out=out)
+                meta['threshold']=d.threshold
+            elif d.operation=='watershed':
+                y,x=d.outlet_row,d.outlet_col
+                if y is None or x is None or y>=height or x>=width:
+                    raise ValueError('请指定网格内的出口行列')
+                top,left=max(0,y-d.radius),max(0,x-d.radius)
+                bottom,right=min(height,y+d.radius+1),min(width,x+d.radius+1)
+                rr,cc=np.ogrid[top:bottom,left:right]
+                window=valid[top:bottom,left:right] & ((rr-y)**2+(cc-x)**2<=d.radius**2)
+                if not window.any():
+                    raise ValueError('出口吸附范围内无有效高程')
+                scores=np.where(window,accumulation[top:bottom,left:right],0)
+                row,col=divmod(int(np.argmax(scores)),right-left)
+                outlet=(top+row)*width+left+col
+                code.fill(0)
+                mask=memoryview(code.ravel())
+                mask[outlet]=1
+                for i in range(end-1,-1,-1):
+                    u=work[i]
+                    if rec[u]>=0 and mask[rec[u]]:
+                        mask[u]=1
+                out,role=code,'mask'
+                meta.update(outlet=list(divmod(outlet,width)),upstream_cells=int(code.sum()))
         meta['report']=metrics(meta,('operation','valid_count','filled_cells','threshold','outlet','upstream_cells'),
                                'D8 按最陡坡降确定流向，平坦区沿填洼路径排水。汇流累积包含自身，无数据边缘允许出流。')
+        if large:
+            blocks=((win,out[win.toslices()],valid[win.toslices()]) for win in tiled.windows(width,height))
+            dtype='float64' if d.operation=='accumulation' and count>2**24 else 'float32'
+            meta['drainage_extent']='whole DEM'
+            return tiled.output(store,'D8 / '+d.operation,role,a,meta,width,height,t,ds.crs,blocks,dtype=dtype)
         return generated(out,valid,ds,desc,a,'D8 / '+d.operation,role,meta)
 
 
 def check(d,sources):
     source=sources['source'].descriptor
     if isinstance(d,Hydro):
-        if d.band>source.count or source.width*source.height>2_000_000:
-            raise ValueError('请检查高程波段和网格数量，单次最多 200 万个网格')
+        if d.band>source.count:
+            raise ValueError('请检查高程波段')
         if d.operation=='watershed' and (d.outlet_row is None or d.outlet_col is None):
             raise ValueError('流域提取需要出口行列')
     else:

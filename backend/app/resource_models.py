@@ -38,6 +38,17 @@ class RasterDescriptor(StrictModel):
     role: str = 'generic'
     provenance: dict = Field(default_factory=dict)
 
+    @model_validator(mode='after')
+    def upgrade_managed_capabilities(self):
+        # Previous descriptors used one flag for both whole-array conversion and analysis.
+        p = self.provenance
+        if (p.get('storage') in {'managed_original_tiff','managed_projected_tiff','managed_derived_tiff'}
+                and p.get('full_resolution_analysis_supported') is False):
+            self.provenance = {**p, 'full_resolution_analysis_supported': True,
+                               'full_array_conversion_supported': False}
+        return self
+
+
 class RasterInput(StrictModel):
     source: RasterRef
     band: int = Field(default=1, ge=1, le=16, strict=True)

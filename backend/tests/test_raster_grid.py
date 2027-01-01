@@ -48,13 +48,22 @@ GRID={'crs':'EPSG:32650','bounds':[269000.,2870100.,269400.,2870500.],'cell_size
 
 
 @pytest.mark.parametrize('changes',[
-    {'cell_size':True},{'cell_size':0.},{'cell_size':float('inf')},{'cell_size':.000001},
+    {'cell_size':True},{'cell_size':0.},{'cell_size':float('inf')},
+    {'cell_size':1e-7},  # 4 billion columns exceed GDAL's signed dimension.
     {'cell_size':150.},{'bounds':[269400.,2870100.,269000.,2870500.]},
     {'bounds':[0.,0.,1e300,1e300]},{'bounds':[float('nan'),0.,1.,1.]},
     {'crs':'EPSG:0'},{'crs':'EPSG:4978'},{'crs':'EPSG:4326'},
 ])
 def test_invalid_grid_cannot_silently_snap_or_relabel(changes):
     with pytest.raises(ValueError):RasterGrid.model_validate({**GRID,**changes})
+
+
+def test_fine_resolution_and_storage_are_separate(isolated_store):
+    from app.windowed_rasters import check_space
+    grid = target_grid(RasterGrid.model_validate({**GRID, 'cell_size': 1e-6}))
+    assert (grid.width, grid.height) == (400_000_000, 400_000_000)
+    with pytest.raises(ValueError, match='磁盘空间'):
+        check_space(isolated_store, grid.width, grid.height)
 
 
 def test_exact_grid_origin_and_dimensions():

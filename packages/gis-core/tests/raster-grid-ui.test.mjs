@@ -57,7 +57,7 @@ test('duplicate names, unavailable bands and unused bindings have actionable err
  assert.match(algebraFormError({...base,rasters:base.rasters.map(r=>({...r,alias:'P'}))},layers,contents),/重复/);
  assert.match(algebraFormError({...base,rasters:base.rasters.map(r=>({...r,band:2}))},layers,contents),/波段/);
  assert.match(algebraFormError({...base,expression:'P'},layers,contents),/未使用/);
- assert.match(gridError({crs:'EPSG:32650',bounds:[0,0,2000,2000],cell_size:.1}),/超过/);
+ assert.equal(gridError({crs:'EPSG:32650',bounds:[0,0,2000,2000],cell_size:.1}),'');
 });
 test('grid defaults use native affine coordinates and dimensions, never WGS84 display bounds',()=>{
  assert.deepEqual(gridDefaults(descriptor).bounds,[269000,2870100,269400,2870500]);
@@ -95,4 +95,14 @@ test('explicit continuous analytical derivatives do not become class rasters bec
   assert.equal(isDiscreteBand(descriptor,1),false);
   assert.equal(isDiscreteBand({...descriptor,role:'mask'},1),true);
   assert.equal(isDiscreteBand({...descriptor,provenance:{spectral:{mask_indices:[1]}}},1),true);
+});
+
+test('shared grid forms accept a full DEM grid',()=>{
+  const grid={crs:'EPSG:32648',bounds:[400000,3100000,492160,3207520],cell_size:30};
+  const input={source:layers[0].resource,band:1,grid,expression:'B1*2'};
+  assert.equal(gridError(grid),'');
+  assert.equal(algebraFormError(input,layers,contents,true),'');
+  assert.equal(algebraFormError(input,layers,contents),'');
+  assert.equal(gridError({...grid,cell_size:1}),'');
+  assert.match(gridError({...grid,cell_size:0.00001}),/GeoTIFF/);
 });

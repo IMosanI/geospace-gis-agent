@@ -1,15 +1,16 @@
 """Execute installed spatial algorithms with private, bounded resource files."""
 import json,math,tempfile
+import numpy as np
 from pathlib import Path
 from copy import deepcopy
-import numpy as np
 from pyproj import CRS,Transformer
 from shapely.geometry import shape,mapping
 from ..coordinates import transform
 from ..providers import qgis
 from ..registry import ToolError,StagedResult,resolve_source,resolve_raster
 from ..geometry import checked_collection,regional_crs
-from ..raster_core import opened,band_values,describe as describe_raster,encode
+from ..raster_core import opened
+from .. import windowed_rasters as tiled
 from ..file_resources import scalar as json_scalar
 from .contract import compile_contract,scalar,safe_crs
 
@@ -108,18 +109,8 @@ def prepare_vector(body,path,crs):
 
 def prepare_raster(blob,path):
     # QGIS receives physical values; scales/offsets cannot be silently applied twice.
-    with opened(blob) as ds:
-        values=[];valid=[]
-        for band in range(1,ds.count+1):
-            arr,mask=band_values(ds,band);values.append(arr);valid.append(mask)
-        from rasterio.io import MemoryFile
-        with MemoryFile() as mem:
-            with mem.open(driver='GTiff',height=ds.height,width=ds.width,count=ds.count,dtype='float64',crs=ds.crs,transform=ds.transform,nodata=float('nan'),compress='deflate') as output:
-                for index,(arr,mask) in enumerate(zip(values,valid),1):
-                    output.write(np.where(mask,arr,np.nan),index)
-                    if ds.descriptions[index-1]:output.set_band_description(index,ds.descriptions[index-1])
-                    if ds.units[index-1]:output.set_band_unit(index,ds.units[index-1])
-            path.write_bytes(mem.read())
+    with opened(blob, allow_large=True) as ds:
+        tiled.write_calibrated(ds, path, range(1, ds.count+1))
 
 def vector_output(path):
     import pyogrio
@@ -165,14 +156,27 @@ def execute(data,store):
         for name,destination in outputs.items():inputs[name]=qgis.external_path(destination,bridge)
         qgis.invoke('run',data.algorithm_id,inputs,timeout=120)
         destination=outputs[data.output_parameter]
-        if not destination.is_file() or destination.is_symlink() or not 0<destination.stat().st_size<=MAX_OUTPUT_BYTES:raise ToolError('QGIS did not produce a bounded spatial output',502)
+        if not destination.is_file() or destination.is_symlink() or destination.stat().st_size==0:raise ToolError('QGIS did not produce a bounded spatial output',502)
         if contract['outputs'][data.output_parameter]['kind']=='vector':
+            if destination.stat().st_size > MAX_OUTPUT_BYTES:raise ToolError('QGIS vector output is too large',502)
             body,output_crs=vector_output(destination);body['metadata']=metadata;metadata['output_crs']=output_crs;metadata['resource_crs']='EPSG:4326'
             return StagedResult(body,sources)
         role={'native:slope':'slope','native:aspect':'aspect','native:hillshade':'hillshade'}.get(data.algorithm_id,'generic')
-        if role in ('slope','aspect'):
+        handle = tiled.external_tiff(destination)
+        if role in ('slope','aspect','hillshade'):
             import rasterio
-            with rasterio.open(destination,'r+') as output:output.set_band_unit(1,'degree')
-        blob=destination.read_bytes();descriptor=describe_raster(blob,help['algorithm_details'].get('name',data.algorithm_id),role,{'parents':sources,'operation':metadata});metadata['output_crs']=descriptor.crs
-        artifact={'type':'RasterResult','raster':descriptor.model_dump(mode='json'),'metadata':metadata}
-        return StagedResult(artifact,sources,raster=(descriptor,blob))
+            with rasterio.open(handle.path, 'r+') as output:
+                if role != 'hillshade':
+                    output.set_band_unit(1, 'degree')
+                # QGIS may propagate NaNs even when it declares a finite NoData
+                # value. Other desktop readers rely on the declared mask alone.
+                if output.nodata is not None and math.isfinite(output.nodata) and np.dtype(output.dtypes[0]).kind == 'f':
+                    for win in tiled.windows(output.width, output.height):
+                        values = output.read(1, window=win)
+                        invalid = ~np.isfinite(values)
+                        if invalid.any():
+                            values[invalid] = output.nodata
+                            output.write(values, 1, window=win)
+            handle = tiled.external_tiff(handle.path)
+        return tiled.stage_external_tiff(store, handle, help['algorithm_details'].get('name',data.algorithm_id),
+                                         role, sources, metadata)

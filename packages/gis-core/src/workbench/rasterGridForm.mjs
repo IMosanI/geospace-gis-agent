@@ -26,7 +26,7 @@ export function gridError(grid) {
   const [w,s,e,n]=grid.bounds;if(w>=e||s>=n)return '目标范围需要西 < 东、南 < 北';
   const dimensions=[(e-w)/grid.cell_size,(n-s)/grid.cell_size];
   if(dimensions.some(v=>v<1||Math.abs(v-Math.round(v))>1e-7))return '范围宽高必须为像元大小的正整数倍';
-  if(dimensions[0]*dimensions[1]>1048576)return '目标网格超过 1,048,576 像元，请增大像元或缩小范围';
+  if(dimensions.some(v=>!Number.isFinite(v)||v>=2**31))return '目标网格超出支持的 GeoTIFF 尺寸';
   return '';
 }
 export function algebraFormError(values, layers, contents, align=false) {

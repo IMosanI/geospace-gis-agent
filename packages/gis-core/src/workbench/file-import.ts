@@ -42,7 +42,7 @@ export async function importEnvelope(files: File[], signal: AbortSignal) {
 
 export type ImportRequest = (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<any>;
 export async function uploadTiff(file: File, signal: AbortSignal, request: ImportRequest, progress: (percent: number) => void) {
-  if (file.size > 1024 * 1024 * 1024) throw new Error('TIFF 最大支持 1 GiB；请裁剪或分块后导入。');
+  if (!Number.isSafeInteger(file.size)) throw new Error('TIFF 文件大小无效。');
   if (file.size < 8) throw new Error('TIFF 文件为空或不完整。');
   // Keep start alive long enough to receive the cancellation handle even if the
   // dialog closes while the server is creating its staging session.

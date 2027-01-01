@@ -22,6 +22,7 @@ from .schemas import StrictModel, DataRef, GeoToolSpec
 from .resource_models import RasterRef
 from .registry import Registration, SourceState, resolve_source, resolve_raster
 from .raster_tools import get, generated
+from . import windowed_rasters as tiled
 from .raster_core import opened, band_values, stats, MAX_PIXELS, MAX_CELLS
 from .data import describe_collection, MAX_FEATURES
 from .geometry import checked_collection
@@ -190,8 +191,8 @@ def _rasterize_grid(data, bounds, ref_descriptor=None):
         north += cell * 0.5
     width = max(1, math.ceil((east - west) / cell))
     height = max(1, math.ceil((north - south) / cell))
-    if width * height > MAX_PIXELS:
-        raise ValueError('矢量转栅格输出像元数超过上限，请增大 cell_size 或缩小要素范围')
+    if max(width, height) >= 2**31:
+        raise ValueError('目标范围超出可支持的 GeoTIFF 网格尺寸')
     return Grid(crs, Affine(cell, 0.0, west, 0.0, -cell, north), width, height)
 
 
@@ -230,6 +231,25 @@ def execute_rasterize(data, store):
         raise ValueError('指定属性字段没有有效数值或不存在可栅格化的有效几何' if data.field else '没有可栅格化的有效几何')
     fill = float('nan') if data.fill_value is None else float(data.fill_value)
     merge_alg = MergeAlg.add if data.merge_alg == 'add' else MergeAlg.replace
+    if grid.width*grid.height>MAX_PIXELS:
+        import rasterio
+        arr=tiled.scratch(store,(grid.height,grid.width),'float64')
+        arr.fill(fill)
+        with rasterio.Env(GDAL_CACHEMAX=32*1024**2):
+            rio_rasterize(shapes_with_values,out=arr,transform=grid.transform,
+                          all_touched=data.all_touched,merge_alg=merge_alg)
+        meta=dict(operation='rasterize',field=data.field,burn_value=data.burn_value,fill_value=data.fill_value,
+                  all_touched=data.all_touched,merge_alg=data.merge_alg,burned_feature_count=len(shapes_with_values),
+                  grid=grid.metadata(),invalid_result_count=0,calibrated_once=True,output_dtype='float32')
+        def blocks():
+            for win in tiled.windows(grid.width,grid.height):
+                x=arr[win.toslices()]
+                valid=np.isfinite(x)
+                good=np.abs(x)<=np.finfo('float32').max
+                meta['invalid_result_count']+=int((valid&~good).sum())
+                yield win,x,valid&good
+        return tiled.output(store,'栅格化 / '+source_desc.name,'generic',parents,meta,grid.width,grid.height,
+                            grid.transform,grid.crs,blocks(),include_stats=True)
     arr = rio_rasterize(
         shapes_with_values,
         out_shape=(grid.height, grid.width),
@@ -281,6 +301,23 @@ def execute(operation,data,store):
         from .raster_algebra import execute as algebra
         return algebra(operation,data,store)
     descriptor,blob,parent=get(data,store)
+    if operation=='resample':
+        method, role = class_preserving_resampling(descriptor, data)
+        with opened(blob,allow_large=True) as ds:
+            x=math.hypot(ds.transform.a,ds.transform.d)
+            y=math.hypot(ds.transform.b,ds.transform.e)
+            width=max(1,math.ceil(ds.width*x/data.cell_size))
+            height=max(1,math.ceil(ds.height*y/data.cell_size))
+            affine=ds.transform @ Affine.scale(data.cell_size/x,data.cell_size/y)
+            meta={'cell_size':data.cell_size,'cell_size_units':ds.crs.to_string()+' map units','resampling':method}
+            if tiled.needs_windows(descriptor) or width*height>MAX_PIXELS:
+                meta.update(calibrated_once=True,output_dtype='float32',invalid_result_count=0)
+                return tiled.warp(store,ds,data.band,'resample / '+descriptor.name,role or operation,parent,
+                                  meta,width,height,affine,ds.crs,method)
+            values,valid=band_values(ds,data.band)
+            output=np.full((height,width),np.nan)
+            reproject(np.where(valid,values,np.nan),output,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=ds.crs,dst_nodata=np.nan,resampling=getattr(Resampling,method))
+            return raster_output(output,np.isfinite(output),ds,descriptor,parent,operation,meta,transform=affine,role=role)
     if operation=='clip_mask':
         _,collection,mask_parent=resolve_source(store,data.mask);geometries(collection,{'Polygon','MultiPolygon'})
         if not collection['features']:raise ValueError('掩膜图层没有面要素')
@@ -289,34 +326,64 @@ def execute(operation,data,store):
             masks=[mapping(transform_geometry(project,shape(f['geometry']))) for f in collection['features']]
             try:window=geometry_window(ds,masks) if data.crop else Window(0,0,ds.width,ds.height)
             except WindowError:raise ValueError('掩膜范围与影像不相交') from None
-            if window.width*window.height>MAX_PIXELS:raise ValueError('掩膜输出超过像元上限，请缩小面范围')
+            if window.width*window.height>MAX_PIXELS:
+                meta={'mask_source':mask_parent,'all_touched':data.all_touched,'crop':data.crop,'calibrated_once':True}
+                result=tiled.crop(store,ds,window,data.band,'clip_mask / '+descriptor.name,descriptor.role,parent,meta,masks=masks)
+                result.sources.append(mask_parent)
+                return result
             values,valid=band_values(ds,data.band,window=window);affine=ds.window_transform(window)
             inside=geometry_mask(masks,out_shape=values.shape,transform=affine,invert=True,all_touched=data.all_touched)
             result=raster_output(values,valid&inside,ds,descriptor,parent,operation,{'mask_source':mask_parent,'all_touched':data.all_touched,'crop':data.crop},transform=affine)
             result.sources.append(mask_parent);return result
-    with opened(blob) as ds:
-        values,valid=band_values(ds,data.band)
-        if operation=='reclassify':
-            output=values.copy() if data.unmatched=='keep' else np.zeros_like(values);selected=np.zeros_like(valid)
-            for i,value in enumerate(data.new_values):
-                match=valid&(values>=data.breaks[i])&((values<=data.breaks[i+1]) if i==len(data.new_values)-1 else (values<data.breaks[i+1]))
-                output[match]=value;selected|=match
-            return raster_output(output,valid if data.unmatched=='keep' else selected,ds,descriptor,parent,operation,{'breaks':data.breaks,'new_values':data.new_values,'unmatched':data.unmatched,'interval_policy':'left-inclusive, right-exclusive; final upper bound inclusive'})
-        if operation=='focal':
-            output,mask=focal_values(values,valid,data.window_size,data.statistic,data.ignore_nodata)
-            return raster_output(output,mask,ds,descriptor,parent,operation,{'window_size':data.window_size,'statistic':data.statistic,'ignore_nodata':data.ignore_nodata,'edge_policy':'outside raster is NoData; statistics use valid neighbors'})
-        if operation=='resample':
-            method, role = class_preserving_resampling(descriptor, data)
-            x=math.hypot(ds.transform.a,ds.transform.d);y=math.hypot(ds.transform.b,ds.transform.e)
-            width=max(1,math.ceil(ds.width*x/data.cell_size));height=max(1,math.ceil(ds.height*y/data.cell_size))
-            if width*height>MAX_PIXELS:raise ValueError('重采样输出超过像元上限，请增大像元大小')
-            affine=ds.transform @ Affine.scale(data.cell_size/x,data.cell_size/y);output=np.full((height,width),np.nan)
-            reproject(np.where(valid,values,np.nan),output,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=ds.crs,dst_nodata=np.nan,resampling=getattr(Resampling,method))
-            return raster_output(output,np.isfinite(output),ds,descriptor,parent,operation,{'cell_size':data.cell_size,'cell_size_units':ds.crs.to_string()+' map units','resampling':method},transform=affine,role=role)
+    if operation in ('reclassify','focal'):
+        with opened(blob,allow_large=True) as ds:
+            if operation=='focal':
+                meta={'window_size':data.window_size,'statistic':data.statistic,'ignore_nodata':data.ignore_nodata,
+                      'edge_policy':'outside raster is NoData; statistics use valid neighbors'}
+                radius=data.window_size//2
+            else:
+                meta={'breaks':data.breaks,'new_values':data.new_values,'unmatched':data.unmatched,
+                      'interval_policy':'left-inclusive, right-exclusive; final upper bound inclusive'}
+                radius=0
+            def process(values,valid):
+                if operation=='focal':
+                    return focal_values(values,valid,data.window_size,data.statistic,data.ignore_nodata)
+                output=values.copy() if data.unmatched=='keep' else np.zeros_like(values)
+                selected=np.zeros_like(valid)
+                for i,value in enumerate(data.new_values):
+                    match=valid&(values>=data.breaks[i])&((values<=data.breaks[i+1]) if i==len(data.new_values)-1 else (values<data.breaks[i+1]))
+                    output[match]=value
+                    selected|=match
+                return output,valid if data.unmatched=='keep' else selected
+
+            if not tiled.needs_windows(descriptor):
+                values,valid=process(*band_values(ds,data.band))
+                return raster_output(values,valid,ds,descriptor,parent,operation,meta)
+            meta.update(calibrated_once=True,output_dtype='float32',invalid_result_count=0)
+            def blocks():
+                for win in tiled.windows(ds.width,ds.height):
+                    outer,core=tiled.padded(ds,win,radius)
+                    values,valid=process(*band_values(ds,data.band,window=outer))
+                    values,valid=values[core],valid[core]
+                    good=np.isfinite(values)&(np.abs(values)<=np.finfo('float32').max)
+                    meta['invalid_result_count']+=int((valid&~good).sum())
+                    yield win,values,valid&good
+            return tiled.output(store,operation+' / '+descriptor.name,operation,parent,meta,ds.width,ds.height,
+                                ds.transform,ds.crs,blocks(),include_stats=True)
+    with opened(blob,allow_large=True) as ds:
         if operation=='polygonize':
-            if np.any(valid&((values!=np.rint(values))|(values<-(2**31))|(values>2**31-1))):raise ValueError('栅格转面需要 32 位整数类别值，请先重分类')
+            # Polygonize once over the complete raster. Splitting the connected
+            # component pass into independent tiles would create false edges.
+            large=tiled.needs_windows(descriptor)
+            encoded=tiled.scratch(store,ds.shape,'int32') if large else np.empty(ds.shape,'int32')
+            valid=tiled.scratch(store,ds.shape,bool) if large else np.empty(ds.shape,bool)
+            for win in tiled.windows(ds.width,ds.height):
+                x,v=band_values(ds,data.band,window=win)
+                if np.any(v&((x!=np.rint(x))|(x<-(2**31))|(x>2**31-1))):
+                    raise ValueError('栅格转面需要 32 位整数类别值，请先重分类')
+                encoded[win.toslices()]=np.where(v,x,0).astype('int32')
+                valid[win.toslices()]=v
             project=Transformer.from_crs(ds.crs,4326,always_xy=True).transform;features=[]
-            encoded=np.where(valid,values,0).astype('int32')
             for geometry,value in shapes(encoded,mask=valid,transform=ds.transform,connectivity=data.connectivity):
                 if len(features)>=MAX_FEATURES:raise ValueError('栅格转面结果要素过多，请先裁剪或重分类')
                 # Eight-connected diagonal cells can meet at one vertex. Preserve
@@ -330,12 +397,21 @@ def execute(operation,data,store):
             project=Transformer.from_crs(4326,ds.crs,always_xy=True).transform;extra=extra_fields(collection,['count','sum','mean','min','max','std']);features=[]
             for feature in collection['features']:
                 geometry=mapping(transform_geometry(project,shape(feature['geometry'])))
+                totals=tiled.Moments()
                 try:
-                    window=geometry_window(ds,[geometry]);row,col=int(window.row_off),int(window.col_off);height,width=int(window.height),int(window.width)
-                    inside=geometry_mask([geometry],out_shape=(height,width),transform=ds.window_transform(window),invert=True,all_touched=data.all_touched)
-                    chosen=values[row:row+height,col:col+width][inside&valid[row:row+height,col:col+width]]
-                except WindowError:chosen=np.array([])
-                summary={'count':int(chosen.size),'sum':float(chosen.sum()) if chosen.size else None,'mean':float(chosen.mean()) if chosen.size else None,'min':float(chosen.min()) if chosen.size else None,'max':float(chosen.max()) if chosen.size else None,'std':float(chosen.std()) if chosen.size else None}
+                    zone=geometry_window(ds,[geometry])
+                    for block in tiled.windows(int(zone.width),int(zone.height)):
+                        win=Window(zone.col_off+block.col_off,zone.row_off+block.row_off,block.width,block.height)
+                        values,valid=band_values(ds,data.band,window=win)
+                        inside=geometry_mask([geometry],out_shape=values.shape,transform=ds.window_transform(win),
+                                             invert=True,all_touched=data.all_touched)
+                        totals.add(values,valid&inside)
+                except WindowError:
+                    pass
+                summary={'count':totals.n,'sum':totals.total if totals.n else None,
+                         'mean':totals.mean if totals.n else None,'min':totals.minimum if totals.n else None,
+                         'max':totals.maximum if totals.n else None,
+                         'std':math.sqrt(totals.m2/totals.n) if totals.n else None}
                 features.append({**feature,'properties':{**(feature.get('properties') or {}),**{extra[k]:v for k,v in summary.items()}}})
             return checked_collection({'type':'FeatureCollection','features':features,'metadata':{'operation':operation,'statistics_fields':extra,'all_touched':data.all_touched,'calibrated_once':True,'overlap_policy':'each polygon is summarized independently'}}),[parent,zone_parent]
     raise ValueError('unknown raster operation')

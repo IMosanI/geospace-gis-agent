@@ -17,7 +17,7 @@ from pydantic import Field, ValidationError, field_validator
 
 from .data import MAX_DATASET_BYTES, describe_collection
 from .json_values import validate_web_json_numbers
-from .large_rasters import MAX_UPLOAD_BYTES, checked_managed_tiff
+from .large_rasters import checked_managed_tiff
 from .registry import ToolError
 from . import model_research_package as model_research
 from .research_package import WaterRecipe, recovered_model, validate_recipe, water_source
@@ -39,7 +39,7 @@ class PackageResource(StrictModel):
     name: str = Field(min_length=1, max_length=200)
     origin: ResourceRef
     path: str
-    byte_size: int = Field(ge=0, le=MAX_UPLOAD_BYTES, strict=True)
+    byte_size: int = Field(ge=0, le=MAX_PACKAGE_BYTES, strict=True)
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     descriptor: dict
 
@@ -221,7 +221,7 @@ def export_package(repo, project_id, research_task=None, research_model=None, in
                             while chunk := source.read(CHUNK_BYTES):
                                 size += len(chunk)
                                 total += len(chunk)
-                                limit = MAX_MANIFEST_BYTES if kind == 'wms' else MAX_DATASET_BYTES if kind == 'vector' else MAX_UPLOAD_BYTES
+                                limit = MAX_MANIFEST_BYTES if kind == 'wms' else MAX_DATASET_BYTES if kind == 'vector' else MAX_PACKAGE_BYTES
                                 if size > limit or total > MAX_PACKAGE_BYTES:
                                     raise ToolError('工程包资源超过大小预算，请分成较小工程后保存', 413)
                                 target.write(chunk)

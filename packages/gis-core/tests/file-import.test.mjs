@@ -69,7 +69,7 @@ test('cancellation while starting receives the upload handle and deletes staging
   await assert.rejects(uploadTiff(new File(['TIFFbytes'], 'a.tif'), controller.signal, request, () => {}), /取消/);
   assert.deepEqual(calls, [['POST', '/v1/files/uploads'], ['DELETE', '/v1/files/uploads/pending']]);
 });
-test('failed TIFF chunk cancels staging and files above 1 GiB never start', async () => {
+test('failed TIFF chunk cancels staging and files above 1 GiB use the same stream', async () => {
   const calls = [];
   const request = async (method, path) => {
     calls.push([method, path]);
@@ -80,8 +80,10 @@ test('failed TIFF chunk cancels staging and files above 1 GiB never start', asyn
   await assert.rejects(uploadTiff(new File(['TIFFbytes'], 'a.tif'), signal(), request, () => {}), /chunk failed/);
   assert.equal(calls.at(-1)[0], 'DELETE');
   const before = calls.length;
-  await assert.rejects(uploadTiff({ size: 1024 * 1024 * 1024 + 1 }, signal(), request, () => {}), /1 GiB/);
-  assert.equal(calls.length, before);
+  const file = {name:'big.tif',size:2**30+1,slice:()=>new Blob(['TIFFbytes'])};
+  await assert.rejects(uploadTiff(file,signal(),request,()=>{}), /chunk failed/);
+  assert.equal(calls[before][1], '/v1/files/uploads');
+  assert.equal(calls.at(-1)[0], 'DELETE');
 });
 
 test('GeoJSON replacement re-inspects only the new file, keeps the name and restores keyboard focus', async t => {

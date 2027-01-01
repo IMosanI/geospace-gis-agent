@@ -24,7 +24,6 @@ import shapely
 
 from .arcpy_engine import bridge as arcpy_bridge
 from .format_conversion import _build_ogr_columns, _shapefile_geom_family
-from .large_rasters import MAX_UPLOAD_BYTES
 from .projection_api import projection_info
 from .project_packages import CHUNK_BYTES, ExportedPackage, MAX_PACKAGE_BYTES, _raster, _receipt
 from . import qgis_projects
@@ -957,7 +956,7 @@ def export_arcgis_package(repo, project_id: str) -> ExportedPackage:
                                     while chunk := source_stream.read(CHUNK_BYTES):
                                         size += len(chunk)
                                         total += len(chunk)
-                                        if size > MAX_UPLOAD_BYTES or total > MAX_PACKAGE_BYTES:
+                                        if total > MAX_PACKAGE_BYTES:
                                             raise ToolError('ArcGIS Pro 导出工程包超过大小上限', 413)
                                         target.write(chunk)
                                 dc = {

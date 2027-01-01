@@ -8,6 +8,7 @@ from pyproj import CRS
 from .resource_models import RasterInput
 from .raster_core import opened, band_values, stats
 from .raster_tools import generated, get, result
+from . import windowed_rasters as tiled
 from .registry import Registration, SourceState
 from .schemas import GeoToolSpec, GeoModuleSpec
 from .modules import ModuleDefinition
@@ -68,11 +69,11 @@ def check_unit(declared,wanted):
         raise ValueError('elevation_unit conflicts with the declared raster band unit')
 
 
-def elevation(data, ds):
+def elevation(data, ds, window=None):
     if data.band > ds.count: raise ValueError('band index exceeds source')
     declared = (ds.units[data.band-1] or '').strip().lower()
     check_unit(declared,data.elevation_unit)
-    values, valid = band_values(ds,data.band)
+    values, valid = band_values(ds,data.band,window=window)
     factor = UNIT_METERS[data.elevation_unit]
     with np.errstate(over='ignore',invalid='ignore'):
         values = values * factor * data.z_factor
@@ -82,11 +83,15 @@ def elevation(data, ds):
     return values,valid, {'elevation_unit':data.elevation_unit,'height_unit_factor_to_m':factor,'z_factor':data.z_factor,'calibrated_once':True}
 
 
-def derivatives(data, ds):
+def derivatives(data, ds, grid, window=None):
     if ds.width < 2 or ds.height < 2:
         raise ValueError('DEM derivatives require at least 2 rows and columns')
-    values,valid,metadata = elevation(data,ds)
-    spacing,details = horizontal_grid(ds)
+    outer,core = tiled.padded(ds,window,1) if window is not None else (None, np.s_[:,:])
+    values,valid,metadata = elevation(data,ds,outer)
+    spacing,details = grid
+    if outer is not None and not ds.crs.is_projected:
+        rows = outer.toslices()[0]
+        spacing = (spacing[0][rows],spacing[1][rows])
     drow,dcol = np.gradient(np.where(valid,values,0),edge_order=1)
     if ds.crs.is_projected:
         a,b,d,e = spacing
@@ -103,42 +108,39 @@ def derivatives(data, ds):
     supported[:,1:-1] &= valid[:,:-2] & valid[:,2:]
     supported[:,0] &= valid[:,1]; supported[:,-1] &= valid[:,-2]
     supported &= np.isfinite(east) & np.isfinite(north)
-    return east,north,supported,{**metadata,**details,'derivative_method':'central finite differences; one-sided at outer edges','nodata_policy':'mask invalid centers and any required cardinal derivative neighbor','source_valid_count':int(valid.sum()),'excluded_count':int(valid.size-supported.sum())}
+    valid = valid[core]
+    supported = supported[core]
+    return east[core],north[core],supported,{**metadata,**details,'derivative_method':'central finite differences; one-sided at outer edges','nodata_policy':'mask invalid centers and any required cardinal derivative neighbor','source_valid_count':int(valid.sum()),'excluded_count':int(valid.size-supported.sum())}
 
 
 def describe_handler(data,store):
     descriptor,blob,source = get(data,store)
-    with opened(blob) as ds:
-        values,valid,metadata = elevation(data,ds)
+    with opened(blob,allow_large=True) as ds:
         _,details = horizontal_grid(ds)
-        return result(descriptor,source,{'selected_band':data.band,**metadata,**details,'elevation_statistics_m':stats(values,valid)})
+        totals = tiled.Moments()
+        for win in tiled.windows(ds.width,ds.height):
+            values,valid,metadata = elevation(data,ds,win)
+            totals.add(values,valid)
+        return result(descriptor,source,{'selected_band':data.band,**metadata,**details,
+            'elevation_statistics_m':totals.stats(),'statistics':'full resolution, calibrated values'})
 
 
-def slope_handler(data,store):
-    descriptor,blob,source = get(data,store)
-    with opened(blob) as ds:
-        east,north,valid,metadata = derivatives(data,ds)
+def terrain_block(data, ds, grid, window=None):
+    east,north,valid,metadata = derivatives(data,ds,grid,window)
+    if isinstance(data,SlopeInput):
         magnitude = np.hypot(east,north)
         values = np.degrees(np.arctan(magnitude)) if data.unit == 'degree' else magnitude*100
-        return generated(values,valid,ds,descriptor,source,'Slope / '+descriptor.name,'slope',{**metadata,'output_unit':data.unit,**stats(values,valid)})
-
-
-def aspect_handler(data,store):
-    descriptor,blob,source = get(data,store)
-    with opened(blob) as ds:
-        east,north,valid,metadata = derivatives(data,ds)
+        metadata.update(output_unit=data.unit)
+    elif isinstance(data,AspectInput):
         magnitude = np.hypot(east,north)
         slope = np.degrees(np.arctan(magnitude))
         values = np.degrees(np.arctan2(-east,-north)) % 360
         flat = (slope < data.flat_slope_deg) | (magnitude <= 1e-12)
         values[flat] = -1
-        return generated(values,valid,ds,descriptor,source,'Aspect / '+descriptor.name,'aspect',{**metadata,'output_unit':'degree','aspect_convention':'downslope azimuth; north=0 east=90 south=180 west=270','azimuth_basis':'grid north for projected CRS; local geographic north for lon/lat','flat_value':-1,'flat_slope_deg':data.flat_slope_deg,'flat_count':int((flat&valid).sum()),**stats(values,valid)})
-
-
-def hillshade_handler(data,store):
-    descriptor,blob,source = get(data,store)
-    with opened(blob) as ds:
-        east,north,valid,metadata = derivatives(data,ds)
+        metadata.update(output_unit='degree',aspect_convention='downslope azimuth; north=0 east=90 south=180 west=270',
+                        azimuth_basis='grid north for projected CRS; local geographic north for lon/lat',
+                        flat_value=-1,flat_slope_deg=data.flat_slope_deg,flat_count=int((flat&valid).sum()))
+    else:
         denominator = np.sqrt(1+east*east+north*north)
         altitude = math.radians(data.altitude)
         azimuths = [225.,270.,315.,360.] if data.multidirectional else [data.azimuth]
@@ -148,7 +150,33 @@ def hillshade_handler(data,store):
             shades.append(np.clip((-east*math.sin(angle)*math.cos(altitude)-north*math.cos(angle)*math.cos(altitude)+math.sin(altitude))/denominator,0,1))
         intensity = np.clip(np.mean(shades,axis=0),0,1)
         values = np.floor(1+254*intensity)
-        return generated(values,valid,ds,descriptor,source,'Hillshade / '+descriptor.name,'hillshade',{**metadata,'azimuth':data.azimuth,'altitude':data.altitude,'multidirectional':data.multidirectional,'light_azimuths':azimuths,'illumination_method':'nonnegative Lambert illumination per direction, then equal mean','azimuth_basis':'grid north for projected CRS; local geographic north for lon/lat','value_range':[1,255],'output_nodata':'NaN; valid backlit pixels retain value 1',**stats(values,valid)})
+        metadata.update(azimuth=data.azimuth,altitude=data.altitude,multidirectional=data.multidirectional,
+                        light_azimuths=azimuths,illumination_method='nonnegative Lambert illumination per direction, then equal mean',
+                        azimuth_basis='grid north for projected CRS; local geographic north for lon/lat',
+                        value_range=[1,255],output_nodata='NaN; valid backlit pixels retain value 1')
+    return values,valid,metadata
+
+
+def terrain_handler(data,store):
+    descriptor,blob,source = get(data,store)
+    role = 'slope' if isinstance(data,SlopeInput) else 'aspect' if isinstance(data,AspectInput) else 'hillshade'
+    name = role.capitalize()+' / '+descriptor.name
+    with opened(blob,allow_large=True) as ds:
+        grid = horizontal_grid(ds)
+        if not tiled.needs_windows(descriptor):
+            values,valid,metadata = terrain_block(data,ds,grid)
+            return generated(values,valid,ds,descriptor,source,name,role,{**metadata,**stats(values,valid)})
+        metadata = {}
+        def blocks():
+            for win in tiled.windows(ds.width,ds.height):
+                values,valid,part = terrain_block(data,ds,grid,win)
+                for key in ('source_valid_count','excluded_count','flat_count'):
+                    if key in part:
+                        part[key] += metadata.get(key,0)
+                metadata.update(part)
+                yield win,values,valid
+        return tiled.output(store,name,role,source,metadata,ds.width,ds.height,ds.transform,ds.crs,
+                            blocks(),include_stats=True)
 
 
 def preflight_info(data,sources):
@@ -173,9 +201,9 @@ def module_definition():
     items = []
     for id,name,model,handler in [
         ('terrain.describe','DEM elevation and metric grid information',TerrainInput,describe_handler),
-        ('terrain.slope','DEM slope',SlopeInput,slope_handler),
-        ('terrain.aspect','DEM downslope aspect',AspectInput,aspect_handler),
-        ('terrain.hillshade','DEM hillshade',HillshadeInput,hillshade_handler)]:
+        ('terrain.slope','DEM slope',SlopeInput,terrain_handler),
+        ('terrain.aspect','DEM downslope aspect',AspectInput,terrain_handler),
+        ('terrain.hillshade','DEM hillshade',HillshadeInput,terrain_handler)]:
         spec = GeoToolSpec(id=id,name=name,description=name+'; explicit elevation units, metric horizontal derivatives and masked NoData.',version='1.0.0',input_schema=model.model_json_schema(),output_kind='RasterResult',output_media_type='application/json')
         items.append(Registration(spec,model,handler,('source',),preflight if id!='terrain.describe' else preflight_info,reference_types={'source':'raster'},eligibility_context=lambda context: context.get('raster') is not None))
     return ModuleDefinition(GeoModuleSpec(id='terrain.analysis',name='DEM terrain analysis',version='1.0.0',description='Metric terrain analysis with explicit vertical units',tool_ids=[item.spec.id for item in items]),tuple(items))

@@ -7,7 +7,6 @@ from .schemas import StrictModel, GeoToolSpec, GeoModuleSpec
 from .registry import Registration, SourceState
 from .modules import ModuleDefinition
 from .raster_tools import get, generated, index_warnings
-from .raster_core import opened, band_values, stats, check_full_resolution_budget
 from .band_roles import PATTERNS, role_from_name
 
 class IndexInput(StrictModel):
@@ -91,40 +90,14 @@ def index_band_warnings(data, descriptor):
 
 
 def handler(data,store):
-    descriptor,blob,source = get(data,store)
-    with opened(blob) as ds:
-        a,av = band_values(ds,data.band_a)
-        b,bv = band_values(ds,data.band_b)
-        valid = av&bv&np.isfinite(a+b)&(np.abs(a+b)>1e-12)
-        negative = (a<0)|(b<0)
-        if data.negative_reflectance == 'mask': valid &= ~negative
-        output = np.zeros(a.shape,dtype='float64')
-        np.divide(a-b,a+b,out=output,where=valid)
-        valid &= np.isfinite(output)
-        clipped = valid&((output < -1)|(output > 1))
-        output = np.clip(output,-1,1)
-        roles = ROLES[data.index]
-        metadata = {'index':data.index,'formula':'(A-B)/(A+B)','band_a':data.band_a,'band_b':data.band_b,'band_a_role':roles[0],'band_b_role':roles[1],
-                    'negative_reflectance':data.negative_reflectance,'negative_pixel_count':int((negative&av&bv).sum()),'clipped_count':int(clipped.sum()),'excluded_count':int(valid.size-valid.sum()),
-                    'calibrated_once':True,'calibration':{'a_scale':ds.scales[data.band_a-1],'a_offset':ds.offsets[data.band_a-1],'b_scale':ds.scales[data.band_b-1],'b_offset':ds.offsets[data.band_b-1]},
-                    'mask_policy':'both source masks; finite calibrated values; nonzero denominator; explicit negative-reflectance policy',**stats(output,valid)}
-        details = index_band_diagnostics(data, descriptor)
-        metadata.update(details)
-        metadata['warnings'] = index_warnings(valid, a, b, av & bv, metadata['calibration'])
-        if details.get('band_role_warning'):
-            metadata['warnings'].append(details['band_role_warning'])
-        return generated(output,valid,ds,descriptor,source,data.index+' / '+descriptor.name,data.index.lower(),metadata)
+    from .raster_tools import spectral
+    return spectral(data,store)
 
 
 def preflight(data,sources):
     source = sources['source']
     descriptor = source.descriptor
     if max(data.band_a,data.band_b) > descriptor.count: raise ValueError('spectral band index exceeds source')
-    # Planned upstream output metadata may still carry input dimensions or byte
-    # size after clipping/resampling. Check concrete sources here and every
-    # actual dataset in opened() rather than rejecting inferred pipeline sizes.
-    if source.fields_known:
-        check_full_resolution_budget(descriptor.width, descriptor.height, descriptor.count, descriptor.byte_size)
     first = descriptor.bands[data.band_a-1].model_copy(update={'dtype':'float32','unit':None,'index':1,'scale':1.0,'offset':0.0,'minimum':None,'maximum':None,'mean':None,'nodata':None,'nodata_is_nan':True})
     return SourceState(descriptor.model_copy(update={'count':1,'bands':[first],'role':data.index.lower()}),fields_known=False)
 

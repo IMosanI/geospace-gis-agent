@@ -9,7 +9,8 @@ from pydantic import Field, model_validator
 from .schemas import StrictModel
 from .resource_models import RasterRef
 from .raster_grid import RasterGrid, ResamplingMethod, target_grid, grid_from, same_grid, aligned_band, class_preserving_resampling, check_discrete_output
-from .raster_core import opened, MAX_CELLS, encode, describe, stats
+from . import windowed_rasters as tiled
+from .raster_core import opened, band_values, MAX_PIXELS, MAX_CELLS, encode, describe, stats
 from .registry import StagedResult, SourceState, resolve_raster
 
 
@@ -94,14 +95,47 @@ def output(values, valid, target, parents, name, operation, role=None):
     return StagedResult({'type': 'RasterResult', 'raster': descriptor.model_dump(mode='json'), 'metadata': metadata}, parents, (descriptor, blob))
 
 
+def windowed_algebra(store, rasters, parents, target, bindings, name, metadata, *, tree=None, role=None):
+    from .basic_rasters import evaluate
+    from functools import partial
+    metadata.update(grid=target.metadata(), calibrated_once=True, output_dtype='float32', invalid_result_count=0)
+    with ExitStack() as stack:
+        readers = {}
+        for alias,key,band in bindings:
+            ds = rasters[key]
+            if same_grid(grid_from(ds),target):
+                readers[alias] = partial(band_values,ds,band)
+            else:
+                readers[alias] = stack.enter_context(tiled.warped_band(
+                    store,ds,band,target,metadata['resampling'],metadata['minimum_valid_coverage'],pad_average=True))
+
+        def blocks():
+            for win in tiled.windows(target.width,target.height):
+                arrays = {}
+                valid = np.ones((win.height,win.width),dtype=bool)
+                for alias,reader in readers.items():
+                    arrays[alias],mask = reader(window=win)
+                    valid &= mask
+                values = arrays['source'] if tree is None else np.broadcast_to(
+                    evaluate(tree,arrays),valid.shape).astype('float64')
+                check_discrete_output(values,valid,role)
+                good = np.isfinite(values) & (np.abs(values)<=np.finfo('float32').max)
+                metadata['invalid_result_count'] += int((valid & ~good).sum())
+                yield win,values,valid & good
+        return tiled.output(store,name,role or 'generic',parents,metadata,target.width,target.height,
+                            target.transform,target.crs,blocks(),include_stats=True)
+
+
 def execute(operation, data, store):
     from .basic_rasters import evaluate
     refs = [('source', data.source)] if data.source else [(i, r) for i, r in enumerate(data.rasters)]
     with ExitStack() as stack:
+        large = False
         rasters = {}; parents = []; descriptors = {'rasters': []}
         for key, ref in refs:
             descriptor, blob, parent = resolve_raster(store, ref)
-            rasters[key] = stack.enter_context(opened(blob)); parents.append(parent)
+            large |= tiled.needs_windows(descriptor)
+            rasters[key] = stack.enter_context(opened(blob,allow_large=True)); parents.append(parent)
             if key == 'source': descriptors['source'] = descriptor
             else: descriptors['rasters'].append(descriptor)
         reference = None
@@ -109,17 +143,27 @@ def execute(operation, data, store):
             descriptor, _, parent = resolve_raster(store, data.reference)
             reference = descriptor; parents.append(parent)
         target = target_grid(data.grid, reference, next(iter(rasters.values())))
+        large |= target.width*target.height>MAX_PIXELS
         if operation == 'align':
             method, role = class_preserving_resampling(descriptors['source'], data)
+            if large:
+                return windowed_algebra(store,rasters,parents,target,[('source','source',data.band)],
+                    '统一网格 / '+descriptors['source'].name,
+                    {'operation':'align','resampling':method,'source_band':data.band,
+                     'minimum_valid_coverage':data.minimum_valid_coverage,
+                     'mask_policy':'valid source values; outside coverage is NoData'},role=role)
             values, valid = aligned_band(rasters['source'], data.band, target, method, data.minimum_valid_coverage)
             return output(values, valid, target, parents, '统一网格 / '+descriptors['source'].name,
                           {'operation': 'align', 'resampling': method, 'source_band': data.band, 'minimum_valid_coverage': data.minimum_valid_coverage,
                            'mask_policy': 'valid source values; outside coverage is NoData'}, role=role)
         tree, bindings = expression_inputs(data, descriptors)
-        if target.width*target.height*len(bindings) > MAX_CELLS:
-            raise ValueError('引用波段的目标总像元数超过上限')
         if data.grid is None and data.reference is None and any(not same_grid(grid_from(ds), target) for ds in rasters.values()):
             raise ValueError('输入栅格网格不一致，请明确选择目标网格或参考栅格及重采样方法')
+        if large or target.width*target.height*len(bindings)>MAX_CELLS:
+            return windowed_algebra(store,rasters,parents,target,bindings,'栅格计算结果',
+                {'operation':'calculator','expression':data.expression,'variables':[alias for alias,_,_ in bindings],
+                 'resampling':data.resampling,'minimum_valid_coverage':data.minimum_valid_coverage,
+                 'mask_policy':'intersection of referenced bands; finite result'},tree=tree)
         arrays = {}; valid = np.ones((target.height, target.width), dtype=bool)
         for alias, key, band in bindings:
             values, mask = aligned_band(rasters[key], band, target, data.resampling, data.minimum_valid_coverage)
@@ -142,7 +186,6 @@ def preflight(operation, data, sources):
         _, role = class_preserving_resampling(first, data)
     else:
         _, bindings = expression_inputs(data, descriptors)
-        if target.width*target.height*len(bindings) > MAX_CELLS: raise ValueError('引用波段的目标总像元数超过上限')
         if data.grid is None and reference is None and any(not same_grid(grid_from(d), target) for d in descriptors['rasters']):
             raise ValueError('输入栅格网格不一致，请明确选择目标网格或参考栅格及重采样方法')
     band = first.bands[data.band - 1 if operation == 'align' else 0].model_copy(update={'index': 1, 'scale': 1.0, 'offset': 0.0, 'dtype': 'float32', 'nodata': None,

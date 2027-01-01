@@ -63,7 +63,7 @@ def checked_tiff_blocks(blob, *, limit_pixels=True, working_layout=None):
                 tags[tag]=[unpack(codes[kind],pointer+j*sizes[kind]) for j in range(length)]
         width=tags.get(256,[0])[0];height=tags.get(257,[0])[0]
         samples=tags.get(277,[1])[0];bits=max(tags.get(258,[8]))
-        if not 1<=samples<=MAX_BANDS or bits not in (1,2,4,8,16,32,64) or not width or not height or width*height>4_294_967_296:
+        if not 1<=samples<=MAX_BANDS or bits not in (1,2,4,8,16,32,64) or not width or not height:
             raise ValueError('TIFF directory exceeds decoded pixel limits')
         if limit_pixels and (width*height>MAX_PIXELS or width*height*samples>MAX_CELLS):
             raise RasterSizeError(width, height, samples)
@@ -80,6 +80,7 @@ def checked_tiff_blocks(blob, *, limit_pixels=True, working_layout=None):
         blocks=((width+block_width-1)//block_width)*((height+block_height-1)//block_height)*(samples if planar==2 else 1)
         total_blocks+=blocks
         if total_blocks>1_000_000:raise ValueError('TIFF block count exceeds metadata limit')
+        if max(width,height)>=2**31:raise ValueError('TIFF dimensions exceed GDAL limits')
         offset_tag,count_tag=(324,325) if tiled else (273,279)
         if set(arrays)!={offset_tag,count_tag} or any(arrays[tag][1]!=blocks for tag in (offset_tag,count_tag)):
             raise ValueError('TIFF block offset/count tables must match the bounded image layout')
@@ -198,36 +199,45 @@ def clean_band_name(name, limit=128):
 
 def describe(blob,name,role='generic',provenance=None):
     from .large_rasters import ManagedRasterFile, describe_path
+    from .windowed_rasters import OutputFile, band_stats
+    derived = isinstance(blob, OutputFile)
     if isinstance(blob, ManagedRasterFile):
         from types import SimpleNamespace
         digest=hashlib.sha256()
         with blob.path.open('rb') as stream:
             while chunk:=stream.read(4*1024*1024): digest.update(chunk)
-        descriptor=describe_path(blob.path, blob.path.name, SimpleNamespace(name=name,source_crs=blob.effective_crs,override_source_crs=True),digest.hexdigest())
-        return descriptor.model_copy(update={'role':role,'provenance':{**descriptor.provenance,**(provenance or {})}})
+        if not derived:
+            descriptor=describe_path(blob.path, blob.path.name, SimpleNamespace(name=name,source_crs=blob.effective_crs,override_source_crs=True),digest.hexdigest())
+            return descriptor.model_copy(update={'role':role,'provenance':{**descriptor.provenance,**(provenance or {})}})
     if not name.strip() or len(name)>200: raise ValueError('raster name must have 1..200 characters')
-    with opened(blob) as ds:
+    with opened(blob, allow_large=derived) as ds:
         bounds=transform_bounds(ds.crs,'EPSG:4326',*ds.bounds,densify_pts=21)
         w,s,e,n=bounds
         if not all(math.isfinite(v) for v in bounds) or not -180<=w<e<=180 or not -85<=s<n<=85:
             raise ValueError('raster extent must fit ordinary WGS84 map bounds, without antimeridian/poles')
         bands=[]
         for index in range(1,ds.count+1):
-            values,valid=band_values(ds,index)
+            summary=band_stats(ds,index) if derived else stats(*band_values(ds,index))
             nodata=ds.nodatavals[index-1]
             if nodata is not None and math.isinf(nodata): raise ValueError('infinite nodata is unsupported')
             bands.append(RasterBand(index=index,name=clean_band_name(ds.descriptions[index-1] or 'Band '+str(index),128),dtype=ds.dtypes[index-1],
                 nodata=None if nodata is None or math.isnan(nodata) else nodata,nodata_is_nan=nodata is not None and math.isnan(nodata),
-                scale=ds.scales[index-1],offset=ds.offsets[index-1],unit=ds.units[index-1],**stats(values,valid)))
+                scale=ds.scales[index-1],offset=ds.offsets[index-1],unit=ds.units[index-1],**summary))
         provenance = dict(provenance or {})
+        if derived:
+            provenance.update(storage='managed_derived_tiff', band_statistics='full resolution, calibrated values',
+                              full_resolution_analysis_supported=True,
+                              full_array_conversion_supported=(ds.width*ds.height<=MAX_PIXELS and
+                                ds.width*ds.height*ds.count<=MAX_CELLS and blob.byte_size<=MAX_RASTER_BYTES))
         if 'spectral' not in provenance:
             from .band_roles import spectral_info
             spectral = spectral_info(ds, name)
             if spectral.get('continuous_semantics') or spectral['mask_indices'] or (ds.count >= 2 and (spectral['roles'] or spectral['sensor'])):
                 provenance['spectral'] = spectral
-        descriptor=RasterDescriptor(id=str(uuid4()),name=name.strip(),version='sha256:'+hashlib.sha256(blob).hexdigest(),created_at=datetime.now(timezone.utc),
+        version=digest.hexdigest() if derived else hashlib.sha256(blob).hexdigest()
+        descriptor=RasterDescriptor(id=str(uuid4()),name=name.strip(),version='sha256:'+version,created_at=datetime.now(timezone.utc),
             width=ds.width,height=ds.height,count=ds.count,crs=ds.crs.to_string(),transform=list(tuple(ds.transform)[:6]),bounds=bounds,
-            byte_size=len(blob),bands=bands,role=role,provenance=provenance or {})
+            byte_size=blob.byte_size if derived else len(blob),bands=bands,role=role,provenance=provenance or {})
         from .json_values import validate_web_json_numbers
         validate_web_json_numbers(descriptor.model_dump(mode='json'))
         return descriptor

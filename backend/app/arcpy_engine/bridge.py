@@ -2,13 +2,14 @@
 import json,os,subprocess,tempfile,uuid
 from pathlib import Path
 from copy import deepcopy
-import numpy as np
-from rasterio.io import MemoryFile
+import rasterio
+from rasterio.windows import Window
 from rasterio.warp import calculate_default_transform
 from pyproj import CRS
-from ..registry import ToolError,StagedResult,resolve_source,resolve_raster
+from ..registry import ToolError,resolve_source,resolve_raster
 from ..geometry import checked_collection,regional_crs,polygon_mask
-from ..raster_core import opened,band_values,encode,describe,area
+from ..raster_core import opened,band_values
+from .. import windowed_rasters as tiled
 
 TOOLS=('vector.buffer','vector.intersection','raster.stats','raster.reproject')
 
@@ -89,31 +90,43 @@ def execute_vector(tool_id,data,store):
 
 def execute_raster(tool_id,data,store):
     descriptor,blob,source=resolve_raster(store,data.source)
-    with opened(blob) as ds,tempfile.TemporaryDirectory(prefix='geospace-arcpy-raster-') as scratch:
-        values,valid=band_values(ds,data.band);root=Path(scratch)
-        (root/'source.tif').write_bytes(encode(values,valid,ds.transform,ds.crs,['Calibrated source']))
+    with opened(blob, allow_large=True) as ds, tempfile.TemporaryDirectory(prefix='geospace-arcpy-raster-') as scratch:
+        root = Path(scratch)
+        tiled.write_calibrated(ds, root/'source.tif', [data.band])
         payload={'operation':'stats' if tool_id=='raster.stats' else 'reproject','source':path_for(root/'source.tif'),'scratch':path_for(root)}
         if tool_id=='raster.stats':
-            details=invoke(payload);area_value,method=area(valid,ds.transform,ds.crs)
+            totals, footprint, selected, _ = tiled.summarize(ds, data.band, descriptor.role)
+            details = invoke({**payload, 'has_valid':bool(totals.n)})
             if descriptor.role=='mask':
-                selected=valid&(values!=0);area_value,method=area(selected,ds.transform,ds.crs);details['selected_count']=int(selected.sum())
-            details.update(selected_band=data.band,provider='arcpy',area_m2=area_value,area_method=method,calibrated_once=True)
+                footprint = selected
+                details['selected_count'] = selected.count
+            details.update(selected_band=data.band,provider='arcpy',area_m2=footprint.area,area_method=footprint.method,
+                           calibrated_once=True,valid_count=totals.n,invalid_count=ds.width*ds.height-totals.n)
             return {'type':'RasterResult','raster':descriptor.model_dump(mode='json'),'metadata':details},[source]
-        crs=CRS.from_user_input(data.target_crs);transform,width,height=calculate_default_transform(ds.crs,crs,ds.width,ds.height,*ds.bounds)
-        if width*height>1048576:raise ToolError('ArcPy target grid exceeds pixel budget')
-        template=encode(np.zeros((height,width)),np.zeros((height,width),dtype=bool),transform,crs,['Target grid'])
-        (root/'template.tif').write_bytes(template)
+        crs=CRS.from_user_input(data.target_crs)
+        transform,width,height=calculate_default_transform(ds.crs,crs,ds.width,ds.height,*ds.bounds)
+        tiled.check_space(store,width,height,8)
+        with rasterio.open(root/'template.tif','w',driver='GTiff',width=width,height=height,count=1,
+                           transform=transform,crs=crs,dtype='uint8',nodata=0,tiled=True,
+                           BIGTIFF='IF_SAFER',compress='deflate'):
+            pass
         payload.update(template=path_for(root/'template.tif'),output=path_for(root/'result.tif'),target_epsg=crs.to_epsg(),cell_size=str(abs(transform.a))+' '+str(abs(transform.e)))
         if not payload['target_epsg']:raise ToolError('ArcPy target must have an EPSG identifier')
         details=invoke(payload)
-        result=(root/'result.tif').read_bytes()
-        with opened(result) as target:
-            if target.width!=width or target.height!=height or CRS.from_user_input(target.crs)!=crs or not target.transform.almost_equals(transform,precision=1e-7):raise ToolError('ArcPy did not produce the explicit target grid')
-            output,mask=band_values(target,1)
-            result=encode(output,mask,transform,crs,[descriptor.name])
         metadata={'provider':'arcpy','arcpy':details,'target_crs':data.target_crs,'resampling':'nearest','calibrated_once':True}
-        desc=describe(result,'ArcPy reproject / '+descriptor.name,descriptor.role,{'parents':[source],'operation':metadata})
-        return StagedResult({'type':'RasterResult','raster':desc.model_dump(mode='json'),'metadata':metadata},[source],(desc,result))
+        with opened(tiled.external_tiff(root/'result.tif'), allow_large=True) as target:
+            x,y = (~target.transform) @ (transform.c,transform.f)
+            col,row = round(x),round(y)
+            aligned = target.window_transform(Window(col,row,width,height))
+            if (target.count!=1 or col<0 or row<0 or col+width>target.width or row+height>target.height
+                    or CRS.from_user_input(target.crs)!=crs or not aligned.almost_equals(transform,precision=1e-7)):
+                raise ToolError('ArcPy did not produce the explicit target grid')
+            def blocks():
+                for win in tiled.windows(width,height):
+                    src = Window(win.col_off+col,win.row_off+row,win.width,win.height)
+                    yield win, *band_values(target,1,window=src)
+            return tiled.output(store,'ArcPy reproject / '+descriptor.name,descriptor.role,source,metadata,
+                                width,height,transform,crs,blocks(),dtype='float64',names=[descriptor.name])
 
 def handler(tool_id):
     return (lambda data,store:execute_vector(tool_id,data,store)) if tool_id.startswith('vector.') else (lambda data,store:execute_raster(tool_id,data,store))
