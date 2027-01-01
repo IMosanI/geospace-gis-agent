@@ -11,7 +11,7 @@ from rasterio.warp import reproject, Resampling
 
 from .band_roles import categorical_band_role
 from .schemas import StrictModel
-from .raster_core import MAX_PIXELS, band_values
+from .raster_core import band_values
 
 Finite = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 ResamplingMethod = Literal['nearest', 'bilinear', 'cubic', 'average']
@@ -39,11 +39,8 @@ class RasterGrid(StrictModel):
         if west >= east or south >= north:
             raise ValueError('目标范围需要西 < 东、南 < 北')
         dimensions = [(east-west)/self.cell_size, (north-south)/self.cell_size]
-        if any(not math.isfinite(v) or v < 1 or v > MAX_PIXELS or not math.isclose(v, round(v), abs_tol=1e-7, rel_tol=0) for v in dimensions):
+        if any(not math.isfinite(v) or v < 1 or v >= 2**31 or not math.isclose(v, round(v), abs_tol=1e-7, rel_tol=0) for v in dimensions):
             raise ValueError('目标范围宽高必须为像元大小的正整数倍')
-        width, height = map(round, dimensions)
-        if width*height > MAX_PIXELS:
-            raise ValueError('目标网格超过像元上限，请增大像元或缩小范围')
         crs = CRS.from_user_input(self.crs)
         if crs.is_geographic and not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
             raise ValueError('地理坐标网格范围超出经纬度界限')
@@ -65,8 +62,6 @@ class Grid:
 def grid_from(source):
     """A live raster or its descriptor; preserve reference origins and rotations."""
     transform = source.transform if isinstance(source.transform, Affine) else Affine(*source.transform[:6])
-    if source.width*source.height > MAX_PIXELS:
-        raise ValueError('参考网格超过像元上限，请先裁剪')
     if source.width < 1 or source.height < 1 or not all(math.isfinite(v) for v in transform[:6]) or transform.determinant == 0:
         raise ValueError('参考网格无效')
     return Grid(source.crs, transform, source.width, source.height)

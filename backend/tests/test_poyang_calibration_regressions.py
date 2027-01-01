@@ -120,7 +120,7 @@ def test_boa_correction_not_inferred_for_other_providers_or_assets(endpoint, key
     (915, 917, 5, False, 'cell-cap'),
     (1024, 1024, 4, True, 'at-cap'),
 ])
-def test_mndwi_project_dry_run_matches_array_budget_on_real_managed_tiff(
+def test_mndwi_preflight_and_execution_on_real_managed_tiff(
         isolated_store, width, height, count, valid, case):
     blob = tiff(np.full((count, height, width), 1000, dtype='uint16'))
     with TestClient(app) as client:
@@ -139,24 +139,26 @@ def test_mndwi_project_dry_run_matches_array_budget_on_real_managed_tiff(
                                   'source': {'layer': case}, 'index': 'MNDWI', 'band_a': 1, 'band_b': 2}})
         assert preview.is_success, preview.text
         outcome = preview.json()
-        assert outcome['valid'] is valid, outcome
+        assert outcome['valid'], outcome
+        actual = client.post('/v1/runs', json={'tool_id':'raster.index','input':{
+            'source':resource,'index':'MNDWI','band_a':1,'band_b':2}})
+        assert actual.status_code==201,actual.text
+        body=isolated_store.get_artifact(actual.json()['artifact_id'])[0]
+        assert body['metadata']['valid_count']==width*height
+        assert body['metadata']['mean']==0
         if not valid:
-            issue, = outcome['issues']
-            assert issue['code'] == 'raster_capacity_exceeded' and 'crop or split' in issue['message']
-            assert (issue['raster']['width'], issue['raster']['height'], issue['raster']['bands']) == (width, height, count)
-            assert 'pixels' in issue['exceeded'] if case == 'pixel-cap' else 'cells' in issue['exceeded']
+            assert body['metadata']['processing']=='windowed'
             _, source = isolated_store.get_raster(resource['id'])
             with pytest.raises(ValueError, match='crop or split'):
                 with opened(source):
-                    pytest.fail('dry-run and runtime should both reject this full-resolution raster')
+                    pytest.fail('unbounded array readers must still reject a large raster')
 
 
-def test_spectral_preflight_checks_stored_byte_size_independently():
+def test_spectral_preflight_permits_windowed_io_above_inline_limit():
     small = describe(tiff([[[3, 4]], [[1, 2]]]), 'small')
     state = SourceState(small.model_copy(update={'byte_size': MAX_RASTER_BYTES + 1}))
     data = IndexInput(source={'kind': 'raster', 'id': small.id}, index='MNDWI', band_a=1, band_b=2)
-    with pytest.raises(ValueError, match='crop or split'):
-        preflight(data, {'source': state})
+    assert preflight(data, {'source': state}).descriptor.count==1
 
 
 @pytest.mark.parametrize('names,sentinel,expected_roles', [

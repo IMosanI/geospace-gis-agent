@@ -5,6 +5,7 @@ import numpy as np
 from pydantic import Field, field_validator
 from scipy.spatial.distance import cdist
 
+from . import windowed_rasters as tiled
 from .image_enhancement import histogram_equalize, majority_filter, percentile_stretch
 from .raster_core import area, band_values, describe, encode, opened
 from .raster_tools import get, result
@@ -91,6 +92,11 @@ def principal_components(pixels, count):
     means = pixels.mean(axis=0)
     centered = pixels - means
     covariance = centered.T @ centered / (len(pixels) - 1)
+    axes,details = axes_for(covariance,means,count)
+    return centered @ axes, details
+
+
+def axes_for(covariance,means,count):
     eigenvalues, axes = np.linalg.eigh(covariance)
     eigenvalues = np.maximum(eigenvalues[::-1], 0)
     if eigenvalues[0] == 0:
@@ -98,17 +104,17 @@ def principal_components(pixels, count):
     axes = axes[:, ::-1][:, :count].copy()
     pivots = np.argmax(np.abs(axes), axis=0)
     axes *= np.sign(axes[pivots, np.arange(count)])
-    return centered @ axes, {
+    return axes, {
         "method": "covariance", "means": means.tolist(), "loadings": axes.T.tolist(),
         "eigenvalues": eigenvalues.tolist(),
         "explained_variance_ratio": (eigenvalues / eigenvalues.sum()).tolist(),
     }
 
 
-def classify(pixels, classes, max_iterations):
+def classify(pixels, classes, max_iterations, *, training_only=False, rng=None):
     if len(pixels) < classes:
         raise ValueError("共同有效像元数少于类别数")
-    rng = np.random.default_rng(0)
+    if rng is None: rng = np.random.default_rng(0)
     training = pixels if len(pixels) <= 8192 else pixels[rng.choice(len(pixels), 8192, replace=False)]
     centers = [training[rng.integers(len(training))]]
     nearest = np.full(len(training), np.inf)
@@ -130,6 +136,8 @@ def classify(pixels, classes, max_iterations):
             if len(members):
                 centers[index] = members.mean(axis=0)
     centers = centers[np.lexsort(centers.T[::-1])]
+    if training_only:
+        return centers, len(training), iteration
     labels = np.empty(len(pixels), dtype="uint8")
     for start in range(0, len(pixels), 8192):
         chunk = pixels[start:start + 8192]
@@ -144,7 +152,9 @@ def classify(pixels, classes, max_iterations):
 def handler(data, store):
     parent, blob, provenance = get(data, store)
     selected, names, role = band_plan(data, parent)
-    with opened(blob) as dataset:
+    with opened(blob,allow_large=True) as dataset:
+        if tiled.needs_windows(parent):
+            return large_image(data,store,dataset,parent,provenance,selected,names,role)
         readings = [band_values(dataset, index) for index in selected]
         metadata = {"source_bands": selected, "calibrated_once": True}
         units = None
@@ -185,7 +195,9 @@ def enhance(data, store):
                 "source_bands": selected, "calibrated_once": True, "bands": []}
     if stretch:
         metadata["tail_percent"] = data.tail_percent
-    with opened(blob) as dataset:
+    with opened(blob,allow_large=True) as dataset:
+        if tiled.needs_windows(parent):
+            return large_enhancement(data,store,dataset,parent,provenance,selected,names,role,metadata,title)
         shape = (len(selected), dataset.height, dataset.width)
         output = np.zeros(shape, dtype="float32")
         masks = np.empty(shape, dtype=bool)
@@ -203,17 +215,42 @@ def enhance(data, store):
 def smooth_classes(data, store):
     parent, blob, provenance = get(data, store)
     selected, names, _ = band_plan(data, parent)
-    with opened(blob) as dataset:
-        values, valid = band_values(dataset, data.band)
-        output, changed = majority_filter(values, valid, data.window_size)
-        valid_vals = output[valid]
-        unique_vals = np.unique(valid_vals) if valid_vals.size else np.array([])
+    with opened(blob,allow_large=True) as dataset:
+        large=tiled.needs_windows(parent)
+        if large:
+            output=tiled.scratch(store,dataset.shape,'float32')
+            valid=tiled.scratch(store,dataset.shape,bool)
+            groups={}
+            changed=0
+            for win in tiled.windows(dataset.width,dataset.height):
+                outer,core=tiled.padded(dataset,win,data.window_size//2)
+                x,v=band_values(dataset,data.band,window=outer)
+                y=majority_filter(x,v,data.window_size)[0][core]
+                changed+=int(np.count_nonzero(v[core] & (x[core]!=y)))
+                output[win.toslices()],valid[win.toslices()]=y,v[core]
+                if groups is not None:
+                    codes=np.unique(y[v[core]])
+                    if len(codes)>32 or len(set(groups).union(codes))>32:
+                        groups=None
+                    else:tiled.classify_area(groups,y,v[core],win,dataset.transform,dataset.crs)
+            unique_vals=np.array(sorted(groups)) if groups is not None else np.arange(33)
+        else:
+            values, valid = band_values(dataset, data.band)
+            output, changed = majority_filter(values, valid, data.window_size)
+            valid_vals = output[valid]
+            unique_vals = np.unique(valid_vals) if valid_vals.size else np.array([])
         is_binary = parent.role == "mask" or (unique_vals.size > 0 and set(unique_vals.tolist()) <= {0.0, 1.0})
         role = "mask" if is_binary else "classification"
         metadata = {"operation": "class_majority", "source_bands": selected, "window_size": data.window_size,
                     "changed_count": changed, "valid_count": int(valid.sum()), "calibrated_once": True}
         if role == "mask":
-            selected_mask = valid & (output != 0)
+            if large:
+                selected_mask=tiled.scratch(store,dataset.shape,bool)
+                for win in tiled.windows(dataset.width,dataset.height):
+                    sl=win.toslices()
+                    selected_mask[sl]=valid[sl] & (output[sl]!=0)
+            else:
+                selected_mask = valid & (output != 0)
             sel_area_m2, area_method = area(selected_mask, dataset.transform, dataset.crs)
             val_area_m2, _ = area(valid, dataset.transform, dataset.crs)
             sel_count = int(selected_mask.sum())
@@ -240,13 +277,16 @@ def smooth_classes(data, store):
                 },
             )
         elif 0 < unique_vals.size <= 32:
-            rounded = np.rint(np.where(valid, output, 0)).astype("int64")
-            uniq_ints, counts = np.unique(rounded[valid], return_counts=True)
+            if large:
+                uniq_ints,counts=unique_vals,np.array([groups[k].count for k in unique_vals])
+            else:
+                rounded = np.rint(np.where(valid, output, 0)).astype("int64")
+                uniq_ints, counts = np.unique(rounded[valid], return_counts=True)
             rows = []
             area_method = None
             val_count = int(valid.sum())
             for cls_val, cnt in zip(uniq_ints.tolist(), counts.tolist()):
-                cls_area_m2, area_method = area(valid & (rounded == cls_val), dataset.transform, dataset.crs)
+                cls_area_m2, area_method = (groups[cls_val].area,groups[cls_val].method) if large else area(valid & (rounded == cls_val), dataset.transform, dataset.crs)
                 cls_km2 = (cls_area_m2 / 1e6) if cls_area_m2 is not None else None
                 rows.append({
                     "class_value": int(cls_val),
@@ -262,6 +302,8 @@ def smooth_classes(data, store):
                     "metadata": {"notes": f"{data.window_size}×{data.window_size} 多数滤波（变更 {changed} 像元），按离散类别汇总有效像元面积。"},
                 },
             )
+        if large:
+            return tiled.from_grid(store,dataset,provenance,'分类多数滤波 / '+parent.name,role,metadata,output,valid,names=names)
         from .raster_core import analysis_tags
         encoded = encode(output, valid, dataset.transform, dataset.crs, names, tags=analysis_tags(metadata))
     return stage_image(encoded, "分类多数滤波", parent, role, provenance, metadata)
@@ -282,3 +324,121 @@ def definitions():
         model, execute, ("source",), preflight, reference_types={"source": "raster"},
         eligibility_context=lambda context, minimum=minimum: context.get("raster") is not None and context["raster"].count >= minimum,
     ) for tool_id, name, description, model, execute, minimum in tools)
+
+
+def large_image(data,store,ds,parent,source,bands,names,role):
+    """Two global passes. Training order is global row-major, not tile order."""
+    from rasterio.windows import Window
+    meta=dict(source_bands=bands,calibrated_once=True)
+    units=None
+    def readings():
+        step=65536
+        rows=max(1,step//ds.width)
+        for row in range(0,ds.height,rows):
+            for col in range(0,ds.width,step):
+                win=Window(col,row,min(step,ds.width-col),min(rows,ds.height-row))
+                samples=[band_values(ds,i,window=win) for i in bands]
+                x=np.stack([s[0] for s in samples])
+                good=np.stack([s[1] for s in samples])
+                yield win,x,good
+
+    if role=='generic':
+        title='波段组合'
+        units=[ds.units[b-1] or '' for b in bands]
+        blocks=readings()
+    else:
+        def pixels():
+            for win,x,m in readings():
+                ok=m.all(axis=0)
+                yield win,x[:,ok].T,ok
+        n=0
+        if isinstance(data,PCAInput):
+            title='主成分'
+            means=np.zeros(len(bands))
+            scatter=np.zeros((len(bands),len(bands)))
+            for _,x,_ in pixels():
+                if not len(x):continue
+                local=x.mean(axis=0)
+                centered=x-local
+                delta=local-means
+                scatter+=centered.T@centered+np.outer(delta,delta)*(n*len(x)/(n+len(x)))
+                means+=delta*(len(x)/(n+len(x)))
+                n+=len(x)
+            if n<2:raise ValueError('PCA 至少需要两个共同有效像元')
+            axes,details=axes_for(scatter/(n-1),means,data.components)
+            meta.update(details)
+            def transform(x):
+                return (x-means)@axes
+        else:
+            title='光谱分类'
+            # Keep the same seeded training subset used by small rasters.
+            n=sum(len(x) for _,x,_ in pixels())
+            rng=np.random.default_rng(0)
+            indexes=np.arange(n) if n<=8192 else rng.choice(n,8192,replace=False)
+            training=np.empty((len(indexes),len(bands)))
+            offset=0
+            for _,x,_ in pixels():
+                selected=(indexes>=offset)&(indexes<offset+len(x))
+                training[selected]=x[indexes[selected]-offset]
+                offset+=len(x)
+            centers,samples,iterations=classify(training,data.classes,data.max_iterations,training_only=True,rng=rng)
+            counts=np.zeros(data.classes,dtype='int64')
+            meta.update(method='kmeans',training_count=samples,iterations=iterations,seed=0,centers=centers.tolist())
+            def transform(x):
+                labels=cdist(x,centers,'sqeuclidean').argmin(axis=1)+1
+                counts[:]+=np.bincount(labels,minlength=data.classes+1)[1:]
+                return labels[:,None]
+        meta['valid_count']=n
+        def forecast():
+            for win,x,ok in pixels():
+                out=np.zeros((len(names),win.height,win.width))
+                if len(x):
+                    out[:,ok]=transform(x).T
+                yield win,out,ok
+            if isinstance(data,KMeansInput):
+                meta['class_counts']=counts.tolist()
+        blocks=forecast()
+    return tiled.output(store,title+' / '+parent.name,role,source,meta,ds.width,ds.height,ds.transform,
+                        ds.crs,blocks,names=names,units=units)
+
+
+def large_enhancement(data,store,ds,parent,source,bands,names,role,meta,title):
+    """Apply exact global quantiles or empirical CDF, including tied levels."""
+    stretch=isinstance(data,PercentStretchInput)
+    plans=[]
+    for band in bands:
+        ordered=tiled.ordered_samples(store,ds,band)
+        n=len(ordered)
+        settings=dict(source_band=band,valid_count=n)
+        if stretch:
+            lo=hi=None
+            if n:
+                q=[data.tail_percent/100,1-data.tail_percent/100]
+                lo,hi=np.quantile(ordered,q,overwrite_input=True).tolist()
+                if lo==hi:lo,hi=float(ordered.min()),float(ordered.max())
+            plans.append((lo,hi))
+            settings.update(lower=lo,upper=hi)
+        else:
+            distinct=int(n>0)
+            for start in range(1,n,262144):
+                end=min(n,start+262144)
+                distinct+=int((ordered[start:end]!=ordered[start-1:end-1]).sum())
+            plans.append((ordered,int(ordered.searchsorted(ordered[0],side='right')) if n else 0))
+            settings.update(distinct_levels=distinct)
+        meta['bands'].append(settings)
+        del ordered
+    def blocks():
+        for win in tiled.windows(ds.width,ds.height):
+            out=np.zeros((len(bands),win.height,win.width),dtype='float32')
+            valid=np.empty(out.shape,bool)
+            for i,(band,(a,b)) in enumerate(zip(bands,plans)):
+                x,v=band_values(ds,band,window=win)
+                valid[i]=v
+                if not v.any():continue
+                if stretch:
+                    if a!=b:out[i,v]=np.rint(255*((np.clip(x[v],a,b)-a)/(b-a)))
+                elif b!=len(a):
+                    out[i,v]=np.rint(255*(a.searchsorted(x[v],side='right')-b)/(len(a)-b))
+            yield win,out,valid
+    return tiled.output(store,title+' / '+parent.name,role,source,meta,ds.width,ds.height,
+                        ds.transform,ds.crs,blocks(),names=names)

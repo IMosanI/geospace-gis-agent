@@ -26,7 +26,7 @@ def build(handle, target):
         estimate = ds.width * ds.height * ds.count * 8
         if ds.overviews(1) and ds.profile.get('tiled'):
             return False
-        if estimate > 8 * 1024**3 or shutil.disk_usage(handle.path.parent).free < estimate*2 + 1024**3:
+        if shutil.disk_usage(handle.path.parent).free < estimate*2 + 1024**3:
             return False
         target.parent.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=target.parent) as folder:
@@ -34,8 +34,6 @@ def build(handle, target):
             with rasterio.Env(GDAL_CACHEMAX=64*1024**2, GDAL_NUM_THREADS='1'):
                 copy_raster(ds.name, tmp, driver='COG', BLOCKSIZE=256, COMPRESS='ZSTD', LEVEL=4, PREDICTOR='YES',
                             RESAMPLING='NEAREST', BIGTIFF='IF_SAFER', NUM_THREADS='1')
-            if tmp.stat().st_size > 1024**3:
-                return False
             with opened(replace(handle,path=tmp,byte_size=tmp.stat().st_size),allow_large=True) as test:
                 if not test.overviews(1) or test.shape!=ds.shape or not test.transform.almost_equals(ds.transform):
                     return False

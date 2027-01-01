@@ -5118,7 +5118,7 @@
     {
       "id": "raster.clip",
       "name": "WGS84 bbox crop",
-      "description": "Read only a selected source band/window from original rasters, including managed large TIFFs; preserve the original pixel grid without resampling; crop must fit the bounded pixel budget.",
+      "description": "Read only a selected source band/window from original rasters, including managed large TIFFs; preserve the original pixel grid without resampling; large crops are processed in windows at original resolution.",
       "input_schema": {
         "$defs": {
           "RasterRef": {

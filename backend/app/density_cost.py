@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from functools import partial
 import math
+from . import windowed_rasters as tiled
 from typing import Literal
 
 import numpy as np
@@ -24,7 +25,6 @@ from .builtin_modules.basic_analysis import geometries
 
 POINTS={'Point','MultiPoint'}
 LINES={'LineString','MultiLineString'}
-MAX_KERNEL_EVALUATIONS=100_000_000
 
 
 class MetricGrid(StrictModel):
@@ -105,7 +105,16 @@ def points(collection,grid):
     return output
 
 
-def surface(values,valid,grid,parents,name,metadata,unit):
+def surface(store,values,valid,grid,parents,name,metadata,unit):
+    if grid.width*grid.height>tiled.MAX_PIXELS:
+        metadata.update(grid=grid.metadata(),output_unit=unit)
+        def blocks():
+            for win in tiled.windows(grid.width,grid.height):
+                v=values[win.toslices()]
+                yield win,v,valid[win.toslices()] if valid is not None else np.ones(v.shape,bool)
+        return tiled.output(store,name,'generic',parents,metadata,grid.width,grid.height,
+                            grid.transform,grid.crs,blocks(),include_stats=True)
+    if valid is None:valid=np.ones(values.shape,dtype=bool)
     if np.any(valid&(~np.isfinite(values)|(np.abs(values)>np.finfo('float32').max))):raise ValueError('计算结果超过可表示范围；请核对权重、阻力或单位')
     metadata={**metadata,'grid':grid.metadata(),'output_unit':unit,**stats(values,valid)}
     blob=encode(values,valid,grid.transform,grid.crs,[name],unit=unit)
@@ -120,21 +129,27 @@ def resolve_grid(data,store):
     return metric(target_grid(data.grid,reference)),parents
 
 
-def kernel_values(locations,weights,grid,radius):
-    result=np.zeros((grid.height,grid.width),dtype='float64')
+def kernel_values(locations,weights,grid,radius,store=None):
+    if store is not None and grid.width*grid.height>tiled.MAX_PIXELS:
+        result=tiled.scratch(store,(grid.height,grid.width),'float64')
+        result.fill(0)
+    else:result=np.zeros((grid.height,grid.width),dtype='float64')
     t=grid.transform;used=0;evaluations=0
     for (x,y,_),weight in zip(locations,weights):
         left=max(0,math.ceil((x-radius-t.c)/t.a-.5));right=min(grid.width,math.floor((x+radius-t.c)/t.a-.5)+1)
         top=max(0,math.ceil((t.f-y-radius)/-t.e-.5));bottom=min(grid.height,math.floor((t.f-y+radius)/-t.e-.5)+1)
         if right<=left or bottom<=top:continue
         evaluations+=(right-left)*(bottom-top)
-        if evaluations>MAX_KERNEL_EVALUATIONS:raise ValueError('核密度邻域计算超过预算；请缩小范围、减少点或增大像元')
-        xs=t.c+(np.arange(left,right)+.5)*t.a
-        ys=t.f+(np.arange(top,bottom)+.5)*t.e
-        ratio=((xs[None,:]-x)**2+(ys[:,None]-y)**2)/(radius*radius)
-        inside=ratio<1
-        if np.any(inside):used+=1
-        result[top:bottom,left:right]+=weight*(3/(math.pi*radius*radius))*np.where(inside,(1-ratio)**2,0)
+        contributes=False
+        for win in tiled.windows(right-left,bottom-top):
+            col,row=left+win.col_off,top+win.row_off
+            xs=t.c+(np.arange(col,col+win.width)+.5)*t.a
+            ys=t.f+(np.arange(row,row+win.height)+.5)*t.e
+            ratio=((xs[None,:]-x)**2+(ys[:,None]-y)**2)/(radius*radius)
+            inside=ratio<1
+            contributes|=bool(np.any(inside))
+            result[row:row+win.height,col:col+win.width]+=weight*(3/(math.pi*radius*radius))*np.where(inside,(1-ratio)**2,0)
+        used+=int(contributes)
     return result,used,evaluations
 
 
@@ -151,9 +166,9 @@ def kernel(data,store):
             if data.weight_field not in properties:raise ValueError('权重字段不存在：'+data.weight_field)
             weight=numeric(properties[data.weight_field],'权重',zero=True)
         weights.append(weight)
-    values,used,evaluations=kernel_values(locations,weights,grid,data.radius)
+    values,used,evaluations=kernel_values(locations,weights,grid,data.radius,store)
     if data.area_unit=='km2':values*=1e6
-    return surface(values,np.ones(values.shape,dtype=bool),grid,parents,'点核密度',{
+    return surface(store,values,None,grid,parents,'点核密度',{
         'operation':'kernel_density','kernel':'normalized planar quartic; evaluate at pixel centers',
         'formula':'sum(w * 3/(pi*h^2) * (1-d^2/h^2)^2) for d<h',
         'radius_m':data.radius,'point_count':len(locations),'contributing_point_count':used,'weight_sum':float(sum(weights)),
@@ -184,12 +199,19 @@ def road_cost(data,store):
         pieces.append((mapping(transform(forward,g)),rate))
     # Later writes win: cheapest line wins at intersections, independent of order.
     pieces.sort(key=lambda item:-item[1])
-    values=rasterize(pieces,out_shape=(grid.height,grid.width),transform=grid.transform,fill=data.background_cost,all_touched=data.all_touched,dtype='float64') if pieces else np.full((grid.height,grid.width),data.background_cost)
-    return surface(values,np.ones(values.shape,dtype=bool),grid,parents,'道路阻力',{
+    import rasterio
+    shape=(grid.height,grid.width)
+    values=tiled.scratch(store,shape,'float64') if grid.width*grid.height>tiled.MAX_PIXELS else np.empty(shape)
+    values.fill(data.background_cost)
+    if pieces:
+        with rasterio.Env(GDAL_CACHEMAX=32*1024**2):
+            rasterize(pieces,out=values,transform=grid.transform,all_touched=data.all_touched)
+    road_cells=sum(int((values[w.toslices()]<data.background_cost).sum()) for w in tiled.windows(grid.width,grid.height))
+    return surface(store,values,None,grid,parents,'道路阻力',{
         'operation':'road_cost','road_count':len(pieces),'source_batches':len(collections),'default_class_count':unknown,'cost_field':data.cost_field,'class_field':data.class_field,
         'class_costs':data.class_costs if data.class_field else {},'default_road_cost':data.road_cost,'background_cost':data.background_cost,
         'all_touched':data.all_touched,'overlap_policy':'minimum positive road cost; background off-road travel allowed',
-        'road_cells':int(np.sum(values<data.background_cost))},'s/m')
+        'road_cells':road_cells},'s/m')
 
 
 def accumulated(values,valid,seeds,grid,connectivity=8,corner_cutting=False,limit=None):
@@ -212,12 +234,47 @@ def accumulated(values,valid,seeds,grid,connectivity=8,corner_cutting=False,limi
     return result.reshape(values.shape)
 
 
+def disk_distance(store,values,valid,seeds,grid,connectivity,corner_cutting,limit):
+    """Multi-source Dijkstra over implicit neighbours; no sparse graph allocation."""
+    from heapq import heapify,heappush,heappop
+    height,width=values.shape
+    result=tiled.scratch(store,values.shape,'float64')
+    result.fill(np.inf)
+    best=memoryview(result.ravel())
+    resistance=memoryview(values.ravel())
+    allowed=memoryview(valid.ravel())
+    moves=[(0,1),(0,-1),(1,0),(-1,0)]
+    if connectivity==8:moves.extend([(1,1),(1,-1),(-1,1),(-1,-1)])
+    moves=[(dy,dx,math.hypot(dx*grid.transform.a,dy*grid.transform.e)*.5) for dy,dx in moves]
+    heap=[(0.,i) for i in seeds]
+    heapify(heap)
+    for i in seeds:best[i]=0.
+    while heap:
+        cost,idx=heappop(heap)
+        if cost!=best[idx]:continue
+        y,x=divmod(idx,width)
+        for dy,dx,half in moves:
+            if not (0<=x+dx<width and 0<=y+dy<height):continue
+            v=idx+dy*width+dx
+            if not allowed[v]:continue
+            if dx and dy and not corner_cutting and not (allowed[idx+dx] and allowed[idx+dy*width]):continue
+            candidate=cost+(resistance[idx]+resistance[v])*half
+            if not math.isfinite(candidate):raise ValueError('阻力与网格尺度导致链路成本溢出')
+            if candidate<best[v] and (limit is None or candidate<=limit):
+                best[v]=candidate
+                heappush(heap,(candidate,v))
+    return result
+
+
 def cost_distance(data,store):
     _,collection,parent=resolve_source(store,data.source)
     descriptor,blob,cost_parent=resolve_raster(store,data.cost)
-    with opened(blob) as ds:
-        grid=metric(grid_from(ds));values,valid=band_values(ds,data.band)
-        if not valid.any() or np.any(values[valid]<=0):raise ValueError('阻力栅格需有有效的有限正数（秒/米）；屏障请使用 NoData')
+    with opened(blob,allow_large=True) as ds:
+        grid=metric(grid_from(ds))
+        large=tiled.needs_windows(descriptor)
+        values,valid=tiled.band_grid(store,ds,data.band) if large else band_values(ds,data.band)
+        if not valid.any() or any(np.any(values[w.toslices()][valid[w.toslices()]]<=0) for w in tiled.windows(ds.width,ds.height)):
+            raise ValueError('阻力栅格需有有效的有限正数（秒/米）；屏障请使用 NoData')
         if ds.units[data.band-1] not in (None,'','s/m'):raise ValueError('阻力栅格声明单位不是秒/米，请先转换')
         locations=points(collection,grid);seeds=set();outside=blocked=0
         for x,y,_ in locations:
@@ -226,12 +283,16 @@ def cost_distance(data,store):
             if not valid[row,col]:blocked+=1;continue
             seeds.add(row*grid.width+col)
         if not seeds:raise ValueError('设施点没有落在有效阻力像元内；请核对范围、CRS 和屏障')
-        result=accumulated(values,valid,sorted(seeds),grid,data.connectivity,data.allow_corner_cutting,data.maximum_cost)
-        reachable=valid&np.isfinite(result)
-        return surface(result,reachable,grid,[parent,cost_parent],'累计成本距离',{
+        args=(values,valid,sorted(seeds),grid,data.connectivity,data.allow_corner_cutting,data.maximum_cost)
+        result=disk_distance(store,*args) if large else accumulated(*args)
+        reachable=tiled.scratch(store,ds.shape,bool) if large else np.empty(ds.shape,bool)
+        for win in tiled.windows(ds.width,ds.height):
+            sl=win.toslices()
+            reachable[sl]=valid[sl]&np.isfinite(result[sl])
+        return surface(store,result,reachable,grid,[parent,cost_parent],'累计成本距离',{
             'operation':'cost_distance','point_count':len(locations),'source_cells':len(seeds),'outside_point_count':outside,'blocked_point_count':blocked,
             'connectivity':data.connectivity,'allow_corner_cutting':data.allow_corner_cutting,'maximum_cost':data.maximum_cost,
-            'unreachable_or_limited_cells':int(np.sum(valid&~reachable)),'calibrated_once':True,
+            'unreachable_or_limited_cells':int(valid.sum()-reachable.sum()),'calibrated_once':True,
             'link_rule':'mean endpoint resistance * center-to-center distance; multi-source Dijkstra; source cells start at zero',
             'limitations':'isotropic raster travel; no one-way roads, turns, congestion, slope, bridge levels or subcell access distances'},'s')
 

@@ -1,5 +1,8 @@
 """Calibrated bands, mask aware reprojection, real RGB and categorical rendering."""
 import math
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import numpy as np
 import json
 import matplotlib,pyproj,rasterio
@@ -11,6 +14,7 @@ from matplotlib.colors import Normalize, to_rgba, to_hex
 from matplotlib.cm import ScalarMappable
 from ..band_roles import categorical_band_role
 from ..raster_core import opened,band_values
+from .. import windowed_rasters as tiled
 from ..registry import resolve_raster,StagedResult
 from .projection import frame,choose,RenderBudget
 from .layout import palette,rc_context,LOCK,prepare,legend,decorate,export,raster_occupancy,is_chinese_map
@@ -29,8 +33,40 @@ def limits(values,valid,data):
     if lo==hi:lo,hi=lo-.5,hi+.5
     return float(lo),float(hi)
 
+@contextmanager
+def calibrated_source(ds, band, nodata=None):
+    """Use the full calibrated source, bounding memory by the display grid."""
+    low, high = math.inf, -math.inf
+    binary = True
+
+    def read(win):
+        nonlocal low, high, binary
+        values, valid = band_values(ds, band, window=win)
+        if nodata is not None:
+            valid &= ds.read(band, window=win) != nodata
+        if valid.any():
+            v = values[valid]
+            low, high = min(low, v.min()), max(high, v.max())
+            binary = binary and bool(np.all((v == 0) | (v == 1)))
+        return np.where(valid, values, np.nan)
+
+    if ds.width * ds.height <= tiled.MAX_PIXELS:
+        calibrated = read(None)
+        yield calibrated, low, high, binary
+        return
+    with TemporaryDirectory(prefix='geospace-map-') as scratch:
+        path = Path(scratch) / 'band.tif'
+        with rasterio.open(path, 'w', driver='GTiff', width=ds.width, height=ds.height,
+                           count=1, dtype='float64', nodata=np.nan, crs=ds.crs,
+                           transform=ds.transform, tiled=True, BIGTIFF='IF_SAFER') as dst:
+            for win in tiled.windows(ds.width, ds.height):
+                dst.write(read(win), 1, window=win)
+        with rasterio.open(path) as source:
+            yield rasterio.band(source, 1), low, high, binary
+
+
 def image(data,blob,target_crs,extent,wgs_bounds=None):
-    with opened(blob) as ds:
+    with opened(blob, allow_large=True) as ds:
         bands=data.rgb or (data.band,)
         if any(band>ds.count for band in bands):raise ValueError('selected band is not present')
         x0,y0,x1,y1=extent
@@ -39,15 +75,14 @@ def image(data,blob,target_crs,extent,wgs_bounds=None):
         if width*height>2_000_000:raise ValueError('warped map exceeds 2 million pixels')
         affine=from_bounds(*extent,width,height);arrays=[];masks=[];ranges=[]
         for band in bands:
-            values,valid=band_values(ds,band)
-            if data.nodata is not None:valid &= ds.read(band)!=data.nodata
-            if (not data.rgb and 'categorical' not in data.model_fields_set and data.vmin is None
-                    and data.gamma==1 and np.any(valid & (values==0)) and np.any(valid & (values==1))
-                    and np.all(~valid | (values==0) | (values==1))):
-                data=data.model_copy(update={'categorical':True})
-            calibrated=np.where(valid,values,np.nan)
-            warped=np.full((height,width),np.nan)
-            reproject(calibrated,warped,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=target_crs,dst_nodata=np.nan,resampling=Resampling.nearest if data.categorical else Resampling.bilinear,init_dest_nodata=True)
+            with calibrated_source(ds,band,data.nodata) as (calibrated,low,high,binary):
+                if (not data.rgb and 'categorical' not in data.model_fields_set and data.vmin is None
+                        and data.gamma==1 and binary and low==0 and high==1):
+                    data=data.model_copy(update={'categorical':True})
+                warped=np.full((height,width),np.nan)
+                reproject(calibrated,warped,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,
+                          dst_transform=affine,dst_crs=target_crs,dst_nodata=np.nan,
+                          resampling=Resampling.nearest if data.categorical else Resampling.bilinear)
             arrays.append(warped);masks.append(np.isfinite(warped))
         valid=np.logical_and.reduce(masks)
         frame_bounds=wgs_bounds or data.extent
@@ -83,12 +118,13 @@ def image(data,blob,target_crs,extent,wgs_bounds=None):
         return rgba,affine,metadata
 
 def shade(rgba,affine,data,blob,target_crs):
-    with opened(blob) as ds:
+    with opened(blob, allow_large=True) as ds:
         if ds.count!=1:raise ValueError('hillshade must have exactly one band')
-        values,valid=band_values(ds,1)
-        if not np.any(valid) or values[valid].min()<0 or values[valid].max()>255:raise ValueError('hillshade must contain values from 0 to 255')
-        dst=np.full(rgba.shape[:2],np.nan)
-        reproject(np.where(valid,values,np.nan),dst,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,dst_transform=affine,dst_crs=target_crs,dst_nodata=np.nan,resampling=Resampling.bilinear)
+        with calibrated_source(ds,1) as (calibrated,low,high,_):
+            if low>high or low<0 or high>255:raise ValueError('hillshade must contain values from 0 to 255')
+            dst=np.full(rgba.shape[:2],np.nan)
+            reproject(calibrated,dst,src_transform=ds.transform,src_crs=ds.crs,src_nodata=np.nan,
+                      dst_transform=affine,dst_crs=target_crs,dst_nodata=np.nan,resampling=Resampling.bilinear)
         mask=np.isfinite(dst)&(rgba[:,:,3]>0)
         factor=(1-data.hillshade_alpha)+data.hillshade_alpha*np.nan_to_num(dst,nan=255)/255
         rgba[mask,:3]*=factor[mask,None]

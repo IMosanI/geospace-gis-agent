@@ -59,7 +59,8 @@ def test_managed_tiff_retains_pixels_calibration_hash_and_bounds_without_full_an
     assert descriptor.width==descriptor.height==1100
     assert descriptor.bands[0].dtype=='uint16' and descriptor.bands[0].scale==.1 and descriptor.bands[0].offset==-5
     assert descriptor.bands[0].valid_count==-1
-    assert descriptor.provenance['full_resolution_analysis_supported'] is False
+    assert descriptor.provenance['full_resolution_analysis_supported'] is True
+    assert descriptor.provenance['full_array_conversion_supported'] is False
     assert descriptor.provenance['band_statistics'].startswith('sampled')
     with opened(handle,allow_large=True) as ds:
         assert ds.scales==(.1,) and ds.offsets==(-5,)
@@ -95,7 +96,7 @@ def test_offsets_are_sequential_identical_retries_are_idempotent_and_cancel_remo
 
 
 @pytest.mark.parametrize('changes',[
-    {'filename':'../a.tif'}, {'filename':'a.vrt'}, {'size':large_rasters.MAX_UPLOAD_BYTES+1},
+    {'filename':'../a.tif'}, {'filename':'a.vrt'}, {'size':large_rasters.MAX_SAFE_OFFSET+1},
     {'server_path':'/tmp/source.tif'}, {'sha256':'wrong'},
 ])
 def test_upload_start_rejects_paths_formats_oversize_and_untrusted_envelopes(api,isolated_store,changes):
@@ -320,13 +321,21 @@ def test_small_crop_from_large_original_reads_only_a_bounded_window_and_preserve
         np.testing.assert_allclose(ds.read(1)[~mask],expected[~mask])
     assert record['tool_version']=='1.1.0'
     assert handle.path.read_bytes()==blob
-    # A request for the whole original must fail before any pixel read.
+    # The whole original is tiled, while the source stays untouched.
     with real_opened(handle,allow_large=True) as ds:
         whole=transform_bounds(ds.crs,'EPSG:4326',*ds.bounds,densify_pts=21)
     windows.clear()
-    rejected=api.post('/v1/runs',json={'tool_id':'raster.clip','input':{'source':{'kind':'raster','id':ref['id']},'bbox':whole}})
-    assert rejected.status_code==422 and 'pixel budget' in rejected.text
-    assert windows==[]
+    response=api.post('/v1/runs',json={'tool_id':'raster.clip','input':{'source':ref,'bbox':whole}})
+    assert response.status_code==201,response.text
+    assert len(windows)>1 and max(w.width*w.height for w in windows)<=512**2
+    body=isolated_store.get_artifact(response.json()['artifact_id'])[0]
+    desc,crop=isolated_store.get_raster(body['raster']['id'])
+    assert isinstance(crop,large_rasters.ManagedRasterFile)
+    assert desc.bands[0].valid_count==int((values!=65535).sum())
+    with real_opened(crop,allow_large=True) as ds:
+        expected=np.where(values==65535,np.nan,values*.1-5).astype('float32')
+        np.testing.assert_array_equal(ds.read(1),expected)
+    assert handle.path.read_bytes()==blob
 
 
 def test_managed_dem_whole_strip_without_crs_roundtrips(api,isolated_store,tmp_path):
@@ -350,7 +359,8 @@ def test_managed_dem_whole_strip_without_crs_roundtrips(api,isolated_store,tmp_p
     descriptor,handle=isolated_store.get_raster(result.json()['resource']['id'])
     assert handle.path.read_bytes()==blob
     assert descriptor.bands[0].nodata==-32768 and descriptor.crs=='EPSG:4326'
-    assert not descriptor.provenance['full_resolution_analysis_supported']
+    assert descriptor.provenance['full_resolution_analysis_supported'] is True
+    assert descriptor.provenance['full_array_conversion_supported'] is False
     assert preview(handle,descriptor).startswith(b'\x89PNG')
 
 
@@ -398,3 +408,108 @@ def test_overlong_or_truncated_deflate_strip_never_reaches_cache():
     for blob in (zlib.compress(bytes(5000000)),zlib.compress(bytes(1024))[:-1]):
         with pytest.raises(ValueError):
             list(_rows(io.BytesIO(blob),0,len(blob),True,32,32))
+
+
+def _large_run(store, tool, source, **params):
+    from app.registry import dispatch
+    from app.schemas import GeoContext
+    record = dispatch(tool, {'source':source, **params}, store, GeoContext())
+    return store.get_artifact(record.artifact_id)[0]
+
+
+def _managed_grid(api, values):
+    with MemoryFile() as mem:
+        with mem.open(driver='GTiff',width=values.shape[1],height=values.shape[0],count=1,dtype='int16',
+                      crs='EPSG:32648',transform=from_origin(500000,3300000,30,30),nodata=-32768,
+                      tiled=True,blockxsize=256,blockysize=256,compress='deflate') as ds:
+            ds.write(values,1)
+            ds.units=('m',)
+        upload_id=upload(api,mem.read())
+    response=api.post('/v1/files/uploads/'+upload_id+'/finalize',json={})
+    assert response.status_code==201,response.text
+    return response.json()['resource']
+
+
+def _output_grid(store, body):
+    desc,blob=store.get_raster(body['raster']['id'])
+    assert isinstance(blob,large_rasters.ManagedRasterFile)
+    with opened(blob,allow_large=True) as ds:
+        assert ds.crs.to_epsg()==32648
+        values=ds.read(1)
+        assert np.isfinite(values).sum()==desc.bands[0].valid_count
+        return values
+
+
+def test_windowed_dem_derivatives_and_followup_tools(api,isolated_store):
+    # Last tile has just one row/column. NoData straddles both internal axes.
+    rows,cols=np.indices((1025,1025),dtype='int16')
+    values=rows*3+cols*4
+    values[512,512]=-32768
+    src=_managed_grid(api,values)
+    def run(tool,source=src,**params):
+        return _large_run(isolated_store,tool,source,**params)
+    info=run('terrain.describe',elevation_unit='m')['metadata']['elevation_statistics_m']
+    assert info['valid_count']==values.size-1
+    assert info['mean']==pytest.approx(values[values!=-32768].mean())
+    valid=values!=-32768
+    valid[511:514,512]=False
+    valid[512,511:514]=False
+    for tool,expected in [('slope',np.degrees(np.arctan(5/30))),
+                          ('aspect',np.degrees(np.arctan2(-4,3))%360),
+                          ('hillshade',np.floor(1+254*(7/60+np.sqrt(.5))/np.sqrt(1+(5/30)**2)))]:
+        result=run('terrain.'+tool,elevation_unit='m')
+        data=_output_grid(isolated_store,result)
+        np.testing.assert_array_equal(np.isfinite(data),valid)
+        np.testing.assert_allclose(data[valid],expected,rtol=1e-6)
+        assert result['metadata']['excluded_count']==5
+        assert result['metadata']['source_valid_count']==values.size-1
+        if tool=='slope':
+            derivative={'kind':'raster','id':result['raster']['id']}
+            mask=run('raster.threshold',source=derivative,minimum=0,maximum=10)
+            stats=run('raster.stats',source={'kind':'raster','id':mask['raster']['id']})['metadata']
+            assert stats['selected_count']==stats['valid_count']==valid.sum()
+            assert stats['invalid_count']==5
+    result=run('raster.calculator',expression='B1 * 2')
+    np.testing.assert_array_equal(_output_grid(isolated_store,result),np.where(values==-32768,np.nan,values*2))
+    result=run('raster.focal',statistic='mean',window_size=3)
+    assert _output_grid(isolated_store,result)[512,512]==pytest.approx(512*7)
+    result=run('raster.align',reference=src)
+    np.testing.assert_array_equal(_output_grid(isolated_store,result),np.where(values==-32768,np.nan,values))
+    result=run('raster.align',grid=dict(crs='EPSG:32648',bounds=[500000,3269280,530720,3300000],cell_size=60),
+               resampling='average',minimum_valid_coverage=1.)
+    actual=_output_grid(isolated_store,result)
+    assert actual[0,0]==pytest.approx(3.5)
+    assert np.isnan(actual[256,256])
+    assert actual[-1,-1]==pytest.approx(1022.5*7)
+
+
+def test_large_hydrology_preserves_flow_across_tiles(api,isolated_store):
+    # Larger than the former 2,000,000-cell cap, with a path across four seams.
+    values=np.full((1025,2049),-32768,dtype='int16')
+    values[512]=np.arange(2049,0,-1,dtype='int16')
+    src=_managed_grid(api,values)
+    for op,params in [('accumulation',{}),('watershed',dict(outlet_row=512,outlet_col=1536))]:
+        body=_large_run(isolated_store,'terrain.hydrology',src,elevation_unit='m',operation=op,**params)
+        data=_output_grid(isolated_store,body)
+        assert np.isfinite(data).sum()==2049
+        if op=='accumulation':
+            np.testing.assert_array_equal(data[512],np.arange(1,2050))
+        else:
+            np.testing.assert_array_equal(data[512],np.arange(2049)<=1536)
+            assert body['metadata']['upstream_cells']==1537
+
+
+def test_large_output_rollback_removes_unpublished_file(api,isolated_store,monkeypatch):
+    source=_managed_grid(api,np.ones((1025,1025),dtype='int16'))
+    directory=isolated_store.path.parent/'rasters'
+    original=set(directory.glob('*.tif'))
+    save=isolated_store._save_run_in
+    def fail(*a,**kw):
+        save(*a,**kw)
+        raise RuntimeError('rollback')
+    monkeypatch.setattr(isolated_store,'_save_run_in',fail)
+    with pytest.raises(RuntimeError,match='rollback'):
+        _large_run(isolated_store,'terrain.slope',source,elevation_unit='m')
+    assert set(directory.glob('*.tif'))==original
+    with isolated_store._connect() as c:
+        assert c.execute('SELECT id FROM managed_rasters').fetchall()==[(source['id'],)]

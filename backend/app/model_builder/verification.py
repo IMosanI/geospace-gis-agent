@@ -57,18 +57,29 @@ def _crs_label(parsed):
 
 def read_mask(blob):
     """Read unscaled binary categories under the same resource budget as analysis."""
-    with opened(blob) as ds:
+    from .. import windowed_rasters as tiled
+    from ..large_rasters import ManagedRasterFile
+    from types import SimpleNamespace
+    with opened(blob,allow_large=True) as ds:
         if ds.count != 1:
             raise ToolError('核验需要单波段二值掩膜，请先选取或生成 0/1 掩膜。')
         if ds.scales[0] != 1 or ds.offsets[0] != 0:
             raise ToolError('掩膜有缩放或偏移，请提供未缩放的 0/1 分类结果。')
-        data = ds.read(1, masked=True)
-        valid = ~np.ma.getmaskarray(data)
+        if isinstance(blob, ManagedRasterFile):
+            local=SimpleNamespace(path=blob.path)
+            valid=tiled.scratch(local,ds.shape,bool)
+            foreground=tiled.scratch(local,ds.shape,bool)
+        else:
+            valid,foreground=np.empty(ds.shape,bool),np.empty(ds.shape,bool)
+        for win in tiled.windows(ds.width,ds.height):
+            data=ds.read(1,masked=True,window=win)
+            v=~np.ma.getmaskarray(data)
+            if np.any(v & (data.data != 0) & (data.data != 1)):
+                raise ToolError('有效像元中含有 0、1 以外的值，请检查二值分类和 NoData 设置。')
+            valid[win.toslices()]=v
+            foreground[win.toslices()]=v & (data.data==1)
         if not valid.any():
             raise ToolError('掩膜没有有效像元，无法核验。')
-        if np.any(valid & (data.data != 0) & (data.data != 1)):
-            raise ToolError('有效像元中含有 0、1 以外的值，请检查二值分类和 NoData 设置。')
-        foreground = valid & (data.data == 1)
         crs = CRS.from_user_input(ds.crs)
         signature = MaskSignature(
             method='binary-mask-v1', crs=_crs_label(crs), width=ds.width, height=ds.height,

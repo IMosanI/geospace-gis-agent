@@ -68,6 +68,12 @@ class StagedResult:
     raster: tuple | None = None
     assets: dict = field(default_factory=dict)
 
+    def discard_output(self):
+        if self.raster is not None:
+            from .windowed_rasters import OutputFile
+            if isinstance(self.raster[1], OutputFile):
+                self.raster[1].discard()
+
 
 def resolve_raster(store,reference):
     if reference.kind=='artifact':
@@ -246,6 +252,8 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
         elif artifact["type"] == "Feature":
             artifact = checked_collection({"type": "FeatureCollection", "features": [artifact]})["features"][0]
     except Exception as error:
+        if staged is not None:
+            staged.discard_output()
         if getattr(store, 'task_id', None) is not None:
             from .task_diagnostics import report_exception
             report_exception(error)
@@ -258,7 +266,11 @@ def dispatch(tool_id, raw_input, store, context, prompt=None, *, persist_failure
     # Storage failures are not disguised as geometry failures or retried with
     # a second write. A run and its artifact commit in one transaction.
     if record.status=='succeeded' and staged is not None and (staged.raster is not None or staged.assets):
-        store.save_run(record, artifact, registration.spec.output_media_type,raster=staged.raster,assets=staged.assets)
+        try:
+            store.save_run(record, artifact, registration.spec.output_media_type,raster=staged.raster,assets=staged.assets)
+        except BaseException:
+            staged.discard_output()
+            raise
     else:
         store.save_run(record, artifact, registration.spec.output_media_type)
     return record

@@ -108,14 +108,20 @@ def test_multi_pane_isolation_and_cleanup():
         assert not restored['groups'][0]['members']
 
 
-def test_failed_projection_can_retry_original_upload():
+def test_failed_projection_can_retry_original_upload(monkeypatch):
+    import shutil
+    from types import SimpleNamespace
     data=scene()
     with TestClient(app) as c:
         session=post(c,'files/uploads',filename='image.tif',size=len(data))
         prefix='files/uploads/'+session['id']
         post(c,prefix+'/chunks',offset=0,content_base64=base64.b64encode(data).decode())
-        r=c.post('/v1/'+prefix+'/finalize',json={'target_crs':'EPSG:3857','resolution':0.001})
-        assert r.status_code==413
+        # The target grid is valid, but the scratch volume cannot hold it.
+        with monkeypatch.context() as disk:
+            disk.setattr(shutil,'disk_usage',lambda path:SimpleNamespace(free=512*1024**2))
+            r=c.post('/v1/'+prefix+'/finalize',json={'target_crs':'EPSG:3857','resolution':0.001})
+        assert r.status_code==507
+        assert '空间不足' in r.json()['detail']
         result=post(c,prefix+'/finalize')
         assert result['descriptor']['crs']=='EPSG:32650'
         assert c.get('/v1/rasters/'+result['resource']['id']+'/download.tif').content==data

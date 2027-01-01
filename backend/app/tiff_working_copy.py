@@ -96,8 +96,8 @@ def working_copy(path,layout):
                 with rasterio.open(path,driver='GTiff') as ds:
                     dtype=np.dtype(ds.dtypes[0])
                     size=ds.width*ds.height*ds.count*dtype.itemsize
-                    if size>4*1024**3 or shutil.disk_usage(path.parent).free<size+128*_MIB:
-                        raise ToolError('生成临时栅格副本的磁盘空间或处理预算不足。',413)
+                    if shutil.disk_usage(path.parent).free<size+128*_MIB:
+                        raise ToolError('生成临时栅格副本的磁盘空间不足。',413)
                     if (layout.get('strips') and dtype.kind in 'uif' and
                             (layout['predictor']==1 or dtype.kind in 'ui') and
                             dtype.itemsize*8==layout['bits'] and ds.count==1 and

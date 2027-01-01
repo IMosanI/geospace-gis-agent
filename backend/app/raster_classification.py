@@ -18,7 +18,8 @@ from .schemas import StrictModel, GeoToolSpec
 from .json_values import finite_web_number
 from .resource_models import RasterRef
 from .registry import Registration, SourceState, StagedResult, resolve_raster
-from .raster_core import MAX_CELLS, opened, band_values, area, encode, describe, analysis_tags, QUALITATIVE_RGB
+from . import windowed_rasters as tiled
+from .raster_core import opened, band_values, area, encode, describe, analysis_tags, QUALITATIVE_RGB
 from .raster_tools import generated
 from .raster_algebra import GridInput
 from .raster_grid import grid_from, same_grid as same_analysis_grid, target_grid, aligned_band
@@ -70,13 +71,13 @@ class ChangeMatrix(GridInput):
     resampling: Literal['nearest'] = 'nearest'
 
 
-def natural_breaks(values, classes, sample_size):
+def natural_breaks(values, classes, sample_size, *, presorted=False):
     """Minimize within-class squared error over an ordered quantile sample.
 
     Dynamic programming over contiguous intervals, with prefix sums for their
     cost. Breaks are observed upper bounds, not interpolated thresholds.
     """
-    ordered = np.sort(np.asarray(values, dtype='float64'))
+    ordered = values if presorted else np.sort(np.asarray(values, dtype='float64'))
     if not len(ordered): raise ValueError('自然断点来源没有有效像元')
     sample = ordered[np.linspace(0, len(ordered)-1, min(sample_size, len(ordered)), dtype=int)]
     unique, weights = np.unique(sample, return_counts=True)
@@ -132,31 +133,55 @@ def governance_layout(crs, affine, width, height, size):
 def jenks(data, store):
     descriptor, blob, parent = resolve_raster(store, data.source)
     sources = [parent]
-    with opened(blob) as ds:
-        values, valid = band_values(ds, data.band)
+    with ExitStack() as stack:
+        ds = stack.enter_context(opened(blob,allow_large=True))
+        mask = None
         if data.mask is not None:
-            _, mask_blob, mask_parent = resolve_raster(store, data.mask)
-            with opened(mask_blob) as mask:
-                if not same_grid(ds, mask): raise ValueError('共同有效区与来源网格不一致；请先统一栅格网格')
-                _, selected = band_values(mask, 1)
-                valid &= selected
+            _, mask_blob, mask_parent = resolve_raster(store,data.mask)
+            mask = stack.enter_context(opened(mask_blob,allow_large=True))
+            if not same_grid(ds,mask): raise ValueError('共同有效区与来源网格不一致；请先统一栅格网格')
             sources.append(mask_parent)
-        breaks, sample_count = natural_breaks(values[valid], data.classes, data.sample_size)
-        classes = np.searchsorted(breaks, values, side='left') + 1
-        counts = [int(np.sum(valid & (classes == i))) for i in range(1, len(breaks)+1)]
-        rows = []
-        minimum = float(values[valid].min())
-        for index, upper in enumerate(breaks):
-            surface, method = area(valid & (classes == index+1), ds.transform, ds.crs)
+        large = tiled.needs_windows(descriptor)
+        if large:
+            ordered = tiled.ordered_samples(store,ds,data.band,mask)
+            breaks,sample_count = natural_breaks(ordered,data.classes,data.sample_size,presorted=True)
+            minimum, n = float(ordered[0]), len(ordered)
+            del ordered
+            classes,valid = tiled.scratch(store,ds.shape,'uint8'),tiled.scratch(store,ds.shape,bool)
+            groups = {}
+            for win in tiled.windows(ds.width,ds.height):
+                x,v = band_values(ds,data.band,window=win)
+                if mask is not None:
+                    v &= band_values(mask,1,window=win)[1]
+                codes = np.searchsorted(breaks,x,side='left')+1
+                classes[win.toslices()],valid[win.toslices()]=codes,v
+                tiled.classify_area(groups,codes,v,win,ds.transform,ds.crs)
+            counts=[groups[i].count for i in range(1,len(breaks)+1)]
+        else:
+            values,valid=band_values(ds,data.band)
+            if mask is not None:
+                valid &= band_values(mask,1)[1]
+            breaks,sample_count=natural_breaks(values[valid],data.classes,data.sample_size)
+            minimum,n=float(values[valid].min()),int(valid.sum())
+            classes=np.searchsorted(breaks,values,side='left')+1
+            counts=[int(np.sum(valid&(classes==i))) for i in range(1,len(breaks)+1)]
+        rows=[]
+        for index,upper in enumerate(breaks):
+            if large:
+                surface,method=groups[index+1].area,groups[index+1].method
+            else:
+                surface,method=area(valid & (classes == index+1), ds.transform, ds.crs)
             rows.append({'class': index+1, 'lower': minimum if index == 0 else breaks[index-1], 'upper': upper,
                          'count': counts[index], 'area_km2': surface/1e6 if surface is not None else None})
         report = {'columns': list(rows[0]), 'rows': rows, 'metadata': {'notes': '第一类包含最小值，其后为左开右闭区间；不跨越 NoData。样本由排序后的等频位置确定性选取。'}}
         metadata = {'operation': 'jenks', 'requested_classes': data.classes, 'effective_classes': len(breaks),
-                    'breaks': breaks, 'class_counts': counts, 'valid_count': int(valid.sum()), 'sample_count': sample_count,
+                    'breaks': breaks, 'class_counts': counts, 'valid_count': n, 'sample_count': sample_count,
                     'sample_policy': 'sorted equal-frequency positions including endpoints',
                     'interval_policy': 'upper-inclusive; first class includes minimum',
                     'mask_policy': 'source validity intersect optional mask first-band validity',
                     'sources': sources, 'calibrated_once': True, 'area_method': method, 'report': report}
+        if large:
+            return tiled.from_grid(store,ds,sources,'自然断点 / '+descriptor.name,'classification',metadata,classes,valid)
         result = generated(classes, valid, ds, descriptor, parent, ('自然断点 / '+descriptor.name)[:200], 'classification', metadata)
         # The mask is a real input, retained in both result and run provenance.
         from dataclasses import replace
@@ -165,19 +190,22 @@ def jenks(data, store):
 
 def governance(data, store):
     descriptor, blob, parent = resolve_raster(store, data.source)
-    with opened(blob) as ds:
+    with opened(blob,allow_large=True) as ds:
         rows, cols = governance_layout(ds.crs, ds.transform, ds.width, ds.height, data.cell_size)
-        values, valid = band_values(ds, data.band)
-        selected = values[valid]
-        if np.any(selected != np.rint(selected)) or np.any(selected < 0) or np.any(selected > 65535):
-            raise ValueError('治理来源必须是 0–65535 的整数短板位编码；NoData 除外')
+        from rasterio.windows import Window
+        total=0
         project = Transformer.from_crs(ds.crs, 'EPSG:4326', always_xy=True).transform
         pixel_area = abs(ds.transform.a * ds.transform.e)
         features, groups = [], {}
         for row in range(0, ds.height, rows):
             for col in range(0, ds.width, cols):
-                mask = valid[row:row+rows, col:col+cols]
-                codes = values[row:row+rows, col:col+cols][mask].astype('int64')
+                win=Window(col,row,min(cols,ds.width-col),min(rows,ds.height-row))
+                values,mask=band_values(ds,data.band,window=win)
+                selected=values[mask]
+                if np.any(selected != np.rint(selected)) or np.any(selected < 0) or np.any(selected > 65535):
+                    raise ValueError('治理来源必须是 0–65535 的整数短板位编码；NoData 除外')
+                codes=selected.astype('int64')
+                total+=codes.size
                 if not codes.size: continue
                 unique, counts = np.unique(codes, return_counts=True)
                 at = int(np.argmax(counts))
@@ -193,8 +221,8 @@ def governance(data, store):
                                                 'dominant_fraction': float(counts[at]/codes.size)}})
         summary = [groups[key] for key in sorted(groups)]
         metadata = {'operation': 'governance_grid', 'source_crs': ds.crs.to_string(), 'cell_size_m': data.cell_size,
-                    'origin': [ds.transform.c, ds.transform.f], 'valid_count': int(valid.sum()), 'grid_count': len(features),
-                    'valid_area_km2': int(valid.sum())*pixel_area/1e6, 'calibrated_once': True,
+                    'origin': [ds.transform.c, ds.transform.f], 'valid_count': total, 'grid_count': len(features),
+                    'valid_area_km2': total*pixel_area/1e6, 'calibrated_once': True,
                     'rule': 'dominant exact bit code; ties use smallest code; bit count after mode; geometry and area from valid pixels',
                     'report': {'columns': ['shortboard_count', 'grids', 'valid_km2'], 'rows': summary,
                                'metadata': {'notes': '先取精确位编码的众数，再统计其置位数；并列选择较小编码。边缘与空洞按实际有效像元计算面积。'}}}
@@ -210,6 +238,10 @@ def otsu_threshold(values, bins=256):
     if not math.isfinite(lo) or not math.isfinite(hi) or hi <= lo:
         raise ValueError('输入栅格有效像元为常量，无法计算 Otsu 阈值')
     hist, edges = np.histogram(v, bins=bins)
+    return otsu_histogram(hist,edges)
+
+
+def otsu_histogram(hist,edges):
     hist = hist.astype('float64')
     prob = hist / hist.sum()
     centers = 0.5 * (edges[:-1] + edges[1:])
@@ -231,21 +263,35 @@ def otsu_threshold(values, bins=256):
 
 def otsu_handler(data, store):
     descriptor, blob, parent = resolve_raster(store, data.source)
-    with opened(blob) as ds:
-        values, valid = band_values(ds, data.band)
-        domain = valid.copy()
-        if data.value_min is not None:
-            domain &= values >= data.value_min
-        if data.value_max is not None:
-            domain &= values <= data.value_max
-        if not np.any(domain):
-            raise ValueError('指定统计值域内没有有效像元')
-        threshold, variance = otsu_threshold(values[domain], data.bins)
-        selected = valid & ((values >= threshold) if data.direction == 'above' else (values <= threshold))
-        sel_area_m2, area_method = area(selected, ds.transform, ds.crs)
-        val_area_m2, _ = area(valid, ds.transform, ds.crs)
-        sel_count = int(selected.sum())
-        val_count = int(valid.sum())
+    with opened(blob,allow_large=True) as ds:
+        def domain_values(win):
+            x,v=band_values(ds,data.band,window=win)
+            if data.value_min is not None: v &= x>=data.value_min
+            if data.value_max is not None: v &= x<=data.value_max
+            return x[v]
+        lo,hi=math.inf,-math.inf
+        for win in tiled.windows(ds.width,ds.height):
+            x=domain_values(win)
+            if x.size:
+                lo,hi=min(lo,float(x.min())),max(hi,float(x.max()))
+        if lo==math.inf: raise ValueError('指定统计值域内没有有效像元')
+        if hi<=lo: raise ValueError('输入栅格有效像元为常量，无法计算 Otsu 阈值')
+        hist=np.zeros(data.bins,dtype='int64')
+        for win in tiled.windows(ds.width,ds.height):
+            counts,edges=np.histogram(domain_values(win),bins=data.bins,range=(lo,hi))
+            hist+=counts
+        threshold,variance=otsu_histogram(hist,edges)
+        fg,all_cells=tiled.Coverage(),tiled.Coverage()
+        large=tiled.needs_windows(descriptor)
+        selected,valid=[tiled.scratch(store,ds.shape,bool) if large else np.empty(ds.shape,bool) for _ in range(2)]
+        for win in tiled.windows(ds.width,ds.height):
+            x,v=band_values(ds,data.band,window=win)
+            take=v & ((x>=threshold) if data.direction=='above' else (x<=threshold))
+            selected[win.toslices()],valid[win.toslices()]=take,v
+            fg.add(take,ds,win)
+            all_cells.add(v,ds,win)
+        sel_area_m2,area_method,sel_count=fg.area,fg.method,fg.count
+        val_area_m2,val_count=all_cells.area,all_cells.count
         sel_km2 = (sel_area_m2 / 1e6) if sel_area_m2 is not None else None
         val_km2 = (val_area_m2 / 1e6) if val_area_m2 is not None else None
         rows = [
@@ -267,6 +313,8 @@ def otsu_handler(data, store):
             'report': {'columns': ['category', 'label', 'pixel_count', 'area_km2', 'share_pct'], 'rows': rows,
                        'metadata': {'notes': f'Otsu 自适应阈值 = {threshold:.6f}（方向：{data.direction}），保留源有效掩膜与 NoData。'}},
         }
+        if large:
+            return tiled.from_grid(store,ds,parent,'Otsu二值提取 / '+descriptor.name,'mask',metadata,selected,valid)
         return generated(selected.astype('float32'), valid, ds, descriptor, parent,
                          ('Otsu二值提取 / ' + descriptor.name)[:200], 'mask', metadata)
 
@@ -275,8 +323,8 @@ def change_matrix_handler(data, store):
     with ExitStack() as stack:
         b_desc, b_blob, b_parent = resolve_raster(store, data.before)
         a_desc, a_blob, a_parent = resolve_raster(store, data.after)
-        b_ds = stack.enter_context(opened(b_blob))
-        a_ds = stack.enter_context(opened(a_blob))
+        b_ds = stack.enter_context(opened(b_blob,allow_large=True))
+        a_ds = stack.enter_context(opened(a_blob,allow_large=True))
         parents = [b_parent, a_parent]
         ref_desc = None
         if data.reference is not None:
@@ -285,31 +333,67 @@ def change_matrix_handler(data, store):
         target = target_grid(data.grid, ref_desc, b_ds)
         if data.grid is None and data.reference is None and not same_analysis_grid(grid_from(b_ds), grid_from(a_ds)):
             raise ValueError('两期栅格网格不一致，请先统一网格或指定参考栅格')
-        if target.width * target.height * 2 > MAX_CELLS:
-            raise ValueError('目标像元总数超过上限')
-        b_vals, b_valid = aligned_band(b_ds, data.before_band, target, data.resampling, data.minimum_valid_coverage)
-        a_vals, a_valid = aligned_band(a_ds, data.after_band, target, data.resampling, data.minimum_valid_coverage)
-        valid = b_valid & a_valid
-        if not np.any(valid):
-            raise ValueError('两期栅格在共同有效区内没有有效像元')
-        if np.any(b_vals[valid] != np.rint(b_vals[valid])) or np.any(a_vals[valid] != np.rint(a_vals[valid])):
-            raise ValueError('变化检测矩阵要求两期输入为整数类别或 0/1 二值掩膜栅格')
-        if any(np.any(np.abs(values[valid]) >= 2**53) for values in (b_vals, a_vals)):
-            raise ValueError('类别编码超出可无损交换的整数范围，请先重分类')
-        b_int = np.where(valid, b_vals, 0).astype('int64')
-        a_int = np.where(valid, a_vals, 0).astype('int64')
-        b_classes = sorted(int(v) for v in np.unique(b_int[valid]))
-        a_classes = sorted(int(v) for v in np.unique(a_int[valid]))
-        if len(b_classes) > 16 or len(a_classes) > 16 or min(b_classes + a_classes) < 0:
-            raise ValueError('变化检测矩阵支持最多 16 个非负整数类别')
-        binary_mode = set(b_classes) <= {0, 1} and set(a_classes) <= {0, 1}
-        total_valid = int(valid.sum())
-        total_area_m2, area_method = area(valid, target.transform, target.crs)
+        from functools import partial
+        def reader(ds,band):
+            if same_analysis_grid(grid_from(ds),target):
+                return partial(band_values,ds,band)
+            return stack.enter_context(tiled.warped_band(store,ds,band,target,data.resampling,
+                                                         data.minimum_valid_coverage,pad_average=True))
+        before,after=reader(b_ds,data.before_band),reader(a_ds,data.after_band)
+        large=target.width*target.height>tiled.MAX_PIXELS
+        shape_=(target.height,target.width)
+        def temp(dtype):
+            return tiled.scratch(store,shape_,dtype) if large else np.empty(shape_,dtype)
+        output,valid=temp('float32'),temp(bool)
+        prev,post=set(),set()
+        pairs={}
+        area_method=None
+        for win in tiled.windows(target.width,target.height):
+            b,bv=before(window=win)
+            a,av=after(window=win)
+            common=bv & av
+            valid[win.toslices()]=common
+            if not common.any():
+                output[win.toslices()]=0
+                continue
+            for values,labels in ((b,prev),(a,post)):
+                codes=np.unique(values[common])
+                if np.any(codes!=np.rint(codes)):
+                    raise ValueError('变化检测矩阵要求两期输入为整数类别或 0/1 二值掩膜栅格')
+                if np.any(np.abs(codes)>=2**53):
+                    raise ValueError('类别编码超出可无损交换的整数范围，请先重分类')
+                if len(codes)>16 or codes[0]<0 or len(labels.union(codes))>16:
+                    raise ValueError('变化检测矩阵支持最多 16 个非负整数类别')
+                labels.update(map(int,codes))
+            # Store a compact, reversible pair index until the global codebook is known.
+            bi,bidx=np.unique(b[common],return_inverse=True)
+            ai,aidx=np.unique(a[common],return_inverse=True)
+            compact=bidx*16+aidx
+            tile=np.zeros(common.shape,dtype='uint16')
+            tile[common]=compact
+            codes={}
+            tiled.classify_area(codes,tile,common,win,target.transform,target.crs)
+            lut=np.zeros(256,dtype='uint16')
+            for k,part in codes.items():
+                pair=(int(bi[k//16]),int(ai[k%16]))
+                if pair not in pairs:
+                    pairs[pair]=(len(pairs),tiled.Coverage())
+                seq,group=pairs[pair]
+                group.count+=part.count
+                area_method=part.method
+                group.area=None if part.area is None else group.area+part.area
+                lut[k]=seq
+            output[win.toslices()]=lut[tile]
+        if not pairs:raise ValueError('两期栅格在共同有效区内没有有效像元')
+        b_classes,a_classes=sorted(prev),sorted(post)
+        binary_mode=prev<={0,1} and post<={0,1}
+        total_valid=sum(c.count for _,c in pairs.values())
+        total_area_m2=sum(c.area or 0 for _,c in pairs.values())
+        translate=np.zeros(len(pairs),dtype='float32')
         if area_method == 'area unavailable for this grid':
             raise ValueError('当前坐标系网格无法计算变化面积，请先统一至投影或 WGS84 网格')
         rows = []
         if binary_mode:
-            output = (2 * a_int + b_int).astype('float32')
             labels = {
                 0: (0, 0, '持续非水体 (0→0)'),
                 1: (1, 0, '水域萎缩/退水 (1→0)'),
@@ -318,9 +402,9 @@ def change_matrix_handler(data, store):
             }
             code_areas = {}
             for code, (fc, tc, label) in labels.items():
-                pair_mask = valid & (output == code)
-                cnt = int(pair_mask.sum())
-                pair_m2 = (area(pair_mask, target.transform, target.crs)[0]) if cnt else 0.0
+                seq,part=pairs.get((fc,tc),(None,tiled.Coverage()))
+                if seq is not None:translate[seq]=code
+                cnt,pair_m2=part.count,part.area
                 pair_km2 = pair_m2 / 1e6
                 code_areas[code] = pair_km2
                 rows.append({
@@ -343,24 +427,22 @@ def change_matrix_handler(data, store):
             stride = max(10, max(a_classes) + 1)
             # Evaluate in Python integers before any fixed-width multiplication.
             dense = max(b_classes) * stride + max(a_classes) > 2**24
-            output = np.zeros(valid.shape, dtype='float32')
             summary_stats = {'binary_mode': False, 'encoding': 'dense' if dense else 'stride', 'codebook': []}
             if not dense:
                 summary_stats['code_stride'] = stride
             for fc in b_classes:
                 for tc in a_classes:
-                    pair_mask = valid & (b_int == fc) & (a_int == tc)
-                    cnt = int(pair_mask.sum())
-                    if not cnt:
-                        continue
+                    if (fc,tc) not in pairs:continue
+                    seq,part=pairs[fc,tc]
+                    cnt=part.count
                     index = len(rows)
                     code = index + 1 if dense else fc * stride + tc
-                    output[pair_mask] = code
+                    translate[seq] = code
                     rgb = (QUALITATIVE_RGB[index] if index < len(QUALITATIVE_RGB) else
                            tuple(round(v * 255) for v in colorsys.hsv_to_rgb((index * .61803399) % 1, .67, .78)))
                     summary_stats['codebook'].append(dict(code=code, from_class=fc, to_class=tc,
                                                           color='#%02x%02x%02x' % rgb))
-                    pair_m2 = area(pair_mask, target.transform, target.crs)[0]
+                    pair_m2 = part.area
                     rows.append({
                         'code': code, 'from_class': fc, 'to_class': tc, 'label': f'{fc}→{tc}',
                         'pixel_count': cnt, 'area_km2': pair_m2 / 1e6,
@@ -378,6 +460,11 @@ def change_matrix_handler(data, store):
                        'rows': rows, 'metadata': {'notes': '在两期共同有效像元上统计面积转移矩阵，保持面积守恒。'}},
         }
         name = f'变化转移 / {b_desc.name} → {a_desc.name}'[:200]
+        for win in tiled.windows(target.width,target.height):
+            sl=win.toslices()
+            output[sl]=translate[output[sl].astype('uint8')]
+        if large:
+            return tiled.from_grid(store,target,parents,name,'classification',metadata,output,valid)
         blob = encode(output, valid, target.transform, target.crs, [name], tags=analysis_tags(metadata))
         descriptor = describe(blob, name, 'classification', {'parents': parents, 'operation': metadata})
         return StagedResult({'type': 'RasterResult', 'raster': descriptor.model_dump(mode='json'), 'metadata': metadata}, parents, (descriptor, blob))
@@ -399,8 +486,6 @@ def preflight(operation, data, sources):
         target = target_grid(data.grid, ref_desc, before_desc)
         if data.grid is None and ref_desc is None and not same_analysis_grid(grid_from(before_desc), grid_from(after_desc)):
             raise ValueError('两期栅格网格不一致，请先统一网格或指定参考栅格')
-        if target.width * target.height * 2 > MAX_CELLS:
-            raise ValueError('目标像元总数超过上限')
         band = before_desc.bands[0].model_copy(update={'index': 1, 'scale': 1., 'offset': 0., 'dtype': 'float32', 'nodata': None, 'nodata_is_nan': True, 'minimum': None, 'maximum': None, 'mean': None})
         corners = [target.transform * pt for pt in [(0, 0), (target.width, 0), (target.width, target.height), (0, target.height)]]
         bounds = (min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners), max(y for _, y in corners))

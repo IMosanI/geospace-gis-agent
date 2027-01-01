@@ -79,7 +79,7 @@ from . import large_rasters
 
 class UploadStart(StrictModel):
     filename: str = Field(min_length=1, max_length=200)
-    size: int = Field(ge=8, le=large_rasters.MAX_UPLOAD_BYTES, strict=True)
+    size: int = Field(ge=8, le=large_rasters.MAX_SAFE_OFFSET, strict=True)
     sha256: str | None = Field(default=None, pattern='^[0-9a-f]{64}$')
 
 class UploadChunk(StrictModel):

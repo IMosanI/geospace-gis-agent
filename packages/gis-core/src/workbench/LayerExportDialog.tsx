@@ -19,7 +19,8 @@ export function LayerExportDialog({projectId,layer,content,onClose}:Props){
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const direct=pixels&&format==='gtiff'&&!crs;
   const geographic=format==='geojson'||format==='kml';
-  const overBudget=content.descriptor?.provenance?.full_resolution_analysis_supported===false;
+  const provenance=content.descriptor?.provenance;
+  const overBudget=(provenance?.full_array_conversion_supported??provenance?.full_resolution_analysis_supported)===false;
   useEffect(()=>{
     const node=dialog.current!;
     node.showModal();

@@ -7,7 +7,8 @@ from .schemas import StrictModel, GeoToolSpec
 from .resource_models import RasterRef
 from .raster_algebra import GridInput, NamedRaster, Calculator, output, preflight as algebra_preflight
 from .raster_grid import grid_from, same_grid, target_grid, aligned_band
-from .raster_core import opened, MAX_CELLS
+from .raster_core import opened, band_values
+from . import windowed_rasters as tiled
 from .registry import Registration, resolve_raster
 
 
@@ -46,15 +47,38 @@ def calculator(data):
 def execute_normalize(data, store):
     descriptor, blob, parent = resolve_raster(store, data.source)
     parents = [parent]
-    with opened(blob) as ds:
-        grid = grid_from(ds)
-        values, valid = aligned_band(ds, data.band, grid, 'nearest', 0)
+    with ExitStack() as stack:
+        ds=stack.enter_context(opened(blob,allow_large=True))
+        grid=grid_from(ds)
+        mask_ds=None
         if data.mask:
-            _, mask_blob, mask_parent = resolve_raster(store, data.mask); parents.append(mask_parent)
-            with opened(mask_blob) as mask_ds:
-                if not same_grid(grid_from(mask_ds), grid): raise ValueError('共同有效区网格不一致，请先统一网格')
-                _, mask = aligned_band(mask_ds, 1, grid, 'nearest', 0)
-                valid &= mask
+            _, mask_blob, mask_parent = resolve_raster(store, data.mask)
+            parents.append(mask_parent)
+            mask_ds=stack.enter_context(opened(mask_blob,allow_large=True))
+            if not same_grid(grid_from(mask_ds), grid): raise ValueError('共同有效区与来源网格不一致，请先统一栅格网格')
+        def read(win):
+            x,v=band_values(ds,data.band,window=win)
+            if mask_ds is not None:
+                v &= band_values(mask_ds,1,window=win)[1]
+            return x,v
+        if tiled.needs_windows(descriptor):
+            totals=tiled.Moments()
+            for win in tiled.windows(ds.width,ds.height):
+                totals.add(*read(win))
+            if not totals.n:raise ValueError('统计域没有有效像元')
+            low,high=totals.minimum,totals.maximum
+            if low==high and data.constant_policy=='error':raise ValueError('统计域为常量，无法极差标准化')
+            def blocks():
+                for win in tiled.windows(ds.width,ds.height):
+                    x,v=read(win)
+                    y=np.zeros_like(x) if low==high else ((x-low) if data.direction=='positive' else (high-x))/(high-low)
+                    yield win,y,v
+            meta=dict(operation='normalize',direction=data.direction,source_minimum=low,source_maximum=high,
+                      constant_policy=data.constant_policy,constant_domain=low==high,mask_policy='source and optional common mask',
+                      invalid_result_count=0,grid=grid.metadata(),calibrated_once=True,output_dtype='float32')
+            return tiled.output(store,'标准化 / '+descriptor.name,'generic',parents,meta,ds.width,ds.height,
+                                ds.transform,ds.crs,blocks(),include_stats=True)
+        values,valid=read(None)
         if not valid.any(): raise ValueError('统计域没有有效像元')
         low, high = float(values[valid].min()), float(values[valid].max())
         if low == high:

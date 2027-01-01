@@ -221,7 +221,14 @@ class Store:
         # Narrow transaction hook: callers may atomically associate GIS task state.
         if raster is not None:
             descriptor, blob = raster
-            connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
+            from .windowed_rasters import OutputFile
+            if isinstance(blob, OutputFile):
+                if blob.path != self.path.parent/'rasters'/(descriptor.id+'.tif') or blob.path.stat().st_size != descriptor.byte_size:
+                    raise ValueError('invalid managed raster result')
+                connection.execute('INSERT INTO managed_rasters VALUES (?,?,?)',
+                                   (descriptor.id,descriptor.model_dump_json(),descriptor.created_at.isoformat()))
+            else:
+                connection.execute("INSERT INTO raster_datasets VALUES (?,?,?,?)",(descriptor.id,descriptor.model_dump_json(),blob,descriptor.created_at.isoformat()))
         if artifact is not None:
             connection.execute("INSERT INTO artifacts VALUES (?, ?, ?)",
                                (record.artifact_id, json.dumps(artifact, ensure_ascii=False, allow_nan=False), media_type))

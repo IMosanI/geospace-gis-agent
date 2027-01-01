@@ -3,10 +3,11 @@
 </p>
 
 <h1 align="center">GeoSpace GIS Agent</h1>
-<p align="center"><strong>用自然语言处理 GIS 工程，跨设备协作，逐步核对分析结果</strong><br>Local-first GIS workbench · Human-reviewed AI workflows · Reproducible spatial analysis</p>
+<p align="center"><strong>用自然语言处理 GIS 工程，跨设备协作，按原始分辨率分析 DEM 和遥感影像</strong><br>Local-first GIS workbench · Full-resolution raster analysis · Reproducible AI workflows</p>
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="#核心能力">核心能力</a> ·
+  <a href="#本地大栅格分析">DEM 与大栅格</a> ·
   <a href="docs/architecture.md">系统架构</a> ·
   <a href="docs/showcase.md">演示与验收</a> ·
   <a href="docs/README.md">使用指南</a>
@@ -16,7 +17,7 @@
 
 ## 项目定位
 
-**GeoSpace 是一套本地优先的跨平台 GIS 工作台。** 你可以用自然语言交给 Agent 一项工程任务，从查找文件、核对表格，到运行空间分析、绘制专题图、保存成果。Web、桌面和移动端可以打开同一工程，Codex 可通过 MCP 调用 GIS 工具，QGIS 和 ArcGIS Pro 可在桌面端参与处理。每一步都能回到图层、参数和任务记录中核对。
+**GeoSpace 是一套本地优先的跨平台 GIS 工作台。** 用自然语言描述工程目标，Agent 可以查找数据、核对坐标系、调用分析工具，接着把结果制成专题图并保存到工程。你可以在 Web、桌面和移动端打开同一工程，用 Codex 通过 MCP 调用 GIS 工具，也可以接入 QGIS 和 ArcGIS Pro。每一步都能回到图层、参数和任务记录中核对。
 
 ### 从一句话到一份分析结果
 
@@ -52,6 +53,7 @@
 |---|---|
 | **工程资源管理** | 管理选入工程的文件与目录副本，预览 Excel 和 CSV，核对连接字段，保存分析成果，恢复历史版本与回收站项目 |
 | **GIS 数据与地图工作台** | 矢量/栅格/CSV 导入、坐标系转换、属性与几何编辑、专题表达、二维/三维、多图面对比 |
+| **DEM 与大栅格** | 分片导入超过 1 GiB 的 GeoTIFF 和 BigTIFF，按原始网格计算坡度、坡向、山体阴影与 D8 汇流累积，直接复用中间成果 |
 | **空间与遥感分析** | 路网通达性、水文分析、栅格采样与插值、空间统计、邻近与叠加、光谱指数、栅格对齐和阈值分类 |
 | **对话与数据获取** | 用 `/vector` 获取行政区、道路、水系、建筑或 POI，按地名或地图范围预览。支持在计划模式下核对参数和数据来源 |
 | **多引擎空间模型** | 在可编辑的工作流中连接本地工具与已适配的 QGIS Processing 算法，检查输入、版本与运行结果 |
@@ -113,6 +115,18 @@ flowchart LR
 这些数据是指定样区、日期与算法口径的**软件一致性验收**，并非鄱阳湖全湖面积、遥感分类精度或独立地面真值。详见[案例方法及验证限制](docs/showcase.md#案例二真实鄱阳湖局部样区)。
 
 可以用[模型输入检查与二值掩膜复算指南](docs/model-verification.md)重做这项实验。指南还给出了 7 月和 11 月两期样区的独立复算结果，说明如何发现图层换源、波段颠倒及网格错位，并导出带地理参考的差异栅格。
+
+### 本地大栅格分析
+
+> 用工程里的 DEM 计算坡度和山体阴影，按自然断点将高程分为五级。保留源网格，统计各级像元数，绘制带地形阴影的高程分级图，并导出 GeoTIFF。
+
+通过「导入数据」添加 GeoTIFF 或 BigTIFF。网页和 MCP 可分片上传单个大于 1 GiB 的 TIFF，无需手动切图。上传时会检查磁盘空间和文件结构。工作目录附件、工程压缩包、在线数据请求与整图格式转换有各自的容量要求。
+
+本地 DEM 派生、栅格计算、光谱指数、影像增强、分类与变化矩阵等分析直接处理原始像元。大栅格按窗口计算或用磁盘保存中间结果，可继续用于多步模型。重投影、对齐与重采样使用指定的目标网格。Jenks 和 K-Means 可以抽样确定断点或训练中心，最终逐像元分类。预览与制图使用显示网格，分析成果请直接导出 GeoTIFF。
+
+**峨眉山市 DEM 实测**使用 3,072 × 3,584 的源网格。归一化、自然断点分类、Otsu 阈值等 11 项计算均保留了 4,316,858 个有效像元及其位置。另将同一份高程数据重复写成 13 个 Float64 波段，构造 1,145,071,840 字节的 BigTIFF 进行上传测试。导入前后 SHA-256 一致，第 13 波段归一化结果通过逐像元核验。
+
+[大栅格导入与地形分析测试](backend/tests/test_large_rasters.py) · [分窗口与整图计算对照测试](backend/tests/test_windowed_analysis.py)
 
 ## 工程资源与 Agent 项目处理
 

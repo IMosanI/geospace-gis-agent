@@ -56,21 +56,16 @@ def run(request):
         arcpy.conversion.FeaturesToJSON(output,request['output'],geoJSON='GEOJSON',outputToWGS84='WGS84')
         return {**status,'feature_count':int(arcpy.management.GetCount(output)[0]),'densify_max_angle_degrees':2.8125 if operation=='buffer' else None}
     if operation=='stats':
-        import numpy as np
-        raster=arcpy.Raster(request['source'])
-        array=arcpy.RasterToNumPyArray(raster)
-        # Service writes exactly one calibrated float64 band with NaN NoData.
-        if array.ndim!=2:raise ValueError('statistics requires one selected band')
-        values=array[np.isfinite(array)]
-        # CalculateStatistics is performed only on a private prepared copy.
-        if values.size:arcpy.management.CalculateStatistics(request['source'],1,1,skip_existing='OVERWRITE')
-        native={k:float(arcpy.management.GetRasterProperties(request['source'],v)[0]) for k,v in [('minimum','MINIMUM'),('maximum','MAXIMUM'),('mean','MEAN'),('standard_deviation','STD')]} if values.size else {k:None for k in ['minimum','maximum','mean','standard_deviation']}
-        return {**status,**native,'valid_count':int(values.size),'invalid_count':int(array.size-values.size),'statistics':'ArcPy full-resolution calibrated private raster; skip factors=1'}
-    # ProjectRaster adds a border even with snap/extent in Pro 3.0. Crop that
-    # aligned border by pixel indices; do not resample a second time.
-    import numpy as np
+        # The bridge counts valid cells on the original calibrated grid.
+        if request['has_valid']:
+            arcpy.management.CalculateStatistics(request['source'],1,1,skip_existing='OVERWRITE')
+        props = [('minimum','MINIMUM'),('maximum','MAXIMUM'),('mean','MEAN'),('standard_deviation','STD')]
+        native = {k:float(arcpy.management.GetRasterProperties(request['source'],v)[0])
+                  if request['has_valid'] else None for k,v in props}
+        return {**status,**native,'statistics':'ArcPy full-resolution calibrated private raster; skip factors=1'}
+    # Let the bridge trim any aligned ProjectRaster border using windowed reads.
     template=arcpy.Describe(request['template']);extent=template.extent
-    projected=str(root/'projected.tif')
+    projected=request['output']
     with arcpy.EnvManager(snapRaster=request['template'],extent=extent,outputCoordinateSystem=arcpy.SpatialReference(request['target_epsg'])):
         arcpy.management.ProjectRaster(request['source'],projected,arcpy.SpatialReference(request['target_epsg']),'NEAREST',request['cell_size'])
     native=arcpy.Describe(projected)
@@ -79,10 +74,6 @@ def run(request):
         if abs(difference/cell)>1e-9:raise ValueError('ArcPy changed target resolution')
     for offset in [(extent.XMin-native.extent.XMin)/dx,(native.extent.YMax-extent.YMax)/dy]:
         if abs(offset-round(offset))>1e-6:raise ValueError('ArcPy target grid origin is misaligned')
-    lower=arcpy.Point(extent.XMin,extent.YMin)
-    array=arcpy.RasterToNumPyArray(projected,lower,template.width,template.height,nodata_to_value=float('nan'))
-    arcpy.NumPyArrayToRaster(array,lower,dx,dy,value_to_nodata=float('nan')).save(request['output'])
-    arcpy.management.DefineProjection(request['output'],arcpy.SpatialReference(request['target_epsg']))
     return {**status,'resampling':'nearest','grid_policy':'explicit snap grid; aligned border cropped without resampling'}
 
 def main():

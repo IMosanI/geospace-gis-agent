@@ -148,12 +148,11 @@ class MaskSignature(StrictModel):
     @model_validator(mode='after')
     def check_grid(self):
         import math
-        from ..raster_core import MAX_PIXELS
         a, b, _, d, e, _ = self.transform
         determinant = a * e - b * d
         if not math.isfinite(determinant) or not determinant:
             raise ValueError('无效栅格仿射变换')
-        if not self.selected_count <= self.valid_count <= self.width * self.height <= MAX_PIXELS:
+        if not self.selected_count <= self.valid_count <= self.width * self.height or max(self.width,self.height)>=2**31:
             raise ValueError('掩膜像元计数与网格尺寸不符')
         return self
 

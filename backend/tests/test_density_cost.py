@@ -78,10 +78,12 @@ def test_bad_weights_do_not_publish(isolated_store,weight):
     assert isolated_store.list_runs()==[]
 
 
-def test_kernel_evaluation_budget_is_enforced(monkeypatch):
-    import app.density_cost as module
-    monkeypatch.setattr(module,'MAX_KERNEL_EVALUATIONS',1)
-    with pytest.raises(ValueError,match='预算'):kernel_values([(1,1,0)],[1],Grid('EPSG:32650',Affine(1,0,0,0,-1,2),2,2),10)
+def test_kernel_across_window_boundaries():
+    grid=Grid('EPSG:32650',Affine(1,0,0,0,-1,1025),1025,1025)
+    values,used,evaluations=kernel_values([(512.5,512.5,0)],[1],grid,1000)
+    assert (used,evaluations)==(1,1025**2)
+    assert values[512,512]==pytest.approx(3/(np.pi*1000**2))
+    assert values[511,511]==values[513,513]
 
 
 def test_road_numeric_costs_overlap_minimum_and_background(isolated_store):

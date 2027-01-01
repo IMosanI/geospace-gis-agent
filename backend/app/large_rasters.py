@@ -9,6 +9,7 @@ import mmap
 import os
 from pathlib import Path
 import re
+import shutil
 import threading
 import time
 from uuid import uuid4
@@ -23,7 +24,9 @@ from rasterio.warp import transform_bounds
 from .registry import ToolError
 from .resource_models import RasterDescriptor, RasterBand
 
-MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+# Offsets are JSON numbers shared with browsers and Node.
+MAX_SAFE_OFFSET = (1 << 53) - 1
+DISK_RESERVE = 128 * 1024**2
 MAX_CHUNK_BYTES = 4 * 1024 * 1024
 UPLOAD_TTL = 24 * 60 * 60
 _LOCKS = tuple(threading.RLock() for _ in range(64))
@@ -110,6 +113,9 @@ def start(store, request):
         active = connection.execute('SELECT COUNT(*) FROM file_uploads WHERE result IS NULL').fetchone()[0]
         if active >= 4:
             raise ToolError('too many unfinished uploads; cancel a previous upload first', 429)
+        pending = connection.execute('SELECT coalesce(sum(size-received),0) FROM file_uploads WHERE result IS NULL').fetchone()[0]
+        if request.size + pending + DISK_RESERVE > shutil.disk_usage(store.path.parent).free:
+            raise ToolError('暂存空间不足，请释放磁盘空间或取消未完成的上传。', 507)
         path = upload_path(store, id)
         path.touch(exist_ok=False)
         try:
@@ -149,6 +155,8 @@ def append(store, id, request):
             raise ToolError('upload offset must match the next sequential offset',409)
         if offset==0 and chunk[:4] not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
             raise ToolError('upload must contain actual TIFF bytes')
+        if shutil.disk_usage(path.parent).free < len(chunk) + DISK_RESERVE:
+            raise ToolError('磁盘空间不足，无法继续写入栅格。', 507)
         with path.open('r+b') as stream:
             # Recover a write interrupted before its SQLite offset was committed.
             stream.truncate(offset)
@@ -165,8 +173,8 @@ def append(store, id, request):
 def checked_managed_tiff(path):
     from .raster_core import checked_tiff_blocks
     size=path.stat().st_size
-    if not 8<=size<=MAX_UPLOAD_BYTES:
-        raise ToolError('TIFF must have 8 bytes to 1 GiB',413)
+    if size<8:
+        raise ToolError('TIFF header is incomplete',422)
     with path.open('rb') as stream:
         signature=stream.read(4)
         if signature not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
@@ -243,7 +251,8 @@ def describe_path(path, filename, request, source_hash):
                         'spectral':spectral_info(ds,filename),'declared_source_crs':actual,'storage':'managed_original_tiff','normalization':'none; original pixels retained',
                         'band_statistics':'sampled; 64-bit integer display/statistics may be approximate; valid_count=-1 means full count is unknown',
                         'statistics_sample_shape':[sample_height,sample_width],
-                        'full_resolution_analysis_supported':ds.width*ds.height<=MAX_PIXELS and ds.width*ds.height*ds.count<=MAX_CELLS and size<=MAX_RASTER_BYTES}
+                        'full_resolution_analysis_supported':True,
+                        'full_array_conversion_supported':ds.width*ds.height<=MAX_PIXELS and ds.width*ds.height*ds.count<=MAX_CELLS and size<=MAX_RASTER_BYTES}
             if read_path!=path: provenance['auto_tiled']=True
             if request.override_source_crs: provenance['source_crs_override']=True
             return RasterDescriptor(id=str(uuid4()),name=(request.name or Path(filename).stem).strip(),version='sha256:'+source_hash,

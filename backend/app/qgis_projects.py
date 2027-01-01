@@ -24,7 +24,7 @@ from pydantic import Field
 
 from . import file_resources
 from .file_api import FileUpload
-from .large_rasters import MAX_UPLOAD_BYTES, describe_path as describe_large_tiff
+from .large_rasters import describe_path as describe_large_tiff
 from .projection_api import projection_info
 from .project_packages import CHUNK_BYTES, _receipt
 from .raster_display import validate_display
@@ -732,9 +732,6 @@ def _import_bundled_dataset_or_raster(
     if ext not in RASTER_EXTS:
         warnings.append(f'栅格图层“{layer_name}”格式“{ext}”暂不支持包内自动导入，保留为待重新绑定图层。')
         return None
-    if info.file_size > MAX_UPLOAD_BYTES:
-        warnings.append(f'栅格图层“{layer_name}”超过 1 GiB 限制，保留为待重新绑定图层。')
-        return None
 
     if info.file_size <= file_resources.MAX_FILE_BYTES:
         blob = archive.read(info)
@@ -769,15 +766,15 @@ def _import_bundled_dataset_or_raster(
         warnings.append(f'栅格图层“{layer_name}”超过 16 MiB，保留为待重新绑定图层。')
         return None
 
-    # Managed TIFF path (>16 MiB or large pixel count, <=1 GiB)
+    # Managed TIFF path (>16 MiB or large pixel count)
     staged_path = scratch_dir / f'{uuid4().hex}.tif'
     digest = hashlib.sha256()
     size = 0
     with archive.open(info) as source, staged_path.open('wb') as output:
         while chunk := source.read(CHUNK_BYTES):
             size += len(chunk)
-            if size > MAX_UPLOAD_BYTES:
-                raise ToolError('包内 TIFF 文件超过 1 GiB 限制', 413)
+            if size > info.file_size:
+                raise ToolError('包内 TIFF 实际大小与目录不符', 413)
             digest.update(chunk)
             output.write(chunk)
     source_hash = digest.hexdigest()
@@ -1323,7 +1320,7 @@ def export_qgis_package(repo, project_id: str):
                                 while chunk := source_stream.read(CHUNK_BYTES):
                                     size += len(chunk)
                                     total += len(chunk)
-                                    if size > MAX_UPLOAD_BYTES or total > MAX_PACKAGE_BYTES:
+                                    if total > MAX_PACKAGE_BYTES:
                                         raise ToolError('QGIS 导出工程包超过大小上限', 413)
                                     target.write(chunk)
                             provider = 'gdal'

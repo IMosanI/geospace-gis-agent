@@ -44,14 +44,17 @@ def categorical_bands(ds, descriptor):
 
 
 def warp(source, dest, original, request):
-    from .large_rasters import MAX_UPLOAD_BYTES
+    import shutil
     dst = target(request)
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_VRT_ENABLE_PYTHON='NO',
                       GDAL_CACHEMAX=16*1024*1024), rasterio.open(source, driver='GTiff') as ds:
         transform, width, height = calculate_default_transform(
             original.crs, dst, ds.width, ds.height, *ds.bounds, resolution=request.resolution)
-        if min(width,height)<1 or width*height*ds.count*8 > MAX_UPLOAD_BYTES:
-            raise ToolError('重投影结果超过 1 GiB 预算，请增大目标分辨率、裁剪或保留原数据。',413)
+        if min(width,height)<1 or max(width,height)>=2**31:
+            raise ToolError('重投影网格超出可支持的 GeoTIFF 尺寸，请检查坐标单位。',413)
+        if (not str(dest).startswith('/vsimem/') and
+                width*height*ds.count*8 + 128*1024**2 > shutil.disk_usage(Path(dest).parent).free):
+            raise ToolError('重投影临时文件所需磁盘空间不足。',507)
         palette = ColorInterp.palette in ds.colorinterp
         if palette and request.resampling not in (None, 'nearest'):
             raise ToolError('调色板数据请使用最邻近重采样。',422)
@@ -61,7 +64,7 @@ def warp(source, dest, original, request):
         dtype = ds.dtypes[0] if palette else 'float64'
         nodata = ds.nodata if palette else float('nan')
         with rasterio.open(dest,'w',driver='GTiff',width=width,height=height,count=ds.count,
-                           transform=transform,crs=dst,tiled=True,compress='deflate',dtype=dtype,nodata=nodata) as out:
+                           transform=transform,crs=dst,tiled=True,compress='deflate',BIGTIFF='IF_SAFER',dtype=dtype,nodata=nodata) as out:
             for i, method in zip(ds.indexes, methods):
                 reproject(rasterio.band(ds,i),rasterio.band(out,i),src_crs=original.crs,
                           src_transform=ds.transform,dst_crs=dst,dst_transform=transform,
